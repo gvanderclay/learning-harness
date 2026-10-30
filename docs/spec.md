@@ -25,7 +25,9 @@ This repo will hold its own `teaching-methodology.md`, started from theirs, with
 
 **Version 1:** one lab session, end to end, on an existing lab spec: goal check → probe → plan → teach (with predict/check and confidence) → build steps → measured runs and their checks. Plus one background job type: research.
 
-**Later, in rough order:** debrief; live practice; drill (spaced, blind-graded review); spec writing for new labs; course catalog and re-check across labs; Claude subscription through the Claude Code CLI; knowledge graph; dictation; interactive demos.
+**Later, in rough order:** debrief; live practice (below); drill (spaced, blind-graded review); spec writing for new labs; course catalog and re-check across labs; Claude subscription through the Claude Code CLI; knowledge graph; dictation; interactive demos.
+
+**Live practice** follows LearnHarness's `src/agent/prompts/practice/`: a separate session at the end of each lab, covering that lab with problems from earlier labs mixed in, so the target idea isn't fresh when a problem arrives. Problems are recall, discrimination (pick the right tool between near-twin situations) or composition; hints go one rung at a time; the agent judges answers live and retests every miss before the session ends. Before a problem is posed, a separate agent that sees only what the learner would know, without the model solution, tries to solve it (§11).
 
 ## 4. The lab session
 
