@@ -2,6 +2,8 @@
 
 *(Owner theory, formulated 2026-09-24. This document is the canonical theory layer — the system prompts are a compression of it. Scope: the theory itself, and what it demands of the implementation. Not an implementation spec.)*
 
+*Adapted for labs from LearnHarness's [`docs/teaching-methodology.md`](https://github.com/amosblomqvist/learnharness/blob/main/docs/teaching-methodology.md) (AGPL-3.0). Sections 1–10 are theirs, unchanged. Sections 11–15 add what labs need: building, measured runs, who writes what, and the goal check. Each place a lab section changes how sections 1–10 apply is marked **Adaptation**, with its reason.*
+
 ## 1. Two knowledge states
 
 A session is bounded by two states:
@@ -95,3 +97,52 @@ Criteria the theory establishes for the system (not the spec — the spec follow
 4. **The plan tree's resolution must not leak into the lesson.** Plan nodes are structural landmarks, not lesson segments. The lesson is not divided into "Node N" chapters — the plan is the map, not the road.
 5. **Delivery is efficient by default.** No meta-narration of the method, no labeled segments for their own sake, no restating structure the learner can see. Explicitness only where it serves absorption (Section 8).
 6. **The system owns the logistics.** Research, fact-checking, planning, ordering, source-finding — none of it is the learner's problem (Section 7a). The agent does it out-of-band or absorbs it silently; the learner's effort is spent only on the material.
+
+---
+
+# Labs
+
+## 11. Labs — understanding shown by building and measuring
+
+A lab is a session whose goal understanding (Section 1) is shown by building something and measuring it: what happens to p99 when a hot key expires, why a pool of 10 queues 100 users. Everything in Sections 1–10 still holds. The probe still brackets what the learner holds, teaching still moves one reasoning step at a time, and every step is still checked. Labs add two kinds of contact with the material that conversation lacks: writing the code that embodies an idea, and testing a prediction against a real measurement.
+
+## 12. Who writes what
+
+**Adaptation of Section 7a.** Section 7a says the system absorbs all logistics. In a lab some writing is logistics and some is contact with the material, and the line runs through the codebase, not around it.
+
+- The learner writes a piece when writing it installs understanding: the queries, the cache read path, the stampede fix. Writing them, then moving them around, is how the change and its effect become obvious.
+- The agent writes a piece when the learner's writing it teaches nothing: server boilerplate, Compose services, seed SQL.
+
+Each lab's spec marks every piece "you write" or "agent writes". The marks are a hypothesis about where learning happens, so they are revised at each debrief from what the learner reports actually helped. Evidence: in cache-stampede, writing the Fastify boilerplate taught nothing, while writing and rearranging the queries and cache reads did.
+
+On "you write" pieces the agent's help depends on what the piece is. On the lab's crux: hints, then a question that surfaces the wrong belief, then the answer in one sentence only when asked. On tooling: direct answers.
+
+## 13. Measured runs are predictions tested against the world
+
+**Adaptation of the predict/check cycle.** LearnHarness predictions are questions about the next idea, answered before it is taught. A lab adds predictions about measured outcomes, which have no counterpart in conversation-only teaching.
+
+Before every measured run the learner predicts:
+
+- **the outcome**: a number or yes/no;
+- **a confidence**: the probability, as a percentage, that the prediction is right;
+- **a because**: the reasoning that produced it.
+
+The agent keeps its own expected numbers to itself until the prediction is written, because the gap between prediction and result is what the run teaches. The because is the thinking field (Section 1's "current understanding", made visible): it shows which belief produced the number, so a miss can be traced to its cause. Confidence is read as in a quiz: a wrong prediction at high confidence is the strongest sign of a misconception.
+
+After the run, the learner explains the gap between prediction and result, then answers one check question that applies the idea to a new case (Section 9). A miss is repaired before the next step builds on it (Section 5). The check happens in conversation; nothing extra is written down, because transcription is not installation (Section 7a).
+
+## 14. The goal check
+
+**Adaptation of Section 1.** Section 1 makes the goal concrete at the start of a session. A course is many sessions toward a larger aim, currently doing well in technical interviews, and that aim moves. So the goal is checked against the aim, not only against what the learner says they want.
+
+At the start of each lab and at each debrief, the agent asks: is this lab still the best use of the learner's time for the current aim? It may propose trimming or refocusing the lab, doing another lab first, or a lab not yet in the course, found by research. The learner decides. Nothing in the course is set in stone: lab order, the labs themselves and the study plan can all change, by the learner's approval.
+
+## 15. What labs demand of the implementation
+
+In addition to Section 10:
+
+1. **Specs mark who writes each piece** (Section 12), and the marks change with evidence.
+2. **Every measured run has a written prediction first**: outcome, confidence, because (Section 13). The agent's own expectation stays hidden until it is written.
+3. **The probe's result is kept on disk** with the lab, so later labs can skip what is already held instead of re-probing it (Section 7b).
+4. **The goal check runs at the start of each lab and at each debrief** (Section 14), with research available for proposing new labs.
+5. **Every change to this method traces to evidence**: a note from a lab's `notes.md` tagged `works`, `friction`, `missing` or `too much`. Deviations from LearnHarness are listed, with reasons, in `spec.md` §11.
