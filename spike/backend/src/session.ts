@@ -3,6 +3,7 @@ import {
   Agent,
   type AgentEvent,
   type AgentMessage,
+  type AgentTool,
 } from "@earendil-works/pi-agent-core";
 import {
   type AssistantMessage,
@@ -17,27 +18,30 @@ import {
   type ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { initialSystemMessage } from "./prompts.ts";
+import type { ModelRuntime } from "./providers.ts";
 import {
   type AnswerInput,
   answerForModel,
-  coerceQuizInput,
-  correctValues,
   type GradedAnswer,
   gradeAnswer,
-  normalizeOptions,
   QUESTION_TOOLS,
   questionPosedThisTurn,
   quizTool,
-  shuffleOptions,
 } from "./quiz.ts";
+import { questionFromCall, recoverRecord } from "./recovery.ts";
 import type { QuestionEvent, StreamEvent } from "./schemas.ts";
 import type { QuestionRecord, SessionRecord, SessionStore } from "./store.ts";
 
 export interface SessionOptions {
   /** Scripted faux replies; one is taken for every model request. */
   replies: () => FauxResponseStep;
+  /** Omit for scripted offline tests. One real model serves all roles. */
+  runtime?: ModelRuntime;
   store: SessionStore;
   tokensPerSecond?: number;
+  /** Executable tools; default the teach phase's. Ticket 06's crash tests add a slow one. */
+  // biome-ignore lint/suspicious/noExplicitAny: Agent's own tools type is AgentTool<any>[].
+  tools?: AgentTool<any>[];
 }
 
 /** The teach phase's executable tools. Reload checks them against the record's declarations. */
@@ -56,7 +60,7 @@ export class Session {
   readonly events = new EventEmitter<{ event: [StreamEvent] }>();
   readonly id: string;
   private readonly faux: ReturnType<typeof fauxProvider>;
-  private readonly models = createModels();
+  private readonly models: ModelRuntime["models"];
   private readonly options: SessionOptions;
   private record: SessionRecord | undefined;
   private loading: Promise<SessionRecord> | undefined;
@@ -71,7 +75,13 @@ export class Session {
         ? {}
         : { tokensPerSecond: options.tokensPerSecond }
     );
-    this.models.setProvider(this.faux.provider);
+    if (options.runtime) {
+      this.models = options.runtime.models;
+    } else {
+      const models = createModels();
+      models.setProvider(this.faux.provider);
+      this.models = models;
+    }
   }
 
   /** True from the moment a turn is accepted until its run has settled. */
@@ -81,16 +91,22 @@ export class Session {
 
   /** Loads the record once; overlapping first requests share the same load. */
   load(): Promise<SessionRecord> {
-    this.loading ??= this.options.store.load(this.id).then(
-      (loaded) => {
-        this.record = loaded ?? this.options.store.create(this.id);
-        return this.record;
-      },
-      (error: unknown) => {
+    this.loading ??= this.options.store
+      .load(this.id)
+      .then(async (loaded) => {
+        const record = loaded ?? this.options.store.create(this.id);
+        // Ticket 06: close calls a crash left hanging, before anything reads the record.
+        const recovery = recoverRecord(record);
+        if (recovery.closed.length > 0 || recovery.reposed.length > 0) {
+          await this.options.store.save(record);
+        }
+        this.record = record;
+        return record;
+      })
+      .catch((error: unknown) => {
         this.loading = undefined;
         throw error;
-      }
-    );
+      });
     return this.loading;
   }
 
@@ -217,18 +233,19 @@ export class Session {
 
   private buildAgent(): Agent {
     const record = this.mustRecord();
+    const tools = this.options.tools ?? TEACH_TOOLS;
     if (record.messages.length > 0) {
       // A1: executable tools must equal the record's declared tools, by name and declaration.
       const declared = getCurrentTools(record.messages);
       const mismatch =
-        declared.length !== TEACH_TOOLS.length ||
+        declared.length !== tools.length ||
         declared.some((declaration) => {
-          const tool = TEACH_TOOLS.find((t) => t.name === declaration.name);
+          const tool = tools.find((t) => t.name === declaration.name);
           return !(tool && declarationsEqual(declaration, tool));
         });
       if (mismatch) {
         throw new Error(
-          `record declares tools [${declared.map((t) => t.name).join(", ")}], executable [${TEACH_TOOLS.map((t) => t.name).join(", ")}]`
+          `record declares tools [${declared.map((t) => t.name).join(", ")}], executable [${tools.map((t) => t.name).join(", ")}]`
         );
       }
     }
@@ -237,18 +254,26 @@ export class Session {
         questionPosedThisTurn(turn) ? { action: "end" } : undefined,
       initialState: {
         messages: record.messages,
-        model: this.faux.getModel(),
+        model: this.options.runtime?.model ?? this.faux.getModel(),
+        thinkingLevel: "off",
         // A new record has no leading system message yet; empty tools here keep
         // Agent from inventing one. The tools are set below and declared on the
         // system message passed to prompt().
         tools: [],
       },
       prepareRequest: () => {
-        this.faux.appendResponses([this.options.replies()]);
+        if (!this.options.runtime) {
+          this.faux.appendResponses([this.options.replies()]);
+        }
       },
-      streamFn: this.models.streamSimple.bind(this.models),
+      streamFn: (model, context, options) =>
+        this.models.streamSimple(model, context, {
+          ...options,
+          maxTokens: 2048,
+          sessionId: this.id,
+        }),
     });
-    agent.state.tools = TEACH_TOOLS;
+    agent.state.tools = tools;
     agent.subscribe((event) => this.onAgentEvent(event));
     return agent;
   }
@@ -302,27 +327,21 @@ export class Session {
     record: SessionRecord,
     toolCallId: string
   ): QuestionRecord {
+    // The newest call with this id: ids can repeat across turns.
     const call = record.messages
       .filter((m): m is AssistantMessage => m.role === "assistant")
       .flatMap((m) => m.content)
+      .reverse()
       .find((block) => block.type === "toolCall" && block.id === toolCallId);
     if (call?.type !== "toolCall") {
       throw new Error(`no tool call ${toolCallId} in the record`);
     }
-    // The record keeps the raw arguments; coerce them as execution did.
-    const input = coerceQuizInput(call.arguments);
-    return {
-      askedAt: new Date().toISOString(),
-      correctValues: correctValues(input),
-      explanation: input.explanation,
-      multiSelect: input.multiSelect === true,
-      options: shuffleOptions(normalizeOptions(input.options), toolCallId),
-      question: input.question,
-      questionType: input.type,
-      tool: "quiz",
-      toolCallId,
-      ...(input.details === undefined ? {} : { details: input.details }),
-    };
+    // Shared with recovery: the record keeps the raw arguments, re-validated as execution did.
+    const question = questionFromCall(call);
+    if (!question) {
+      throw new Error(`quiz call ${toolCallId} does not validate`);
+    }
+    return question;
   }
 
   private emit(event: StreamEvent): void {
