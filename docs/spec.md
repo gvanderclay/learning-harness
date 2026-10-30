@@ -105,6 +105,8 @@ The course repo's path is configurable. Today it is `~/workspace/legacy-labs`, w
 
 ## 6. Backend
 
+Version 1 is split into domain packages, each with its own pure core (logic that does no I/O, so it is tested without a server). The boundaries are decided after the spike (§12). The frontend's SwiftPM targets (§10) split the same way.
+
 ### 6.1 Packages
 
 Node, TypeScript. Pi packages at one pinned version (currently 1.4.0):
@@ -148,6 +150,20 @@ Later job types reuse this: the blind practice-problem checker (§11), the drill
 - Tool calls left hanging by a crash are closed with an "interrupted" result on the next load.
 - Compaction: Pi's cut-point logic from `pi-coding-agent`, with a teaching-oriented summary prompt, as LearnHarness does (`docs/compaction-accounting.md`).
 
+### 6.7 Backend tooling
+
+Set up once at the repo root and kept for version 1. The spike's code is throwaway (§12); its tooling is not.
+
+- **Node 24 LTS**, pinned in `mise.toml` and `engines`. The backend ships inside the app, so it runs on an LTS release.
+- **pnpm workspace.** Spike and version 1 packages (§6) share one workspace, so domain packages can be added without changing the repo's tooling.
+- **TypeScript run by Node's type stripping** (`erasableSyntaxOnly`), with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. Reason: no build step in development (a single esbuild bundle comes later, for shipping), and `verbatimModuleSyntax` requires type-only imports to use the `type` keyword, so Node can strip them.
+- **Fastify** with `@fastify/type-provider-typebox` and `@fastify/swagger`. Reason: §9 needs TypeBox schemas turned into OpenAPI, and this combination does that.
+- **`typebox`** for schemas, the same package `pi-ai` uses. Reason: one schema library, not two.
+- **`node --test`**. Reason: built into Node; the faux provider covers offline tests.
+- **Biome alone**, extending Ultracite's Biome preset (installed as a package; no `ultracite init`), with the nursery rules `noFloatingPromises` and `noMisusedPromises` on. Reason: one tool, with a maintained rule set instead of our own; extending the preset directly avoids the extra setup and the agent and editor files `init` writes. A promise nobody awaits is how §8's "write before the model stream starts" fails without anyone noticing.
+- **`just check` is the only gate**: format check, lint, typecheck, tests, the contract drift check, and the Swift checks (§10). No git hooks. Reason: the agent runs it before every commit, and a hook adds a second path to keep in step. Lint and typecheck run on spike code, but their diagnostics do not fail the gate.
+- **A committed OpenAPI contract** (`contract/openapi.json`), generated from the backend's TypeBox schemas, with a drift check in `just check` that fails when the committed file differs from a fresh generation. Reason: the Swift types are generated from this file (§9, §10), so a stale file would go unnoticed.
+
 ## 7. Questions and the learner's answers
 
 | Tool | Phase | Answer |
@@ -168,13 +184,24 @@ Each session is one JSON file in the lab's folder, `<lab>/sessions/<session-id>.
 ## 9. Frontend–backend contract
 
 - HTTP for commands: create or open a session, send a message, answer a question, abort, sign in.
-- One event stream per session (Server-Sent Events or WebSocket) carrying agent events, question calls, job status and delivered results.
+- One event stream per session (Server-Sent Events) carrying agent events, question calls, job status and delivered results.
 - The protocol is defined once in OpenAPI / JSON Schema. The backend's TypeBox schemas produce JSON Schema; Swift types are generated from the contract (e.g. `swift-openapi-generator`).
 - The backend listens on `127.0.0.1` only and requires a per-launch token.
 
 ## 10. Frontend
 
 SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, mermaid, later interactive demos) renders in an embedded `WKWebView`. The desktop shell beyond that (how the backend is launched and bundled) is not decided.
+
+Tooling, kept for version 1 like §6.7:
+
+- **XcodeGen project built with `xcodebuild`; no Xcode GUI.** A committed `project.yml` is easy to review and edit, and the generated `.xcodeproj` stays out of git.
+- **A thin app target over a local Swift package** that holds the code. Reason: `swift build` and `swift test` work on the package alone, and version 1 can split it into SwiftPM targets by domain (§6), so the build enforces the boundaries.
+- **`swift-openapi-generator` as a build plugin** over the committed contract (§6.7), with the URLSession transport; OpenAPIRuntime decodes SSE into the generated payload types. Generated code is not committed. Reason: the types cannot drift from the contract.
+- **macOS 27 deployment target**, the current release.
+- **Swift 6 language mode, complete strict concurrency, warnings as errors.**
+- **`swift format`** with a committed config, for formatting and lint. Reason: it ships with the toolchain; SwiftLint would be another dependency.
+- **Swift Testing** for tests.
+- **`@Observable`** for state, with no architecture framework.
 
 ## 11. Deviations from LearnHarness
 
@@ -195,12 +222,12 @@ SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", 
 
 1. This spec.
 2. `teaching-methodology.md` in this repo (§2).
-3. Spike: one session with one phase prompt, the `quiz` tool with confidence, the event stream, and a minimal SwiftUI window that shows streamed text and answers a quiz card. Checks the transcript-utils question in §6.2 and resume-mid-question in §6.6.
+3. Spike: one session with one phase prompt, the `quiz` tool with confidence, the event stream, and a minimal SwiftUI window that shows streamed text and answers a quiz card. Checks the transcript-utils question in §6.2 and resume-mid-question in §6.6. It also checks two tooling risks, the ones most likely to force a different choice: the OpenAPI pipeline, including SSE decoding through the generated Swift client and OpenAPIRuntime, and the generator build plugin under `xcodebuild` without the Xcode GUI. Spike code is throwaway: it lives in a spike folder, and version 1 starts as new packages that copy from it only where it fits.
 4. Version 1 (§3) on the cache-stampede lab.
 
 ## 13. Open questions
 
 - Desktop shell: how the Node backend is launched and bundled with the SwiftUI app.
-- Event stream transport: Server-Sent Events or WebSocket.
 - How the frontend shows the plan (text list or diagram).
 - When to add a second provider per role (e.g. the practice checker on a different model).
+- Once version 1 development starts, consider `pi-lens` (`pi install npm:pi-lens`) for agent-side diagnostics (language-server diagnostics, linters and type checking as the agent edits). Ultracite's own agent hooks do not cover Pi.
