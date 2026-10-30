@@ -1,0 +1,204 @@
+# learning-harness: spec
+
+Status: draft, written 2026-10-30 from a design session. Nothing is built yet.
+
+## 1. Purpose
+
+A macOS app that runs hands-on learning labs with an agent tutor. The first use is preparing for senior and staff system-design interviews; the course can move to other goals later, so nothing in the app is interview-specific.
+
+The app holds the machinery: agent loop, tools, phases, prompts, UI. The course (specs, notes, the learner's lab code, session records) lives in a separate course repo that the app reads and writes (§5).
+
+## 2. Where the method comes from
+
+The teaching method is copied from LearnHarness (https://github.com/amosblomqvist/learnharness, AGPL-3.0; copying is fine, this is personal use). Read these before changing any prompt or phase:
+
+- `docs/teaching-methodology.md`: the theory (knowledge states, one reasoning step at a time, foundations, checks).
+- `src/agent/prompts/`: the phase prompts (`prober/`, `teacher/`, `practice/`, `shared/`) and `system-prompt.md`.
+- `docs/probe-teach-split.md`: one transcript, a separate agent per phase.
+- `docs/architecture.md` §5 (the turn), §5.1 (background jobs and result delivery).
+
+**The copy rule.** Copy LearnHarness as closely as possible. Deviate only where this app's setup forces it, and record each deviation and its reason in §11. Any other change waits for evidence from a lab's `notes.md`.
+
+This repo will hold its own `teaching-methodology.md`, started from theirs, with lab sections added (building, measured runs, who writes what) and each adaptation marked.
+
+## 3. Scope
+
+**Version 1:** one lab session, end to end, on an existing lab spec: goal check → probe → plan → teach (with predict/check and confidence) → build steps → measured runs and their checks. Plus one background job type: research.
+
+**Later, in rough order:** debrief; live practice; drill (spaced, blind-graded review); spec writing for new labs; course catalog and re-check across labs; Claude subscription through the Claude Code CLI; knowledge graph; dictation; interactive demos.
+
+## 4. The lab session
+
+One session works on one lab. Phases run in this order; each has its own system prompt and tool set (§6.2).
+
+### 4.1 Goal check
+
+Before the probe, the agent checks the lab is still the best use of the learner's time for the current goal (technical interviews first). It reads the lab's spec, the course's study plan and catalog when present, and the evidence from earlier labs. It can propose:
+
+- trimming or refocusing this lab,
+- doing a different lab from the catalog first,
+- a lab not in the catalog, found by background research (§6.5), pitched in a few lines with sources.
+
+The learner decides. Course-level changes (catalog, study plan) are proposed, approved, then made by the agent.
+
+Source: LearnHarness's probe step 2 ("make the goal concrete"), extended to the course.
+
+### 4.2 Probe
+
+Follow `src/agent/prompts/prober/10-probe-doctrine.md`:
+
+- Work out the strands (topics the lab depends on) from the spec's Goal and Crux.
+- Before probing, read earlier labs' starting points and session records; skip strands already shown solid.
+- Bracket each strand one question at a time: find a floor (reliably right) and a ceiling (wrong or unknown). Enter near the top; jump up on confident right answers; narrow down on misses; dig into misconceptions.
+- Questions are graded: multiple choice with a confidence slider, or free recall (§7).
+- Conclude with `probe_done`: per strand, floor, ceiling, misconceptions, where to start.
+
+The result is written to the spec's `## Starting point` section (§5.2) so later sessions and labs can read it.
+
+### 4.3 Plan
+
+Follow `teacher/10-planning.md`. After the probe, the agent presents a short plan for this lab: which steps, what the probe let it skip or add, and why. The learner confirms before teaching starts. The plan is redrawn mid-lab when answers show it was wrong.
+
+### 4.4 Teach
+
+Follow `teacher/05-method.md`, `20-teaching.md`, `28-predictions.md`, `30-question-principles.md`: one reasoning step at a time, each as predict → teach (resolving the prediction) → check. A missed check is repaired before anything builds on it. This applies to every concept the agent teaches mid-lab, not only the Crux.
+
+### 4.5 Build steps
+
+The spec marks each piece of work "you write" or "agent writes" (§5.2). The rule behind the marks: the learner writes a piece when writing it teaches something (for cache-stampede: the queries, the cache read path, the stampede fix); the agent writes a piece when the learner's writing it teaches nothing (for cache-stampede: the Fastify server boilerplate, Compose services, seed SQL). Marks are revised at debriefs and evolve.
+
+On "you write" pieces, the agent helps by phase: hints, not code, for the lab's Crux; direct answers for tooling.
+
+### 4.6 Measured runs
+
+The learner runs lab commands (Podman, k6, psql) in their own terminal. The agent reads results from files the run writes (e.g. `results/*.json`) or from output the learner pastes.
+
+Before each run, the learner writes predictions in the spec's `## Predictions`: a number or yes/no, a confidence %, and a "because". The agent keeps its own expected numbers to itself until the prediction is written.
+
+After each run, the agent asks the learner to explain the gap between prediction and result, then asks one check question that applies the idea to a new case. Repairs happen in chat; nothing extra is written to the spec.
+
+### 4.7 Notes on the format
+
+When something about the lab format works, causes friction, is missing or is too much, the agent proposes a one-line note tagged `works`, `friction`, `missing` or `too much` for the lab's `notes.md`, and writes it after the learner approves. These notes are the evidence the copy rule (§2) requires before changing the method.
+
+## 5. The course repo
+
+### 5.1 Location and layout
+
+The course repo's path is configurable. Today it is `~/workspace/legacy-labs`, with one folder per lab at the root (`<lab-id>/spec.md`, `<lab-id>/notes.md`, plus the lab's code). A later restructure moves it to a `software-learning` repo with `labs/<id>/`, `course/` (study plan, catalog, topics) and `research/`. The app finds labs through one setting, the labs directory, so the move needs no code change.
+
+### 5.2 What the app reads and writes
+
+| File | Read | Written by |
+|---|---|---|
+| `<lab>/spec.md` Goal, Scope, Crux, Checks, Path | yes | course author |
+| `<lab>/spec.md` `## Who writes` | yes | course author; agent proposes changes at debrief |
+| `<lab>/spec.md` `## Starting point` | yes | agent, after the probe |
+| `<lab>/spec.md` `## Predictions`, `## Results`, `## Decisions` | yes | learner |
+| `<lab>/notes.md` | yes | agent, after learner approval (§4.7) |
+| `<lab>/sessions/<session-id>.json` | yes | app (§8) |
+| the lab's code | yes | learner or agent, per `## Who writes` |
+
+`## Who writes` is new. Until spec writing is an app feature, add it to a spec by hand.
+
+## 6. Backend
+
+### 6.1 Packages
+
+Node, TypeScript. Pi packages at one pinned version (currently 1.4.0):
+
+- `@earendil-works/pi-ai`: providers, model catalog, OAuth sign-in and refresh, a pluggable `CredentialStore`, retries (`retryAssistantCall`), overflow detection, transcript utils for mid-conversation system-prompt and tool changes, the faux provider for tests.
+- `@earendil-works/pi-agent-core`: the agent loop (`Agent`: `prompt`, `steer`, `followUp`, `abort`, events), `prepareRequest` (load the saved record before each request), `beforeToolCall`/`afterToolCall`, `finishTurn`.
+- From `@earendil-works/pi-coding-agent`, individual pieces only: `createBashToolDefinition` and the other tool factories with their `Operations` interfaces, `withFileMutationQueue`, truncation helpers, compaction helpers (`findCutPoint`, `shouldCompact`, `estimateTokens`). Not its `AgentSession`, session storage or resource loader.
+
+Possible later: `pi-codemode` (sandboxed tool scripts), `pi-mcp` (MCP client). Not used: `pi-tui`.
+
+### 6.2 Phases
+
+One transcript per session. Each turn, the backend builds the agent for the current phase from the saved record: that phase's system prompt and tool set, over the whole transcript. Phase transitions are events in the transcript (`probe_done` ends the probe; plan confirmation starts teaching), as in LearnHarness's `docs/probe-teach-split.md`.
+
+Spike check: confirm `pi-ai`'s transcript utils (`resolveTranscript`, `getToolStateChanges`, `getCurrentSystemPrompt`) carry system-prompt and tool changes across a phase switch on the providers in §6.4.
+
+Prompts are composed like LearnHarness's `src/agent/prompts/`: a shared base, numbered files per phase joined in order, and a shared appendix for tool mechanics. Tool descriptions say what a tool does; how to use it well lives in the prompts.
+
+### 6.3 Tools and the container
+
+The agent's command and file tools run inside a Podman container with the course repo mounted read-write and network on. Nothing else from the host is mounted. There are no per-file permission rules; add them only when a real problem shows up.
+
+Tool sets per phase follow LearnHarness, plus the file and command tools in phases that build. The learner's lab commands run on the host, in the learner's terminal, not through the agent.
+
+### 6.4 Models and credentials
+
+- Providers for version 1: OpenAI with Sign in with ChatGPT (`openai` provider, OAuth), or OpenCode Go (`opencode-go` provider, `OPENCODE_API_KEY`). Version 1 uses one provider for every role.
+- No Anthropic in version 1. Later: a Claude Code CLI provider, as in LearnHarness's `src/agent/claude-code/` (a `pi-ai` provider that drives the official `claude` CLI and exposes app tools over a local MCP bridge). Request reshaping that imitates Claude Code (as `@gotgenes/pi-anthropic-auth` does) is out.
+- The app has its own credential store and its own sign-in. It does not read or refresh Pi's `~/.pi/agent/auth.json`, because rotating refresh tokens shared between two programs can invalidate each other.
+
+### 6.5 Background jobs
+
+Version 1 has one job type: research. The agent dispatches a question, keeps teaching, and the brief (with sources) arrives later as a message in the session. Follow `teacher/40-jobs.md` for how the agent uses it and `docs/architecture.md` §5.1 for delivery: a finished job's result is saved as pending, then delivered into the session at the next safe point (no turn running, no question open), exactly once.
+
+Later job types reuse this: the blind practice-problem checker (§11), the drill grader.
+
+### 6.6 Turns, resume and compaction
+
+- One turn at a time per session; a second request while one runs is rejected or queued.
+- Question tools have no server-side execution, as in LearnHarness: the call ends the turn, the frontend shows the question, and the answer arrives as the next request. A question pending when the app restarts is still pending after restart.
+- Tool calls left hanging by a crash are closed with an "interrupted" result on the next load.
+- Compaction: Pi's cut-point logic from `pi-coding-agent`, with a teaching-oriented summary prompt, as LearnHarness does (`docs/compaction-accounting.md`).
+
+## 7. Questions and the learner's answers
+
+| Tool | Phase | Answer |
+|---|---|---|
+| `probe` / `quiz` | probe / teach | multiple choice, an automatic "I don't know", a confidence slider 0–100 (not on "I don't know"), an optional thinking field |
+| `recall` / `explain` | probe / teach | free text; the agent commits its full answer before the learner sees the question and grades against it |
+| `ask_user_question` | any | ungraded choice or free text, for decisions and preferences |
+| `probe_done` | probe | the strand assessment (§4.2) |
+| `plan` | teach | the lab plan (§4.3) |
+| `research` | any | dispatches a background job (§6.5) |
+
+Teach-phase questions carry `type` (`predict` or `check`) and the plan step they belong to. Predictions arrive open, before the teaching; checks arrive collapsed behind a "Check your understanding" control, after it. Reading confidence follows `shared/25-confidence.md` (a wrong answer at high confidence is the strongest signal of a misconception).
+
+## 8. Session records
+
+Each session is one JSON file in the lab's folder, `<lab>/sessions/<session-id>.json`, committed to the course repo. The format is designed for this app, not for compatibility with Pi's session files. It holds the transcript (pi-ai messages, including tool calls and results), phase events, the probe assessment, every question with the learner's answer, confidence and thinking, and pending job deliveries. Writes happen before the model stream starts, so a crash loses no learner input.
+
+## 9. Frontend–backend contract
+
+- HTTP for commands: create or open a session, send a message, answer a question, abort, sign in.
+- One event stream per session (Server-Sent Events or WebSocket) carrying agent events, question calls, job status and delivered results.
+- The protocol is defined once in OpenAPI / JSON Schema. The backend's TypeBox schemas produce JSON Schema; Swift types are generated from the contract (e.g. `swift-openapi-generator`).
+- The backend listens on `127.0.0.1` only and requires a per-launch token.
+
+## 10. Frontend
+
+SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, mermaid, later interactive demos) renders in an embedded `WKWebView`. The desktop shell beyond that (how the backend is launched and bundled) is not decided.
+
+## 11. Deviations from LearnHarness
+
+| Deviation | Reason |
+|---|---|
+| Lab phases: build steps, measured runs, "who writes" marks | LearnHarness teaches concepts in conversation; labs build and measure things |
+| Goal check covers the whole course and can propose other labs | Learner's choice: the course should evolve, nothing set in stone |
+| Starting point written to the lab spec | No knowledge graph; later sessions need it on disk |
+| Run predictions with confidence % and a "because" | LearnHarness predictions are questions about the next idea, not measured outcomes; no direct counterpart |
+| Learner runs lab commands in their own terminal | Learner's choice: keep the learner's and the agent's contexts separate |
+| Agent tools run in a Podman container | Learner's choice, instead of per-command permission prompts |
+| SwiftUI frontend with a web view for content | Learner's choice; LearnHarness is Next.js + Electron |
+| Practice problems checked by a separate agent that sees only what the learner would know, not the model solution (later) | Learner's choice: a blind check of whether the problem is fair and requires the target idea; LearnHarness's practice agent checks its own problems |
+| Drill: spaced, blind-graded review kept beside live practice (later) | Existing course tool; LearnHarness has no spaced review |
+| No Anthropic in version 1 | Subscription access without imitating Claude Code needs the CLI bridge, which comes later |
+
+## 12. Build order
+
+1. This spec.
+2. `teaching-methodology.md` in this repo (§2).
+3. Spike: one session with one phase prompt, the `quiz` tool with confidence, the event stream, and a minimal SwiftUI window that shows streamed text and answers a quiz card. Checks the transcript-utils question in §6.2 and resume-mid-question in §6.6.
+4. Version 1 (§3) on the cache-stampede lab.
+
+## 13. Open questions
+
+- Desktop shell: how the Node backend is launched and bundled with the SwiftUI app.
+- Event stream transport: Server-Sent Events or WebSocket.
+- How the frontend shows the plan (text list or diagram).
+- When to add a second provider per role (e.g. the practice checker on a different model).
