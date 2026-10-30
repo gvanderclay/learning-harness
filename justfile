@@ -46,6 +46,8 @@ spike-app port="4317": spike-app-build
     #!/usr/bin/env bash
     set -euo pipefail
     token=$(openssl rand -hex 16)
+    # Records go to a throwaway labs folder unless LH_LABS_DIR points elsewhere.
+    export LH_LABS_DIR="${LH_LABS_DIR:-$PWD/.scratch/tmp/labs}"
     LH_TOKEN=$token LH_PORT={{port}} mise exec -- node spike/backend/src/main.ts &
     backend=$!
     trap 'kill $backend 2>/dev/null || true' EXIT
