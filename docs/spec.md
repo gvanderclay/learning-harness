@@ -156,7 +156,7 @@ Set up once at the repo root and kept for version 1. The spike's code is throwaw
 
 - **Node 24 LTS**, pinned in `mise.toml` and `engines`. The backend ships inside the app, so it runs on an LTS release.
 - **pnpm workspace.** Spike and version 1 packages (§6) share one workspace, so domain packages can be added without changing the repo's tooling.
-- **TypeScript run by Node's type stripping** (`erasableSyntaxOnly`), with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. Reason: no build step in development (a single esbuild bundle comes later, for shipping), and `verbatimModuleSyntax` requires type-only imports to use the `type` keyword, so Node can strip them.
+- **TypeScript run by Node's type stripping** (`erasableSyntaxOnly`), with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` and `allowImportingTsExtensions`. Reason: no build step in development (a single esbuild bundle comes later, for shipping); `verbatimModuleSyntax` requires type-only imports to use the `type` keyword, so Node can strip them, and `allowImportingTsExtensions` lets relative imports name the `.ts` file Node loads.
 - **Fastify** with `@fastify/type-provider-typebox` and `@fastify/swagger`. Reason: §9 needs TypeBox schemas turned into OpenAPI, and this combination does that.
 - **`typebox`** for schemas, the same package `pi-ai` uses. Reason: one schema library, not two.
 - **`node --test`**. Reason: built into Node; the faux provider covers offline tests.
