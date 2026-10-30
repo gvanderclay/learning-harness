@@ -4,11 +4,13 @@ import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify, { type FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import {
+  type AnswerRequest,
   type SendMessageRequest,
   type StreamEvent,
   sharedSchemas,
 } from "./schemas.ts";
 import { Session, type SessionOptions } from "./session.ts";
+import { isValidSessionId } from "./store.ts";
 
 export interface ServerOptions {
   session: SessionOptions;
@@ -17,7 +19,13 @@ export interface ServerOptions {
 
 const BEARER = "Bearer ";
 const ref = (id: string) => Type.Ref(id);
-const SessionParams = Type.Object({ sessionId: Type.String() });
+const SessionParams = Type.Object({
+  sessionId: Type.String({ pattern: "^[A-Za-z0-9_-]{1,100}$" }),
+});
+const QuestionParams = Type.Object({
+  sessionId: Type.String({ pattern: "^[A-Za-z0-9_-]{1,100}$" }),
+  toolCallId: Type.String(),
+});
 
 /** Builds the server and listens on 127.0.0.1 only. Port 0 picks a free port. */
 export async function startServer(
@@ -78,12 +86,16 @@ export async function buildServer(
   );
 
   const sessions = new Map<string, Session>();
-  const sessionFor = (id: string): Session => {
+  const sessionFor = async (id: string): Promise<Session> => {
+    if (!isValidSessionId(id)) {
+      throw new Error(`invalid session id: ${id}`);
+    }
     let session = sessions.get(id);
     if (!session) {
-      session = new Session(options.session);
+      session = new Session(id, options.session);
       sessions.set(id, session);
     }
+    await session.load();
     return session;
   };
 
@@ -102,12 +114,52 @@ export async function buildServer(
       },
     },
     async (request, reply) => {
-      const session = sessionFor(request.params.sessionId);
+      const session = await sessionFor(request.params.sessionId);
       if (session.busy) {
         return reply.code(409).send({ error: "a turn is already running" });
       }
+      if (session.pendingQuestions().length > 0) {
+        return reply
+          .code(409)
+          .send({ error: "answer the open question first" });
+      }
       session.send((request.body as SendMessageRequest).text);
       return reply.code(202).send({ accepted: true });
+    }
+  );
+
+  app.post(
+    "/sessions/:sessionId/questions/:toolCallId/answer",
+    {
+      schema: {
+        body: ref("AnswerRequest"),
+        description:
+          "Answers an open quiz. The answer is saved to the session record, then sent on as the quiz call's tool result, which starts the next turn.",
+        operationId: "answerQuestion",
+        params: QuestionParams,
+        response: {
+          200: ref("AnswerResult"),
+          400: ref("ErrorBody"),
+          401: ref("ErrorBody"),
+          404: ref("ErrorBody"),
+          409: ref("ErrorBody"),
+        },
+      },
+    },
+    async (request, reply) => {
+      const session = await sessionFor(request.params.sessionId);
+      const outcome = await session.answer(
+        request.params.toolCallId,
+        request.body as AnswerRequest
+      );
+      if (outcome.status !== 200) {
+        return reply.code(outcome.status).send({ error: outcome.error });
+      }
+      return reply.code(200).send({
+        correct: outcome.answer.correct,
+        correctValues: outcome.question.correctValues,
+        explanation: outcome.question.explanation,
+      });
     }
   );
 
@@ -128,8 +180,8 @@ export async function buildServer(
         },
       },
     },
-    (request, reply) => {
-      const session = sessionFor(request.params.sessionId);
+    async (request, reply) => {
+      const session = await sessionFor(request.params.sessionId);
       reply.hijack();
       reply.raw.writeHead(200, {
         "cache-control": "no-cache",
@@ -143,6 +195,12 @@ export async function buildServer(
         );
       };
       session.events.on("event", listener);
+      // A question still open (from an earlier connection or run) is sent again.
+      if (!session.busy) {
+        for (const question of session.pendingQuestions()) {
+          listener(Session.questionEvent(question));
+        }
+      }
       request.raw.on("close", () => {
         session.events.off("event", listener);
       });

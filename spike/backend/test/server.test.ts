@@ -1,22 +1,29 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import type { FastifyInstance } from "fastify";
 import type { StreamEvent } from "../src/schemas.ts";
 import { startServer } from "../src/server.ts";
+import { SessionStore } from "../src/store.ts";
 
 const token = "test-token";
 const reply =
   "The faux provider streams this reply in several small text deltas.";
 let app: FastifyInstance;
 let base: string;
+let labsDir: string;
 
 before(async () => {
+  labsDir = await mkdtemp(join(tmpdir(), "lh-spike-server-"));
   app = await startServer({
     port: 0,
     session: {
       replies: () => fauxAssistantMessage(reply),
+      store: new SessionStore(labsDir, "lab"),
       tokensPerSecond: 200,
     },
     token,
@@ -24,7 +31,10 @@ before(async () => {
   const address = app.server.address() as AddressInfo;
   base = `http://127.0.0.1:${address.port}`;
 });
-after(() => app.close());
+after(async () => {
+  await app.close();
+  await rm(labsDir, { force: true, recursive: true });
+});
 
 const auth = { authorization: `Bearer ${token}` };
 const send = (

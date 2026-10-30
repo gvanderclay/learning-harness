@@ -1,10 +1,15 @@
 import { buildServer } from "./server.ts";
-import { echoReplies } from "./session.ts";
+import { teachReplies } from "./session.ts";
+import { SessionStore } from "./store.ts";
 
 /** The OpenAPI document as committed: stable key order, two-space indent, trailing newline. */
 export async function generateOpenApi(): Promise<string> {
   const app = await buildServer({
-    session: { replies: echoReplies },
+    // No request is served, so the store is never read or written.
+    session: {
+      replies: teachReplies,
+      store: new SessionStore("/nonexistent", "none"),
+    },
     token: "unused",
   });
   await app.ready();

@@ -37,9 +37,61 @@ export const MessageEndEvent = Type.Object(
   { $id: "MessageEndEvent" }
 );
 
+export const AgentStartEvent = Type.Object(
+  { type: Type.Literal("agent_start") },
+  { $id: "AgentStartEvent" }
+);
+
 export const AgentEndEvent = Type.Object(
   { type: Type.Literal("agent_end") },
   { $id: "AgentEndEvent" }
+);
+
+export const QuizOption = Type.Object(
+  { label: Type.String(), value: Type.String() },
+  { $id: "QuizOption" }
+);
+
+/** A quiz the agent asked; the turn has ended. Carries no correct answer or explanation. */
+export const QuestionEvent = Type.Object(
+  {
+    details: Type.Optional(Type.String()),
+    multiSelect: Type.Boolean(),
+    options: Type.Array(
+      Type.Unsafe<Static<typeof QuizOption>>({ $ref: "QuizOption" })
+    ),
+    question: Type.String(),
+    // One string enum, not a union of literals, so Swift gets an enum.
+    questionType: Type.Unsafe<"predict" | "check">({
+      enum: ["predict", "check"],
+      type: "string",
+    }),
+    toolCallId: Type.String(),
+    type: Type.Literal("question"),
+  },
+  { $id: "QuestionEvent" }
+);
+export type QuestionEvent = Static<typeof QuestionEvent>;
+
+export const AnswerRequest = Type.Object(
+  {
+    confidence: Type.Optional(Type.Integer({ maximum: 100, minimum: 0 })),
+    dontKnow: Type.Boolean(),
+    thinking: Type.Optional(Type.String()),
+    values: Type.Array(Type.String()),
+  },
+  { $id: "AnswerRequest", additionalProperties: false }
+);
+export type AnswerRequest = Static<typeof AnswerRequest>;
+
+/** The graded answer, returned once it is saved; the card reveals it. */
+export const AnswerResult = Type.Object(
+  {
+    correct: Type.Boolean(),
+    correctValues: Type.Array(Type.String()),
+    explanation: Type.String(),
+  },
+  { $id: "AnswerResult" }
 );
 
 export const ErrorEvent = Type.Object(
@@ -53,13 +105,17 @@ export const ErrorEvent = Type.Object(
 export type StreamEvent =
   | Static<typeof TextDeltaEvent>
   | Static<typeof MessageEndEvent>
+  | Static<typeof AgentStartEvent>
   | Static<typeof AgentEndEvent>
-  | Static<typeof ErrorEvent>;
+  | Static<typeof ErrorEvent>
+  | QuestionEvent;
 
 const variants = {
   agent_end: "AgentEndEvent",
+  agent_start: "AgentStartEvent",
   error: "ErrorEvent",
   message_end: "MessageEndEvent",
+  question: "QuestionEvent",
   text_delta: "TextDeltaEvent",
 } as const;
 
@@ -86,7 +142,12 @@ export const sharedSchemas = [
   ErrorBody,
   TextDeltaEvent,
   MessageEndEvent,
+  AgentStartEvent,
   AgentEndEvent,
   ErrorEvent,
+  QuizOption,
+  QuestionEvent,
+  AnswerRequest,
+  AnswerResult,
   StreamEventSchema,
 ];

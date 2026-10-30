@@ -35,7 +35,8 @@ spike-app-build: spike-xcodeproj
     cd spike/app && xcodebuild -project LearningHarnessSpike.xcodeproj -scheme SpikeApp -configuration Debug -derivedDataPath .build/xcode -destination platform=macOS -skipPackagePluginValidation -quiet build
 
 # Build, start the backend on 127.0.0.1 with a fresh token, and run the app until it quits.
-# Extra env such as LH_AUTOSEND=hello LH_QUIT_AFTER_REPLY=1 is passed through.
+# The backend needs LH_LABS_DIR (records go to <LH_LABS_DIR>/<LH_LAB or cache-stampede>/sessions/).
+# Extra env such as LH_SESSION_ID, LH_AUTOSEND=hello, LH_AUTOANSWER=first and LH_QUIT_AFTER_REPLY=1 is passed through.
 spike-app port="4317": spike-app-build
     #!/usr/bin/env bash
     set -euo pipefail

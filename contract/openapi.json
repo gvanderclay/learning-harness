@@ -94,6 +94,20 @@
           }
         }
       },
+      "AgentStartEvent": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "agent_start"
+            ]
+          }
+        }
+      },
       "AgentEndEvent": {
         "type": "object",
         "required": [
@@ -126,12 +140,122 @@
           }
         }
       },
+      "QuizOption": {
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "QuestionEvent": {
+        "type": "object",
+        "required": [
+          "multiSelect",
+          "options",
+          "question",
+          "questionType",
+          "toolCallId",
+          "type"
+        ],
+        "properties": {
+          "details": {
+            "type": "string"
+          },
+          "multiSelect": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuizOption"
+            }
+          },
+          "question": {
+            "type": "string"
+          },
+          "questionType": {
+            "enum": [
+              "predict",
+              "check"
+            ],
+            "type": "string"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "question"
+            ]
+          }
+        }
+      },
+      "AnswerRequest": {
+        "type": "object",
+        "required": [
+          "dontKnow",
+          "values"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "dontKnow": {
+            "type": "boolean"
+          },
+          "thinking": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnswerResult": {
+        "type": "object",
+        "required": [
+          "correct",
+          "correctValues",
+          "explanation"
+        ],
+        "properties": {
+          "correct": {
+            "type": "boolean"
+          },
+          "correctValues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "explanation": {
+            "type": "string"
+          }
+        }
+      },
       "StreamEvent": {
         "discriminator": {
           "mapping": {
             "agent_end": "#/components/schemas/AgentEndEvent",
+            "agent_start": "#/components/schemas/AgentStartEvent",
             "error": "#/components/schemas/ErrorEvent",
             "message_end": "#/components/schemas/MessageEndEvent",
+            "question": "#/components/schemas/QuestionEvent",
             "text_delta": "#/components/schemas/TextDeltaEvent"
           },
           "propertyName": "type"
@@ -141,10 +265,16 @@
             "$ref": "#/components/schemas/AgentEndEvent"
           },
           {
+            "$ref": "#/components/schemas/AgentStartEvent"
+          },
+          {
             "$ref": "#/components/schemas/ErrorEvent"
           },
           {
             "$ref": "#/components/schemas/MessageEndEvent"
+          },
+          {
+            "$ref": "#/components/schemas/QuestionEvent"
           },
           {
             "$ref": "#/components/schemas/TextDeltaEvent"
@@ -197,7 +327,8 @@
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,100}$"
             },
             "in": "path",
             "name": "sessionId",
@@ -238,13 +369,101 @@
         }
       }
     },
+    "/sessions/{sessionId}/questions/{toolCallId}/answer": {
+      "post": {
+        "operationId": "answerQuestion",
+        "description": "Answers an open quiz. The answer is saved to the session record, then sent on as the quiz call's tool result, which starts the next turn.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,100}$"
+            },
+            "in": "path",
+            "name": "sessionId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "toolCallId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sessions/{sessionId}/events": {
       "get": {
         "operationId": "streamEvents",
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,100}$"
             },
             "in": "path",
             "name": "sessionId",

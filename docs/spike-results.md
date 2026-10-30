@@ -56,3 +56,47 @@ Versions: macOS 27.0.1, Xcode 27.2, Swift 6.4.2, XcodeGen 2.46.0, swift-openapi-
 - `treatAllWarnings(as: .error)` (tools 6.2) is on for SpikeKit and its tests, not on the generated SpikeAPI target. The app target sets `SWIFT_TREAT_WARNINGS_AS_ERRORS` and complete strict concurrency.
 - Swift Testing's banner says "Target Platform: arm64e-apple-macos14.0" although the package targets macOS 27. This looks cosmetic and was not investigated.
 - `xcodebuild` prints CoreSimulator "out of date" noise. It does not affect macOS builds.
+
+## 05: quiz card
+
+Evidence: `spike/backend/test/quiz.test.ts` (faux provider, real Fastify server, temp labs directory in the OS tmpdir), the Swift Testing tests in `ChatModelTests.swift`, and two smoke runs of the built app against the real backend (`LH_AUTOSEND=hello LH_AUTOANSWER=first|dontknow LH_QUIT_AFTER_REPLY=1 just spike-app`, records under `.scratch/tmp/labs`). `just check` exits 0. Nothing was written to the course repo.
+
+**Prompt.** `spike/backend/prompts/` holds verbatim copies from LearnHarness commit dc4c398, with the AGPL-3.0 notice in `prompts/README.md`. Copied: `system-prompt.md`, which is the teacher's shared base in `src/agent/prompt-segments.ts` though the ticket did not list it; all of `shared/`; and `teacher/` 05, 20, 28 and 30. Omitted: `teacher/10-planning.md` (`plan_init`, `nodeId`), `40-jobs.md` (`research`, `pdf`) and `50-demos.md` (`demo`, `visual`), because the spike has none of those tools. The leading system message is `{content: base, sections: {phase, shared}}`, each section prefixed with `---\n\n`. pi-ai renders content then sections joined with `\n\n`, so the result equals LearnHarness's base → `teacher/` → `shared/` composition byte for byte (tested). The names `phase` < `shared` survive alphabetical key sorting. The copied text still names tools the spike lacks: `ask_user_question`, `explain`, `find`/`ls`/`grep`/`read`, `thinkingWhileReading`, and the plan map. Tickets 07 and 08 should watch whether a real model calls them.
+
+**Quiz.** `spike/backend/src/quiz.ts` copies the teach quiz from `src/core/question-core.ts` and `src/agent/tools.ts`: the schema (`type` first, `explanation` before `correctAnswer`), the descriptions and example, `quizInputProblems` (an ungradeable quiz returns an error and the model retries in the same turn; tested), seeded shuffling, `parseOptionsIfString` shared by execution and by reading the record (Pi saves the raw arguments; tested with string-encoded options), the confidence stops 0/30/50/70/90/100, and `compactAnswerForModel` as the result the model reads. The card in `QuizCard.swift` and `QuizCardView.swift`:
+
+- "I don't know" hides the slider and sends no confidence.
+- Predictions arrive open; checks arrive behind "Check your understanding".
+- The explanation sits behind a collapsed "Why" on every answered card (`components/answered-card.tsx`).
+- Every answer control is frozen while the answer is being sent and after grading. The model's setters ignore changes too (tested with a suspended response).
+
+**Ending the turn: `finishTurn`.** From `pi-agent-core/dist/agent-loop.js`, read in full:
+
+- The loop creates a tool result for every call, whether it was executed, blocked, unknown or invalid. Neither hook avoids that, so "no server-side execution" means the result never reaches the record.
+- `beforeToolCall` `{block: true}` skips `execute` but adds an `isError` result that looks like a real failure. It ends the run only if every result in the batch has `terminate`.
+- `finishTurn` `{action: "end"}` runs after all results are attached and ends the run before steering or follow-up polling, for any batch.
+
+Used, as in LearnHarness's `makeQuestionStopper`: `finishTurn` ends the run when every quiz call resolved cleanly. `execute` only validates and returns a placeholder (`questionResult`), and the record listener drops the placeholder (`persistTurn`). With `finishTurn` disabled the quiz test did not finish. An offline test with a quiz beside another tool call ends after one request.
+
+**Record and stream.**
+
+- Every message is written to `<LH_LABS_DIR>/<LH_LAB>/sessions/<id>.json` at its `message_end`. `Agent` awaits its listeners, so the learner's message is on disk before the model stream starts.
+- The record ends at the unanswered quiz call, and a `questions` entry holds the pending question.
+- The answer endpoint (`POST /sessions/{sessionId}/questions/{toolCallId}/answer`) saves the graded answer and its tool result, then calls `continue()` on an agent rebuilt from the record. The tests read the file from inside the next faux response.
+- A1 rules hold: the first `prompt()` gets the sections-only phase message with `agent.state.tools` set, and reload refuses a record whose declared tools differ from the executable ones.
+- A session's first load is single-flight. Overlapping first requests on a slow store load once, answer 202/409, and lose no message (tested).
+- The stream carries `agent_start`, deltas, `message_end`, `question` and `agent_end`. `question` and `agent_end` are sent after the run has settled, so an answer cannot race it.
+- The app's turn state follows `agent_start` and `agent_end` only, never the HTTP responses (tested with an answer response delayed past the next turn).
+- An open question is sent again when the stream connects. This was not asked for; it is half of ticket 06's B1. It was tested across a clean server restart, not a crash.
+
+**Spike limitations vs LearnHarness.** Each one is a spike shortcut, and version 1 restores LearnHarness behaviour unless a reason is given.
+
+- **No `nodeId` and no plan step on questions.** The spike has no plan phase or plan map to validate against. Version 1 restores it.
+- **No thinking-while-reading channel** (`readingThinking` / `thinkingWhileReading` on check answers). Kept the card minimal. Version 1 restores it.
+- **No skipped (dismissed) answer path.** The spike has no abort. Version 1 restores it.
+- **Partial argument repair.** Only string-encoded `options` is parsed. LearnHarness's `healToolRecord` / `prepareQuestionArguments` and `stripModelValueDebris` were not read in full or copied. Version 1 restores them.
+- **Plain `Text` instead of markdown and LaTeX** in questions, options and explanations. The web view for lesson content (spec §10) is out of the spike's scope. Version 1 restores rendering.
+- **Answer validation stricter than `buildAnswer`.** The endpoint returns 400 for an unknown option value, for an answer without confidence, for options or confidence on "I don't know", and for several values on a single-select question. LearnHarness ignores unknown values and drops confidence on "I don't know". Strict validation caught client bugs early. Version 1 restores LearnHarness's lenient handling unless the strict form proves useful; decide then.
+- **`terminate: true` left off the placeholder result.** This keeps `finishTurn` the only mechanism, so tests exercise it. Version 1 can restore it as LearnHarness's belt-and-braces; it changes nothing observable.
+
+**Not verified:** the window was not inspected. Layout, slider, "I don't know" hiding the slider, the collapsed check, "Why" and the frozen controls are covered only by model tests and smoke-run logs. The faux model streams the quiz arguments at 20 tokens/s, so about 6 s pass with nothing shown before the card; LearnHarness shows "Writing a question…". Restart was tested as a clean restart, not a crash (ticket 06). The course repo's `cache-stampede/` has no `sessions/` folder yet; the store creates it on first write. Failed or aborted assistant messages are saved to the record as they are.
