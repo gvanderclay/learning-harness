@@ -1,5 +1,129 @@
 # Spike results
 
+Status: the spike (tickets 01–08) is finished. This file feeds the decisions about version 1: read "Verdicts and proposals" first; the per-ticket sections after it are the evidence. Nothing proposed here is in `docs/spec.md` yet.
+
+## Verdicts and proposals
+
+### Verdicts
+
+| Check or risk | Verdict | Evidence |
+|---|---|---|
+| A1: phase switch offline | **Pass**, with the mechanism refined: phase prompt as a named section, never `content`; switch by setting `agent.state.tools` and prompting with a sections-only system message | "A1: offline phase switch" |
+| A2: phase switch, `openai` | **Pass** on every criterion (6 runs) | "A2", Verdicts table |
+| A2: phase switch, `opencode-go` | **Pass** on every criterion except one: follows only the new section **23/24** (one ALPHAMARK reply on a crash-repaired record) | "A2", Verdicts table |
+| A2: removed tool cannot be called | **Pass in behaviour, not by mechanism**: no run called it, but it stays declared on the wire; only a developer-text note withdraws it | "A2", What this means for the design |
+| B1: question pending across SIGKILL | **Pass** | "06", B1 |
+| B2: hanging tool call closed on reload | **Pass** (persisted `isError: true` interrupted result) | "06", B2 and "Repair on load" |
+| B3: learner message survives a mid-stream kill | **Pass**; the partial assistant reply is lost and nothing continues the turn | "06", B3 |
+| B4: concurrent message refused | **Pass** (409) | "06", B4 |
+| Manual resume | **Pass** by the user's hand check: the card returns and answering continues; the earlier conversation does not return | "Hand checks of the window", "06" Manual |
+| Real providers, sign-in and refresh (07) | **Pass**: ChatGPT OAuth sign-in and a real refresh with rotated token persisted; both providers ran the quiz flow in the built app | "07: real providers" |
+| Tooling: type stripping through pnpm symlinks | **Works** without a build | "Repository tooling" |
+| Tooling: Biome promise rules | **Works** for `noFloatingPromises` (reported, fails the gate outside `spike/`); `noMisusedPromises` is enabled but was not seen firing | "Repository tooling" |
+| Tooling: SSE via the generated client and OpenAPIRuntime | **Works**: offline with chunk-split events, live with incremental delivery over URLSession | "04", Risk 1 |
+| Tooling: generator plugin under `xcodebuild` | **Works only with `-skipPackagePluginValidation`**; re-runs when the contract changes | "04", Risk 2 |
+
+A2's sample is small (6 runs per provider, 24 correlated replies) and used probe prompts, not the teaching prompts. It shows the design works on both providers; it does not show phase obedience is reliable.
+
+### Proposed spec changes
+
+Proposals only; `docs/spec.md` is unchanged. Each item marked **Decision for the user** needs the user's choice before it goes into the spec. The rest follow from the evidence and need only approval.
+
+**§6 and §6.1 (packages).**
+- Replace "boundaries are decided after the spike" with the package list in "Proposed version 1 packages" below, once the user settles its open choices.
+
+**§6.2 Phases.**
+- Replace the "Spike check" paragraph with the mechanism as built and tested (A1, A2, 05):
+  - The leading system message is `{content: <shared base>, sections: {phase: <phase prompt>, shared: <shared appendix>}}`. pi-ai renders this byte for byte like LearnHarness's base → phase → shared composition (05, Prompt).
+  - A switch sets `agent.state.tools` to the new phase's tools, then calls `prompt()` with a system message `{content: "", sections: {phase: <new prompt>}}` and the user message. pi-agent-core computes `toolsAdded`/`toolsRemoved` and stores them on that message, which is the phase event in the transcript. Reason: later `content` is appended, so a phase prompt there would accumulate; `sections` replace by name (`pi-ai/dist/utils/transcript.js`).
+  - On reload, resolve `getCurrentTools(record)` against the executable tools by name and `declarationsEqual`, and refuse a record that does not match. Reason: a mismatch makes pi-agent-core send an extra fix-up message (A1, source inspection).
+- State that a removed tool is withdrawn by instruction, not by the wire: on the Responses API it stays declared (`additional_tools` only accumulate) and pi-ai adds the text "The following tools are no longer available. Do not call them". If the model calls it anyway, pi-agent-core's `prepareToolCall` returns `Tool <name> not found` because it is missing from `agent.state.tools`. Version 1 should add an offline test of that fallback, since no live run triggered it (A2).
+- **Decision for the user: mid-conversation switch or one leading prompt.** LearnHarness uses one fresh leading system prompt per turn: it rebuilds the prober or teacher over the saved conversation with that agent's composed prompt (`initialState.systemPrompt`) and current tools, filters system messages out of its persisted record, and turns its handoff marker into a user-role message, not a prompt update (`src/agent/prompt-segments.ts`, `src/agent/teacher-agent.ts` `composeInstructions`/`baseAgentOptions`, `src/server/chat-handler.ts` 391–505, `src/server/pi/ui-stream.ts` `settleWith`, `src/core/native-messages.ts` `newHandoffMessage`/`toLlmMessages`; checked by the 09 review). The design session's persisted mid-conversation section update is therefore a deviation. Under spec §2 version 1 copies LearnHarness unless this app's setup forces the difference; keeping the update needs a §11 row with that reason. The spike showed the update works, not that it is necessary. If version 1 copies LearnHarness, A1 showed pi-ai can also collapse a transcript to one leading message holding the current prompt and tools.
+- **Decision for the user: is 23/24 good enough?** The one lapse came on a crash-repaired record that had no BETA-phase reply after the switch. Options: accept and watch for it in lab `notes.md`; or rerun A2 (`just check-live`) with the real probe and teach prompts and more runs before version 1 relies on phase obedience.
+
+**§6.4 Models and credentials.**
+- Add an environment boundary. pi-ai's `getProviderEnvValue` (`utils/provider-env.js`) reads `env?.[name] || process.env[name]`, so an injected environment is an overlay, not isolation: `PI_CACHE_RETENTION=long` from the shell put `prompt_cache_retention: "24h"` on OpenCode requests (A2). Version 1 sets every request setting explicitly, `cacheRetention` at least, and runs the backend with an allow-listed environment. **Decision for the user:** who builds that environment ties to the open desktop-shell question (§13); the allow-list itself is needed either way.
+- Record the auth rules the spike ran on: `openai` only through the app's own OAuth store, never an ambient OpenAI key; OpenCode Go only through `OPENCODE_API_KEY`; the injected auth context reports no files (07).
+- **Decision for the user: where credentials live.** The spike stores them in plaintext (mode 0600) under `.scratch/` with a mkdir lock (07), which it calls spike-only. Version 1 needs a location, for example the macOS Keychain or a 0600 file under Application Support.
+- **Decision for the user: request defaults.** The spike runs thinking off and caps output at 2048 tokens; the spec fixes neither. The ChatGPT sign-in path drops `max_output_tokens` and `prompt_cache_retention` anyway (`isChatGPTSignIn`, A2). Choose a thinking level per phase.
+- Note the fixed OAuth callback port 1455: sign-in fails while another program holds it (07).
+
+**§6.6 Turns, resume and compaction.**
+- "Rejected or queued" becomes "rejected with 409": the spike rejects a message during a turn and a message right after an answer is accepted (B4, B1), and the app follows turn state from `agent_start`/`agent_end` only (05).
+- Name the question mechanism: `finishTurn` returns `{action: "end"}` when the batch contains a question call and every question call resolved without an error (invalid question arguments return an error and the model retries within the same turn); `execute` returns a placeholder that is never written to the record; the record ends at the unanswered call plus a `questions` entry (05). This is LearnHarness's `makeQuestionStopper`.
+- Spell out the repair rules from `spike/backend/src/recovery.ts`: skip calls of assistant messages that ended in `error` or `aborted` (pi-ai drops them from the wire); match results to calls within the owning batch, never by a global id set; pose a question call with no entry again only if it is the record's last message, not a `"length"` stop, and validates as execution would; close everything else as interrupted (06).
+- Add what version 1 must resolve (06, "For ticket 09"):
+  - History on reconnect: after a restart the app shows only the re-sent card. Add a history endpoint or replay on connect (§9).
+  - Continuation after a crash: when the record ends at an answered `toolResult` or at the learner's message, nothing runs the model. **Decision for the user:** the spike's report proposes offering the learner a "continue" action rather than re-running silently, since an interrupted turn's side effects are unknown.
+  - **Decision for the user: partial replies.** Messages are saved at `message_end`, so a mid-stream kill loses the partial assistant reply (B3). Accept, or save partials as aborted messages.
+  - Bounded cleanup of stale `<id>.json.<pid>.tmp` files a kill during save leaves.
+- Two learner messages in a row need no merging: both providers accepted them (A2 step 5).
+
+**§7 Questions.** Version 1 restores the LearnHarness behaviour the spike cut ("05", Spike limitations vs LearnHarness): `nodeId`/plan step on questions; the thinking-while-reading channel on checks; the skipped (dismissed) answer path; full argument repair (`healToolRecord`, `prepareQuestionArguments`, `stripModelValueDebris`, not yet read); markdown and LaTeX in questions, options and explanations; `terminate: true` on the placeholder. Also show a "Writing a question…" indicator while the question's arguments stream, as LearnHarness does; the faux model leaves about 6 s of nothing before the card (05), so the event stream needs a tool-call-start event.
+- Answer validation: version 1 defaults to LearnHarness's lenient handling under §2 (the spike returned 400 for unknown option values, missing confidence, and confidence or options on "I don't know"; LearnHarness ignores or drops them). Keeping the spike's strict handling is a proposed deviation: "caught client bugs early" is useful spike evidence but does not show this app's setup forces the difference, so it would need an eligible reason and a §11 row (05).
+
+**§8 Session records.** State the write mechanism: every message is saved at its `message_end` by atomic rename, and `Agent` awaits its listeners, so the learner's message is on disk before the model stream starts (05, B3). Failed and aborted assistant messages are saved as they are; pi-ai drops them from the wire.
+
+**§9 Contract.** Record what worked: TypeBox schemas registered by `$id`, the stream event as a `oneOf` with a `discriminator` on `type` written with `Type.Unsafe`, Bearer per-launch token, `GET /health` as readiness probe. Event order: `question` and `agent_end` are sent after the run settles, so an answer cannot race it; an open question is re-sent when the stream connects (04, 05, B1). Add SSE keep-alive comments: the app raised URLSession's request timeout to 24 h because the backend sends none, and an idle stream past 60 s was never tested (04).
+
+**§10 Frontend.** `xcodebuild` runs with `-skipPackagePluginValidation`; the contract reaches the Swift package through a committed symlink; warnings-as-errors applies to authored targets, not the generated one (04).
+
+**§6.7 Backend tooling.** `just check` also runs `swift test`, `swift format lint --strict` and the app build, which catches app-target errors `swift test` never compiles (04). The root `types.d.ts` goes once the first version 1 package exists.
+
+**§11 Deviations.** Add the row 06 proposed:
+
+| Deviation | Reason |
+|---|---|
+| Tool calls a crash leaves hanging are closed at load time with a persisted `isError: true` "interrupted" result (non-question tools; an open question stays pending) | LearnHarness adds an `isError: false` result worded for questions only when sending to the model, and never stores it. A stored result keeps the record honest and durable, and LearnHarness's text fits only questions |
+
+Possibly add rows for the mid-conversation phase switch and strict answer validation, depending on the decisions above.
+
+**§12 and §13.** Mark step 3 done with a pointer to this file. Add to §13: credential storage location, the environment allow-list owner, and the history-on-reconnect design.
+
+### Proposed version 1 packages
+
+Each backend package is a pnpm workspace package under `packages/`; its pure core does no I/O and is tested with `node --test` and the faux provider. The spike put everything in one backend package and one `SpikeKit` target; the cuts below follow the seams its files already had.
+
+**Backend**
+
+1. **`questions`.** Pure core: question tool schemas and descriptions, input checks (`quizInputProblems`), argument repair (`parseOptionsIfString`), seeded shuffling, grading, the model-facing answer (`answerForModel`) and building a question entry from a raw call (`questionFromCall`). Shell: only the `AgentTool` wrappers. Evidence: `spike/backend/src/quiz.ts` is almost all pure functions with their own tests; `recovery.ts` and `session.ts` both need `questionFromCall`, so it belongs here, not in either. Version 1 adds `probe`, `recall`, `explain`, `ask_user_question`.
+2. **`record`.** Pure core: the session record types, repair on load (`recoverRecord`) and record invariants (each call has one result in its own batch). Shell: the atomic file store, tmp cleanup. Evidence: `recovery.ts` is a pure, idempotent function tested without a server; `store.ts` is the only file that touches disk for records. Seam: repair asks `questions` which tools are question tools instead of importing the quiz directly, as `recovery.ts` does now.
+3. **`phases`.** Pure core: prompt composition (into `content` + `sections`, or one leading prompt per turn, depending on the decision in §6.2 above), each phase's tool set, the current phase from the record (`probe_done`, plan confirmation), building the switch message if version 1 keeps it, and checking saved declarations against executable tools. Shell: reading prompt files. Evidence: `prompts.ts` (byte-identical composition test), A1's switch test, the declaration check in `Session.buildAgent`, and A2's switch.
+4. **`models`.** Pure core: provider and model selection, the environment allow-list, explicit request options (`cacheRetention`, output cap, thinking). Shell: the credential store, sign-in, `createModels` wiring. Evidence: `credentials.ts`, `providers.ts`, `scripts/login.ts`; 07's tests already drive it with an injected environment; A2 found the environment leak this package must close.
+5. **`session`.** Pure core: the turn state machine (idle, running, awaiting answer; which commands get 202, 400, 404 or 409) and the mapping from agent events to stream events, including their order. Shell: building the `Agent` per turn from the record, `finishTurn`, saving at `message_end`, single-flight load. In version 1 it also delivers research results at safe points (§6.5). Evidence: `session.ts` mixes these today; B1, B4 and 05's ordering tests pin the rules the pure core would own.
+6. **`server`.** Pure core: the TypeBox contract schemas, importable without Fastify. Shell: Fastify routes, Bearer auth, SSE, OpenAPI generation and the drift check. Evidence: `schemas.ts` is already pure; `server.ts`, `openapi.ts` and `scripts/contract.ts` are the I/O around it.
+
+Version 1 also needs container tools, research jobs, course-repo access and compaction (§§3, 5, 6.3, 6.5–6.6). The spike supplies no evidence for their package boundaries; design those during version 1 implementation. Candidate additional packages: `course` (lab spec and notes), `workspace` (container tools), `jobs`.
+
+**SwiftPM targets**
+
+1. **`API`**: generated from the contract by the plugin; nothing hand-written. Evidence: `SpikeAPI` works as its own target with warnings-as-errors off.
+2. **`Connection`**: URLSession transport, Bearer middleware, timeouts, readiness. Evidence: `Backend.swift`, `BearerAuth.swift`.
+3. **`Session`**: the `@Observable` session model. Pure core: applying stream events to entries and turn state (`ChatModel.apply`), tested over a scripted `ClientTransport` (04, 05). Evidence: `ChatModel.swift`, `ChatModelTests.swift`.
+4. **`Questions`**: card state (selection, "I don't know" hides confidence, frozen while sending and after grading) as the pure core, plus its views. Evidence: `QuizCard.swift` (state) is already separate from `QuizCardView.swift` (view).
+5. The app target stays thin (`SpikeApp.swift`): window, launch and smoke-run hooks.
+
+**Open choices for the user**
+- Merge `phases` into `session` at first, since only `session` uses it, or keep it separate so prompt and tool-set changes are tested on their own.
+- Split Swift targets per domain with views inside (as above) or split views into one `UI` target over model targets.
+- Whether the contract schemas live in `server` or in their own `contract` package next to `contract/openapi.json`.
+
+### Claims still unverified
+
+- **Phase obedience at scale**: real probe and teach prompts, longer transcripts, other models, more runs (A2).
+- **The removed-tool fallback**: `prepareToolCall`'s `Tool not found` was never triggered live, and whether a provider would accept a call to a tool removed only by text is untested; a dangling call of a removed tool was not tested (A2).
+- **Prompt caching**: no request read from the cache; the reason (perhaps prompts below a threshold) is a guess (A2).
+- **Continuation after a crash** that left a saved answer or a learner message at the end of the record: not implemented, so no real provider has run it. A2 did show both providers accept a repaired record and two user messages in a row.
+- **Crash during the atomic save itself** and the stale tmp files it leaves (06).
+- **Re-posing a quiz call with no question entry**: unit tests only; the crash window was too narrow to hit (06).
+- **The window**: the user checked `openai` quiz and crash resume by hand; `opencode-go` was seen only in logs. "Why" does not look clickable (Hand checks).
+- **SSE idle past 60 s** without keep-alives, and the 20 s readiness-deadline path of `just spike-app` (04).
+- **`noMisusedPromises` firing** on a real misuse (Repository tooling).
+- **Whether real models call tools the copied prompts name but the app lacks**: none did in 07's two smoke runs; not checked systematically (05, 07).
+- **LearnHarness's argument repair** (`healToolRecord`, `prepareQuestionArguments`, `stripModelValueDebris`): not read (05).
+- **pi-ai paths not read**: the OpenAI SDK's own request and retry code, `constrained-sampling.js`, `getJsonSchemaToolParameters` (A2).
+- **Untouched by the spike**: container tools, background jobs, course-repo writes, compaction, the desktop shell and bundling.
+
 ## Hand checks of the window
 
 Done by the user on 2026-10-30, in the built app outside any automated run:
