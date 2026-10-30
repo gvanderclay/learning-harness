@@ -1,0 +1,13 @@
+{
+  "name": "@learning-harness/spike-check-a2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check:live": "node live.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.4.0",
+    "@earendil-works/pi-ai": "1.4.0"
+  }
+}

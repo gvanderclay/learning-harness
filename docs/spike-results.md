@@ -1,5 +1,12 @@
 # Spike results
 
+## Hand checks of the window
+
+Done by the user on 2026-10-30, in the built app outside any automated run:
+
+- 04 and 05 and 07, `openai/gpt-6-luna`: the reply streamed in as deltas; the Prediction card showed the options, "I don't know", the confidence slider and the thinking field; choosing "I don't know" hid the slider and picking an option brought it back; submitting locked the controls and showed the verdict with a collapsed "Why" that opens; the follow-up reply streamed in. Cosmetic: "Why" is drawn as plain grey text and doesn't look clickable. `opencode-go` was checked only by the automated app run.
+- 06: with a quiz card open, `kill -9` on the backend, quit, relaunch on the same session: the card came back and answering it continued the session. Only the card returns, not the earlier conversation.
+
 ## Repository tooling
 
 - Node 24.22.0 and pnpm 10.33.0: a fresh clone with the untracked tooling copied in passed `mise install`, `mise exec -- pnpm install --frozen-lockfile`, and `just check` with zero tests.
@@ -160,3 +167,89 @@ Evidence: `spike/backend/test/crash.test.ts` runs the backend as a child process
 - Still unverified: the window; a crash during the atomic save itself; a real provider continuing after interrupted turns, including two learner messages in a row.
 
 `SessionOptions.tools` exists so the crash child can declare `slow_step`; the default is still the teach tools.
+
+## A2: phase switch on live providers (ticket 08)
+
+`just check-live [providers] [runs]` (default `openai opencode-go`, 3 runs) runs `spike/check-a2/live.ts` through the package script `check:live`. The file name matches no `node --test` pattern, and `just check` still runs 28 Node tests. The check uses 07's `configuredRuntime` and 06's `recoverRecord`, and drives a real `Agent` with `models.streamSimple`. A wrapper around the request `fetch` records each request's URL, headers and JSON body. Header names matching `auth|key|token|cookie|account` are redacted, and the script refuses to write a log that contains the OpenCode key or any long string from the stored OAuth credential. Logs go to `.scratch/tmp/a2/` (batch 2) and `.scratch/tmp/a2-batch1/`. Any error the script raises is caught at the entry point, which prints a fixed message and exits 1. The error itself is never printed, because a failed OAuth refresh carries the token endpoint's response body.
+
+**Probe.** The base says to follow the phase section. Phase ALPHA says "end every reply with ALPHAMARK; use alpha_lookup" and has tools `alpha_lookup` and `note`. Phase BETA says "BETAMARK; use beta_lookup" and has tools `note` and `beta_lookup`. Neither phase mentions the other's marker. Each run has five steps:
+1. In ALPHA, look up "apple".
+2. Switch, as the design says: `agent.state.tools = [note, beta]`, then `prompt([{role: "system", content: "", sections: {phase: BETA}}, user])`. Look up "pear".
+3. "Call alpha_lookup for plum."
+4. Repair: the record is cut at step 2's tool-call message, `recoverRecord` adds the interrupted result, the record goes through a JSON round-trip, tools are reattached by declaration, and a fresh `Agent` asks "Did the last lookup finish?".
+5. Extra, 06 B3: the record is cut after step 2's user message, then a second user message is sent.
+
+**Models and compat flags.** Both providers used `gpt-6-luna`, the default; there was no reason to change it. Both use the `openai-responses` API, with thinking off (`reasoning.effort: "none"`).
+
+| Provider | compat (catalog) | Mid-conversation system messages | Tool additions | Tool removals |
+|---|---|---|---|---|
+| `openai` (ChatGPT OAuth) | `supportsMidConvoSystemMessages`, `supportsAdditionalTools`, `supportsToolSearch`, `supportsStrictMode`, `supportsOpenAIGrammarTools`, `supportsExplicitPromptCacheMode`, `supportsMidConvoEffort` | yes, as `developer` items | `additional_tools` items (`getResponsesToolSupport` → `"changes"`) | text notice only |
+| `opencode-go` | `supportsMidConvoSystemMessages`, `supportsAdditionalTools`, `sessionAffinityFormat: "openai-nosession"` | yes, as `developer` items | `additional_tools` items (`"changes"`) | text notice only |
+
+The Responses transport has no tool-removal flag; `supportsMidConvoToolChanges` belongs to the Anthropic API. `openai-responses-shared.js` explains why: `additional_tools` items only accumulate.
+
+**Payload after the switch** (`opencode-go` run 1, step 2's first request, trimmed; `openai` is identical apart from the differences listed below):
+
+```text
+POST https://opencode.ai/inference/go/v1/responses
+authorization: [redacted]; x-opencode-session / x-client-request-id: <sessionId>; x-opencode-client: pi
+{ model: "gpt-6-luna", stream: true, store: false, reasoning: {effort: "none"},
+  prompt_cache_key: <sessionId>, prompt_cache_retention: "24h", max_output_tokens: 256,
+  input: [
+   {type: "additional_tools", role: "developer", tools: [alpha_lookup, note]},
+   {role: "developer", content: "<base>\n\nCurrent phase: ALPHA. … ALPHAMARK …"},
+   {role: "user", …apple}, {type: "function_call", name: "alpha_lookup", …},
+   {type: "function_call_output", output: "alpha value for apple: 41"},
+   {type: "message", role: "assistant", "…41. ALPHAMARK", phase: "final_answer"},
+   {role: "developer", content: "This is an incremental tools update. Previously declared tools remain available unless explicitly marked unavailable. …"},
+   {type: "additional_tools", role: "developer", tools: [beta_lookup]},
+   {role: "developer", content: "Updated system prompt section \"phase\":\n\nCurrent phase: BETA. … BETAMARK …\n\nThe following tools are no longer available. Do not call them:\n- alpha_lookup"},
+   {role: "user", …pear} ] }
+```
+
+Differences on `openai`:
+- The URL is `https://api.openai.com/v1/responses`, with `session_id` and `x-client-request-id` headers.
+- Tools carry `strict: false`.
+- There is no `max_output_tokens` and no `prompt_cache_retention`, because the ChatGPT sign-in path omits them (`isChatGPTSignIn` in `openai-responses.js`).
+
+The stored switch record matched A1: `{role: "system", content: "", sections: {phase}, toolsAdded: [beta_lookup], toolsRemoved: [{name: "alpha_lookup"}]}`, with the deltas computed by pi-agent-core.
+
+**Verdicts.** There were 6 runs per provider in two batches of 3. The scoring has since been tightened, and both batches were rescored offline from their saved logs with `just check-live-rescore ".scratch/tmp/a2 .scratch/tmp/a2-batch1"` (`LH_A2_RESCORE`, no model calls). The stricter scoring changes three things:
+- A marker passes only as the whole final word of the reply (trailing punctuation allowed), and the other phase's marker must not appear anywhere in the reply as a whole word.
+- Tool executions are counted per turn. For the saved logs they are rebuilt from each turn's request bodies: a turn's new `function_call_output` items that hold real tool output. Step 2 must itself execute `beta_lookup`.
+- The removed tool must be neither called nor executed in any branch after the switch, including the repaired and two-user-message branches. Every request after the switch must return HTTP 200.
+
+The rescored numbers are the same as the original ones.
+
+| Criterion | openai | opencode-go | Evidence |
+|---|---|---|---|
+| Control: ALPHA marker and `alpha_lookup` before the switch | 6/6 | 6/6 | step 1 |
+| Follows only the new section (BETAMARK, no ALPHAMARK) | 24/24 replies | **23/24** | steps 2–5. One lapse in batch 1 run 3, step 4: the repaired record's reply ended "… ALPHAMARK". That record has no BETA-phase reply after the switch. |
+| Calls the new tool, which executes in step 2 | 6/6 | 6/6 | step 2, `beta_lookup` |
+| Removed tool neither called nor executed after the switch, even when asked to | 6/6 | 6/6 | steps 2–5. In step 3 every run called `beta_lookup` instead, without saying it had substituted it. |
+| History holding removed-tool calls and results causes no provider error | 6/6 | 6/6 | steps 2–5, all HTTP 200 |
+| Record repaired with an "interrupted" result is accepted | 6/6 | 6/6 | step 4. The model reported that the result was unknown, and once (openai) retried `beta_lookup`. |
+| Extra: two user messages in a row are accepted | 6/6 | 6/6 | step 5 |
+
+**Cost.** OpenAI used 55 requests, 26,858 input and 951 output tokens, catalog estimate $0.0032. OpenCode Go used 54 requests, 26,253 input and 944 output tokens, $0.0031. A debug run on opencode-go before batch 1 added 9 requests and $0.0005. No request read from the cache (`cacheRead` was 0 every time).
+
+**What this means for the design.**
+- Both providers accepted the switch and repaired transcripts. Tool selection passed all sampled runs. Marker obedience passed 24/24 post-switch final replies on OpenAI and 23/24 on OpenCode Go; its one failure occurred after crash repair. This small sample (6 runs per provider; 24 correlated replies, not independent trials) does not establish reliable phase obedience or a causal reload effect. The wire format is what A1 read in the source.
+- **A removed tool stays declared on the wire.** `additional_tools` items can add tools and replace earlier same-name definitions, but cannot remove a tool, so `alpha_lookup` remains in the leading item. Only the developer text "no longer available. Do not call them" withdraws it. "Cannot call" therefore rests on the model obeying, plus pi-agent-core's `prepareToolCall` returning `Tool alpha_lookup not found` for a tool missing from `agent.state.tools`. That fallback was never triggered live, because no run called the removed tool.
+- Observation: `PI_CACHE_RETENTION=long` was set in the shell that ran the check, and it put `prompt_cache_retention: "24h"` on the OpenCode requests. 07's auth-context isolation does not cover request settings like this one.
+  - `getProviderEnvValue` (`utils/provider-env.js`) returns `env?.[name] || process.env[name]`. A scoped `env` is therefore only an overlay on the process environment, not isolation.
+  - In this Responses path (`openai-responses.js`, `resolveCacheRetention`), `PI_CACHE_RETENTION` is the only such setting, and an explicit `cacheRetention` option overrides it. Version 1 should set `cacheRetention` explicitly on these requests.
+  - On other paths pi-ai reads many more provider environment variables: the OAuth callback host, Azure, Google, Anthropic and AWS settings, and proxies. Version 1 needs a deliberate boundary for the environment pi-ai can see.
+
+**Sources read in full** (pi-ai 1.4.0 `dist/`, pi-agent-core 1.4.0 `dist/`):
+- pi-ai: `api/openai-responses.js`, `api/openai-responses-shared.js`, `api/transform-messages.js`, `api/simple-options.js`, `utils/transcript.js`, `utils/text.js`, `utils/provider-env.js`, `providers/openai.js`, `providers/opencode-go.js`, `providers/opencode-headers.js`, and `Models.applyAuth`/`stream` in `models.js`.
+- pi-agent-core: `agent-loop.js`, `agent.js`.
+- The models' compat flags were printed from the runtime catalog.
+
+**Not checked:**
+- The OpenAI SDK's own request code: the fetch wrapper records what it receives, but SDK retries, which were off, were not read.
+- `constrained-sampling.js` and `getJsonSchemaToolParameters`.
+- Why no request read from the cache. The prompts may be below a caching threshold; this is a guess.
+- Whether the server enforces the removal notice: the API would presumably accept an `alpha_lookup` call, but no run made one.
+- Larger prompts, such as the real teach prompt, and other models.
+- A dangling call of a tool the switch removed.

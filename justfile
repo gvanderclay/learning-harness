@@ -30,6 +30,15 @@ contract:
 spike-login:
     mise exec -- node spike/backend/scripts/login.ts
 
+# Check A2 (ticket 08), on demand and never part of check: the phase switch on live providers.
+# Spends real tokens. Logs (credentials redacted) go to .scratch/tmp/a2/.
+check-live providers="openai opencode-go" runs="3":
+    LH_A2_PROVIDERS="{{providers}}" LH_A2_RUNS={{runs}} mise exec -- pnpm --filter @learning-harness/spike-check-a2 run check:live
+
+# Rescore saved check-live logs offline (no model calls); dirs are relative to the repo root.
+check-live-rescore dirs=".scratch/tmp/a2":
+    LH_A2_RESCORE="{{dirs}}" mise exec -- node spike/check-a2/live.ts
+
 # Generate the spike's Xcode project from spike/app/project.yml (not committed).
 spike-xcodeproj:
     cd spike/app && xcodegen generate --quiet
