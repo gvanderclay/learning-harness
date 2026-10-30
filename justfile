@@ -1,5 +1,8 @@
 set shell := ["sh", "-cu"]
 
+# Authored spike Swift. Generated client code lives under .build/ and is never listed.
+spike_swift := "spike/app/App spike/app/Package/Package.swift spike/app/Package/Sources spike/app/Package/Tests"
+
 # Spike diagnostics are advisory; tests still gate.
 check:
     # Add new top-level source directories to this Biome path list.
@@ -8,3 +11,43 @@ check:
     -mise exec -- pnpm exec biome check --no-errors-on-unmatched spike
     -mise exec -- pnpm -r --filter './spike/**' --if-present run typecheck
     mise exec -- node --test
+    mise exec -- node spike/backend/scripts/contract.ts check
+    swift test --package-path spike/app/Package --quiet
+    # Spike Swift format/lint is advisory; version 1 Swift gets the same line without the leading -.
+    -swift format lint --strict --recursive {{spike_swift}}
+    just spike-app-build
+
+# Apply Biome's safe fixes and swift format to authored sources.
+fmt:
+    mise exec -- pnpm exec biome check --write .
+    swift format format --in-place --recursive {{spike_swift}}
+
+# Regenerate contract/openapi.json from the backend's TypeBox schemas.
+contract:
+    mise exec -- node spike/backend/scripts/contract.ts write
+
+# Generate the spike's Xcode project from spike/app/project.yml (not committed).
+spike-xcodeproj:
+    cd spike/app && xcodegen generate --quiet
+
+# Build the spike app with xcodebuild; no Xcode GUI, plugin trust skipped on the command line.
+spike-app-build: spike-xcodeproj
+    cd spike/app && xcodebuild -project LearningHarnessSpike.xcodeproj -scheme SpikeApp -configuration Debug -derivedDataPath .build/xcode -destination platform=macOS -skipPackagePluginValidation -quiet build
+
+# Build, start the backend on 127.0.0.1 with a fresh token, and run the app until it quits.
+# Extra env such as LH_AUTOSEND=hello LH_QUIT_AFTER_REPLY=1 is passed through.
+spike-app port="4317": spike-app-build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    token=$(openssl rand -hex 16)
+    LH_TOKEN=$token LH_PORT={{port}} mise exec -- node spike/backend/src/main.ts &
+    backend=$!
+    trap 'kill $backend 2>/dev/null || true' EXIT
+    # Ready when /health answers 200 to this launch's token, so an unrelated listener can't pass.
+    deadline=$((SECONDS + 20))
+    until curl -sf -o /dev/null -H "Authorization: Bearer $token" http://127.0.0.1:{{port}}/health; do
+        kill -0 $backend 2>/dev/null || { echo "backend exited before it was ready" >&2; exit 1; }
+        (( SECONDS < deadline )) || { echo "backend not ready after 20 s" >&2; exit 1; }
+        sleep 0.2
+    done
+    LH_TOKEN=$token LH_BASE_URL=http://127.0.0.1:{{port}} spike/app/.build/xcode/Build/Products/Debug/LearningHarnessSpike.app/Contents/MacOS/LearningHarnessSpike

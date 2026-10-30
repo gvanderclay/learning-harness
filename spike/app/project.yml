@@ -1,0 +1,34 @@
+# XcodeGen spec. Generate with `just spike-xcodeproj`; the .xcodeproj is not committed.
+name: LearningHarnessSpike
+options:
+  bundleIdPrefix: dev.learningharness
+  deploymentTarget:
+    macOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+packages:
+  SpikeKit:
+    path: Package
+targets:
+  SpikeApp:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: SpikeKit
+        product: SpikeKit
+    settings:
+      base:
+        PRODUCT_NAME: LearningHarnessSpike
+        PRODUCT_BUNDLE_IDENTIFIER: dev.learningharness.spike
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: learning-harness spike
+        MARKETING_VERSION: "0.0.0"
+        CURRENT_PROJECT_VERSION: "1"
