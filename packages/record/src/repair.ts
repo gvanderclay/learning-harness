@@ -31,6 +31,7 @@ function repose(
   const added = questionsIn({
     askedAt: now,
     assistantId: last.id,
+    before: file.entries.slice(0, -1),
     mechanics: file.mechanics,
     message: last.message,
   }).filter((question) => !known.has(question.source.ordinal));

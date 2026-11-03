@@ -12,21 +12,28 @@ import {
   phase,
   projectHistory,
 } from "@learning-harness/phases";
+import { questionFromCall } from "@learning-harness/questions";
 import type { RecordView } from "@learning-harness/record";
 import { history } from "../src/history.ts";
+import type { Session } from "../src/index.ts";
 import {
   afterEachSave,
   create,
   doneArgs,
+  failSave,
+  id,
   invalidProbeArgs,
   labsDirectory,
   only,
   pending,
   probeArgs,
   promptsDirectory,
+  record,
   send,
   sessionFile,
+  settled,
   start,
+  unansweredCalls,
 } from "./support.ts";
 
 const start1 = { kind: "message", text: "Start this lab." } as const;
@@ -168,9 +175,7 @@ for (const scenario of [
     assert.equal(scripted.remainingResponses(), 1);
     const view = session.view().record;
     assert.equal(phase(view).kind, "plan");
-    assert.deepEqual(pending(view), []);
-    const asked = only(view.questions);
-    assert.equal(asked.kind, "rejected");
+    assert.deepEqual(view.questions, []);
     const refusal = results(view).at(-1);
     assert.equal(refusal?.message.isError, true);
     assert.deepEqual(refusal?.message.content, [
@@ -179,6 +184,138 @@ for (const scenario of [
     assert.equal(view.entries.at(-1)?.kind, "probe-handoff");
     assert.ok(session.teacherHandoff());
     assert.deepEqual(session.view().recovery, { kind: "none" });
+  });
+}
+
+function concludeThenAsk() {
+  return [
+    fauxAssistantMessage(
+      fauxToolCall("probe_done", doneArgs, { id: "d" }),
+      toolUse
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("probe", probeArgs, { id: "q" }),
+      toolUse
+    ),
+    fauxAssistantMessage("never requested"),
+  ];
+}
+
+function endsAtCall(text: string, callId: string): boolean {
+  const last = JSON.parse(text).entries.at(-1);
+  return (
+    last?.kind === "assistant" &&
+    last.message.content.some(
+      (block: { type: string; id?: string }) =>
+        block.type === "toolCall" && block.id === callId
+    )
+  );
+}
+
+/** The bytes the code before ticket 06's review fix saved: a card for the question asked after the conclusion. */
+function withOlderCard(text: string): string {
+  const file = JSON.parse(text);
+  const asked = file.entries.at(-1);
+  const built = questionFromCall(
+    asked.message.content[0],
+    { assistantId: asked.id, ordinal: 0 },
+    asked.message.timestamp
+  );
+  assert.ok(built.kind === "valid");
+  asked.questions = [built.entry];
+  return JSON.stringify(file);
+}
+
+async function assertTeacherReady(session: Session): Promise<void> {
+  const view = session.view();
+  assert.equal(phase(view.record).kind, "plan");
+  assert.deepEqual(pending(view.record), [], "no card survives the conclusion");
+  assert.deepEqual(view.recovery, { kind: "none" });
+  const connected = (await settled(session)).map((event) => event.type);
+  assert.ok(!connected.includes("question"));
+  assert.ok(connected.includes("teacher_ready"));
+  assert.ok(
+    !history(view.record).some((item) => item.kind === "question"),
+    "no card in the history either"
+  );
+  const handoff = session.teacherHandoff();
+  assert.ok(handoff);
+  assert.deepEqual(
+    unansweredCalls(handoff.messages),
+    [],
+    "every call in the teacher's input has a result"
+  );
+  for (const action of [{ kind: "continue" }, start1] as const) {
+    assert.deepEqual(
+      // biome-ignore lint/performance/noAwaitInLoops: both commands go to one session, one at a time.
+      await session.submit({ action, id: id(`late-${action.kind}`) }),
+      { kind: "refused", reason: "teacher-boundary" }
+    );
+  }
+}
+
+async function reopenTwice(
+  t: test.TestContext,
+  labs: string,
+  sessionId: Session["id"]
+): Promise<Session> {
+  const first = await start(t, [fauxAssistantMessage("never requested")], labs);
+  const restored = await first.sessions.open(sessionId);
+  await assertTeacherReady(restored);
+  assert.equal(first.scripted.remainingResponses(), 1, "opening runs nothing");
+  await first.sessions.close();
+  const repaired = await readFile(sessionFile(labs, sessionId), "utf8");
+  const second = await start(t, [], labs);
+  const again = await second.sessions.open(sessionId);
+  assert.equal(
+    await readFile(sessionFile(labs, sessionId), "utf8"),
+    repaired,
+    "a second open repairs nothing"
+  );
+  assert.deepEqual(again.view().record.entries, restored.view().record.entries);
+  return again;
+}
+
+for (const saved of ["as saved now", "as older code saved it, with a card"]) {
+  test(`a crash after the closing continuation's question is saved, before its refusal, reopens teacher-ready with no card and every call answered (${saved})`, async (t) => {
+    const snapshots: string[] = [];
+    const { sessions } = await start(t, concludeThenAsk());
+    const session = await create(sessions);
+    const stop = afterEachSave(t, async (path) => {
+      snapshots.push(await readFile(path, "utf8"));
+    });
+    await send(session, "m1", start1);
+    stop();
+    const crashed = snapshots.find((text) => endsAtCall(text, "q"));
+    assert.ok(crashed, "a save holds the question before its refusal");
+    const labs = await labsDirectory(t);
+    const file = sessionFile(labs, session.id);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(
+      file,
+      saved === "as saved now" ? crashed : withOlderCard(crashed)
+    );
+    await reopenTwice(t, labs, session.id);
+  });
+}
+
+for (const outcome of ["unchanged", "unknown"] as const) {
+  test(`a failed save (${outcome}) of the refusal of a question asked after the conclusion reopens teacher-ready with no card`, async (t) => {
+    const { labs, sessions } = await start(t, concludeThenAsk());
+    const session = await create(sessions);
+    const feed = await session.watch();
+    const events = record(feed);
+    failSave(t, 5, outcome);
+    await session.submit({ action: start1, id: id("m1") });
+    assert.equal((await events).at(-1)?.type, "error");
+    const onDisk = await readFile(sessionFile(labs, session.id), "utf8");
+    assert.equal(
+      endsAtCall(onDisk, "q"),
+      outcome === "unchanged",
+      "the refusal is the save that failed"
+    );
+    await sessions.close();
+    await reopenTwice(t, labs, session.id);
   });
 }
 

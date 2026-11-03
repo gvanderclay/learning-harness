@@ -37,6 +37,7 @@ export interface Call {
 }
 
 export interface Batch {
+  readonly afterConclusion: boolean;
   readonly assistant: AssistantEntry;
   readonly calls: readonly Call[];
   readonly end: number;
@@ -61,7 +62,9 @@ export function sameRef(left: CallRef, right: CallRef): boolean {
 
 export function batches(entries: readonly TranscriptEntry[]): Batch[] {
   const found: Batch[] = [];
+  let afterConclusion = false;
   for (const [index, entry] of entries.entries()) {
+    afterConclusion ||= conclusionIn(entry) !== undefined;
     if (entry.kind !== "assistant" || !runsTools(entry.message)) {
       continue;
     }
@@ -77,18 +80,24 @@ export function batches(entries: readonly TranscriptEntry[]): Batch[] {
       ref: { assistantId: entry.id, ordinal },
       result: results.find((result) => result.source.ordinal === ordinal),
     }));
-    found.push({ assistant: entry, calls, end });
+    found.push({ afterConclusion, assistant: entry, calls, end });
   }
   return found;
 }
 
+/** A question asked after the probe concluded can never be answered, so it gets no card. */
 export function questionsIn(input: {
   readonly assistantId: string;
   readonly askedAt: number;
+  readonly before: readonly TranscriptEntry[];
   readonly mechanics: Mechanics;
   readonly message: AssistantMessage;
 }): QuestionEntry[] {
-  if (!runsTools(input.message) || input.message.stopReason === "length") {
+  if (
+    !runsTools(input.message) ||
+    input.message.stopReason === "length" ||
+    conclusions(input.before).length > 0
+  ) {
     return [];
   }
   const offered = new Set(
@@ -276,7 +285,7 @@ function finalBatchEnd(entries: readonly TranscriptEntry[]): number {
 
 export function closeDangling(
   entries: readonly TranscriptEntry[],
-  keep: (call: Call, finalBatch: boolean) => boolean,
+  keep: (call: Call, batch: Batch, finalBatch: boolean) => boolean,
   now: number
 ): {
   readonly closed: CallRef[];
@@ -286,7 +295,9 @@ export function closeDangling(
   const inserts = batches(entries).map((batch) => ({
     at: batch.end,
     results: batch.calls
-      .filter((call) => !(call.result || keep(call, batch.end === finalEnd)))
+      .filter(
+        (call) => !(call.result || keep(call, batch, batch.end === finalEnd))
+      )
       .map((call) => interrupted(batch.assistant, call, now)),
   }));
   const closed = inserts.flatMap(({ results }) =>
@@ -305,8 +316,12 @@ export function closeDangling(
   return { closed, entries: next };
 }
 
-export function keepFinalQuestions(call: Call, finalBatch: boolean): boolean {
-  return finalBatch && call.question !== undefined;
+export function keepFinalQuestions(
+  call: Call,
+  batch: Batch,
+  finalBatch: boolean
+): boolean {
+  return finalBatch && !batch.afterConclusion && call.question !== undefined;
 }
 
 export function toView(file: SessionFileV1): RecordView {

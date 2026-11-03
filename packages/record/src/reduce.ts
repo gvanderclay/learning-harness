@@ -324,6 +324,7 @@ function appendAssistant(
           questions: questionsIn({
             askedAt: message.timestamp,
             assistantId: change.messageId,
+            before: superseded.entries,
             mechanics: file.mechanics,
             message,
           }),

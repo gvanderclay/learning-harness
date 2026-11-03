@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { after, describe, it } from "node:test";
-import { reveal } from "@learning-harness/questions";
+import { questionFromCall, reveal } from "@learning-harness/questions";
 import {
   openStore,
   type RecordHandle,
@@ -32,6 +32,18 @@ import {
   settle,
   submit,
 } from "./support.ts";
+
+/** Saves the file as the code before ticket 06's review fix did: a card for a question asked after the conclusion. */
+async function giveCard(path: string, assistantId: string): Promise<void> {
+  const file = JSON.parse(await readFile(path, "utf8"));
+  const asked = file.entries.find(
+    (entry: { id: string }) => entry.id === assistantId
+  );
+  const built = questionFromCall(question, { assistantId, ordinal: 0 }, 10);
+  assert.ok(built.kind === "valid");
+  asked.questions = [built.entry];
+  await writeFile(path, JSON.stringify(file));
+}
 
 const stores: RecordStore[] = [];
 const labsDirectories: string[] = [];
@@ -347,46 +359,49 @@ describe("crash table", () => {
     ]);
   });
 
-  it("after a question asked past the conclusion: the card stays pending whether the turn settled or crashed, and one handoff follows it", async () => {
-    const reopened = await Promise.all(
-      [true, false].map(async (settles) => {
-        const { crash, record } = await session();
-        const turn = await send(record, "m1", "Start this lab.");
-        await end(record, turn, "a1", assistant([conclude]));
-        await end(
-          record,
-          turn,
-          "r1",
-          result(conclude, { details: conclusion })
-        );
-        await end(record, turn, "a2", assistant([question]));
-        await end(record, turn, "x1", placeholderFor(question));
-        if (settles) {
-          await settle(record, turn);
-        }
-        return await crash();
-      })
-    );
-    assert.deepEqual(
-      reopened.map(({ repair }) => repair),
-      [
-        { addedHandoff: false, interrupted: [], reposed: [] },
-        { addedHandoff: true, interrupted: [], reposed: [] },
-      ]
-    );
-    for (const { record } of reopened) {
-      const view = record.view();
-      assert.deepEqual(
-        view.questions.map((state) => [state.entry.source, state.kind]),
-        [[{ assistantId: "a2", ordinal: 0 }, "pending"]]
+  for (const written of ["this record", "a record that gave it a card"]) {
+    it(`after a question asked past the conclusion, saved by ${written}: it gets no pending card and is closed before the one handoff, whether the turn settled or crashed`, async () => {
+      const reopened = await Promise.all(
+        [true, false].map(async (settles) => {
+          const { crash, labs, record } = await session();
+          const turn = await send(record, "m1", "Start this lab.");
+          await end(record, turn, "a1", assistant([conclude]));
+          await end(
+            record,
+            turn,
+            "r1",
+            result(conclude, { details: conclusion })
+          );
+          await end(record, turn, "a2", assistant([question]));
+          if (settles) {
+            await settle(record, turn);
+          }
+          if (written !== "this record") {
+            await giveCard(sessionPath(labs, record.view().id), "a2");
+          }
+          return await crash();
+        })
       );
-      assert.deepEqual(view.entries.map((entry) => entry.id).slice(-2), [
-        "a2",
-        "handoff:conclusion-1",
-      ]);
-      assert.equal(view.turn.kind, "settled");
-    }
-  });
+      for (const { record } of reopened) {
+        const view = record.view();
+        assert.deepEqual(
+          view.questions.map((state) => state.kind),
+          written === "this record" ? [] : ["rejected"]
+        );
+        assert.deepEqual(view.entries.map((entry) => entry.id).slice(-3), [
+          "a2",
+          "interrupted:a2:0",
+          "handoff:conclusion-1",
+        ]);
+        const closed = view.entries.at(-2);
+        assert.ok(closed?.kind === "tool" && closed.message.isError);
+        assert.deepEqual(closed.message.content, [
+          { text: QUESTION_INTERRUPTED_TEXT, type: "text" },
+        ]);
+        assert.equal(view.turn.kind, "settled");
+      }
+    });
+  }
 
   it("during an abort: completed facts stay, aborted calls are never closed, and the learner can continue", async () => {
     const { crash, record } = await session();

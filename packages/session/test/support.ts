@@ -3,6 +3,7 @@ import fsp, { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
+import type { Message } from "@earendil-works/pi-ai";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
 import type { StreamEvent } from "@learning-harness/contract";
 import { type FauxRuntime, faux } from "@learning-harness/models";
@@ -151,6 +152,25 @@ export async function send(
 export function pending(view: RecordView): QuestionId[] {
   return view.questions.flatMap((state) =>
     state.kind === "pending" ? [state.entry.id] : []
+  );
+}
+
+/** Calls no later result answers; a provider rejects a request that holds one. */
+export function unansweredCalls(messages: readonly Message[]): string[] {
+  return messages.flatMap((message, index) =>
+    message.role === "assistant"
+      ? message.content.flatMap((block) =>
+          block.type === "toolCall" &&
+          !messages
+            .slice(index + 1)
+            .some(
+              (later) =>
+                later.role === "toolResult" && later.toolCallId === block.id
+            )
+            ? [block.id]
+            : []
+        )
+      : []
   );
 }
 
