@@ -422,6 +422,7 @@ describe("lenient answers and reveal", () => {
     );
     assert.deepEqual(result, {
       answeredAt: 200,
+      answers: [{ index: 2, label: "Mercury" }],
       correct: true,
       dontKnow: false,
       kind: "probe",
@@ -435,11 +436,11 @@ describe("lenient answers and reveal", () => {
       kind: "probe",
     });
     assert.deepEqual(JSON.parse(compactForModel(result)), {
+      answers: [{ index: 2, label: "Mercury" }],
       correct: true,
-      kind: "probe",
+      kind: "quiz",
       thinking: "guessed",
       thinkingWhileReading: "reading note",
-      values: ["Mercury"],
     });
   });
 
@@ -456,15 +457,16 @@ describe("lenient answers and reveal", () => {
     );
     assert.deepEqual(result, {
       answeredAt: 200,
+      answers: [{ index: 2, label: "Mercury" }],
       correct: false,
       dontKnow: true,
       kind: "probe",
       values: ["Mercury"],
     });
     assert.deepEqual(JSON.parse(compactForModel(result)), {
+      answers: [{ index: 2, label: "Mercury" }],
       dontKnow: true,
-      kind: "probe",
-      values: ["Mercury"],
+      kind: "quiz",
     });
   });
 
@@ -528,6 +530,7 @@ describe("lenient answers and reveal", () => {
     );
     assert.deepEqual(result, {
       answeredAt: 200,
+      dontKnow: false,
       kind: "recall",
       text: "My answer.",
     });
@@ -536,7 +539,7 @@ describe("lenient answers and reveal", () => {
       kind: "recall",
     });
     assert.deepEqual(JSON.parse(compactForModel(result)), {
-      kind: "recall",
+      kind: "explain",
       text: "My answer.",
     });
     assert.equal("correct" in result, false);
@@ -564,6 +567,11 @@ describe("lenient answers and reveal", () => {
     );
     assert.deepEqual(result, {
       answeredAt: 200,
+      answers: [
+        { index: 1, label: "Limits" },
+        { index: 2, label: "Chain rule" },
+      ],
+      dontKnow: false,
       kind: "ask",
       other: "More",
       text: "Custom",
@@ -571,10 +579,13 @@ describe("lenient answers and reveal", () => {
     });
     assert.deepEqual(reveal(q, result), { kind: "none" });
     assert.deepEqual(JSON.parse(compactForModel(result)), {
+      answers: [
+        { index: 1, label: "Limits" },
+        { index: 2, label: "Chain rule" },
+      ],
       kind: "ask",
       other: "More",
       text: "Custom",
-      values: ["Limits", "Chain rule"],
     });
   });
 
@@ -584,10 +595,15 @@ describe("lenient answers and reveal", () => {
       entry({ correctAnswer: "Secret.", question: "Explain." }, "recall"),
     ]) {
       const result = answer(q, { kind: "skip" }, 200);
-      assert.deepEqual(result, { answeredAt: 200, kind: "skipped" });
+      assert.deepEqual(result, {
+        answeredAt: 200,
+        kind: "skipped",
+        questionKind: q.face.kind,
+      });
       assert.deepEqual(reveal(q, result), { kind: "none" });
       assert.deepEqual(JSON.parse(compactForModel(result)), {
-        kind: "skipped",
+        dismissed: true,
+        kind: q.face.kind === "probe" ? "quiz" : "explain",
       });
     }
   });
@@ -600,6 +616,7 @@ describe("lenient answers and reveal", () => {
     );
     assert.deepEqual(result, {
       answeredAt: 200,
+      answers: [],
       correct: false,
       dontKnow: false,
       kind: "probe",
@@ -614,8 +631,175 @@ describe("lenient answers and reveal", () => {
         { kind: "submit" },
         200
       ),
-      { answeredAt: 200, kind: "recall", text: "" }
+      { answeredAt: 200, dontKnow: false, kind: "recall", text: "" }
     );
+  });
+});
+
+describe("LearnHarness compact answer fixtures", () => {
+  it("returns the exact selection, verdict, confidence, and thinking JSON", () => {
+    const result = answer(
+      entry(),
+      {
+        confidence: 70,
+        kind: "submit",
+        thinking: " guessed ",
+        values: ["Mercury"],
+      },
+      200
+    );
+    assert.equal(
+      compactForModel(result),
+      '{"kind":"quiz","answers":[{"index":2,"label":"Mercury"}],"correct":true,"confidence":70,"thinking":"guessed"}'
+    );
+  });
+
+  it("returns only the gap flag for dontKnow without selections", () => {
+    assert.equal(
+      compactForModel(
+        answer(entry(), { confidence: 70, dontKnow: true, kind: "submit" }, 200)
+      ),
+      '{"kind":"quiz","dontKnow":true}'
+    );
+  });
+
+  it("returns the original question kind and dismissal for every skip", () => {
+    const questions = [
+      [entry(), '{"kind":"quiz","dismissed":true}'],
+      [
+        entry({ correctAnswer: "Secret.", question: "Explain." }, "recall"),
+        '{"kind":"explain","dismissed":true}',
+      ],
+      [
+        entry({ question: "What drives you?" }, "ask_user_question"),
+        '{"kind":"ask","dismissed":true}',
+      ],
+    ] satisfies [QuestionEntry, string][];
+    for (const [question, expected] of questions) {
+      assert.deepEqual(
+        JSON.parse(compactForModel(answer(question, { kind: "skip" }, 200))),
+        JSON.parse(expected)
+      );
+    }
+  });
+
+  it("returns ask selections alongside other text without a verdict", () => {
+    const q = entry(
+      {
+        options: [
+          { label: "Limits", value: "limits" },
+          { label: "Chain rule", value: "chain" },
+        ],
+        question: "Which topic first?",
+      },
+      "ask_user_question"
+    );
+    assert.equal(
+      compactForModel(
+        answer(
+          q,
+          {
+            confidence: 70,
+            kind: "submit",
+            other: " lateral thinking ",
+            values: ["chain"],
+          },
+          200
+        )
+      ),
+      '{"kind":"ask","answers":[{"index":2,"label":"Chain rule"}],"other":"lateral thinking"}'
+    );
+  });
+
+  it("returns recall text without the commitment or a verdict", () => {
+    const q = entry(
+      {
+        correctAnswer: "It ruled out the luminiferous aether.",
+        question: "Why does the Michelson-Morley null result matter?",
+      },
+      "recall"
+    );
+    assert.equal(
+      compactForModel(
+        answer(q, { kind: "submit", text: " No idea about aether. " }, 200)
+      ),
+      '{"kind":"explain","text":"No idea about aether."}'
+    );
+  });
+
+  it("keeps the two thinking channels distinct", () => {
+    assert.equal(
+      compactForModel(
+        answer(
+          entry(),
+          {
+            kind: "submit",
+            thinking: " h ",
+            thinkingWhileReading: " r ",
+            values: ["Mercury"],
+          },
+          200
+        )
+      ),
+      '{"kind":"quiz","answers":[{"index":2,"label":"Mercury"}],"correct":true,"thinking":"h","thinkingWhileReading":"r"}'
+    );
+  });
+
+  it("snapshots one-based display indices and labels after shuffling", () => {
+    let sawShuffledSelection = false;
+    for (let ordinal = 0; ordinal < 10; ordinal += 1) {
+      const q = entry(multi, "probe", "message", ordinal);
+      assert.equal(q.face.kind, "probe");
+      const displayed = q.face.options.map((option, index) => ({
+        index: index + 1,
+        label: option.label,
+      }));
+      const result = answer(
+        q,
+        { kind: "submit", values: ["c", "a", "b"] },
+        200
+      );
+      assert.equal(result.kind, "probe");
+      assert.deepEqual(result.answers, displayed);
+      assert.deepEqual(JSON.parse(compactForModel(result)), {
+        answers: displayed,
+        correct: false,
+        kind: "quiz",
+      });
+      sawShuffledSelection ||= displayed.some(
+        (option, index) => option.label !== multi.options[index]?.label
+      );
+    }
+    assert.equal(sawShuffledSelection, true);
+  });
+
+  it("keeps dontKnow, text, and other on every submitted question kind", () => {
+    for (const q of [
+      entry(),
+      entry({ correctAnswer: "Secret.", question: "Explain." }, "recall"),
+      entry({ question: "What drives you?" }, "ask_user_question"),
+    ]) {
+      const kind = { ask: "ask", probe: "quiz", recall: "explain" }[
+        q.face.kind
+      ];
+      assert.deepEqual(
+        JSON.parse(
+          compactForModel(
+            answer(
+              q,
+              {
+                dontKnow: true,
+                kind: "submit",
+                other: " other ",
+                text: " text ",
+              },
+              200
+            )
+          )
+        ),
+        { dontKnow: true, kind, other: "other", text: "text" }
+      );
+    }
   });
 });
 

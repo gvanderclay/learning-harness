@@ -90,15 +90,25 @@ export type AnswerInput =
     };
 interface AnswerBase {
   readonly answeredAt: number;
+  readonly dontKnow: boolean;
+  readonly other?: string;
+  readonly text?: string;
   readonly thinking?: string;
   readonly thinkingWhileReading?: string;
 }
 export type LearnerAnswer =
-  | { readonly kind: "skipped"; readonly answeredAt: number }
+  | {
+      readonly kind: "skipped";
+      readonly questionKind: QuestionFace["kind"];
+      readonly answeredAt: number;
+    }
   | (AnswerBase & {
       readonly kind: "probe";
       readonly values: readonly string[];
-      readonly dontKnow: boolean;
+      readonly answers: readonly {
+        readonly index: number;
+        readonly label: string;
+      }[];
       readonly confidence?: number;
       readonly correct: boolean;
     })
@@ -106,8 +116,10 @@ export type LearnerAnswer =
   | (AnswerBase & {
       readonly kind: "ask";
       readonly values: readonly string[];
-      readonly text?: string;
-      readonly other?: string;
+      readonly answers: readonly {
+        readonly index: number;
+        readonly label: string;
+      }[];
     });
 
 export type Reveal =
@@ -361,10 +373,13 @@ export function answer(
   now: number
 ): LearnerAnswer {
   if (input.kind === "skip") {
-    return { answeredAt: now, kind: "skipped" };
+    return { answeredAt: now, kind: "skipped", questionKind: entry.face.kind };
   }
   const base = {
     answeredAt: now,
+    dontKnow: input.dontKnow === true,
+    ...(input.text?.trim() ? { text: input.text.trim() } : {}),
+    ...(input.other?.trim() ? { other: input.other.trim() } : {}),
     ...(input.thinking?.trim() ? { thinking: input.thinking.trim() } : {}),
     ...(input.thinkingWhileReading?.trim()
       ? { thinkingWhileReading: input.thinkingWhileReading.trim() }
@@ -373,20 +388,27 @@ export function answer(
   if (entry.face.kind === "recall") {
     return { ...base, kind: "recall", text: input.text?.trim() ?? "" };
   }
-  const { options } = entry.face;
+  const byValue = new Map(
+    entry.face.options.map((option, index) => [
+      option.value,
+      { index: index + 1, label: option.label, value: option.value },
+    ])
+  );
   const selections = (input.values ?? [])
     .flatMap((value) => {
-      const index = options.findIndex((option) => option.value === value);
-      return index < 0 ? [] : [{ index, value }];
+      const selected = byValue.get(value);
+      return selected ? [selected] : [];
     })
     .sort((left, right) => left.index - right.index);
   const values = selections.map((selection) => selection.value);
+  const answers = selections.map(({ index, label }) => ({ index, label }));
   if (entry.key.kind === "probe") {
     const dontKnow = input.dontKnow === true;
     const selected = [...values].sort();
     const correct = [...entry.key.correctValues].sort();
     return {
       ...base,
+      answers,
       correct:
         !dontKnow &&
         selected.length === correct.length &&
@@ -406,10 +428,9 @@ export function answer(
   }
   return {
     ...base,
+    answers,
     kind: "ask",
     values,
-    ...(input.text?.trim() ? { text: input.text.trim() } : {}),
-    ...(input.other?.trim() ? { other: input.other.trim() } : {}),
   };
 }
 
@@ -423,30 +444,31 @@ export function reveal(
   return { ...entry.key };
 }
 
+const modelKinds = { ask: "ask", probe: "quiz", recall: "explain" };
+
 export function compactForModel(learnerAnswer: LearnerAnswer): string {
   if (learnerAnswer.kind === "skipped") {
-    return JSON.stringify({ kind: "skipped" });
+    return JSON.stringify({
+      dismissed: true,
+      kind: modelKinds[learnerAnswer.questionKind],
+    });
   }
   const out = {
-    kind: learnerAnswer.kind,
-    ...(learnerAnswer.kind !== "recall" && learnerAnswer.values.length > 0
-      ? { values: learnerAnswer.values }
+    kind: modelKinds[learnerAnswer.kind],
+    ...(learnerAnswer.dontKnow ? { dontKnow: true } : {}),
+    ...(learnerAnswer.kind !== "recall" && learnerAnswer.answers.length > 0
+      ? { answers: learnerAnswer.answers }
       : {}),
+    ...(learnerAnswer.text ? { text: learnerAnswer.text } : {}),
+    ...(learnerAnswer.other ? { other: learnerAnswer.other } : {}),
     ...(learnerAnswer.kind === "probe"
       ? {
-          ...(learnerAnswer.dontKnow
-            ? { dontKnow: true }
-            : { correct: learnerAnswer.correct }),
+          ...(learnerAnswer.dontKnow ? {} : { correct: learnerAnswer.correct }),
           ...(learnerAnswer.confidence === undefined
             ? {}
             : { confidence: learnerAnswer.confidence }),
         }
-      : {
-          ...(learnerAnswer.text ? { text: learnerAnswer.text } : {}),
-          ...(learnerAnswer.kind === "ask" && learnerAnswer.other
-            ? { other: learnerAnswer.other }
-            : {}),
-        }),
+      : {}),
     ...(learnerAnswer.thinking ? { thinking: learnerAnswer.thinking } : {}),
     ...(learnerAnswer.thinkingWhileReading
       ? { thinkingWhileReading: learnerAnswer.thinkingWhileReading }
