@@ -1,24 +1,46 @@
-import type {
+import { randomUUID } from "node:crypto";
+import {
   Agent,
-  AgentEvent,
-  AgentOptions,
+  type AgentEvent,
+  type AgentMessage,
 } from "@earendil-works/pi-agent-core";
-import type {
-  HistoryItemWire,
-  SnapshotWire,
-  StreamEvent,
-} from "@learning-harness/contract";
+import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
+import type { StreamEvent } from "@learning-harness/contract";
 import type { ModelRuntime } from "@learning-harness/models";
-import type { ProbeTurn, TeacherHandoff } from "@learning-harness/phases";
-import type { Mechanics } from "@learning-harness/questions";
-import type {
-  CommandId,
-  CommandReceipt,
-  DurableInput,
-  RecordView,
-  SessionId,
-  TurnId,
+import {
+  loadProbePrompt,
+  type ProbeTurn,
+  phase,
+  probeTurn,
+  type TeacherHandoff,
+  teacherHandoff,
+} from "@learning-harness/phases";
+import { isQuestionTool, type Mechanics } from "@learning-harness/questions";
+import {
+  type CommandId,
+  type CommandReceipt,
+  type CommitResult,
+  type DurableInput,
+  openStore,
+  type RecordChange,
+  type RecordHandle,
+  RecordSaveError,
+  type RecordStore,
+  type RecordView,
+  type SessionId,
+  type TurnId,
 } from "@learning-harness/record";
+import { decide } from "./decide.ts";
+import { Subscriber } from "./feed.ts";
+import {
+  agentEnd,
+  assessmentWire,
+  history,
+  questionWire,
+  snapshot,
+} from "./history.ts";
+import { labMaterial } from "./material.ts";
+import { agentMessages, preparePersistedRequest, readGate } from "./request.ts";
 
 export interface Command {
   readonly action: DurableInput;
@@ -48,75 +70,582 @@ export interface SessionView {
     | { readonly kind: "continue-required"; readonly turn: TurnId };
 }
 export interface SessionFeed {
-  close(): void;
+  close: () => void;
   /** First item is snapshot, then lifecycle initialization, then all events after the atomic cut. */
   readonly events: AsyncIterable<StreamEvent>;
 }
+
+export class SessionNotFoundError extends Error {
+  constructor(id: string) {
+    super(`Session ${id} does not exist.`);
+  }
+}
+
+/** LearnHarness poses any question the prober asks after probe_done; this slice ends at
+ * teacher-ready, so a question there could never be answered (spec §11). */
+const QUESTION_AFTER_CONCLUSION =
+  "The probe is already concluded, so no more questions can be posed. Say your closing sentence and end your turn.";
+
+type Outcome = Extract<RecordChange, { kind: "settle" }>["outcome"];
+
+interface Run {
+  failure: { readonly error: unknown } | undefined;
+  outcome: Outcome;
+  readonly savedIds: WeakMap<AgentMessage, string>;
+  saves: number;
+  readonly stop: AbortController;
+  streaming: { readonly id: string; text: string } | undefined;
+  readonly turn: TurnId;
+}
+
+type Activity =
+  | { readonly kind: "idle" }
+  | {
+      readonly kind: "running";
+      readonly run: Run;
+      readonly done: Promise<void>;
+    }
+  | {
+      readonly kind: "closed";
+      readonly reason: unknown;
+      readonly settling: Promise<void>;
+    };
+
+const noop = (): undefined => undefined;
+
+class Lane {
+  #tail: Promise<unknown> = Promise.resolve();
+
+  run<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.#tail.then(task);
+    this.#tail = next.then(noop, noop);
+    return next;
+  }
+}
+
+function outcomeOf(stopReason: string): Outcome {
+  switch (stopReason) {
+    case "aborted":
+      return "aborted";
+    case "error":
+      return "failed";
+    default:
+      return "complete";
+  }
+}
+
+function refusalOf(
+  result: Exclude<CommitResult, { kind: "accepted" | "committed" }>
+): CommandOutcome {
+  return {
+    kind: "refused",
+    reason: result.kind === "conflict" ? result.reason : "unknown-question",
+  };
+}
+
+/** A learner's abort decides the outcome, whatever stop reason the provider reported for it. */
+function outcomeAfter(run: Run): Outcome {
+  if (run.failure) {
+    return "failed";
+  }
+  return run.stop.signal.aborted ? "aborted" : run.outcome;
+}
+
+function nextId(run: Run): string {
+  run.saves += 1;
+  return `${run.turn}:${run.saves}`;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function settledEvents(view: RecordView): StreamEvent[] {
+  const handoff = teacherHandoff(view);
+  return [
+    ...view.questions.flatMap((state): StreamEvent[] =>
+      state.kind === "pending"
+        ? [{ question: questionWire(state.entry), type: "question" }]
+        : []
+    ),
+    ...(handoff
+      ? [
+          {
+            assessment: assessmentWire(handoff.conclusion.assessment),
+            markerId: handoff.markerId,
+            type: "teacher_ready" as const,
+          },
+        ]
+      : []),
+  ];
+}
+
+/** Only runtime writer. Public callers never operate RecordHandle or Agent. */
+export class Session {
+  readonly id: SessionId;
+  readonly #record: RecordHandle;
+  readonly #prompt: string;
+  readonly #models: ModelRuntime;
+  readonly #onClosed: (session: Session) => void;
+  readonly #lane = new Lane();
+  readonly #subscribers = new Set<Subscriber>();
+  readonly #published = new Map<string, string>();
+  #activity: Activity = { kind: "idle" };
+
+  constructor(input: {
+    readonly record: RecordHandle;
+    readonly prompt: string;
+    readonly models: ModelRuntime;
+    readonly onClosed: (session: Session) => void;
+  }) {
+    this.#record = input.record;
+    this.#prompt = input.prompt;
+    this.#models = input.models;
+    this.#onClosed = input.onClosed;
+    this.id = input.record.view().id;
+    for (const item of history(input.record.view())) {
+      this.#published.set(item.id, JSON.stringify(item));
+    }
+  }
+
+  view(): SessionView {
+    const record = this.#record.view();
+    return {
+      record,
+      recovery:
+        this.#activity.kind !== "running" && record.turn.kind === "interrupted"
+          ? { kind: "continue-required", turn: record.turn.id }
+          : { kind: "none" },
+    };
+  }
+
+  submit(command: Command): Promise<CommandOutcome> {
+    return this.#lane.run(() => this.#accept(command));
+  }
+
+  /** Runs in the acceptance lane, so an abort sent right after a command reaches the run it starts. */
+  async abort(): Promise<void> {
+    const { settling } = await this.#lane.run(() =>
+      Promise.resolve({ settling: this.#stop() })
+    );
+    await settling;
+  }
+
+  watch(): Promise<SessionFeed> {
+    return this.#lane.run(() => Promise.resolve(this.#subscribe()));
+  }
+
+  teacherHandoff(): TeacherHandoff | null {
+    return teacherHandoff(this.#record.view());
+  }
+
+  #stop(): Promise<void> {
+    const activity = this.#activity;
+    switch (activity.kind) {
+      case "idle":
+        return Promise.resolve();
+      case "running":
+        activity.run.stop.abort();
+        return activity.done;
+      case "closed":
+        return activity.settling;
+      default: {
+        const exhaustive: never = activity;
+        return exhaustive;
+      }
+    }
+  }
+
+  async #accept(command: Command): Promise<CommandOutcome> {
+    this.#assertOpen();
+    const decision = decide(
+      this.#record.view(),
+      this.#activity.kind === "running",
+      command,
+      this.#record.receipt(command.id, command.action)
+    );
+    switch (decision.kind) {
+      case "replay":
+        return decision.outcome;
+      case "refuse":
+        return { kind: "refused", reason: decision.reason };
+      case "accept":
+        break;
+      default: {
+        const exhaustive: never = decision;
+        return exhaustive;
+      }
+    }
+    const result = await this.#commit({
+      command: command.id,
+      input: command.action,
+      kind: "input",
+      now: Date.now(),
+    });
+    if (result.kind === "committed") {
+      throw new Error("An input change always accepts or refuses.");
+    }
+    if (result.kind !== "accepted") {
+      return refusalOf(result);
+    }
+    this.#publishHistory();
+    if (result.startTurn) {
+      this.#start(result.startTurn);
+    }
+    return { kind: "accepted", receipt: result.receipt, replay: false };
+  }
+
+  #assertOpen(): void {
+    if (this.#activity.kind === "closed") {
+      throw this.#activity.reason;
+    }
+  }
+
+  async #commit(change: RecordChange): Promise<CommitResult> {
+    try {
+      return await this.#record.commit(change);
+    } catch (error) {
+      if (error instanceof RecordSaveError) {
+        this.#close(error);
+      }
+      throw error;
+    }
+  }
+
+  #close(reason: unknown): void {
+    if (this.#activity.kind === "closed") {
+      return;
+    }
+    const settling =
+      this.#activity.kind === "running"
+        ? this.#activity.done
+        : Promise.resolve();
+    this.#activity = { kind: "closed", reason, settling };
+    this.#publish({
+      message: messageOf(reason),
+      retryable: true,
+      type: "error",
+    });
+    for (const subscriber of [...this.#subscribers]) {
+      subscriber.close();
+    }
+    this.#onClosed(this);
+  }
+
+  #publish(event: StreamEvent): void {
+    for (const subscriber of this.#subscribers) {
+      subscriber.push(event);
+    }
+  }
+
+  #publishHistory(): void {
+    const view = this.#record.view();
+    for (const item of history(view)) {
+      const json = JSON.stringify(item);
+      if (this.#published.get(item.id) !== json) {
+        this.#published.set(item.id, json);
+        this.#publish({ item, revision: view.revision, type: "message_end" });
+      }
+    }
+  }
+
+  #subscribe(): SessionFeed {
+    this.#assertOpen();
+    const view = this.view();
+    const subscriber = new Subscriber(view.record.revision, (closed) =>
+      this.#subscribers.delete(closed)
+    );
+    this.#subscribers.add(subscriber);
+    subscriber.push({ snapshot: snapshot(view), type: "snapshot" });
+    if (this.#activity.kind === "running") {
+      const { run } = this.#activity;
+      subscriber.push({ turnId: run.turn, type: "agent_start" });
+      if (run.streaming && run.streaming.text.length > 0) {
+        subscriber.push({
+          messageId: run.streaming.id,
+          mode: "replace",
+          text: run.streaming.text,
+          turnId: run.turn,
+          type: "text_delta",
+        });
+      }
+      return subscriber;
+    }
+    for (const event of settledEvents(view.record)) {
+      subscriber.push(event);
+    }
+    subscriber.push(agentEnd(view));
+    return subscriber;
+  }
+
+  #start(turn: TurnId): void {
+    const run: Run = {
+      failure: undefined,
+      outcome: "complete",
+      savedIds: new WeakMap(),
+      saves: 0,
+      stop: new AbortController(),
+      streaming: undefined,
+      turn,
+    };
+    this.#publish({ turnId: turn, type: "agent_start" });
+    const done = this.#run(run);
+    this.#activity = { done, kind: "running", run };
+  }
+
+  async #run(run: Run): Promise<void> {
+    const plan = probeTurn(
+      this.#prompt,
+      this.#record.view().mechanics,
+      (rawToolCallId) => readGate(this.#record.view(), rawToolCallId)
+    );
+    const agent = this.#buildAgent(run, plan);
+    run.stop.signal.addEventListener("abort", () => agent.abort(), {
+      once: true,
+    });
+    agent.subscribe((event) => this.#onAgentEvent(run, event));
+    try {
+      await agent.continue();
+    } catch (error) {
+      run.failure ??= { error };
+    }
+    await this.#settle(run);
+  }
+
+  #buildAgent(run: Run, plan: ProbeTurn): Agent {
+    return new Agent({
+      beforeToolCall: ({ toolCall }) =>
+        Promise.resolve(
+          isQuestionTool(toolCall.name) &&
+            phase(this.#record.view()).kind === "plan"
+            ? {
+                block: true,
+                reason: QUESTION_AFTER_CONCLUSION,
+                terminate: true,
+              }
+            : undefined
+        ),
+      finishTurn: plan.finishTurn,
+      initialState: {
+        messages: agentMessages(plan, this.#record.view()),
+        model: this.#models.model,
+        thinkingLevel: this.#models.thinking,
+        tools: [...plan.tools],
+      },
+      prepareRequest: (current) =>
+        preparePersistedRequest({
+          committed: this.#record.view(),
+          current,
+          plan,
+          savedIds: run.savedIds,
+        }),
+      sessionId: this.id,
+      streamFn: this.#models.stream,
+      toolExecution: "sequential",
+    });
+  }
+
+  async #onAgentEvent(run: Run, event: AgentEvent): Promise<void> {
+    if (run.failure) {
+      return;
+    }
+    switch (event.type) {
+      case "message_start":
+        if (event.message.role === "assistant") {
+          run.streaming = { id: nextId(run), text: "" };
+        }
+        return;
+      case "message_update":
+        this.#progress(run, event.assistantMessageEvent);
+        return;
+      case "message_end":
+        await this.#save(run, event.message);
+        return;
+      default:
+        return;
+    }
+  }
+
+  #progress(run: Run, event: AssistantMessageEvent): void {
+    const { streaming } = run;
+    if (!streaming) {
+      return;
+    }
+    if (event.type === "text_delta") {
+      streaming.text += event.delta;
+      this.#publish({
+        messageId: streaming.id,
+        mode: "append",
+        text: event.delta,
+        turnId: run.turn,
+        type: "text_delta",
+      });
+      return;
+    }
+    if (event.type === "toolcall_start") {
+      const block = event.partial.content[event.contentIndex];
+      if (block?.type !== "toolCall") {
+        return;
+      }
+      const ordinal = event.partial.content
+        .slice(0, event.contentIndex)
+        .filter((earlier) => earlier.type === "toolCall").length;
+      this.#publish({
+        name: block.name,
+        occurrence: JSON.stringify([streaming.id, ordinal]),
+        turnId: run.turn,
+        type: "tool_call_start",
+      });
+    }
+  }
+
+  /** Throwing stops Pi's loop before the next tool runs or the next request starts. */
+  async #save(run: Run, message: AgentMessage): Promise<void> {
+    if (message.role === "system") {
+      return;
+    }
+    const messageId =
+      message.role === "assistant" && run.streaming
+        ? run.streaming.id
+        : nextId(run);
+    try {
+      await this.#commit({
+        kind: "message-end",
+        message,
+        messageId,
+        turn: run.turn,
+      });
+    } catch (error) {
+      run.failure = { error };
+      run.stop.abort();
+      throw error;
+    }
+    if (message.role === "assistant") {
+      run.savedIds.set(message, messageId);
+      run.streaming = undefined;
+      run.outcome = outcomeOf(message.stopReason);
+    }
+    this.#publishHistory();
+  }
+
+  async #settle(run: Run): Promise<void> {
+    if (this.#activity.kind === "closed") {
+      return;
+    }
+    try {
+      await this.#commit({
+        kind: "settle",
+        now: Date.now(),
+        outcome: outcomeAfter(run),
+        turn: run.turn,
+      });
+    } catch (error) {
+      this.#close(error);
+      return;
+    }
+    this.#activity = { kind: "idle" };
+    this.#publishHistory();
+    if (run.failure) {
+      this.#publish({
+        message: messageOf(run.failure.error),
+        retryable: false,
+        type: "error",
+      });
+    }
+    const view = this.view();
+    for (const event of settledEvents(view.record)) {
+      this.#publish(event);
+    }
+    this.#publish(agentEnd(view));
+  }
+}
+
 export class Sessions {
+  readonly #store: RecordStore;
+  readonly #labsDirectory: string;
+  readonly #prompt: string;
+  readonly #models: ModelRuntime;
+  readonly #live = new Map<SessionId, Session>();
+
+  private constructor(input: {
+    readonly store: RecordStore;
+    readonly labsDirectory: string;
+    readonly prompt: string;
+    readonly models: ModelRuntime;
+  }) {
+    this.#store = input.store;
+    this.#labsDirectory = input.labsDirectory;
+    this.#prompt = input.prompt;
+    this.#models = input.models;
+  }
+
   static async start(options: {
     readonly labsDirectory: string;
     readonly promptsDirectory: string;
     readonly models: ModelRuntime;
   }): Promise<Sessions> {
-    throw new Error("not implemented");
+    const prompt = await loadProbePrompt(options.promptsDirectory);
+    const store = await openStore(options.labsDirectory);
+    return new Sessions({
+      labsDirectory: options.labsDirectory,
+      models: options.models,
+      prompt,
+      store,
+    });
   }
+
   async create(input: {
     readonly lab: string;
     readonly mechanics: Mechanics;
     readonly createId?: string;
   }): Promise<Session> {
-    throw new Error("not implemented");
+    const record = await this.#store.create({
+      createId: input.createId ?? randomUUID(),
+      initialMaterial: () => labMaterial(this.#labsDirectory, input.lab),
+      lab: input.lab,
+      mechanics: input.mechanics,
+    });
+    return this.#adopt(record);
   }
+
+  /** Reads and repairs the saved record; never starts a run. A session closed by a failed save is
+   * read again from disk. */
   async open(id: SessionId): Promise<Session> {
-    throw new Error("not implemented");
+    const live = this.#live.get(id);
+    if (live) {
+      return live;
+    }
+    const opened = await this.#store.open(id);
+    if (!opened) {
+      throw new SessionNotFoundError(id);
+    }
+    return this.#adopt(opened.record);
   }
+
   async close(): Promise<void> {
-    throw new Error("not implemented");
-  }
-}
-
-/** Only runtime writer. Public callers never operate RecordHandle or Agent. */
-export class Session {
-  declare readonly id: SessionId;
-  view(): SessionView {
-    throw new Error("not implemented");
-  }
-  async submit(command: Command): Promise<CommandOutcome> {
-    throw new Error("not implemented");
-  }
-  async abort(): Promise<void> {
-    throw new Error("not implemented");
-  }
-  async watch(): Promise<SessionFeed> {
-    throw new Error("not implemented");
-  }
-  teacherHandoff(): TeacherHandoff | null {
-    throw new Error("not implemented");
+    await Promise.all(
+      [...this.#live.values()].map((session) => session.abort())
+    );
+    await this.#store.close();
   }
 
-  private async run(turn: TurnId): Promise<void> {
-    throw new Error("not implemented");
+  #adopt(record: RecordHandle): Session {
+    const { id } = record.view();
+    const live = this.#live.get(id);
+    if (live) {
+      return live;
+    }
+    const session = new Session({
+      models: this.#models,
+      onClosed: (closed) => {
+        if (this.#live.get(id) === closed) {
+          this.#live.delete(id);
+        }
+      },
+      prompt: this.#prompt,
+      record,
+    });
+    this.#live.set(id, session);
+    return session;
   }
-  private buildAgent(turn: TurnId, plan: ProbeTurn): Agent {
-    throw new Error("not implemented");
-  }
-  private async onAgentEvent(turn: TurnId, event: AgentEvent): Promise<void> {
-    throw new Error("not implemented");
-  }
-}
-
-function preparePersistedRequest(
-  plan: ProbeTurn,
-  committed: RecordView,
-  current: Parameters<NonNullable<AgentOptions["prepareRequest"]>>[0]
-): ReturnType<NonNullable<AgentOptions["prepareRequest"]>> {
-  throw new Error("not implemented");
-}
-
-/** Boundary adapters: storage and Pi shapes never cross the HTTP boundary raw. */
-function snapshot(view: SessionView): SnapshotWire {
-  throw new Error("not implemented");
-}
-function history(view: RecordView): readonly HistoryItemWire[] {
-  throw new Error("not implemented");
 }

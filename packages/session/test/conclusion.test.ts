@@ -1,0 +1,284 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { test } from "node:test";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
+import {
+  loadProbePrompt,
+  phase,
+  projectHistory,
+} from "@learning-harness/phases";
+import type { RecordView } from "@learning-harness/record";
+import { history } from "../src/history.ts";
+import {
+  afterEachSave,
+  create,
+  doneArgs,
+  invalidProbeArgs,
+  labsDirectory,
+  only,
+  pending,
+  probeArgs,
+  promptsDirectory,
+  send,
+  sessionFile,
+  start,
+} from "./support.ts";
+
+const start1 = { kind: "message", text: "Start this lab." } as const;
+const refusedWhileOpen = {
+  error:
+    "A question is still open — resolve it (or let him answer) before concluding the probe. " +
+    "probe_done only fires with no question outstanding.",
+  ok: false,
+};
+const closedQuestions =
+  "The probe is already concluded, so no more questions can be posed. Say your closing sentence and end your turn.";
+const toolUse = { stopReason: "toolUse" } as const;
+
+function results(view: RecordView) {
+  return view.entries.flatMap((entry) =>
+    entry.kind === "tool" ? [entry] : []
+  );
+}
+
+for (const order of ["question-first", "conclusion-first"] as const) {
+  test(`the production gate refuses probe_done beside a valid question in its batch, ${order}`, async (t) => {
+    const question = fauxToolCall("probe", probeArgs, { id: "q" });
+    const done = fauxToolCall("probe_done", doneArgs, { id: "d" });
+    const { scripted, sessions } = await start(t, [
+      fauxAssistantMessage(
+        order === "question-first" ? [question, done] : [done, question],
+        toolUse
+      ),
+    ]);
+    const session = await create(sessions);
+    await send(session, "m1", start1);
+    const view = session.view().record;
+    assert.equal(scripted.remainingResponses(), 0);
+    assert.deepEqual(phase(view), { kind: "probe" });
+    assert.equal(pending(view).length, 1);
+    const refusal = only(results(view));
+    assert.equal(refusal.message.isError, false);
+    assert.deepEqual(refusal.message.details, refusedWhileOpen);
+  });
+}
+
+test("two probe_done calls in one batch save one conclusion and refuse the second", async (t) => {
+  const { sessions } = await start(t, [
+    fauxAssistantMessage(
+      [
+        fauxToolCall("probe_done", doneArgs, { id: "d1" }),
+        fauxToolCall("probe_done", doneArgs, { id: "d2" }),
+      ],
+      toolUse
+    ),
+    fauxAssistantMessage("Your edge is bracketed."),
+  ]);
+  const session = await create(sessions);
+  await send(session, "m1", start1);
+  const view = session.view().record;
+  assert.equal(view.phaseEvents.length, 1);
+  const [success, refused] = results(view);
+  assert.equal(view.phaseEvents[0]?.source.ordinal, 0);
+  assert.equal(success?.message.isError, false);
+  assert.deepEqual(refused?.message.details, {
+    error: "The probe is already concluded — probe_done fires exactly once.",
+    ok: false,
+  });
+  assert.ok(session.teacherHandoff());
+});
+
+test("[probe_done, invalid question] concludes, refuses the question without a card, and recovers to teacher-ready after any crash", async (t) => {
+  const snapshots: string[] = [];
+  const { sessions } = await start(t, [
+    fauxAssistantMessage(
+      [
+        fauxToolCall("probe_done", doneArgs, { id: "d" }),
+        fauxToolCall("probe", invalidProbeArgs, { id: "q" }),
+      ],
+      toolUse
+    ),
+    (context) => {
+      const last = context.messages.at(-1);
+      assert.ok(last?.role === "toolResult" && last.isError);
+      return fauxAssistantMessage("Your edge is bracketed.");
+    },
+  ]);
+  const session = await create(sessions);
+  const stop = afterEachSave(t, async (path) => {
+    snapshots.push(await readFile(path, "utf8"));
+  });
+  await send(session, "m1", start1);
+  stop();
+  const view = session.view().record;
+  assert.equal(view.phaseEvents.length, 1);
+  assert.deepEqual(view.questions, []);
+  const [, refusedQuestion] = results(view);
+  assert.equal(refusedQuestion?.message.toolName, "probe");
+  assert.equal(refusedQuestion?.message.isError, true);
+  assert.ok(session.teacherHandoff());
+  assert.ok(!history(view).some((item) => item.kind === "question"));
+
+  await Promise.all(
+    snapshots.map(async (text, index) => {
+      const labs = await labsDirectory(t);
+      await mkdir(dirname(sessionFile(labs, view.id)), { recursive: true });
+      await writeFile(sessionFile(labs, view.id), text);
+      const { sessions: later } = await start(t, [], labs);
+      const restored = await later.open(view.id);
+      const saved = restored.view().record;
+      assert.deepEqual(pending(saved), [], `save ${index + 1} leaves no card`);
+      assert.equal(
+        restored.teacherHandoff() !== null,
+        saved.phaseEvents.length > 0,
+        `save ${index + 1} keeps teacher-ready recovery`
+      );
+    })
+  );
+  assert.equal(snapshots.length, 6);
+});
+
+for (const scenario of [
+  "after a bare conclusion",
+  "after a conclusion beside an invalid question",
+] as const) {
+  test(`a question the closing continuation asks ${scenario} is refused, saved as an error, and ends the run`, async (t) => {
+    const first =
+      scenario === "after a bare conclusion"
+        ? [fauxToolCall("probe_done", doneArgs, { id: "d" })]
+        : [
+            fauxToolCall("probe_done", doneArgs, { id: "d" }),
+            fauxToolCall("probe", invalidProbeArgs, { id: "q0" }),
+          ];
+    const { scripted, sessions } = await start(t, [
+      fauxAssistantMessage(first, toolUse),
+      fauxAssistantMessage(
+        fauxToolCall("probe", probeArgs, { id: "q" }),
+        toolUse
+      ),
+      fauxAssistantMessage("never requested"),
+    ]);
+    const session = await create(sessions);
+    await send(session, "m1", start1);
+    assert.equal(scripted.remainingResponses(), 1);
+    const view = session.view().record;
+    assert.equal(phase(view).kind, "plan");
+    assert.deepEqual(pending(view), []);
+    const asked = only(view.questions);
+    assert.equal(asked.kind, "rejected");
+    const refusal = results(view).at(-1);
+    assert.equal(refusal?.message.isError, true);
+    assert.deepEqual(refusal?.message.content, [
+      { text: closedQuestions, type: "text" },
+    ]);
+    assert.equal(view.entries.at(-1)?.kind, "probe-handoff");
+    assert.ok(session.teacherHandoff());
+    assert.deepEqual(session.view().recovery, { kind: "none" });
+  });
+}
+
+test("a mixed valid and invalid question batch keeps the valid placeholder for the retry, then closes it as interrupted", async (t) => {
+  const { sessions } = await start(t, [
+    fauxAssistantMessage(
+      [
+        fauxToolCall("probe", probeArgs, { id: "valid" }),
+        fauxToolCall("probe", invalidProbeArgs, { id: "invalid" }),
+      ],
+      toolUse
+    ),
+    (context) => {
+      const tail = context.messages.slice(-3);
+      assert.equal(tail[0]?.role, "assistant");
+      assert.ok(
+        tail[1]?.role === "toolResult" && tail[1].toolCallId === "valid"
+      );
+      assert.equal(tail[1].isError, false);
+      assert.ok(
+        tail[2]?.role === "toolResult" && tail[2].toolCallId === "invalid"
+      );
+      assert.equal(tail[2].isError, true);
+      return fauxAssistantMessage(
+        fauxToolCall("probe", probeArgs, { id: "valid" }),
+        toolUse
+      );
+    },
+  ]);
+  const session = await create(sessions);
+  await send(session, "m1", start1);
+  const view = session.view().record;
+  assert.deepEqual(
+    view.questions.map((state) => state.kind),
+    ["rejected", "pending"]
+  );
+  const [, , second] = view.entries.filter((entry) => entry.kind !== "user");
+  assert.ok(second?.kind === "tool" && second.message.isError);
+  assert.equal(
+    history(view).filter((item) => item.kind === "question").length,
+    1
+  );
+});
+
+test("every request is rebuilt from the committed record under one leading system message that is never saved", async (t) => {
+  const prompt = await loadProbePrompt(promptsDirectory);
+  let session: Awaited<ReturnType<typeof create>> | undefined;
+  const requests: { messages: unknown[]; committed: unknown[] }[] = [];
+  const respond =
+    (reply: AssistantMessage) =>
+    (context: { messages: readonly unknown[] }) => {
+      assert.ok(session);
+      requests.push({
+        committed: [...projectHistory(session.view().record)],
+        messages: [...context.messages],
+      });
+      return reply;
+    };
+  const { labs, sessions } = await start(t, [
+    respond(
+      fauxAssistantMessage(
+        fauxToolCall("probe", probeArgs, { id: "q" }),
+        toolUse
+      )
+    ),
+    respond(fauxAssistantMessage("Good. Next.")),
+  ]);
+  session = await create(sessions);
+  await send(session, "m1", start1);
+  await send(session, "a1", {
+    answer: { kind: "submit", values: ["many"] },
+    kind: "answer",
+    question: only(pending(session.view().record)),
+  });
+  assert.equal(requests.length, 2);
+  for (const { committed, messages } of requests) {
+    const [system, ...rest] = messages;
+    assert.ok(
+      typeof system === "object" &&
+        system !== null &&
+        "role" in system &&
+        system.role === "system" &&
+        "content" in system &&
+        system.content === prompt
+    );
+    assert.ok(
+      "toolsAdded" in system &&
+        Array.isArray(system.toolsAdded) &&
+        system.toolsAdded.map((tool: { name: string }) => tool.name).join() ===
+          "probe,ask_user_question,probe_done"
+    );
+    assert.deepEqual(rest, committed);
+  }
+  const saved = JSON.parse(
+    await readFile(sessionFile(labs, session.id), "utf8")
+  );
+  assert.ok(
+    saved.entries.every(
+      (entry: { message?: { role: string } }) =>
+        entry.message?.role !== "system"
+    )
+  );
+});

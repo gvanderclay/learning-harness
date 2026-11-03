@@ -37,17 +37,16 @@ stored text, not a current constant.
 
 `probe_done` reads saved gate facts at sequential execution time. The caller
 must save the assistant message before execution and await each result's
-save before the next call executes. With the test gate reader, this catches
-valid pending question entries anywhere in the current batch and prevents
-two successful conclusions in one batch. The production reader belongs to
-ticket 06.
+save before the next call executes. The session's gate reader finds the call in the
+executing batch only, catches valid pending question entries anywhere in
+that batch, and prevents two successful conclusions in one batch.
 
 The current gate counts validated pending question entries, not dangling
 question calls. A batch containing `probe_done` before an invalid probe
 question can therefore conclude, then return a question input error and
 continue the prober. LearnHarness's `danglingQuestionOf` scans question
 calls without validating arguments and refuses conclusion in that case.
-This boundary is recorded in `docs/spec.md` §11. Ticket 06 must also refuse
+This boundary is recorded in `docs/spec.md` §11. The session refuses
 question execution after conclusion.
 
 Successful details contain an explicit event with the canonical assessment

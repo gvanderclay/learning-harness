@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import fsp, { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+import type { StreamEvent } from "@learning-harness/contract";
+import { type FauxRuntime, faux } from "@learning-harness/models";
+import type { Mechanics, QuestionId } from "@learning-harness/questions";
+import type {
+  CommandId,
+  DurableInput,
+  RecordView,
+  SessionId,
+} from "@learning-harness/record";
+import {
+  type CommandOutcome,
+  type Session,
+  type SessionFeed,
+  Sessions,
+} from "../src/index.ts";
+
+export const lab = "cache-stampede";
+export const promptsDirectory = join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "phases",
+  "prompts"
+);
+const scratch = join(import.meta.dirname, "..", "..", "..", ".scratch", "tmp");
+
+export const spec =
+  "# Cache stampede\n\n## Goal\n\nExplain why expiry multiplies database work.\n";
+export const earlierSpec =
+  "# Hot keys\n\n## Starting point\n\nFloor: cache hits. Ceiling: eviction.\n\n## Results\n\nNone yet.\n";
+
+export const probeArgs = {
+  correctAnswer: "many",
+  explanation: "All concurrent misses reach the database without coordination.",
+  options: [
+    { label: "One", value: "one" },
+    { label: "Many", value: "many" },
+  ],
+  question: "How many readers can hit the database when a hot key expires?",
+};
+export const invalidProbeArgs = {
+  ...probeArgs,
+  correctAnswer: "several",
+};
+export const askArgs = {
+  options: [{ label: "Sketch it" }, { label: "Measure it" }],
+  question: "How do you want to start?",
+};
+export const assessment = {
+  strands: [
+    {
+      assessment: "Floor: cache misses. Ceiling: concurrent expiry.",
+      strand: "cache stampede",
+    },
+  ],
+  summary: "Build from request fan-out.",
+};
+export const doneArgs = { assessment };
+
+function isCommandId(value: string): value is CommandId {
+  return value.length > 0;
+}
+
+export function id(value: string): CommandId {
+  if (!isCommandId(value)) {
+    throw new Error("Test command ids are never empty.");
+  }
+  return value;
+}
+
+export async function labsDirectory(t: TestContext): Promise<string> {
+  await mkdir(scratch, { recursive: true });
+  const labs = await mkdtemp(join(scratch, "session-"));
+  t.after(() => rm(labs, { force: true, recursive: true }));
+  await mkdir(join(labs, lab));
+  await writeFile(join(labs, lab, "spec.md"), spec);
+  await mkdir(join(labs, "hot-keys"));
+  await writeFile(join(labs, "hot-keys", "spec.md"), earlierSpec);
+  return labs;
+}
+
+export async function start(
+  t: TestContext,
+  responses: readonly FauxResponseStep[],
+  labs?: string
+): Promise<{
+  readonly labs: string;
+  readonly scripted: FauxRuntime;
+  readonly sessions: Sessions;
+}> {
+  const directory = labs ?? (await labsDirectory(t));
+  const scripted = faux(responses);
+  const sessions = await Sessions.start({
+    labsDirectory: directory,
+    models: scripted.runtime,
+    promptsDirectory,
+  });
+  t.after(() => sessions.close());
+  return { labs: directory, scripted, sessions };
+}
+
+export function create(
+  sessions: Sessions,
+  mechanics: Mechanics = "choice"
+): Promise<Session> {
+  return sessions.create({ createId: "journey", lab, mechanics });
+}
+
+export function sessionFile(labs: string, session: SessionId): string {
+  return join(labs, lab, "sessions", `${session}.json`);
+}
+
+export async function savedText(
+  labs: string,
+  session: SessionId
+): Promise<string> {
+  return await readFile(sessionFile(labs, session), "utf8");
+}
+
+/** Resolves when the session is idle again: at the next agent_end, or when the feed closes. */
+export async function settled(
+  session: Session
+): Promise<readonly StreamEvent[]> {
+  const feed = await session.watch();
+  const seen: StreamEvent[] = [];
+  for await (const event of feed.events) {
+    seen.push(event);
+    if (event.type === "agent_end") {
+      break;
+    }
+  }
+  feed.close();
+  return seen;
+}
+
+export async function send(
+  session: Session,
+  commandId: string,
+  action: DurableInput
+): Promise<CommandOutcome> {
+  const outcome = await session.submit({ action, id: id(commandId) });
+  await settled(session);
+  return outcome;
+}
+
+export function pending(view: RecordView): QuestionId[] {
+  return view.questions.flatMap((state) =>
+    state.kind === "pending" ? [state.entry.id] : []
+  );
+}
+
+export function answer(
+  question: QuestionId,
+  values: readonly string[]
+): DurableInput {
+  return {
+    answer: { confidence: 70, kind: "submit", values },
+    kind: "answer",
+    question,
+  };
+}
+
+export function only<T>(values: readonly T[]): T {
+  assert.equal(values.length, 1);
+  const [value] = values;
+  assert.ok(value !== undefined);
+  return value;
+}
+
+/** Collects every event a feed receives until it closes. */
+export function record(feed: SessionFeed): Promise<StreamEvent[]> {
+  return (async () => {
+    const seen: StreamEvent[] = [];
+    for await (const event of feed.events) {
+      seen.push(event);
+    }
+    return seen;
+  })();
+}
+
+/** Runs `hook` after each atomic rename of a session file, the moment a save lands on disk. */
+export function afterEachSave(
+  t: TestContext,
+  hook: (path: string) => Promise<void> | void
+): () => void {
+  const real = fsp.rename;
+  fsp.rename = async (from, to) => {
+    await real(from, to);
+    const path = String(to);
+    if (path.endsWith(".json")) {
+      await hook(path);
+    }
+  };
+  syncBuiltinESMExports();
+  const restore = () => {
+    fsp.rename = real;
+    syncBuiltinESMExports();
+  };
+  t.after(restore);
+  return restore;
+}
+
+/** Fails the `at`-th save of a session file: before its rename, so the file keeps its last state, or
+ * after it, by failing the directory sync, so the outcome is unknown. */
+export function failSave(
+  t: TestContext,
+  at: number,
+  outcome: "unchanged" | "unknown"
+): void {
+  const realRename = fsp.rename;
+  const realOpen = fsp.open;
+  let saves = 0;
+  let failSync = false;
+  fsp.rename = async (from, to) => {
+    if (!String(to).endsWith(".json")) {
+      return await realRename(from, to);
+    }
+    saves += 1;
+    if (saves === at && outcome === "unchanged") {
+      throw new Error("injected rename failure");
+    }
+    await realRename(from, to);
+    failSync = saves === at;
+  };
+  fsp.open = async (path, flags, mode) => {
+    const handle = await realOpen(path, flags, mode);
+    if (failSync && flags === "r") {
+      failSync = false;
+      handle.sync = () => Promise.reject(new Error("injected sync failure"));
+    }
+    return handle;
+  };
+  syncBuiltinESMExports();
+  t.after(() => {
+    fsp.rename = realRename;
+    fsp.open = realOpen;
+    syncBuiltinESMExports();
+  });
+}
