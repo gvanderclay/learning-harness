@@ -1,0 +1,16 @@
+{
+  "name": "@learning-harness/session",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.4.0",
+    "@learning-harness/contract": "workspace:*",
+    "@learning-harness/models": "workspace:*",
+    "@learning-harness/phases": "workspace:*",
+    "@learning-harness/questions": "workspace:*",
+    "@learning-harness/record": "workspace:*"
+  }
+}

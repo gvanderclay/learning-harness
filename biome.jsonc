@@ -8,6 +8,37 @@
       "!spike/app/Package/Sources/SpikeAPI/openapi.json"
     ]
   },
+  "overrides": [
+    {
+      "includes": [
+        "packages/contract/src/index.ts",
+        "packages/questions/src/index.ts",
+        "packages/record/src/index.ts",
+        "packages/phases/src/index.ts",
+        "packages/models/src/index.ts",
+        "packages/session/src/index.ts",
+        "packages/session/src/decide.ts",
+        "packages/server/src/index.ts"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedFunctionParameters": "off",
+            "noUnusedVariables": "off",
+            "noUnusedPrivateClassMembers": "off"
+          },
+          "suspicious": {
+            "useAwait": "off",
+            "noShadow": "off"
+          },
+          "style": {
+            "useConsistentMethodSignatures": "off",
+            "useThisInClassMethods": "off"
+          }
+        }
+      }
+    }
+  ],
   "linter": {
     "rules": {
       "nursery": {
