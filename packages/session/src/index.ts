@@ -33,7 +33,9 @@ import {
   type TurnId,
 } from "@learning-harness/record";
 import { decide } from "./decide.ts";
+import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
+
 import {
   agentEnd,
   assessmentWire,
@@ -48,6 +50,21 @@ import {
   readGate,
   unsavedCardError,
 } from "./request.ts";
+
+export class SessionAccessError extends Error {
+  readonly reason:
+    | "missing-lab"
+    | "invalid-lab"
+    | "id-reused"
+    | "unsupported-record"
+    | "corrupt-record"
+    | "store-unavailable";
+
+  constructor(reason: SessionAccessError["reason"], options?: ErrorOptions) {
+    super(reason, options);
+    this.reason = reason;
+  }
+}
 
 export interface Command {
   readonly action: DurableInput;
@@ -229,7 +246,11 @@ export class Session {
   }
 
   submit(command: Command): Promise<CommandOutcome> {
-    return this.#lane.run(() => this.#accept(command));
+    return this.#lane
+      .run(() => this.#accept(command))
+      .catch((error: unknown) => {
+        throw sessionAccessError(error);
+      });
   }
 
   /** Runs in the acceptance lane, so an abort sent right after a command reaches the run it starts. */
@@ -635,12 +656,16 @@ export class Sessions {
     readonly createId?: string;
   }): Promise<Session> {
     this.#assertOpen();
-    const record = await this.#store.create({
-      createId: input.createId ?? randomUUID(),
-      initialMaterial: () => labMaterial(this.#labsDirectory, input.lab),
-      lab: input.lab,
-      mechanics: input.mechanics,
-    });
+    const record = await this.#store
+      .create({
+        createId: input.createId ?? randomUUID(),
+        initialMaterial: () => labMaterial(this.#labsDirectory, input.lab),
+        lab: input.lab,
+        mechanics: input.mechanics,
+      })
+      .catch((error: unknown) => {
+        throw sessionAccessError(error);
+      });
     return this.#adopt(record);
   }
 
@@ -652,7 +677,9 @@ export class Sessions {
     if (live) {
       return live;
     }
-    const opened = await this.#store.open(id);
+    const opened = await this.#store.open(id).catch((error: unknown) => {
+      throw sessionAccessError(error);
+    });
     if (!opened) {
       throw new SessionNotFoundError(id);
     }

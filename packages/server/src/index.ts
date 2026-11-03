@@ -1,39 +1,48 @@
-import type { CommandWire, StreamEvent } from "@learning-harness/contract";
-import type { Command, Sessions } from "@learning-harness/session";
-import type { FastifyInstance } from "fastify";
+import { readFile } from "node:fs/promises";
+import type { Sessions } from "@learning-harness/session";
+import { createServer } from "./app.ts";
 
 export interface Server {
-  close(): Promise<void>;
+  close: () => Promise<void>;
   readonly port: number;
 }
-/** Launch token is provided by the app, not persisted in course files. Only loopback listens. */
+
 export async function serve(input: {
   readonly sessions: Sessions;
   readonly bearerToken: string;
   readonly port?: number;
 }): Promise<Server> {
-  throw new Error("not implemented");
+  const app = await createServer(input);
+  try {
+    await app.listen({ host: "127.0.0.1", port: input.port ?? 0 });
+    const address = app.server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("The backend did not acquire a loopback TCP port.");
+    }
+    return { close: () => app.close(), port: address.port };
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
 }
-/** Structural schema validation is Fastify's job; parse IDs into validated domain values here. */
-function commandFromWire(value: CommandWire): Command {
-  throw new Error("not implemented");
-}
-/** Single status mapping, shared by all command routes, no HTTP status inside Session or Record.
- * accepted 202; malformed 400; unknown 404; all domain refusals 409.
- * Store faults 503 and unsupported/corrupt records typed 422; auth failures 401.
- */
-function registerRoutes(app: FastifyInstance, sessions: Sessions): void {
-  throw new Error("not implemented");
-}
-function encodeFrame(event: StreamEvent): string {
-  throw new Error("not implemented");
-}
-/** Emit deterministic OpenAPI JSON for committed contract/openapi.json, without binding a socket. */
+
 export async function openAPI(): Promise<string> {
-  throw new Error("not implemented");
+  const app = await createServer({ bearerToken: "unused-for-generation" });
+  try {
+    await app.ready();
+    return `${JSON.stringify(app.swagger(), null, 2)}\n`;
+  } finally {
+    await app.close();
+  }
 }
+
 export async function assertContractUnchanged(
   committedPath: string
 ): Promise<void> {
-  throw new Error("not implemented");
+  const fresh = await openAPI();
+  if ((await readFile(committedPath, "utf8")) !== fresh) {
+    throw new Error(
+      "contract/openapi.json differs from the v1 schemas. Run just contract."
+    );
+  }
 }

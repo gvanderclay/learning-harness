@@ -7,6 +7,7 @@ import { phase } from "@learning-harness/phases";
 import type { RecordView } from "@learning-harness/record";
 import { RecordSaveError } from "@learning-harness/record";
 import { history } from "../src/history.ts";
+import { SessionAccessError } from "../src/index.ts";
 import { drive, journeyReusingCallIds } from "./journey.ts";
 import {
   afterEachSave,
@@ -192,7 +193,14 @@ test("a retried command whose save outcome was unknown returns its receipt after
     action: { kind: "message", text: "Start this lab." },
     id: id("m1"),
   } as const;
-  await assert.rejects(session.submit(command), RecordSaveError);
+  await assert.rejects(
+    session.submit(command),
+    (error) =>
+      error instanceof SessionAccessError &&
+      error.reason === "store-unavailable" &&
+      error.cause instanceof RecordSaveError &&
+      error.cause.outcome === "unknown"
+  );
   const reopened = await sessions.open(session.id);
   const retried = await reopened.submit(command);
   assert.equal(retried.kind, "accepted");

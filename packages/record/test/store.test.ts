@@ -5,10 +5,11 @@ import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, describe, it } from "node:test";
-import { decodeFile, RecordFileError } from "../src/file.ts";
+import { decodeFile } from "../src/file.ts";
 import { isSessionId, sessionIdFor } from "../src/ids.ts";
 import {
   openStore,
+  RecordFileError,
   type RecordHandle,
   type RecordStore,
 } from "../src/index.ts";

@@ -25,10 +25,11 @@ function isSessionId(value: string): value is SessionId {
   return sessionIdPattern.test(value);
 }
 
-test("the package exports only Session, Sessions and SessionNotFoundError, and opening an unknown id is SessionNotFoundError", async (t) => {
+test("the package exposes its session handles and typed boundary failures, and opening an unknown id is SessionNotFoundError", async (t) => {
   const exported = await import("../src/index.ts");
   assert.deepEqual(Object.keys(exported).toSorted(), [
     "Session",
+    "SessionAccessError",
     "SessionNotFoundError",
     "Sessions",
   ]);

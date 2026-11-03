@@ -1,0 +1,324 @@
+import { timingSafeEqual } from "node:crypto";
+import swagger from "@fastify/swagger";
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import {
+  AbortedSchema,
+  CommandSchema,
+  CreatedSchema,
+  CreateSchema,
+  HealthSchema,
+  ProblemSchema,
+  ReceiptSchema,
+  SessionParamsSchema,
+  SnapshotSchema,
+  StreamEventSchema,
+  schemas,
+} from "@learning-harness/contract";
+import {
+  SessionAccessError,
+  SessionNotFoundError,
+  type Sessions,
+} from "@learning-harness/session";
+import Fastify, { type FastifyInstance } from "fastify";
+import { type Static, type TSchema, Type } from "typebox";
+import { commandFromWire, isSessionId } from "./boundary.ts";
+import { streamFeed } from "./stream.ts";
+
+function ref<S extends TSchema>(schema: S) {
+  if (!("$id" in schema) || typeof schema.$id !== "string") {
+    throw new Error("A route schema needs a string $id.");
+  }
+  return Type.Unsafe<Static<S>>({ $ref: schema.$id });
+}
+const failureResponses = {
+  400: ref(ProblemSchema),
+  401: ref(ProblemSchema),
+  404: ref(ProblemSchema),
+  409: ref(ProblemSchema),
+  422: ref(ProblemSchema),
+  500: ref(ProblemSchema),
+  503: ref(ProblemSchema),
+};
+
+const accessProblems = {
+  "corrupt-record": {
+    code: "corrupt-record",
+    message: "The session record is corrupt.",
+    status: 422,
+  },
+  "id-reused": {
+    code: "id-reused",
+    message: "This creation id already names a different session.",
+    status: 409,
+  },
+  "invalid-lab": {
+    code: "invalid",
+    message: "The lab path is not allowed.",
+    status: 400,
+  },
+  "missing-lab": {
+    code: "missing",
+    message: "The lab or its spec does not exist.",
+    status: 404,
+  },
+  "store-unavailable": {
+    code: "store-unavailable",
+    message: "The session store is unavailable. Reopen before retrying.",
+    status: 503,
+  },
+  "unsupported-record": {
+    code: "unsupported-record",
+    message: "The session record version is not supported.",
+    status: 422,
+  },
+} as const;
+
+export async function createServer(input: {
+  readonly sessions?: Sessions;
+  readonly bearerToken: string;
+  readonly keepAliveMs?: number;
+}): Promise<FastifyInstance> {
+  if (input.bearerToken.length === 0) {
+    throw new Error("The launch bearer token must not be empty.");
+  }
+  const keepAliveMs = input.keepAliveMs ?? 15_000;
+  if (!(Number.isFinite(keepAliveMs) && keepAliveMs > 0)) {
+    throw new Error("The keep-alive interval must be positive.");
+  }
+  const app = Fastify({
+    ajv: {
+      customOptions: {
+        coerceTypes: false,
+        removeAdditional: false,
+        useDefaults: false,
+      },
+    },
+  }).withTypeProvider<TypeBoxTypeProvider>();
+  for (const schema of schemas()) {
+    app.addSchema(schema);
+  }
+  await app.register(swagger, {
+    openapi: {
+      components: {
+        securitySchemes: { bearerAuth: { scheme: "bearer", type: "http" } },
+      },
+      info: { title: "learning-harness", version: "1.0.0" },
+      openapi: "3.1.0",
+      security: [{ bearerAuth: [] }],
+    },
+    refResolver: {
+      buildLocalReference: (json, _base, _fragment, index) =>
+        typeof json.$id === "string" ? json.$id : `def-${index}`,
+    },
+  });
+  const expected = Buffer.from(`Bearer ${input.bearerToken}`);
+  let closing = false;
+  app.addHook("onRequest", async (request, reply) => {
+    if (request.routeOptions.url === "/health") {
+      return;
+    }
+    const given = Buffer.from(request.headers.authorization ?? "");
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      await reply.code(401).send({
+        code: "unauthorized",
+        message: "A valid launch token is required.",
+      });
+      return;
+    }
+    if (!input.sessions || closing) {
+      await reply.code(503).send({
+        code: "store-unavailable",
+        message: "The backend is not ready.",
+      });
+    }
+  });
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof SessionNotFoundError) {
+      return reply
+        .code(404)
+        .send({ code: "missing", message: "The session does not exist." });
+    }
+    if (error instanceof SessionAccessError) {
+      const { status, ...problem } = accessProblems[error.reason];
+      return reply.code(status).send(problem);
+    }
+    if (
+      error instanceof Error &&
+      "statusCode" in error &&
+      (error.statusCode === 400 ||
+        error.statusCode === 413 ||
+        error.statusCode === 415)
+    ) {
+      return reply.code(400).send({
+        code: "invalid",
+        message: "The request structure is invalid.",
+      });
+    }
+    return reply.code(500).send({
+      code: "internal",
+      message: "An unexpected backend error occurred.",
+    });
+  });
+  app.get(
+    "/health",
+    {
+      schema: {
+        operationId: "health",
+        response: { 200: ref(HealthSchema), 503: ref(HealthSchema) },
+        security: [],
+      },
+    },
+    (_request, reply) => {
+      const ready = input.sessions !== undefined && !closing;
+      reply.code(ready ? 200 : 503);
+      return { ready };
+    }
+  );
+  const streams = new Set<() => void>();
+  app.addHook("preClose", async () => {
+    closing = true;
+    for (const stop of streams) {
+      stop();
+    }
+    await input.sessions?.close();
+  });
+  registerRoutes(app, input.sessions, streams, keepAliveMs);
+  return app;
+}
+
+function registerRoutes(
+  app: FastifyInstance,
+  sessions: Sessions | undefined,
+  streams: Set<() => void>,
+  keepAliveMs: number
+): void {
+  const routes = app.withTypeProvider<TypeBoxTypeProvider>();
+  function readySessions(): Sessions {
+    if (!sessions) {
+      throw new Error("The readiness hook refused this request.");
+    }
+    return sessions;
+  }
+  async function sessionFor(id: string) {
+    if (!isSessionId(id)) {
+      throw new Error("The parameter schema refused this identifier.");
+    }
+    return await readySessions().open(id);
+  }
+  routes.post(
+    "/v1/sessions",
+    {
+      schema: {
+        body: ref(CreateSchema),
+        operationId: "createSession",
+        response: { ...failureResponses, 201: ref(CreatedSchema) },
+      },
+    },
+    async (request, reply) => {
+      const session = await readySessions().create(request.body);
+      return reply.code(201).send({ id: session.id });
+    }
+  );
+  routes.get(
+    "/v1/sessions/:id",
+    {
+      schema: {
+        operationId: "openSession",
+        params: ref(SessionParamsSchema),
+        response: { ...failureResponses, 200: ref(SnapshotSchema) },
+      },
+    },
+    async (request) => {
+      const feed = await (await sessionFor(request.params.id)).watch();
+      try {
+        for await (const event of feed.events) {
+          if (event.type === "snapshot") {
+            return event.snapshot;
+          }
+          throw new Error("The first feed event must be a snapshot.");
+        }
+        throw new Error("The session feed ended before its snapshot.");
+      } finally {
+        feed.close();
+      }
+    }
+  );
+  routes.post(
+    "/v1/sessions/:id/commands",
+    {
+      schema: {
+        body: ref(CommandSchema),
+        operationId: "submitCommand",
+        params: ref(SessionParamsSchema),
+        response: { ...failureResponses, 202: ref(ReceiptSchema) },
+      },
+    },
+    async (request, reply) => {
+      const command = commandFromWire(request.body);
+      if (!command) {
+        return reply.code(400).send({
+          code: "invalid",
+          message: "The command identifiers are invalid.",
+        });
+      }
+      const outcome = await (await sessionFor(request.params.id)).submit(
+        command
+      );
+      if (outcome.kind === "accepted") {
+        return reply.code(202).send(outcome.receipt);
+      }
+      const missing = outcome.reason === "unknown-question";
+      return reply.code(missing ? 404 : 409).send({
+        code: missing ? "missing" : outcome.reason,
+        message: missing
+          ? "The question does not exist."
+          : "The command conflicts with the session state.",
+      });
+    }
+  );
+  routes.post(
+    "/v1/sessions/:id/abort",
+    {
+      schema: {
+        operationId: "abortSession",
+        params: ref(SessionParamsSchema),
+        response: { ...failureResponses, 202: ref(AbortedSchema) },
+      },
+    },
+    async (request, reply) => {
+      await (await sessionFor(request.params.id)).abort();
+      return reply.code(202).send({ accepted: true });
+    }
+  );
+  routes.get(
+    "/v1/sessions/:id/events",
+    {
+      schema: {
+        operationId: "streamEvents",
+        params: ref(SessionParamsSchema),
+        response: {
+          ...failureResponses,
+          200: {
+            content: {
+              "text/event-stream": { schema: ref(StreamEventSchema) },
+            },
+            description:
+              "Replacement snapshot, lifecycle initialization, then live events.",
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const feed = await (await sessionFor(request.params.id)).watch();
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+        "content-type": "text/event-stream",
+        "x-content-type-options": "nosniff",
+      });
+      reply.raw.flushHeaders();
+      await streamFeed({ feed, keepAliveMs, response: reply.raw, streams });
+    }
+  );
+}

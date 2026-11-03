@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "learning-harness spike",
-    "version": "0.0.0"
+    "title": "learning-harness",
+    "version": "1.0.0"
   },
   "components": {
     "securitySchemes": {
@@ -12,84 +12,931 @@
       }
     },
     "schemas": {
-      "SendMessageRequest": {
+      "ProbeQuestion": {
         "type": "object",
         "required": [
-          "text"
+          "id",
+          "text",
+          "kind",
+          "multiSelect",
+          "options"
         ],
         "properties": {
-          "text": {
+          "details": {
+            "type": "string"
+          },
+          "id": {
             "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "probe"
+            ]
+          },
+          "multiSelect": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "value"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RecallQuestion": {
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "kind"
+        ],
+        "properties": {
+          "details": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "recall"
+            ]
+          }
+        }
+      },
+      "AskQuestion": {
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "kind",
+          "multiSelect",
+          "options"
+        ],
+        "properties": {
+          "details": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ask"
+            ]
+          },
+          "multiSelect": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "value"
+              ],
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Question": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ProbeQuestion"
+          },
+          {
+            "$ref": "#/components/schemas/RecallQuestion"
+          },
+          {
+            "$ref": "#/components/schemas/AskQuestion"
+          }
+        ]
+      },
+      "AnswerInput": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "skip"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "confidence": {
+                "type": "number"
+              },
+              "dontKnow": {
+                "type": "boolean"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "submit"
+                ]
+              },
+              "other": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "thinking": {
+                "type": "string"
+              },
+              "thinkingWhileReading": {
+                "type": "string"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Answer": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "answeredAt",
+              "kind"
+            ],
+            "properties": {
+              "answeredAt": {
+                "type": "number"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "skipped"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "answeredAt",
+              "correct",
+              "dontKnow",
+              "kind",
+              "values"
+            ],
+            "properties": {
+              "answeredAt": {
+                "type": "number"
+              },
+              "thinking": {
+                "type": "string"
+              },
+              "thinkingWhileReading": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "number"
+              },
+              "correct": {
+                "type": "boolean"
+              },
+              "dontKnow": {
+                "type": "boolean"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "probe"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "answeredAt",
+              "kind",
+              "text"
+            ],
+            "properties": {
+              "answeredAt": {
+                "type": "number"
+              },
+              "thinking": {
+                "type": "string"
+              },
+              "thinkingWhileReading": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "recall"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "answeredAt",
+              "kind",
+              "values"
+            ],
+            "properties": {
+              "answeredAt": {
+                "type": "number"
+              },
+              "thinking": {
+                "type": "string"
+              },
+              "thinkingWhileReading": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ask"
+                ]
+              },
+              "other": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Reveal": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "correctValues",
+              "explanation",
+              "kind"
+            ],
+            "properties": {
+              "correctValues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "explanation": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "probe"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "committedAnswer",
+              "kind"
+            ],
+            "properties": {
+              "committedAnswer": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "recall"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "Assessment": {
+        "type": "object",
+        "required": [
+          "strands"
+        ],
+        "properties": {
+          "strands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "assessment",
+                "strand"
+              ],
+              "properties": {
+                "assessment": {
+                  "type": "string"
+                },
+                "strand": {
+                  "type": "string"
+                }
+              }
+            },
+            "minItems": 1
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "HistoryItem": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "author",
+              "failed",
+              "id",
+              "kind",
+              "text"
+            ],
+            "properties": {
+              "author": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "learner"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "tutor"
+                    ]
+                  }
+                ]
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "question"
+            ],
+            "properties": {
+              "answer": {
+                "$ref": "#/components/schemas/Answer"
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "question"
+                ]
+              },
+              "question": {
+                "$ref": "#/components/schemas/Question"
+              },
+              "reveal": {
+                "$ref": "#/components/schemas/Reveal"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "assessment",
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "assessment": {
+                "$ref": "#/components/schemas/Assessment"
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "handoff"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "name",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "interrupted-tool"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "Recovery": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "turnId"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "continue-required"
+                ]
+              },
+              "turnId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              }
+            }
+          }
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "required": [
+          "history",
+          "id",
+          "lab",
+          "phase",
+          "recovery",
+          "revision"
+        ],
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryItem"
+            }
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "lab": {
+            "type": "string"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "probe"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "plan"
+                ]
+              }
+            ]
+          },
+          "recovery": {
+            "$ref": "#/components/schemas/Recovery"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CreateSession": {
+        "type": "object",
+        "required": [
+          "createId",
+          "lab",
+          "mechanics"
+        ],
+        "properties": {
+          "createId": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "lab": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "mechanics": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "recall"
+                ]
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatedSession": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          }
+        }
+      },
+      "Command": {
+        "type": "object",
+        "required": [
+          "action",
+          "id"
+        ],
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "text"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "message"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "answer",
+                  "kind",
+                  "question"
+                ],
+                "properties": {
+                  "answer": {
+                    "$ref": "#/components/schemas/AnswerInput"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "answer"
+                    ]
+                  },
+                  "question": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "continue"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 200,
             "minLength": 1
           }
         },
         "additionalProperties": false
       },
-      "SendMessageAccepted": {
+      "Receipt": {
         "type": "object",
         "required": [
-          "accepted"
+          "id",
+          "revision",
+          "turn"
         ],
         "properties": {
-          "accepted": {
-            "type": "boolean"
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "turn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "maxLength": 2048,
+            "minLength": 1
           }
         }
       },
-      "Health": {
+      "Problem": {
         "type": "object",
         "required": [
-          "ok"
+          "code",
+          "message"
         ],
         "properties": {
-          "ok": {
-            "type": "boolean"
-          }
-        }
-      },
-      "ErrorBody": {
-        "type": "object",
-        "required": [
-          "error"
-        ],
-        "properties": {
-          "error": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "invalid"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "missing"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "busy"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "pending-question"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "already-answered"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "cannot-continue"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "id-reused"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "teacher-boundary"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "store-unavailable"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unsupported-record"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "corrupt-record"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "internal"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unauthorized"
+                ]
+              }
+            ]
+          },
+          "message": {
             "type": "string"
           }
         }
       },
-      "TextDeltaEvent": {
+      "ErrorEvent": {
         "type": "object",
         "required": [
-          "delta",
+          "message",
+          "retryable",
           "type"
         ],
         "properties": {
-          "delta": {
+          "message": {
             "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
           },
           "type": {
             "type": "string",
             "enum": [
-              "text_delta"
+              "error"
             ]
           }
         }
       },
-      "MessageEndEvent": {
+      "SnapshotEvent": {
         "type": "object",
         "required": [
-          "text",
+          "snapshot",
           "type"
         ],
         "properties": {
-          "text": {
-            "type": "string"
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot"
           },
           "type": {
             "type": "string",
             "enum": [
-              "message_end"
+              "snapshot"
             ]
           }
         }
@@ -97,9 +944,15 @@
       "AgentStartEvent": {
         "type": "object",
         "required": [
+          "turnId",
           "type"
         ],
         "properties": {
+          "turnId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
           "type": {
             "type": "string",
             "enum": [
@@ -111,9 +964,17 @@
       "AgentEndEvent": {
         "type": "object",
         "required": [
+          "recovery",
+          "revision",
           "type"
         ],
         "properties": {
+          "recovery": {
+            "$ref": "#/components/schemas/Recovery"
+          },
+          "revision": {
+            "type": "integer"
+          },
           "type": {
             "type": "string",
             "enum": [
@@ -122,74 +983,114 @@
           }
         }
       },
-      "ErrorEvent": {
+      "TextEvent": {
         "type": "object",
         "required": [
-          "message",
+          "messageId",
+          "mode",
+          "text",
+          "turnId",
           "type"
         ],
         "properties": {
-          "message": {
+          "messageId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "append"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "replace"
+                ]
+              }
+            ]
+          },
+          "text": {
             "type": "string"
+          },
+          "turnId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
           },
           "type": {
             "type": "string",
             "enum": [
-              "error"
+              "text_delta"
             ]
           }
         }
       },
-      "QuizOption": {
+      "ToolStartEvent": {
         "type": "object",
         "required": [
-          "label",
-          "value"
+          "name",
+          "occurrence",
+          "turnId",
+          "type"
         ],
         "properties": {
-          "label": {
+          "name": {
             "type": "string"
           },
-          "value": {
-            "type": "string"
+          "occurrence": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "turnId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "tool_call_start"
+            ]
+          }
+        }
+      },
+      "MessageEndEvent": {
+        "type": "object",
+        "required": [
+          "item",
+          "revision",
+          "type"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/HistoryItem"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "message_end"
+            ]
           }
         }
       },
       "QuestionEvent": {
         "type": "object",
         "required": [
-          "multiSelect",
-          "options",
           "question",
-          "questionType",
-          "toolCallId",
           "type"
         ],
         "properties": {
-          "details": {
-            "type": "string"
-          },
-          "multiSelect": {
-            "type": "boolean"
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuizOption"
-            }
-          },
           "question": {
-            "type": "string"
-          },
-          "questionType": {
-            "enum": [
-              "predict",
-              "check"
-            ],
-            "type": "string"
-          },
-          "toolCallId": {
-            "type": "string"
+            "$ref": "#/components/schemas/Question"
           },
           "type": {
             "type": "string",
@@ -199,52 +1100,27 @@
           }
         }
       },
-      "AnswerRequest": {
+      "TeacherReadyEvent": {
         "type": "object",
         "required": [
-          "dontKnow",
-          "values"
+          "assessment",
+          "markerId",
+          "type"
         ],
         "properties": {
-          "confidence": {
-            "type": "integer",
-            "maximum": 100,
-            "minimum": 0
+          "assessment": {
+            "$ref": "#/components/schemas/Assessment"
           },
-          "dontKnow": {
-            "type": "boolean"
+          "markerId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
           },
-          "thinking": {
-            "type": "string"
-          },
-          "values": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "additionalProperties": false
-      },
-      "AnswerResult": {
-        "type": "object",
-        "required": [
-          "correct",
-          "correctValues",
-          "explanation"
-        ],
-        "properties": {
-          "correct": {
-            "type": "boolean"
-          },
-          "correctValues": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "explanation": {
-            "type": "string"
+          "type": {
+            "type": "string",
+            "enum": [
+              "teacher_ready"
+            ]
           }
         }
       },
@@ -256,7 +1132,10 @@
             "error": "#/components/schemas/ErrorEvent",
             "message_end": "#/components/schemas/MessageEndEvent",
             "question": "#/components/schemas/QuestionEvent",
-            "text_delta": "#/components/schemas/TextDeltaEvent"
+            "snapshot": "#/components/schemas/SnapshotEvent",
+            "teacher_ready": "#/components/schemas/TeacherReadyEvent",
+            "text_delta": "#/components/schemas/TextEvent",
+            "tool_call_start": "#/components/schemas/ToolStartEvent"
           },
           "propertyName": "type"
         },
@@ -277,9 +1156,56 @@
             "$ref": "#/components/schemas/QuestionEvent"
           },
           {
-            "$ref": "#/components/schemas/TextDeltaEvent"
+            "$ref": "#/components/schemas/SnapshotEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TeacherReadyEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TextEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolStartEvent"
           }
         ]
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "ready"
+        ],
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Aborted": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "SessionParams": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          }
+        },
+        "additionalProperties": false
       }
     }
   },
@@ -287,6 +1213,7 @@
     "/health": {
       "get": {
         "operationId": "health",
+        "security": [],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -298,12 +1225,12 @@
               }
             }
           },
-          "401": {
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             }
@@ -311,104 +1238,26 @@
         }
       }
     },
-    "/sessions/{sessionId}/messages": {
+    "/v1/sessions": {
       "post": {
-        "operationId": "sendMessage",
+        "operationId": "createSession",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SendMessageRequest"
+                "$ref": "#/components/schemas/CreateSession"
               }
             }
           }
         },
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,100}$"
-            },
-            "in": "path",
-            "name": "sessionId",
-            "required": true
-          }
-        ],
         "responses": {
-          "202": {
+          "201": {
             "description": "Default Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SendMessageAccepted"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sessions/{sessionId}/questions/{toolCallId}/answer": {
-      "post": {
-        "operationId": "answerQuestion",
-        "description": "Answers an open quiz. The answer is saved to the session record, then sent on as the quiz call's tool result, which starts the next turn.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AnswerRequest"
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,100}$"
-            },
-            "in": "path",
-            "name": "sessionId",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "toolCallId",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AnswerResult"
+                  "$ref": "#/components/schemas/CreatedSession"
                 }
               }
             }
@@ -418,7 +1267,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -428,7 +1277,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -438,7 +1287,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -448,7 +1297,37 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -456,27 +1335,37 @@
         }
       }
     },
-    "/sessions/{sessionId}/events": {
+    "/v1/sessions/{id}": {
       "get": {
-        "operationId": "streamEvents",
+        "operationId": "openSession",
         "parameters": [
           {
             "schema": {
               "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,100}$"
+              "pattern": "^[0-9a-f]{32}$"
             },
             "in": "path",
-            "name": "sessionId",
+            "name": "id",
             "required": true
           }
         ],
         "responses": {
           "200": {
-            "description": "Server-sent events; each data line is a StreamEvent.",
+            "description": "Default Response",
             "content": {
-              "text/event-stream": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamEvent"
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -486,7 +1375,361 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/commands": {
+      "post": {
+        "operationId": "submitCommand",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/abort": {
+      "post": {
+        "operationId": "abortSession",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Aborted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/events": {
+      "get": {
+        "operationId": "streamEvents",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement snapshot, lifecycle initialization, then live events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

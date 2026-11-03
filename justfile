@@ -12,6 +12,7 @@ check:
     -mise exec -- pnpm exec biome check --no-errors-on-unmatched spike
     -mise exec -- pnpm -r --filter './spike/**' --if-present run typecheck
     mise exec -- node --test
+    mise exec -- node packages/server/scripts/contract.ts check
     mise exec -- node spike/backend/scripts/contract.ts check
     swift test --package-path spike/app/Package --quiet
     # Spike Swift format/lint is advisory; version 1 Swift gets the same line without the leading -.
@@ -23,8 +24,10 @@ fmt:
     mise exec -- pnpm exec biome check --write .
     swift format format --in-place --recursive {{spike_swift}}
 
-# Regenerate contract/openapi.json from the backend's TypeBox schemas.
 contract:
+    mise exec -- node packages/server/scripts/contract.ts write
+
+spike-contract:
     mise exec -- node spike/backend/scripts/contract.ts write
 
 # Sign in with ChatGPT using only .scratch/spike-auth.json (or LH_SPIKE_AUTH_FILE under .scratch/).

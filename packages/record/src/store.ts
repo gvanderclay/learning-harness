@@ -10,18 +10,15 @@ import {
   stat,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import {
-  createdFile,
-  decodeFile,
-  RecordFileError,
-  type SessionFileV1,
-} from "./file.ts";
+import { createdFile, decodeFile, type SessionFileV1 } from "./file.ts";
 import { isSessionId, sessionIdFor } from "./ids.ts";
 import {
   type CommandId,
   type CommitResult,
   type DurableInput,
+  RecordAccessError,
   type RecordChange,
+  RecordFileError,
   type RecordHandle,
   RecordSaveError,
   type RecordStore,
@@ -157,7 +154,8 @@ function assertSameCreation(
   input: Parameters<RecordStore["create"]>[0]
 ): void {
   if (existing.lab !== input.lab || existing.mechanics !== input.mechanics) {
-    throw new Error(
+    throw new RecordAccessError(
+      "id-reused",
       `createId ${input.createId} already names a ${existing.mechanics} session of lab ${existing.lab}.`
     );
   }
@@ -338,7 +336,10 @@ class Store implements RecordStore {
 
   async #sessionsDirectory(lab: string): Promise<string> {
     if (!labNamePattern.test(lab)) {
-      throw new Error(`${JSON.stringify(lab)} is not a lab name.`);
+      throw new RecordAccessError(
+        "invalid-lab",
+        `${JSON.stringify(lab)} is not a lab name.`
+      );
     }
     const labDirectory = join(this.#root, lab);
     const found = await stat(labDirectory).catch((error: unknown) => {
@@ -348,11 +349,14 @@ class Store implements RecordStore {
       throw error;
     });
     if (!found?.isDirectory()) {
-      throw new Error(`Lab ${lab} does not exist.`);
+      throw new RecordAccessError("missing-lab", `Lab ${lab} does not exist.`);
     }
     const realLab = await realpath(labDirectory);
     if (!contains(this.#root, realLab)) {
-      throw new Error(`Lab ${lab} resolves outside the labs directory.`);
+      throw new RecordAccessError(
+        "invalid-lab",
+        `Lab ${lab} resolves outside the labs directory.`
+      );
     }
     const sessions = join(realLab, "sessions");
     if ((await mkdir(sessions, { recursive: true })) !== undefined) {
@@ -360,7 +364,10 @@ class Store implements RecordStore {
     }
     const realSessions = await realpath(sessions);
     if (!contains(realLab, realSessions)) {
-      throw new Error(`Sessions of lab ${lab} resolve outside the lab.`);
+      throw new RecordAccessError(
+        "invalid-lab",
+        `Sessions of lab ${lab} resolve outside the lab.`
+      );
     }
     return realSessions;
   }

@@ -1,10 +1,11 @@
 import type { Mechanics } from "@learning-harness/questions";
 import { Value } from "typebox/value";
-import type {
-  CommandReceipt,
-  SessionId,
-  TranscriptEntry,
-  TurnState,
+import {
+  type CommandReceipt,
+  RecordFileError,
+  type SessionId,
+  type TranscriptEntry,
+  type TurnState,
 } from "./index.ts";
 import { fileProblems } from "./invariants.ts";
 import { fileSchema, versioned } from "./schema.ts";
@@ -26,12 +27,12 @@ export interface SessionFileV1 {
   readonly version: 1;
 }
 
-export class RecordFileError extends Error {}
-
 export function decodeFile(value: unknown): SessionFileV1 {
   if (Value.Check(versioned, value) && value.version !== 1) {
     throw new RecordFileError(
-      `Session record version ${JSON.stringify(value.version)} is not supported.`
+      `Session record version ${JSON.stringify(value.version)} is not supported.`,
+      undefined,
+      "unsupported-record"
     );
   }
   if (!Value.Check(fileSchema, value)) {

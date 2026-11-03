@@ -1,0 +1,31 @@
+# Local session transport
+
+The package exports `serve`, `openAPI`, and `assertContractUnchanged`. Its Fastify factory stays package-private.
+
+`serve` accepts an already-started `Sessions` manager and a per-launch bearer token. It listens on `127.0.0.1`, with an ephemeral port by default. Closing the server closes active streams, aborts active turns, waits for session shutdown, and releases the store lease.
+
+## Readiness and authentication
+
+`GET /health` needs no token and returns `{ready:true}` once the server serves its started manager. The internal unconfigured instance returns 503 with `{ready:false}`. It exists for contract generation and readiness tests. The public `serve` API does not expose a listener while `Sessions.start` loads prompts and acquires the store.
+
+All `/v1` routes require the exact `Authorization: Bearer <launch-token>` header. Startup failure rejects before listening. Shutdown refuses new work and closes the listener.
+
+## Commands and failures
+
+The generated [contract](../../contract/openapi.json) defines create, open, command, abort, and event routes. Fastify validates structural inputs without coercion or field removal. The adapter validates branded identifiers before forwarding commands to `Session.submit`.
+
+A 202 command response is the saved receipt, not proof of model completion. Exact retries return the same receipt. Reused identifiers with changed payloads return 409. Opening a session and reconnecting never start a model. Interrupted accepted input needs an explicit Continue command.
+
+`SessionAccessError` translates typed record access failures at the session boundary. Missing labs or specs return 404. Unsafe paths return 400. Corrupt or unsupported records return 422. Known storage failures return 503. Unexpected failures return 500. HTTP and stream errors omit internal paths and error details.
+
+## Event streams
+
+Each event stream consumes `Session.watch` directly. The first event is the replacement snapshot, followed by lifecycle initialization and live events from the same subscription. The server adds no second snapshot or live subscription.
+
+Frames contain an `event` line, one JSON `data` line, and a blank line. Idle streams receive a `: keep-alive` comment every 15 seconds. Disconnect closes the feed and clears its timer. A blocked socket gets five seconds to drain before disconnection. Session subscriber queues are bounded independently, so transport backpressure never delays a record save.
+
+## Contract generation
+
+`just contract` regenerates the v1 document. `just check` checks byte-for-byte drift for both v1 and spike contracts. The old Swift spike uses `spike/contract/openapi.json` through its own symlink. `just spike-contract` regenerates that independent document until ticket10 retires it.
+
+Tests use real session managers and Pi 1.4.0's faux provider. The faux API used by the fixtures is defined in `@earendil-works/pi-ai/dist/providers/faux.d.ts` and `faux.js`, both read in full during implementation. No live provider requests are part of these tests.

@@ -14,6 +14,28 @@ import type {
 } from "@learning-harness/questions";
 import { openLeasedStore } from "./store.ts";
 
+export class RecordAccessError extends Error {
+  readonly reason: "missing-lab" | "invalid-lab" | "id-reused";
+
+  constructor(reason: RecordAccessError["reason"], message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
+export class RecordFileError extends Error {
+  readonly reason: "unsupported-record" | "corrupt-record";
+
+  constructor(
+    message: string,
+    options?: ErrorOptions,
+    reason: RecordFileError["reason"] = "corrupt-record"
+  ) {
+    super(message, options);
+    this.reason = reason;
+  }
+}
+
 export type SessionId = string & { readonly sessionId: unique symbol };
 export type TurnId = string & { readonly turnId: unique symbol };
 export type CommandId = string & { readonly commandId: unique symbol };

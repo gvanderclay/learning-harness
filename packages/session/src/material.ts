@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { SessionAccessError } from "./index.ts";
 
 const labNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const startingPointHeading = /^## Starting point\s*$/u;
@@ -37,7 +38,7 @@ export async function labMaterial(
 ): Promise<string> {
   const spec = await readSpec(join(labsDirectory, lab, "spec.md"));
   if (spec === undefined) {
-    throw new Error(`Lab ${lab} has no spec.md.`);
+    throw new SessionAccessError("missing-lab");
   }
   const others = (await readdir(labsDirectory, { withFileTypes: true }))
     .filter(
