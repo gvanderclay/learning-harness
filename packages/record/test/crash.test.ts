@@ -347,6 +347,47 @@ describe("crash table", () => {
     ]);
   });
 
+  it("after a question asked past the conclusion: the card stays pending whether the turn settled or crashed, and one handoff follows it", async () => {
+    const reopened = await Promise.all(
+      [true, false].map(async (settles) => {
+        const { crash, record } = await session();
+        const turn = await send(record, "m1", "Start this lab.");
+        await end(record, turn, "a1", assistant([conclude]));
+        await end(
+          record,
+          turn,
+          "r1",
+          result(conclude, { details: conclusion })
+        );
+        await end(record, turn, "a2", assistant([question]));
+        await end(record, turn, "x1", placeholderFor(question));
+        if (settles) {
+          await settle(record, turn);
+        }
+        return await crash();
+      })
+    );
+    assert.deepEqual(
+      reopened.map(({ repair }) => repair),
+      [
+        { addedHandoff: false, interrupted: [], reposed: [] },
+        { addedHandoff: true, interrupted: [], reposed: [] },
+      ]
+    );
+    for (const { record } of reopened) {
+      const view = record.view();
+      assert.deepEqual(
+        view.questions.map((state) => [state.entry.source, state.kind]),
+        [[{ assistantId: "a2", ordinal: 0 }, "pending"]]
+      );
+      assert.deepEqual(view.entries.map((entry) => entry.id).slice(-2), [
+        "a2",
+        "handoff:conclusion-1",
+      ]);
+      assert.equal(view.turn.kind, "settled");
+    }
+  });
+
   it("during an abort: completed facts stay, aborted calls are never closed, and the learner can continue", async () => {
     const { crash, record } = await session();
     const turn = await send(record, "m1", "Start this lab.");

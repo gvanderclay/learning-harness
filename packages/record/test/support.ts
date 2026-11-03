@@ -174,7 +174,7 @@ export async function crashAndReopen(
   const crashed = decodeFile(JSON.parse(await readFile(path, "utf8")));
   const once = repair(crashed, 1000);
   const twice = repair(once.next, 2000);
-  assert.deepEqual(
+  assert.equal(
     twice.next,
     once.next,
     "repairing a repaired file changes nothing"
