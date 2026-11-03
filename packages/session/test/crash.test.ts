@@ -7,7 +7,7 @@ import { phase } from "@learning-harness/phases";
 import type { RecordView } from "@learning-harness/record";
 import { RecordSaveError } from "@learning-harness/record";
 import { history } from "../src/history.ts";
-import { drive, journeyResponses } from "./journey.ts";
+import { drive, journeyReusingCallIds } from "./journey.ts";
 import {
   afterEachSave,
   create,
@@ -39,8 +39,7 @@ const interrupted: Expected = {
 };
 const teacherReady: Expected = { pending: 0, phase: "plan", recovery: "none" };
 
-/** The journey's saves in order, with the state a crash right after each one must reload to. */
-const crashTable: readonly (readonly [string, Expected])[] = [
+const reloadAfterEachSave: readonly (readonly [string, Expected])[] = [
   ["create with lab material", probing(0)],
   ["accept the first message", interrupted],
   ["first question", probing(1)],
@@ -71,7 +70,7 @@ async function captureJourney(
   t: test.TestContext
 ): Promise<{ readonly snapshots: string[]; readonly final: RecordView }> {
   const snapshots: string[] = [];
-  const { sessions } = await start(t, journeyResponses());
+  const { sessions } = await start(t, journeyReusingCallIds());
   const stop = afterEachSave(t, async (path) => {
     snapshots.push(await readFile(path, "utf8"));
   });
@@ -84,11 +83,11 @@ async function captureJourney(
 
 test("a crash after each save of the journey reloads to the crash table's state, and Continue appears only after an interrupted turn", async (t) => {
   const { final, snapshots } = await captureJourney(t);
-  assert.equal(snapshots.length, crashTable.length);
+  assert.equal(snapshots.length, reloadAfterEachSave.length);
   const savedIds = final.entries.map((entry) => entry.id);
   await Promise.all(
     snapshots.map(async (text, index) => {
-      const [label, expected] = crashTable[index] ?? [];
+      const [label, expected] = reloadAfterEachSave[index] ?? [];
       assert.ok(label && expected);
       const labs = await labsDirectory(t);
       await mkdir(dirname(sessionFile(labs, final.id)), { recursive: true });
@@ -149,41 +148,44 @@ for (const outcome of ["unchanged", "unknown"] as const) {
     const { final, snapshots } = await captureJourney(t);
     for (let at = 2; at <= snapshots.length; at += 1) {
       // biome-ignore lint/performance/noAwaitInLoops: each subtest patches process-wide fs functions, so they run one at a time.
-      await t.test(`save ${at}: ${crashTable[at - 1]?.[0]}`, async (st) => {
-        const { sessions } = await start(st, journeyResponses());
-        const session = await create(sessions);
-        failSave(st, at - 1, outcome);
-        const feed = await session.watch();
-        const events = record(feed);
-        assert.equal(await drive(session), "closed");
-        const seen = await events;
-        assert.equal(seen.at(-1)?.type, "error");
-        await assert.rejects(session.watch(), RecordSaveError);
+      await t.test(
+        `save ${at}: ${reloadAfterEachSave[at - 1]?.[0]}`,
+        async (st) => {
+          const { sessions } = await start(st, journeyReusingCallIds());
+          const session = await create(sessions);
+          failSave(st, at - 1, outcome);
+          const feed = await session.watch();
+          const events = record(feed);
+          assert.equal(await drive(session), "closed");
+          const seen = await events;
+          assert.equal(seen.at(-1)?.type, "error");
+          await assert.rejects(session.watch(), RecordSaveError);
 
-        const reopened = await sessions.open(final.id);
-        assert.notEqual(reopened, session);
-        const survived = outcome === "unchanged" ? at - 1 : at;
-        const expected = crashTable[survived - 1]?.[1];
-        const view = reopened.view();
-        assert.deepEqual(summary(view.record, view.recovery.kind), expected);
-        const onDisk = new Map(
-          history(view.record).map((item) => [item.id, item])
-        );
-        for (const event of seen) {
-          if (event.type === "message_end") {
-            assert.ok(
-              onDisk.has(event.item.id),
-              `${event.item.id} was saved before it was published`
-            );
+          const reopened = await sessions.open(final.id);
+          assert.notEqual(reopened, session);
+          const survived = outcome === "unchanged" ? at - 1 : at;
+          const expected = reloadAfterEachSave[survived - 1]?.[1];
+          const view = reopened.view();
+          assert.deepEqual(summary(view.record, view.recovery.kind), expected);
+          const onDisk = new Map(
+            history(view.record).map((item) => [item.id, item])
+          );
+          for (const event of seen) {
+            if (event.type === "message_end") {
+              assert.ok(
+                onDisk.has(event.item.id),
+                `${event.item.id} was saved before it was published`
+              );
+            }
           }
         }
-      });
+      );
     }
   });
 }
 
 test("a retried command whose save outcome was unknown returns its receipt after reopening and starts no run", async (t) => {
-  const { sessions, scripted } = await start(t, journeyResponses());
+  const { sessions, scripted } = await start(t, journeyReusingCallIds());
   const session = await create(sessions);
   failSave(t, 1, "unknown");
   const command = {
@@ -195,6 +197,6 @@ test("a retried command whose save outcome was unknown returns its receipt after
   const retried = await reopened.submit(command);
   assert.equal(retried.kind, "accepted");
   assert.ok(retried.kind === "accepted" && retried.replay);
-  assert.equal(scripted.remainingResponses(), journeyResponses().length);
+  assert.equal(scripted.remainingResponses(), journeyReusingCallIds().length);
   assert.equal(reopened.view().recovery.kind, "continue-required");
 });

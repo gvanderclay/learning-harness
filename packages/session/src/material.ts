@@ -31,8 +31,6 @@ function startingPoint(spec: string): string {
     .trim();
 }
 
-/** The prober's only view of the course until read tools exist (spec §11): this lab's spec and the
- * starting points other labs have recorded, read once when the session is created. */
 export async function labMaterial(
   labsDirectory: string,
   lab: string

@@ -169,7 +169,7 @@ function questionItem(state: QuestionState): QuestionItem | undefined {
 function itemsOf(
   entry: TranscriptEntry,
   view: RecordView,
-  provisional: TurnId | null
+  askedByRunningTurn: TurnId | null
 ): HistoryItemWire[] {
   switch (entry.kind) {
     case "user":
@@ -193,7 +193,7 @@ function itemsOf(
         text.length > 0 || failed
           ? [{ author: "tutor", failed, id: entry.id, kind: "text", text }]
           : [];
-      if (entry.turn === provisional) {
+      if (entry.turn === askedByRunningTurn) {
         return said;
       }
       const asked = entry.questions.flatMap((question) => {
@@ -239,11 +239,12 @@ function itemsOf(
   }
 }
 
-/** The learner's conversation: no lab material, raw arguments, answer keys or rejected cards. Cards
- * the running turn asked stay hidden until it settles, since a mixed batch may still withdraw them. */
 export function history(view: RecordView): readonly HistoryItemWire[] {
-  const provisional = view.turn.kind === "unfinished" ? view.turn.id : null;
-  return view.entries.flatMap((entry) => itemsOf(entry, view, provisional));
+  const askedByRunningTurn =
+    view.turn.kind === "unfinished" ? view.turn.id : null;
+  return view.entries.flatMap((entry) =>
+    itemsOf(entry, view, askedByRunningTurn)
+  );
 }
 
 function recoveryWire(view: SessionView): RecoveryWire {

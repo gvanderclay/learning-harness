@@ -17,8 +17,7 @@ import {
   settled,
 } from "./support.ts";
 
-/** The provider reuses call_1 in every message, so only batch-local matching finds the right call. */
-export function journeyResponses(): FauxResponseStep[] {
+export function journeyReusingCallIds(): FauxResponseStep[] {
   return [
     fauxAssistantMessage(
       [
@@ -60,7 +59,6 @@ const steps: readonly {
   { action: (view) => answer(only(pending(view)), ["one"]), id: "a3" },
 ];
 
-/** Drives the journey's learner side. Stops early when a failed save closes the session. */
 export async function drive(
   session: Session,
   after?: (step: string) => void

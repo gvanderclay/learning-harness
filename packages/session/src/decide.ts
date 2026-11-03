@@ -8,11 +8,6 @@ import type { CommandOutcome } from "./index.ts";
 
 type Refusal = Extract<CommandOutcome, { kind: "refused" }>["reason"];
 
-/**
- * The acceptance table. Rows are checked in order: a saved receipt wins over everything, even a
- * running turn; then a reused id, a running turn and the teacher boundary; then the action's own
- * rules. Session.submit runs it inside its serialized lane; record.commit re-checks only invariants.
- */
 export type Decision =
   | { readonly kind: "replay"; readonly outcome: CommandOutcome }
   | { readonly kind: "accept"; readonly startsRun: boolean }

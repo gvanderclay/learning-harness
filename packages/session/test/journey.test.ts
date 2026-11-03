@@ -5,7 +5,7 @@ import { faux } from "@learning-harness/models";
 import { phase } from "@learning-harness/phases";
 import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
-import { drive, journeyResponses } from "./journey.ts";
+import { drive, journeyReusingCallIds } from "./journey.ts";
 import {
   assessment,
   create,
@@ -33,7 +33,7 @@ function segments(events: readonly StreamEvent[]): StreamEvent[][] {
 }
 
 test("a faux journey probes, refuses then accepts probe_done, reaches teacher-ready and reopens with the same history", async (t) => {
-  const { labs, scripted, sessions } = await start(t, journeyResponses());
+  const { labs, scripted, sessions } = await start(t, journeyReusingCallIds());
   const session = await create(sessions);
   const [material] = session.view().record.entries;
   assert.ok(material?.kind === "user" && material.origin === "lab-material");

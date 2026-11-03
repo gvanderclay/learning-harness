@@ -81,8 +81,6 @@ export class SessionNotFoundError extends Error {
   }
 }
 
-/** LearnHarness poses any question the prober asks after probe_done; this slice ends at
- * teacher-ready, so a question there could never be answered (spec §11). */
 const QUESTION_AFTER_CONCLUSION =
   "The probe is already concluded, so no more questions can be posed. Say your closing sentence and end your turn.";
 
@@ -143,7 +141,6 @@ function refusalOf(
   };
 }
 
-/** A learner's abort decides the outcome, whatever stop reason the provider reported for it. */
 function outcomeAfter(run: Run): Outcome {
   if (run.failure) {
     return "failed";

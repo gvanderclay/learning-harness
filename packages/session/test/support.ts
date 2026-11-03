@@ -123,7 +123,6 @@ export async function savedText(
   return await readFile(sessionFile(labs, session), "utf8");
 }
 
-/** Resolves when the session is idle again: at the next agent_end, or when the feed closes. */
 export async function settled(
   session: Session
 ): Promise<readonly StreamEvent[]> {
@@ -173,7 +172,6 @@ export function only<T>(values: readonly T[]): T {
   return value;
 }
 
-/** Collects every event a feed receives until it closes. */
 export function record(feed: SessionFeed): Promise<StreamEvent[]> {
   return (async () => {
     const seen: StreamEvent[] = [];
@@ -184,7 +182,6 @@ export function record(feed: SessionFeed): Promise<StreamEvent[]> {
   })();
 }
 
-/** Runs `hook` after each atomic rename of a session file, the moment a save lands on disk. */
 export function afterEachSave(
   t: TestContext,
   hook: (path: string) => Promise<void> | void
@@ -206,8 +203,6 @@ export function afterEachSave(
   return restore;
 }
 
-/** Fails the `at`-th save of a session file: before its rename, so the file keeps its last state, or
- * after it, by failing the directory sync, so the outcome is unknown. */
 export function failSave(
   t: TestContext,
   at: number,

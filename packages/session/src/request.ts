@@ -34,9 +34,15 @@ function isPlaceholder(message: AgentMessage): message is ToolResultMessage {
   );
 }
 
-function runsTools(message: AssistantMessage): boolean {
+function completed(message: AssistantMessage): boolean {
   return message.stopReason !== "error" && message.stopReason !== "aborted";
 }
+
+const runsTools = completed;
+
+/** Agent.continue refuses a transcript that ends at an assistant message. */
+const continuableHistory = (message: Message): boolean =>
+  message.role !== "assistant" || completed(message);
 
 function callIds(message: AssistantMessage): string[] {
   return message.content.flatMap((block) =>
@@ -44,9 +50,6 @@ function callIds(message: AssistantMessage): string[] {
   );
 }
 
-/** Calls execute right after their assistant message is saved, so the executing batch is always
- * the record's last assistant entry. A provider may reuse ids across messages; looking only here
- * never matches an older call. */
 function executingBatch(view: RecordView): AssistantEntry {
   const last = view.entries.findLast((entry) => entry.kind === "assistant");
   if (!(last?.kind === "assistant" && runsTools(last.message))) {
@@ -72,28 +75,37 @@ export function readGate(view: RecordView, rawToolCallId: string): ProbeGate {
   };
 }
 
-/** The model's view of the committed record: one leading system message for the current phase,
- * then the saved transcript. Failed and aborted replies are dropped, as pi-ai drops them from the
- * wire, so the history ends at the input the run answers. Saved views are frozen; the Agent gets
- * its own copy. */
 export function agentMessages(plan: ProbeTurn, view: RecordView): Message[] {
   const system = createInitialSystemMessage(
     plan.systemPrompt,
     plan.tools.map(toToolDeclaration)
   );
-  const saved = projectHistory(view).filter(
-    (message) => message.role !== "assistant" || runsTools(message)
-  );
+  const saved = projectHistory(view).filter(continuableHistory);
   return [...(system ? [system] : []), ...structuredClone(saved)];
 }
 
-/**
- * Before every provider request, rebuild the context from the committed record. Question
- * placeholders are never saved, so a batch that mixed a valid and an invalid question would lose
- * the valid one's result on rebuild. Restore those that follow the run's latest assistant message
- * while the record still has no result for their call; saving the next assistant message closes
- * them as interrupted, and they drop out.
- */
+interface Result {
+  readonly message: AgentMessage | undefined;
+  readonly ordinal: number;
+}
+
+/** Question placeholders are never saved, so rebuilding drops the valid half of a mixed batch. */
+function unsavedPlaceholders(input: {
+  readonly live: readonly AgentMessage[];
+  readonly calls: readonly string[];
+  readonly saved: readonly Result[];
+}): Result[] {
+  return input.live.flatMap((message) => {
+    const ordinal = isPlaceholder(message)
+      ? input.calls.indexOf(message.toolCallId)
+      : -1;
+    return ordinal === -1 ||
+      input.saved.some((result) => result.ordinal === ordinal)
+      ? []
+      : [{ message, ordinal }];
+  });
+}
+
 export function preparePersistedRequest(input: {
   readonly plan: ProbeTurn;
   readonly committed: RecordView;
@@ -118,18 +130,14 @@ export function preparePersistedRequest(input: {
   ) {
     return { context: { messages, ...tools } };
   }
-  const ids = callIds(batch.message);
   const saved = results.map((entry, index) => ({
     message: messages[messages.length - results.length + index],
     ordinal: entry.source.ordinal,
   }));
-  const restored = live.slice(at + 1).flatMap((message) => {
-    const ordinal = isPlaceholder(message)
-      ? ids.indexOf(message.toolCallId)
-      : -1;
-    return ordinal === -1 || saved.some((result) => result.ordinal === ordinal)
-      ? []
-      : [{ message, ordinal }];
+  const restored = unsavedPlaceholders({
+    calls: callIds(batch.message),
+    live: live.slice(at + 1),
+    saved,
   });
   const ordered = [...saved, ...restored]
     .toSorted((left, right) => left.ordinal - right.ordinal)
