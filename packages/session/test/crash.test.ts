@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { test } from "node:test";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import { phase } from "@learning-harness/phases";
+import type { RecordView } from "@learning-harness/record";
+import { RecordSaveError } from "@learning-harness/record";
+import { history } from "../src/history.ts";
+import { drive, journeyResponses } from "./journey.ts";
+import {
+  afterEachSave,
+  create,
+  failSave,
+  id,
+  labsDirectory,
+  pending,
+  record,
+  sessionFile,
+  settled,
+  start,
+} from "./support.ts";
+
+interface Expected {
+  readonly pending: number;
+  readonly phase: "probe" | "plan";
+  readonly recovery: "none" | "continue-required";
+}
+
+const probing = (open: number): Expected => ({
+  pending: open,
+  phase: "probe",
+  recovery: "none",
+});
+const interrupted: Expected = {
+  pending: 0,
+  phase: "probe",
+  recovery: "continue-required",
+};
+const teacherReady: Expected = { pending: 0, phase: "plan", recovery: "none" };
+
+/** The journey's saves in order, with the state a crash right after each one must reload to. */
+const crashTable: readonly (readonly [string, Expected])[] = [
+  ["create with lab material", probing(0)],
+  ["accept the first message", interrupted],
+  ["first question", probing(1)],
+  ["settle", probing(1)],
+  ["accept the answer", interrupted],
+  ["goal question", probing(1)],
+  ["settle", probing(1)],
+  ["accept the answer", interrupted],
+  ["question with probe_done in its batch", probing(1)],
+  ["probe_done refusal", probing(1)],
+  ["settle", probing(1)],
+  ["accept the answer", interrupted],
+  ["bare probe_done call", interrupted],
+  ["successful conclusion", teacherReady],
+  ["closing sentence", teacherReady],
+  ["settle with the handoff", teacherReady],
+];
+
+function summary(view: RecordView, recovery: string): Expected {
+  return {
+    pending: pending(view).length,
+    phase: phase(view).kind,
+    recovery: recovery === "none" ? "none" : "continue-required",
+  };
+}
+
+async function captureJourney(
+  t: test.TestContext
+): Promise<{ readonly snapshots: string[]; readonly final: RecordView }> {
+  const snapshots: string[] = [];
+  const { sessions } = await start(t, journeyResponses());
+  const stop = afterEachSave(t, async (path) => {
+    snapshots.push(await readFile(path, "utf8"));
+  });
+  const session = await create(sessions);
+  assert.equal(await drive(session), "done");
+  stop();
+  await sessions.close();
+  return { final: session.view().record, snapshots };
+}
+
+test("a crash after each save of the journey reloads to the crash table's state, and Continue appears only after an interrupted turn", async (t) => {
+  const { final, snapshots } = await captureJourney(t);
+  assert.equal(snapshots.length, crashTable.length);
+  const savedIds = final.entries.map((entry) => entry.id);
+  await Promise.all(
+    snapshots.map(async (text, index) => {
+      const [label, expected] = crashTable[index] ?? [];
+      assert.ok(label && expected);
+      const labs = await labsDirectory(t);
+      await mkdir(dirname(sessionFile(labs, final.id)), { recursive: true });
+      await writeFile(sessionFile(labs, final.id), text);
+      const { scripted, sessions } = await start(
+        t,
+        [fauxAssistantMessage("Picking up where we stopped.")],
+        labs
+      );
+      const session = await sessions.open(final.id);
+      const view = session.view();
+      assert.deepEqual(
+        summary(view.record, view.recovery.kind),
+        expected,
+        label
+      );
+      const kept = view.record.entries.filter(
+        (entry) =>
+          !(
+            entry.id.startsWith("interrupted:") ||
+            entry.id.startsWith("handoff:")
+          )
+      );
+      assert.deepEqual(
+        kept.map((entry) => entry.id),
+        savedIds.filter((entryId) =>
+          kept.some((entry) => entry.id === entryId)
+        ),
+        `${label}: reload keeps a prefix of the saved facts`
+      );
+      assert.equal(
+        session.teacherHandoff() !== null,
+        expected.phase === "plan",
+        label
+      );
+      assert.equal(
+        scripted.remainingResponses(),
+        1,
+        `${label}: opening never runs the model`
+      );
+      if (expected.recovery === "continue-required") {
+        const resumed = await session.submit({
+          action: { kind: "continue" },
+          id: id(`continue-${index}`),
+        });
+        await settled(session);
+        assert.equal(resumed.kind, "accepted", label);
+        assert.equal(scripted.remainingResponses(), 0, label);
+        assert.deepEqual(session.view().recovery, { kind: "none" }, label);
+        assert.equal(session.view().record.turn.kind, "settled", label);
+      }
+    })
+  );
+});
+
+for (const outcome of ["unchanged", "unknown"] as const) {
+  test(`a failed save (${outcome}) closes the session, publishes nothing unsaved, and reopening reads the disk`, async (t) => {
+    const { final, snapshots } = await captureJourney(t);
+    for (let at = 2; at <= snapshots.length; at += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: each subtest patches process-wide fs functions, so they run one at a time.
+      await t.test(`save ${at}: ${crashTable[at - 1]?.[0]}`, async (st) => {
+        const { sessions } = await start(st, journeyResponses());
+        const session = await create(sessions);
+        failSave(st, at - 1, outcome);
+        const feed = await session.watch();
+        const events = record(feed);
+        assert.equal(await drive(session), "closed");
+        const seen = await events;
+        assert.equal(seen.at(-1)?.type, "error");
+        await assert.rejects(session.watch(), RecordSaveError);
+
+        const reopened = await sessions.open(final.id);
+        assert.notEqual(reopened, session);
+        const survived = outcome === "unchanged" ? at - 1 : at;
+        const expected = crashTable[survived - 1]?.[1];
+        const view = reopened.view();
+        assert.deepEqual(summary(view.record, view.recovery.kind), expected);
+        const onDisk = new Map(
+          history(view.record).map((item) => [item.id, item])
+        );
+        for (const event of seen) {
+          if (event.type === "message_end") {
+            assert.ok(
+              onDisk.has(event.item.id),
+              `${event.item.id} was saved before it was published`
+            );
+          }
+        }
+      });
+    }
+  });
+}
+
+test("a retried command whose save outcome was unknown returns its receipt after reopening and starts no run", async (t) => {
+  const { sessions, scripted } = await start(t, journeyResponses());
+  const session = await create(sessions);
+  failSave(t, 1, "unknown");
+  const command = {
+    action: { kind: "message", text: "Start this lab." },
+    id: id("m1"),
+  } as const;
+  await assert.rejects(session.submit(command), RecordSaveError);
+  const reopened = await sessions.open(session.id);
+  const retried = await reopened.submit(command);
+  assert.equal(retried.kind, "accepted");
+  assert.ok(retried.kind === "accepted" && retried.replay);
+  assert.equal(scripted.remainingResponses(), journeyResponses().length);
+  assert.equal(reopened.view().recovery.kind, "continue-required");
+});
