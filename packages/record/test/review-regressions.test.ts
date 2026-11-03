@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { open, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { it } from "node:test";
@@ -9,7 +9,6 @@ import { decodeFile } from "../src/file.ts";
 import { openStore } from "../src/index.ts";
 import {
   assistant,
-  command,
   createRecord,
   end,
   lab,
@@ -18,62 +17,6 @@ import {
   send,
   sessionPath,
 } from "./support.ts";
-
-const refusesCommits = /refuses commits/u;
-
-it("directory fsync failure must preserve the last saved disk state", async (t) => {
-  const labs = await labsDirectory();
-  const store = await openStore(labs);
-  try {
-    const record = await createRecord(store);
-    const path = sessionPath(labs, record.view().id);
-    const saved = await readFile(path, "utf8");
-    const before = record.view();
-    const directory = await open(labs, "r");
-    const prototype = Object.getPrototypeOf(directory);
-    const { sync } = prototype;
-    await directory.close();
-    let injected = false;
-    t.mock.method(
-      prototype,
-      "sync",
-      async function (this: Awaited<ReturnType<typeof open>>) {
-        if ((await this.stat()).isDirectory()) {
-          injected = true;
-          throw Object.assign(new Error("injected directory fsync EIO"), {
-            code: "EIO",
-          });
-        }
-        return sync.call(this);
-      }
-    );
-    await assert.rejects(send(record, "lost", "Start"), refusesCommits);
-    t.mock.restoreAll();
-    assert.equal(injected, true);
-    const disk = decodeFile(JSON.parse(await readFile(path, "utf8")));
-    console.log(
-      JSON.stringify({
-        case: "directory-fsync",
-        diskCommandIds: disk.commands.map((item) => item.receipt.id),
-        diskRevision: disk.revision,
-        memoryReceipt: record.receipt(command("lost"), {
-          kind: "message",
-          text: "Start",
-        }),
-        memoryRevision: record.view().revision,
-      })
-    );
-    assert.equal(record.view(), before);
-    assert.ok(
-      (await readFile(path, "utf8")) === saved,
-      "a failed save must keep the prior disk state"
-    );
-  } finally {
-    t.mock.restoreAll();
-    await store.close();
-    await removeLabs(labs);
-  }
-});
 
 it("closing a store must fence creates before releasing its lease", async () => {
   const labs = await labsDirectory();

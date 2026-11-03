@@ -17,16 +17,17 @@ import {
   type SessionFileV1,
 } from "./file.ts";
 import { isSessionId, sessionIdFor } from "./ids.ts";
-import type {
-  CommandId,
-  CommitResult,
-  DurableInput,
-  RecordChange,
-  RecordHandle,
-  RecordStore,
-  RecordView,
-  RepairReport,
-  SessionId,
+import {
+  type CommandId,
+  type CommitResult,
+  type DurableInput,
+  type RecordChange,
+  type RecordHandle,
+  RecordSaveError,
+  type RecordStore,
+  type RecordView,
+  type RepairReport,
+  type SessionId,
 } from "./index.ts";
 import { receiptFor, reduce } from "./reduce.ts";
 import { noRepair, repair } from "./repair.ts";
@@ -69,16 +70,24 @@ function encoded(file: SessionFileV1): string {
 }
 
 export async function atomicReplace(path: string, text: string): Promise<void> {
-  const temp = `${path}.${process.pid}.tmp`;
-  const file = await open(temp, "w");
   try {
-    await file.writeFile(text);
-    await file.sync();
-  } finally {
-    await file.close();
+    const temp = `${path}.${process.pid}.tmp`;
+    const file = await open(temp, "w");
+    try {
+      await file.writeFile(text);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await rename(temp, path);
+  } catch (error) {
+    throw new RecordSaveError({ outcome: "unchanged", path }, { cause: error });
   }
-  await rename(temp, path);
-  await syncDirectory(dirname(path));
+  try {
+    await syncDirectory(dirname(path));
+  } catch (error) {
+    throw new RecordSaveError({ outcome: "unknown", path }, { cause: error });
+  }
 }
 
 async function syncDirectory(path: string): Promise<void> {
@@ -137,7 +146,7 @@ class Handle implements RecordHandle {
   readonly #path: string;
   #file: SessionFileV1;
   #view: RecordView;
-  #refusal: Error | undefined;
+  #refusal: unknown;
   #lane: Promise<unknown> = Promise.resolve();
 
   constructor(path: string, file: SessionFileV1) {
@@ -173,7 +182,7 @@ class Handle implements RecordHandle {
   }
 
   async #apply(change: RecordChange): Promise<CommitResult> {
-    if (this.#refusal) {
+    if (this.#refusal !== undefined) {
       throw this.#refusal;
     }
     const { next, result } = reduce(this.#file, change);
@@ -184,11 +193,8 @@ class Handle implements RecordHandle {
     try {
       await atomicReplace(this.#path, text);
     } catch (error) {
-      this.#refusal = new Error(
-        `Saving ${this.#path} failed; this handle keeps the last saved state and refuses commits until the session is reopened.`,
-        { cause: error }
-      );
-      throw this.#refusal;
+      this.#refusal = error;
+      throw error;
     }
     this.#file = next;
     this.#view = toView(next);

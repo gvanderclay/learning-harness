@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, rmdir } from "node:fs/promises";
+import { mkdir, open, readFile, rmdir } from "node:fs/promises";
 import { after, it } from "node:test";
-import { openStore, type RecordStore } from "../src/index.ts";
+import { openStore, RecordSaveError, type RecordStore } from "../src/index.ts";
 import {
   assistant,
   call,
@@ -14,6 +14,7 @@ import {
   send,
   sessionPath,
   settle,
+  submit,
 } from "./support.ts";
 
 const refusesCommits = /refuses commits until the session is reopened/u;
@@ -73,4 +74,60 @@ it("a failed write keeps the last saved state on disk and in memory, and the han
     end(reopened.record, turn, "r1", result(note)),
     notUnfinished
   );
+});
+
+it("a directory sync failure after the rename leaves the outcome unknown: the handle refuses commits, reopening shows the command once, and its retry returns the saved receipt", async (t) => {
+  const labs = await labsDirectory();
+  labsDirectories.push(labs);
+  const store = await openStore(labs);
+  stores.push(store);
+  const record = await createRecord(store);
+  const input = { kind: "message", text: "Start this lab." } as const;
+  const directory = await open(labs, "r");
+  const prototype = Object.getPrototypeOf(directory);
+  const { sync } = prototype;
+  await directory.close();
+  t.mock.method(
+    prototype,
+    "sync",
+    async function (this: Awaited<ReturnType<typeof open>>) {
+      if ((await this.stat()).isDirectory()) {
+        throw Object.assign(new Error("injected directory fsync EIO"), {
+          code: "EIO",
+        });
+      }
+      return sync.call(this);
+    }
+  );
+  const failure = await submit(record, "m1", input).then(
+    () => assert.fail("the save should fail"),
+    (error: unknown) => error
+  );
+  t.mock.restoreAll();
+  assert.ok(failure instanceof RecordSaveError);
+  assert.equal(failure.outcome, "unknown");
+  assert.match(failure.message, refusesCommits);
+  await assert.rejects(
+    submit(record, "m2", { kind: "message", text: "Again." }),
+    (error) => error === failure
+  );
+
+  const reopened = await store.open(record.view().id);
+  assert.ok(reopened);
+  assert.notEqual(reopened.record, record);
+  const view = reopened.record.view();
+  assert.deepEqual(
+    view.entries.map((entry) => entry.id),
+    ["lab-material", "input:m1"]
+  );
+  const receipt = reopened.record.receipt(command("m1"), input);
+  assert.ok(receipt && receipt !== "id-reused");
+  const retried = await submit(reopened.record, "m1", input);
+  assert.deepEqual(retried, {
+    kind: "accepted",
+    receipt,
+    startTurn: null,
+    view,
+  });
+  assert.equal(reopened.record.view().revision, view.revision);
 });

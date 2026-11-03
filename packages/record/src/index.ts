@@ -167,6 +167,28 @@ export interface RepairReport {
   readonly reposed: readonly QuestionId[];
 }
 
+/** A failure before the rename leaves the file unchanged. After the rename the file holds the new
+ * text, but a crash may still undo it until the directory sync succeeds, so the outcome is unknown. */
+export class RecordSaveError extends Error {
+  readonly outcome: "unchanged" | "unknown";
+
+  constructor(
+    input: {
+      readonly outcome: RecordSaveError["outcome"];
+      readonly path: string;
+    },
+    options: { readonly cause: unknown }
+  ) {
+    super(
+      input.outcome === "unchanged"
+        ? `Saving ${input.path} failed, so the file keeps its last saved state. Its handle refuses commits until the session is reopened.`
+        : `Saving ${input.path} replaced the file but could not sync its directory, so whether the change is saved is unknown. Its handle refuses commits until the session is reopened. Reopening reads what the disk holds, and a command retried there with the same id returns its receipt if the change was saved.`,
+      options
+    );
+    this.outcome = input.outcome;
+  }
+}
+
 /** Owns one file. No mutation escape hatch; immutable candidates replace current state only after rename. */
 export interface RecordHandle {
   commit: (change: RecordChange) => Promise<CommitResult>;
