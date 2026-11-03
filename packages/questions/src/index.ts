@@ -4,7 +4,20 @@ import type {
   FinishTurn,
 } from "@earendil-works/pi-agent-core";
 import type { ToolCall } from "@earendil-works/pi-ai";
-import type { TSchema } from "typebox";
+import { type Static, type TSchema, Type } from "typebox";
+import { Value } from "typebox/value";
+import {
+  askInputSchema,
+  explainInputBase,
+  quizInputBase,
+} from "./authoring.ts";
+import { descriptions } from "./descriptions.ts";
+import {
+  coerceCorrectAnswer,
+  healEncodedArguments,
+  prepareQuestionArguments,
+} from "./heal.ts";
+import { shuffleOptions } from "./shuffle.ts";
 
 export type Mechanics = "choice" | "recall";
 export type QuestionToolName = "probe" | "recall" | "ask_user_question";
@@ -13,7 +26,7 @@ export interface CallRef {
   readonly assistantId: string;
   readonly ordinal: number;
 }
-/** Graded options carry no description (LearnHarness question-core.ts graded schema); ask options may. */
+
 export interface GradedOption {
   readonly label: string;
   readonly value: string;
@@ -22,10 +35,6 @@ export interface AskOption extends GradedOption {
   readonly description?: string;
 }
 
-/**
- * What the learner may see before answering. The wire projection takes only this half,
- * so leaking a solution needs a visible `.key` read (graft from candidate 1).
- */
 export type QuestionFace =
   | {
       readonly kind: "probe";
@@ -46,7 +55,7 @@ export type QuestionFace =
       readonly options: readonly AskOption[];
       readonly multiSelect: boolean;
     };
-/** The hidden half. Revealed only through reveal() after a saved non-skipped answer. */
+
 export type AnswerKey =
   | {
       readonly kind: "probe";
@@ -56,16 +65,17 @@ export type AnswerKey =
   | { readonly kind: "recall"; readonly committedAnswer: string }
   | { readonly kind: "ask" };
 
-/** Separate entry, owned by its assistant envelope. Never a global mutable index. face.kind === key.kind. */
-export interface QuestionEntry {
+export type QuestionEntry = {
   readonly askedAt: number;
-  readonly face: QuestionFace;
   readonly id: QuestionId;
-  readonly key: AnswerKey;
   readonly source: CallRef;
-}
+} & {
+  [Kind in QuestionFace["kind"]]: {
+    readonly face: Extract<QuestionFace, { kind: Kind }>;
+    readonly key: Extract<AnswerKey, { kind: Kind }>;
+  };
+}[QuestionFace["kind"]];
 
-/** A lenient submission is not a verdict. Confidence is validated as a finite number at ingress. */
 export type AnswerInput =
   | { readonly kind: "skip" }
   | {
@@ -109,21 +119,79 @@ export type Reveal =
   | { readonly kind: "recall"; readonly committedAnswer: string }
   | { readonly kind: "none" };
 
-/** These three schemas copy LearnHarness question-core.ts. Probe has no nodeId/type. */
+const schemas = {
+  ask_user_question: askInputSchema,
+  probe: quizInputBase,
+  recall: explainInputBase,
+};
+
 export function authoringSchema(name: QuestionToolName): TSchema {
-  throw new Error("not implemented");
-}
-export function isQuestionTool(name: string): name is QuestionToolName {
-  throw new Error("not implemented");
+  return schemas[name];
 }
 
-/**
- * One pipeline for Agent prepareArguments, message_end entries and recovery:
- * prepareQuestionArguments -> healEncodedArguments -> schema validation ->
- * cross-field refinements -> normalize -> value-key exact match before debris stripping ->
- * seeded shuffle. Never strip free-text punctuation.
- * Invalid/unknown calls return problems, not a partially usable card.
- */
+export function isQuestionTool(name: string): name is QuestionToolName {
+  return Object.hasOwn(schemas, name);
+}
+
+function prepare(name: QuestionToolName, args: unknown): unknown {
+  return healEncodedArguments(prepareQuestionArguments(args), schemas[name]);
+}
+
+function optionProblems(
+  options: readonly { label: string; value?: string }[]
+): string[] {
+  const problems: string[] = [];
+  const keys = new Set<string>();
+  for (const [i, option] of options.entries()) {
+    const label = option.label.trim();
+    if (label.length === 0) {
+      problems.push(
+        `options[${i}].label is empty. Every option needs a label.`
+      );
+      continue;
+    }
+    const key = option.value?.trim() || label;
+    if (keys.has(key)) {
+      problems.push(
+        `Two options resolve to the same value "${key}". Options must be distinct.`
+      );
+    }
+    keys.add(key);
+  }
+  return problems;
+}
+
+function normalizeOptions(
+  options: readonly { label: string; value?: string; description?: string }[]
+): AskOption[] {
+  return options.map((option) => ({
+    label: option.label.trim(),
+    value: option.value?.trim() || option.label.trim(),
+    ...(option.description?.trim()
+      ? { description: option.description.trim() }
+      : {}),
+  }));
+}
+
+const identitySchema = Type.Tuple([
+  Type.String(),
+  Type.Integer({ minimum: 0 }),
+]);
+
+function isQuestionId(value: string): value is QuestionId {
+  return Value.Check(identitySchema, JSON.parse(value));
+}
+
+function questionId(source: CallRef): QuestionId {
+  const id = JSON.stringify([source.assistantId, source.ordinal]);
+  if (!isQuestionId(id)) {
+    throw new Error(
+      "Question source must have a non-negative integer ordinal."
+    );
+  }
+  return id;
+}
+
 export function questionFromCall(
   call: ToolCall,
   source: CallRef,
@@ -131,42 +199,334 @@ export function questionFromCall(
 ):
   | { readonly kind: "valid"; readonly entry: QuestionEntry }
   | { readonly kind: "invalid"; readonly problems: readonly string[] } {
-  throw new Error("not implemented");
+  return fromArguments(call.name, call.arguments, source, askedAt);
 }
 
-/** Unknown values ignored, recognized values retained with don't-know, missing confidence accepted.
- * Don't-know grades wrong and drops confidence; otherwise clamp+round confidence to 0...100.
- * Preserve LearnHarness duplicate-selection behavior; do not silently add new dedup rules.
- */
+function probeInputProblems(
+  input: Static<typeof quizInputBase>,
+  keys: readonly string[],
+  correctValues: readonly string[]
+): string[] {
+  const problems = optionProblems(input.options);
+  if (
+    correctValues.length === 0 ||
+    correctValues.some((value) => value.length === 0)
+  ) {
+    problems.push(
+      "correctAnswer is required. Provide the value or label of the correct options."
+    );
+  } else {
+    for (const value of correctValues) {
+      if (!keys.includes(value)) {
+        problems.push(
+          `correctAnswer "${value}" does not match any option value. Valid values: ${keys.map((key) => JSON.stringify(key)).join(", ")}. Copy the exact value or label, never a paraphrase or slug.`
+        );
+      }
+    }
+    if (correctValues.length > 1 && input.multiSelect !== true) {
+      problems.push(
+        "correctAnswer lists several values but multiSelect is not true."
+      );
+    }
+  }
+
+  return problems;
+}
+
+function faceText(input: { question: string; details?: string }): {
+  text: string;
+  details?: string;
+} {
+  return {
+    text: input.question,
+    ...(input.details === undefined ? {} : { details: input.details }),
+  };
+}
+
+function fromArguments(
+  name: string,
+  rawArguments: unknown,
+  source: CallRef,
+  askedAt: number
+): ReturnType<typeof questionFromCall> {
+  if (!isQuestionTool(name)) {
+    return {
+      kind: "invalid",
+      problems: [`Unknown question tool "${name}".`],
+    };
+  }
+  const args = prepare(name, rawArguments);
+  const base = { askedAt, id: questionId(source), source: { ...source } };
+  switch (name) {
+    case "probe": {
+      if (!Value.Check(quizInputBase, args)) {
+        return {
+          kind: "invalid",
+          problems: Value.Errors(quizInputBase, args).map(
+            (error) => error.message
+          ),
+        };
+      }
+      const options = normalizeOptions(args.options).map(
+        ({ label, value }) => ({ label, value })
+      );
+      const keys = options.map((option) => option.value);
+      const correctValues = [
+        ...new Set(coerceCorrectAnswer(args.correctAnswer, keys)),
+      ];
+      const problems = probeInputProblems(args, keys, correctValues);
+      if (problems.length > 0) {
+        return { kind: "invalid", problems };
+      }
+      return {
+        entry: {
+          ...base,
+          face: {
+            kind: "probe",
+            ...faceText(args),
+            multiSelect: args.multiSelect === true,
+            options: shuffleOptions(options, base.id),
+          },
+          key: { correctValues, explanation: args.explanation, kind: "probe" },
+        },
+        kind: "valid",
+      };
+    }
+    case "recall": {
+      if (!Value.Check(explainInputBase, args)) {
+        return {
+          kind: "invalid",
+          problems: Value.Errors(explainInputBase, args).map(
+            (error) => error.message
+          ),
+        };
+      }
+      if (args.correctAnswer.trim().length === 0) {
+        return {
+          kind: "invalid",
+          problems: [
+            "correctAnswer is required. Commit to the full correct answer BEFORE posing the question.",
+          ],
+        };
+      }
+      return {
+        entry: {
+          ...base,
+          face: {
+            kind: "recall",
+            ...faceText(args),
+          },
+          key: { committedAnswer: args.correctAnswer, kind: "recall" },
+        },
+        kind: "valid",
+      };
+    }
+    case "ask_user_question": {
+      if (!Value.Check(askInputSchema, args)) {
+        return {
+          kind: "invalid",
+          problems: Value.Errors(askInputSchema, args).map(
+            (error) => error.message
+          ),
+        };
+      }
+      const problems = optionProblems(args.options ?? []);
+      if (problems.length > 0) {
+        return { kind: "invalid", problems };
+      }
+      return {
+        entry: {
+          ...base,
+          face: {
+            kind: "ask",
+            ...faceText(args),
+            multiSelect: args.multiSelect === true,
+            options: normalizeOptions(args.options ?? []),
+          },
+          key: { kind: "ask" },
+        },
+        kind: "valid",
+      };
+    }
+    default: {
+      const exhaustive: never = name;
+      return exhaustive;
+    }
+  }
+}
+
 export function answer(
   entry: QuestionEntry,
   input: AnswerInput,
   now: number
 ): LearnerAnswer {
-  throw new Error("not implemented");
-}
-export function reveal(entry: QuestionEntry, answer: LearnerAnswer): Reveal {
-  throw new Error("not implemented");
-}
-/** Only learner-added information. Recall commitment remains in the preceding call. */
-export function compactForModel(answer: LearnerAnswer): string {
-  throw new Error("not implemented");
+  if (input.kind === "skip") {
+    return { answeredAt: now, kind: "skipped" };
+  }
+  const base = {
+    answeredAt: now,
+    ...(input.thinking?.trim() ? { thinking: input.thinking.trim() } : {}),
+    ...(input.thinkingWhileReading?.trim()
+      ? { thinkingWhileReading: input.thinkingWhileReading.trim() }
+      : {}),
+  };
+  if (entry.face.kind === "recall") {
+    return { ...base, kind: "recall", text: input.text?.trim() ?? "" };
+  }
+  const { options } = entry.face;
+  const selections = (input.values ?? [])
+    .flatMap((value) => {
+      const index = options.findIndex((option) => option.value === value);
+      return index < 0 ? [] : [{ index, value }];
+    })
+    .sort((left, right) => left.index - right.index);
+  const values = selections.map((selection) => selection.value);
+  if (entry.key.kind === "probe") {
+    const dontKnow = input.dontKnow === true;
+    const selected = [...values].sort();
+    const correct = [...entry.key.correctValues].sort();
+    return {
+      ...base,
+      correct:
+        !dontKnow &&
+        selected.length === correct.length &&
+        selected.every((value, index) => value === correct[index]),
+      dontKnow,
+      kind: "probe",
+      values,
+      ...(!dontKnow && input.confidence !== undefined
+        ? {
+            confidence: Math.max(
+              0,
+              Math.min(100, Math.round(input.confidence))
+            ),
+          }
+        : {}),
+    };
+  }
+  return {
+    ...base,
+    kind: "ask",
+    values,
+    ...(input.text?.trim() ? { text: input.text.trim() } : {}),
+    ...(input.other?.trim() ? { other: input.other.trim() } : {}),
+  };
 }
 
-/** Placeholder is a loop device, never a durable answer. */
+export function reveal(
+  entry: QuestionEntry,
+  learnerAnswer: LearnerAnswer
+): Reveal {
+  if (learnerAnswer.kind === "skipped" || entry.key.kind === "ask") {
+    return { kind: "none" };
+  }
+  return { ...entry.key };
+}
+
+export function compactForModel(learnerAnswer: LearnerAnswer): string {
+  if (learnerAnswer.kind === "skipped") {
+    return JSON.stringify({ kind: "skipped" });
+  }
+  const out = {
+    kind: learnerAnswer.kind,
+    ...(learnerAnswer.kind !== "recall" && learnerAnswer.values.length > 0
+      ? { values: learnerAnswer.values }
+      : {}),
+    ...(learnerAnswer.kind === "probe"
+      ? {
+          ...(learnerAnswer.dontKnow
+            ? { dontKnow: true }
+            : { correct: learnerAnswer.correct }),
+          ...(learnerAnswer.confidence === undefined
+            ? {}
+            : { confidence: learnerAnswer.confidence }),
+        }
+      : {
+          ...(learnerAnswer.text ? { text: learnerAnswer.text } : {}),
+          ...(learnerAnswer.kind === "ask" && learnerAnswer.other
+            ? { other: learnerAnswer.other }
+            : {}),
+        }),
+    ...(learnerAnswer.thinking ? { thinking: learnerAnswer.thinking } : {}),
+    ...(learnerAnswer.thinkingWhileReading
+      ? { thinkingWhileReading: learnerAnswer.thinkingWhileReading }
+      : {}),
+  };
+  return JSON.stringify(out);
+}
+
 export interface QuestionPlaceholder {
   readonly kind: "question-placeholder";
 }
+
 export function placeholder(): AgentToolResult<QuestionPlaceholder> {
-  throw new Error("not implemented");
+  return {
+    content: [
+      {
+        text: "Question posed — the turn ends here; the learner's graded answer arrives as this call's result.",
+        type: "text",
+      },
+    ],
+    details: { kind: "question-placeholder" },
+    terminate: true,
+  };
 }
-/** Arm one graded mechanic plus ask. Copy descriptions and example from LearnHarness tools.ts. */
+
 export function questionTools(
   mechanics: Mechanics
 ): readonly AgentTool<TSchema, QuestionPlaceholder>[] {
-  throw new Error("not implemented");
+  const names: readonly QuestionToolName[] = [
+    mechanics === "choice" ? "probe" : "recall",
+    "ask_user_question",
+  ];
+  return names.map((name) => ({
+    description: descriptions[name],
+    execute: (toolCallId: string, args: unknown) => {
+      const result = fromArguments(
+        name,
+        args,
+        { assistantId: toolCallId, ordinal: 0 },
+        0
+      );
+      if (result.kind === "invalid") {
+        return Promise.resolve({
+          content: [
+            {
+              text: `Invalid tool input for tool "${name}":\n${result.problems.map((problem) => `- ${problem}`).join("\n")}`,
+              type: "text",
+            },
+          ],
+          details: { kind: "question-placeholder" },
+          isError: true,
+        } satisfies AgentToolResult<QuestionPlaceholder>);
+      }
+      return Promise.resolve(placeholder());
+    },
+    executionMode: "sequential",
+    label: name,
+    name,
+    parameters: schemas[name],
+    prepareArguments: (args: unknown) => prepare(name, args),
+  }));
 }
-/** End iff batch contains question(s) and none of its question results is an error. */
+
 export function questionStopper(): FinishTurn {
-  throw new Error("not implemented");
+  return (turn) => {
+    const called = new Set(
+      turn.message.content.flatMap((content) =>
+        content.type === "toolCall" && isQuestionTool(content.name)
+          ? [content.id]
+          : []
+      )
+    );
+    if (called.size === 0) {
+      return;
+    }
+    for (const result of turn.toolResults) {
+      if (called.has(result.toolCallId) && result.isError) {
+        return;
+      }
+    }
+    return { action: "end" };
+  };
 }

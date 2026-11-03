@@ -10,9 +10,19 @@
   },
   "overrides": [
     {
+      "includes": ["packages/questions/src/shuffle.ts"],
+      "linter": { "rules": { "suspicious": { "noBitwiseOperators": "off" } } }
+    },
+    {
+      "includes": [
+        "packages/questions/src/authoring.ts",
+        "packages/questions/src/descriptions.ts"
+      ],
+      "assist": { "actions": { "source": { "useSortedKeys": "off" } } }
+    },
+    {
       "includes": [
         "packages/contract/src/index.ts",
-        "packages/questions/src/index.ts",
         "packages/record/src/index.ts",
         "packages/phases/src/index.ts",
         "packages/session/src/index.ts",
