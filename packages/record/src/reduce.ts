@@ -93,11 +93,24 @@ export function receiptFor(
   return prior.fingerprint === fingerprint(input) ? prior.receipt : "id-reused";
 }
 
+function assertUniqueIds(entries: readonly TranscriptEntry[]): void {
+  const seen = new Set<string>();
+  for (const { id } of entries) {
+    if (seen.has(id)) {
+      throw new Error(`Entry id ${id} is already saved.`);
+    }
+    seen.add(id);
+  }
+}
+
 function saved(
   file: SessionFileV1,
   patch: Partial<Pick<SessionFileV1, "commands" | "entries" | "turn">>,
   now: number
 ): SessionFileV1 {
+  if (patch.entries) {
+    assertUniqueIds(patch.entries);
+  }
   return { ...file, ...patch, revision: file.revision + 1, updatedAt: now };
 }
 
@@ -387,6 +400,11 @@ function appendResult(
       `Tool result ${message.toolCallId} answers no open call of the current batch.`
     );
   }
+  if (call.call.name !== message.toolName) {
+    throw new Error(
+      `Tool result ${message.toolCallId} names ${message.toolName}, but its call is ${call.call.name}.`
+    );
+  }
   assertResultAllowed(file, call, message);
   return committed(
     saved(
@@ -413,9 +431,6 @@ function reduceMessage(
   change: Change<"message-end">
 ): Reduced {
   requireTurn(file, change.turn);
-  if (file.entries.some((entry) => entry.id === change.messageId)) {
-    throw new Error(`Message ${change.messageId} is already saved.`);
-  }
   const { message } = change;
   switch (message.role) {
     case "system":

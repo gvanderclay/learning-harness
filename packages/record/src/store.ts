@@ -54,14 +54,25 @@ function contains(directory: string, path: string): boolean {
   );
 }
 
-export async function atomicReplace(
-  path: string,
-  next: SessionFileV1
-): Promise<void> {
+/** Refuses a file decodeFile would reject, so no commit saves a session that cannot be opened. */
+function encoded(file: SessionFileV1): string {
+  const text = `${JSON.stringify(file, null, 2)}\n`;
+  try {
+    decodeFile(JSON.parse(text));
+  } catch (error) {
+    throw new Error(
+      "The change would save a session record that cannot be read back, so it was refused.",
+      { cause: error }
+    );
+  }
+  return text;
+}
+
+export async function atomicReplace(path: string, text: string): Promise<void> {
   const temp = `${path}.${process.pid}.tmp`;
   const file = await open(temp, "w");
   try {
-    await file.writeFile(`${JSON.stringify(next, null, 2)}\n`);
+    await file.writeFile(text);
     await file.sync();
   } finally {
     await file.close();
@@ -169,8 +180,9 @@ class Handle implements RecordHandle {
     if (next === this.#file) {
       return result;
     }
+    const text = encoded(next);
     try {
-      await atomicReplace(this.#path, next);
+      await atomicReplace(this.#path, text);
     } catch (error) {
       this.#refusal = new Error(
         `Saving ${this.#path} failed; this handle keeps the last saved state and refuses commits until the session is reopened.`,
@@ -237,7 +249,7 @@ class Store implements RecordStore {
   ): Promise<{ readonly handle: Handle; readonly report: RepairReport }> {
     const { next, report } = repair(file, Date.now());
     if (next !== file) {
-      await atomicReplace(path, next);
+      await atomicReplace(path, encoded(next));
     }
     const handle = new Handle(path, next);
     this.#handles.set(id, handle);
@@ -272,7 +284,7 @@ class Store implements RecordStore {
       mechanics: input.mechanics,
       now,
     });
-    await atomicReplace(path, file);
+    await atomicReplace(path, encoded(file));
     const handle = new Handle(path, file);
     this.#handles.set(id, handle);
     return handle;

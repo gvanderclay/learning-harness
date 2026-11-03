@@ -9,14 +9,12 @@ import { decodeFile } from "../src/file.ts";
 import { openStore } from "../src/index.ts";
 import {
   assistant,
-  call,
   command,
   createRecord,
   end,
   lab,
   labsDirectory,
   removeLabs,
-  result,
   send,
   sessionPath,
 } from "./support.ts";
@@ -144,40 +142,6 @@ it("closing a store must fence creates before releasing its lease", async () => 
       child.kill("SIGKILL");
       await exited;
     }
-    await removeLabs(labs);
-  }
-});
-
-it("a mismatched tool name must not make the saved record undecodable", async () => {
-  const labs = await labsDirectory();
-  const store = await openStore(labs);
-  try {
-    const record = await createRecord(store);
-    const turn = await send(record, "m1", "Start");
-    const tool = call("note", {}, "call-1");
-    await end(record, turn, "a1", assistant([tool]));
-    const path = sessionPath(labs, record.view().id);
-    const saved = await readFile(path, "utf8");
-    const outcome = await end(record, turn, "r1", {
-      ...result(tool),
-      toolName: "another-tool",
-    }).then(
-      (commit) => commit.kind,
-      () => "refused"
-    );
-    let decoding = "ok";
-    try {
-      decodeFile(JSON.parse(await readFile(path, "utf8")));
-    } catch (error) {
-      decoding = error instanceof Error ? error.message : String(error);
-    }
-    console.log(JSON.stringify({ case: "tool-name", decoding, outcome }));
-    assert.equal(decoding, "ok", "every committed file must decode");
-    if (outcome === "refused") {
-      assert.equal(await readFile(path, "utf8"), saved);
-    }
-  } finally {
-    await store.close();
     await removeLabs(labs);
   }
 });

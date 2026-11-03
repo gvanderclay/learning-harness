@@ -7,14 +7,24 @@ import { createInterface } from "node:readline";
 import { after, describe, it } from "node:test";
 import { RecordFileError } from "../src/file.ts";
 import { isSessionId, sessionIdFor } from "../src/ids.ts";
-import { openStore, type RecordStore } from "../src/index.ts";
 import {
+  openStore,
+  type RecordHandle,
+  type RecordStore,
+} from "../src/index.ts";
+import {
+  assistant,
+  call,
   createRecord,
+  end,
   lab,
   labsDirectory,
   removeLabs,
+  result,
   send,
   sessionPath,
+  settle,
+  submit,
 } from "./support.ts";
 
 const closed = /closed/u;
@@ -25,6 +35,10 @@ const futureVersion = /version 2 is not supported/u;
 const notJson = /is not JSON/u;
 const malformed = /malformed/u;
 const duplicateEntry = /two entries have id lab-material/u;
+const cannotReadBack = /cannot be read back/u;
+const otherToolName = /names other, but its call is note/u;
+const inputIdTaken = /Entry id input:m2 is already saved/u;
+const messageIdTaken = /Entry id input:m1 is already saved/u;
 
 const stores: RecordStore[] = [];
 const labsDirectories: string[] = [];
@@ -255,4 +269,91 @@ describe("create and open", () => {
     assert.equal(saved.version, 1);
     assert.equal(saved.lab, "second-lab");
   });
+});
+
+describe("commits that would save an unreadable file", () => {
+  const note = call("note", {}, "n1");
+  const cases: {
+    readonly name: string;
+    readonly refusal: RegExp;
+    readonly run: (record: RecordHandle) => Promise<{
+      readonly refused: () => Promise<unknown>;
+      readonly allowed: () => Promise<unknown>;
+    }>;
+  }[] = [
+    {
+      name: "an assistant message with a NaN usage number",
+      refusal: cannotReadBack,
+      run: async (record) => {
+        const turn = await send(record, "m1", "Start this lab.");
+        const { usage, ...reply } = assistant("hi");
+        const nan = { ...usage, cost: { ...usage.cost, total: Number.NaN } };
+        return {
+          allowed: () => end(record, turn, "a1", assistant("hi")),
+          refused: () => end(record, turn, "a1", { ...reply, usage: nan }),
+        };
+      },
+    },
+    {
+      name: "a tool result whose toolName differs from its call",
+      refusal: otherToolName,
+      run: async (record) => {
+        const turn = await send(record, "m1", "Start this lab.");
+        await end(record, turn, "a1", assistant([note]));
+        return {
+          allowed: () => end(record, turn, "r1", result(note)),
+          refused: () =>
+            end(record, turn, "r1", { ...result(note), toolName: "other" }),
+        };
+      },
+    },
+    {
+      name: "an input whose generated id equals a saved message id",
+      refusal: inputIdTaken,
+      run: async (record) => {
+        const turn = await send(record, "m1", "Start this lab.");
+        await end(record, turn, "input:m2", assistant("hi"));
+        await settle(record, turn);
+        return {
+          allowed: () => submit(record, "m3", { kind: "message", text: "x" }),
+          refused: () => submit(record, "m2", { kind: "message", text: "x" }),
+        };
+      },
+    },
+    {
+      name: "a message id equal to a saved input id",
+      refusal: messageIdTaken,
+      run: async (record) => {
+        const turn = await send(record, "m1", "Start this lab.");
+        return {
+          allowed: () => end(record, turn, "a1", assistant("hi")),
+          refused: () => end(record, turn, "input:m1", assistant("hi")),
+        };
+      },
+    },
+  ];
+  for (const { name, refusal, run } of cases) {
+    it(`${name} is refused with memory and disk unchanged, and the handle keeps committing`, async () => {
+      const { labs, store } = await fresh();
+      const record = await createRecord(store);
+      const { allowed, refused } = await run(record);
+      const path = sessionPath(labs, record.view().id);
+      const saved = await readFile(path, "utf8");
+      const view = record.view();
+
+      await assert.rejects(refused(), refusal);
+      assert.equal(record.view(), view);
+      assert.equal(await readFile(path, "utf8"), saved);
+      await allowed();
+      assert.equal(record.view().revision, view.revision + 1);
+
+      await store.close();
+      const next = await openStore(labs);
+      stores.push(next);
+      assert.ok(
+        await next.open(view.id),
+        "the file on disk is always decodable"
+      );
+    });
+  }
 });
