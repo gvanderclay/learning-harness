@@ -5,7 +5,7 @@ import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, describe, it } from "node:test";
-import { RecordFileError } from "../src/file.ts";
+import { decodeFile, RecordFileError } from "../src/file.ts";
 import { isSessionId, sessionIdFor } from "../src/ids.ts";
 import {
   openStore,
@@ -388,4 +388,51 @@ describe("commits that would save an unreadable file", () => {
       );
     });
   }
+});
+
+describe("the record owns its copies", () => {
+  it("a message the caller changes after its commit stays as saved in memory and on disk", async () => {
+    const { labs, store } = await fresh();
+    const record = await createRecord(store);
+    const turn = await send(record, "m1", "Start");
+    const message = assistant("saved text");
+    const committing = end(record, turn, "a1", message);
+    message.content.push({ text: "queued, never saved", type: "text" });
+    await committing;
+    message.content.push({ text: "never saved", type: "text" });
+
+    const disk = decodeFile(
+      JSON.parse(await readFile(sessionPath(labs, record.view().id), "utf8"))
+    );
+    const memory = record.view().entries.at(-1);
+    const saved = disk.entries.at(-1);
+    assert.ok(memory?.kind === "assistant" && saved?.kind === "assistant");
+    assert.deepEqual(memory.message.content, [
+      { text: "saved text", type: "text" },
+    ]);
+    assert.deepEqual(
+      memory.message,
+      saved.message,
+      "memory must contain only saved state"
+    );
+  });
+
+  it("a view cannot be changed, so memory never runs ahead of disk", async () => {
+    const { store } = await fresh();
+    const record = await createRecord(store);
+    const turn = await send(record, "m1", "Start");
+    const committed = await end(record, turn, "a1", assistant("saved text"));
+    assert.equal(committed.kind, "committed");
+    assert.ok("view" in committed);
+    assert.equal(committed.view, record.view());
+    const last = record.view().entries.at(-1);
+    assert.ok(last?.kind === "assistant");
+    assert.throws(
+      () => last.message.content.push({ text: "x", type: "text" }),
+      TypeError
+    );
+    assert.deepEqual(last.message.content, [
+      { text: "saved text", type: "text" },
+    ]);
+  });
 });

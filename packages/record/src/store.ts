@@ -55,18 +55,35 @@ function contains(directory: string, path: string): boolean {
   );
 }
 
-/** Refuses a file decodeFile would reject, so no commit saves a session that cannot be opened. */
-function encoded(file: SessionFileV1): string {
+/** Refuses a file decodeFile would reject, so no commit saves a session that cannot be opened.
+ * The decoded copy is what a reopen would read, so memory adopts it instead of the candidate. */
+function encoded(file: SessionFileV1): {
+  readonly saved: SessionFileV1;
+  readonly text: string;
+} {
   const text = `${JSON.stringify(file, null, 2)}\n`;
   try {
-    decodeFile(JSON.parse(text));
+    return { saved: decodeFile(JSON.parse(text)), text };
   } catch (error) {
     throw new Error(
       "The change would save a session record that cannot be read back, so it was refused.",
       { cause: error }
     );
   }
-  return text;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const item of Object.values(value)) {
+      deepFreeze(item);
+    }
+  }
+  return value;
+}
+
+function withView(result: CommitResult, view: RecordView): CommitResult {
+  return "view" in result ? { ...result, view } : result;
 }
 
 export async function atomicReplace(path: string, text: string): Promise<void> {
@@ -88,6 +105,12 @@ export async function atomicReplace(path: string, text: string): Promise<void> {
   } catch (error) {
     throw new RecordSaveError({ outcome: "unknown", path }, { cause: error });
   }
+}
+
+async function save(path: string, file: SessionFileV1): Promise<SessionFileV1> {
+  const { saved, text } = encoded(file);
+  await atomicReplace(path, text);
+  return saved;
 }
 
 async function syncDirectory(path: string): Promise<void> {
@@ -151,8 +174,8 @@ class Handle implements RecordHandle {
 
   constructor(path: string, file: SessionFileV1) {
     this.#path = path;
-    this.#file = file;
-    this.#view = toView(file);
+    this.#file = deepFreeze(file);
+    this.#view = deepFreeze(toView(this.#file));
   }
 
   get usable(): boolean {
@@ -171,7 +194,8 @@ class Handle implements RecordHandle {
   }
 
   commit(change: RecordChange): Promise<CommitResult> {
-    const run = this.#lane.then(() => this.#apply(change));
+    const own = structuredClone(change);
+    const run = this.#lane.then(() => this.#apply(own));
     this.#lane = run.then(noop, noop);
     return run;
   }
@@ -187,18 +211,18 @@ class Handle implements RecordHandle {
     }
     const { next, result } = reduce(this.#file, change);
     if (next === this.#file) {
-      return result;
+      return withView(result, this.#view);
     }
-    const text = encoded(next);
+    const { saved, text } = encoded(next);
     try {
       await atomicReplace(this.#path, text);
     } catch (error) {
       this.#refusal = error;
       throw error;
     }
-    this.#file = next;
-    this.#view = toView(next);
-    return result;
+    this.#file = deepFreeze(saved);
+    this.#view = deepFreeze(toView(this.#file));
+    return withView(result, this.#view);
   }
 }
 
@@ -254,10 +278,8 @@ class Store implements RecordStore {
     file: SessionFileV1
   ): Promise<{ readonly handle: Handle; readonly report: RepairReport }> {
     const { next, report } = repair(file, Date.now());
-    if (next !== file) {
-      await atomicReplace(path, encoded(next));
-    }
-    const handle = new Handle(path, next);
+    const saved = next === file ? file : await save(path, next);
+    const handle = new Handle(path, saved);
     this.#handles.set(id, handle);
     return { handle, report };
   }
@@ -290,8 +312,7 @@ class Store implements RecordStore {
       mechanics: input.mechanics,
       now,
     });
-    await atomicReplace(path, encoded(file));
-    const handle = new Handle(path, file);
+    const handle = new Handle(path, await save(path, file));
     this.#handles.set(id, handle);
     return handle;
   }
