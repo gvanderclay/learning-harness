@@ -201,6 +201,7 @@ export class Session {
     readonly prompt: string;
     readonly models: ModelRuntime;
     readonly onClosed: (session: Session) => void;
+    readonly shutdown: AbortSignal;
   }) {
     this.#record = input.record;
     this.#prompt = input.prompt;
@@ -210,6 +211,10 @@ export class Session {
     for (const item of history(input.record.view())) {
       this.#published.set(item.id, JSON.stringify(item));
     }
+    const { shutdown } = input;
+    shutdown.addEventListener("abort", () => this.#end(shutdown.reason), {
+      once: true,
+    });
   }
 
   view(): SessionView {
@@ -293,7 +298,7 @@ export class Session {
       return refusalOf(result);
     }
     this.#publishHistory();
-    if (result.startTurn) {
+    if (result.startTurn && this.#activity.kind !== "closed") {
       this.#start(result.startTurn);
     }
     return { kind: "accepted", receipt: result.receipt, replay: false };
@@ -320,16 +325,26 @@ export class Session {
     if (this.#activity.kind === "closed") {
       return;
     }
-    const settling =
-      this.#activity.kind === "running"
-        ? this.#activity.done
-        : Promise.resolve();
-    this.#activity = { kind: "closed", reason, settling };
     this.#publish({
       message: messageOf(reason),
       retryable: true,
       type: "error",
     });
+    this.#end(reason);
+  }
+
+  /** Synchronous, so no command or watch that arrives after it can start work. */
+  #end(reason: unknown): void {
+    const activity = this.#activity;
+    if (activity.kind === "closed") {
+      return;
+    }
+    let settling = Promise.resolve();
+    if (activity.kind === "running") {
+      activity.run.stop.abort();
+      settling = activity.done;
+    }
+    this.#activity = { kind: "closed", reason, settling };
     for (const subscriber of [...this.#subscribers]) {
       subscriber.close();
     }
@@ -584,6 +599,9 @@ export class Sessions {
   readonly #prompt: string;
   readonly #models: ModelRuntime;
   readonly #live = new Map<SessionId, Session>();
+  readonly #adopted = new Set<Session>();
+  readonly #shutdown = new AbortController();
+  #closed: Promise<void> | undefined;
 
   private constructor(input: {
     readonly store: RecordStore;
@@ -617,6 +635,7 @@ export class Sessions {
     readonly mechanics: Mechanics;
     readonly createId?: string;
   }): Promise<Session> {
+    this.#assertOpen();
     const record = await this.#store.create({
       createId: input.createId ?? randomUUID(),
       initialMaterial: () => labMaterial(this.#labsDirectory, input.lab),
@@ -629,6 +648,7 @@ export class Sessions {
   /** Reads and repairs the saved record; never starts a run. A session closed by a failed save is
    * read again from disk. */
   async open(id: SessionId): Promise<Session> {
+    this.#assertOpen();
     const live = this.#live.get(id);
     if (live) {
       return live;
@@ -640,14 +660,27 @@ export class Sessions {
     return this.#adopt(opened.record);
   }
 
-  async close(): Promise<void> {
-    await Promise.all(
-      [...this.#live.values()].map((session) => session.abort())
-    );
+  /** Ends every feed and refuses new work at once, then waits for running turns before releasing
+   * the store. */
+  close(): Promise<void> {
+    this.#closed ??= this.#release();
+    return this.#closed;
+  }
+
+  async #release(): Promise<void> {
+    this.#shutdown.abort(new Error("The session manager is closed."));
+    await Promise.all([...this.#adopted].map((session) => session.abort()));
     await this.#store.close();
   }
 
+  #assertOpen(): void {
+    if (this.#shutdown.signal.aborted) {
+      throw this.#shutdown.signal.reason;
+    }
+  }
+
   #adopt(record: RecordHandle): Session {
+    this.#assertOpen();
     const { id } = record.view();
     const live = this.#live.get(id);
     if (live) {
@@ -662,8 +695,10 @@ export class Sessions {
       },
       prompt: this.#prompt,
       record,
+      shutdown: this.#shutdown.signal,
     });
     this.#live.set(id, session);
+    this.#adopted.add(session);
     return session;
   }
 }
