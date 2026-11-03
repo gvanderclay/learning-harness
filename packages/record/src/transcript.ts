@@ -1,0 +1,323 @@
+import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
+import {
+  type CallRef,
+  isQuestionTool,
+  type LearnerAnswer,
+  type Mechanics,
+  type QuestionEntry,
+  questionFromCall,
+  questionTools,
+} from "@learning-harness/questions";
+import { Value } from "typebox/value";
+import type { SessionFileV1 } from "./file.ts";
+import type {
+  ProbeConcluded,
+  QuestionState,
+  RecordView,
+  TranscriptEntry,
+  TurnId,
+} from "./index.ts";
+import { answerDetailsSchema, probeSuccessSchema } from "./schema.ts";
+import {
+  HANDOFF_TEXT,
+  QUESTION_INTERRUPTED_TEXT,
+  TOOL_INTERRUPTED_TEXT,
+} from "./texts.ts";
+
+export type AssistantEntry = Extract<TranscriptEntry, { kind: "assistant" }>;
+export type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
+
+export const PROBE_DONE = "probe_done";
+
+/** One tool call of a batch, joined with its question entry and its result. */
+export interface Call {
+  readonly call: ToolCall;
+  readonly question: QuestionEntry | undefined;
+  readonly ref: CallRef;
+  readonly result: ToolEntry | undefined;
+}
+
+/** An assistant message that runs tools, and the tool entries right after it. */
+export interface Batch {
+  readonly assistant: AssistantEntry;
+  readonly calls: readonly Call[];
+  /** Index just past the batch's last tool entry. */
+  readonly end: number;
+}
+
+/** pi-ai drops error and aborted responses from the wire, and Pi runs none of their calls. */
+export function runsTools(message: AssistantMessage): boolean {
+  return message.stopReason !== "error" && message.stopReason !== "aborted";
+}
+
+export function toolCalls(message: AssistantMessage): readonly ToolCall[] {
+  return message.content.flatMap((block) =>
+    block.type === "toolCall" ? [block] : []
+  );
+}
+
+export function sameRef(left: CallRef, right: CallRef): boolean {
+  return (
+    left.assistantId === right.assistantId && left.ordinal === right.ordinal
+  );
+}
+
+export function batches(entries: readonly TranscriptEntry[]): Batch[] {
+  const found: Batch[] = [];
+  for (const [index, entry] of entries.entries()) {
+    if (entry.kind !== "assistant" || !runsTools(entry.message)) {
+      continue;
+    }
+    const results: ToolEntry[] = [];
+    let end = index + 1;
+    for (let next = entries[end]; next?.kind === "tool"; next = entries[end]) {
+      results.push(next);
+      end += 1;
+    }
+    const calls = toolCalls(entry.message).map((call, ordinal) => ({
+      call,
+      question: entry.questions.find((q) => q.source.ordinal === ordinal),
+      ref: { assistantId: entry.id, ordinal },
+      result: results.find((result) => result.source.ordinal === ordinal),
+    }));
+    found.push({ assistant: entry, calls, end });
+  }
+  return found;
+}
+
+/** Question entries for every offered question call execution would accept. */
+export function questionsIn(input: {
+  readonly assistantId: string;
+  readonly askedAt: number;
+  readonly mechanics: Mechanics;
+  readonly message: AssistantMessage;
+}): QuestionEntry[] {
+  if (!runsTools(input.message) || input.message.stopReason === "length") {
+    return [];
+  }
+  const offered = new Set(
+    questionTools(input.mechanics).map((tool) => tool.name)
+  );
+  return toolCalls(input.message).flatMap((call, ordinal) => {
+    if (!offered.has(call.name)) {
+      return [];
+    }
+    const built = questionFromCall(
+      call,
+      { assistantId: input.assistantId, ordinal },
+      input.askedAt
+    );
+    return built.kind === "valid" ? [built.entry] : [];
+  });
+}
+
+function answerIn(
+  question: QuestionEntry,
+  result: ToolEntry
+): LearnerAnswer | undefined {
+  const { details, isError } = result.message;
+  return !isError &&
+    Value.Check(answerDetailsSchema, details) &&
+    details.question === question.id
+    ? details.answer
+    : undefined;
+}
+
+function resultText(result: ToolEntry): string {
+  return result.message.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n");
+}
+
+export function questionStates(
+  entries: readonly TranscriptEntry[]
+): QuestionState[] {
+  return batches(entries).flatMap((batch) =>
+    batch.calls.flatMap(({ question, result }): QuestionState[] => {
+      if (!question) {
+        return [];
+      }
+      if (!result) {
+        return [{ entry: question, kind: "pending" }];
+      }
+      const answer = answerIn(question, result);
+      return answer
+        ? [{ answer, entry: question, kind: "answered" }]
+        : [{ entry: question, kind: "rejected", reason: resultText(result) }];
+    })
+  );
+}
+
+export function hasPendingQuestion(
+  entries: readonly TranscriptEntry[]
+): boolean {
+  return questionStates(entries).some((state) => state.kind === "pending");
+}
+
+function conclusionIn(entry: TranscriptEntry): ProbeConcluded | undefined {
+  if (
+    entry.kind !== "tool" ||
+    entry.message.toolName !== PROBE_DONE ||
+    entry.message.isError
+  ) {
+    return;
+  }
+  const { details } = entry.message;
+  return Value.Check(probeSuccessSchema, details) ? details.event : undefined;
+}
+
+export function conclusions(
+  entries: readonly TranscriptEntry[]
+): ProbeConcluded[] {
+  return entries.flatMap((entry) => {
+    const event = conclusionIn(entry);
+    return event ? [event] : [];
+  });
+}
+
+export function concludedIn(
+  entries: readonly TranscriptEntry[],
+  turn: TurnId
+): boolean {
+  return entries.some(
+    (entry) =>
+      entry.kind === "tool" &&
+      entry.turn === turn &&
+      conclusionIn(entry) !== undefined
+  );
+}
+
+/** The role the model sees last; error and aborted responses never reach it. */
+export function lastRole(
+  entries: readonly TranscriptEntry[]
+): "assistant" | "user" | "toolResult" | null {
+  for (const entry of entries.toReversed()) {
+    switch (entry.kind) {
+      case "assistant":
+        if (runsTools(entry.message)) {
+          return "assistant";
+        }
+        break;
+      case "tool":
+        return "toolResult";
+      case "user":
+      case "probe-handoff":
+        return "user";
+      default: {
+        const exhaustive: never = entry;
+        return exhaustive;
+      }
+    }
+  }
+  return null;
+}
+
+export function handoffId(conclusionId: string): string {
+  return `handoff:${conclusionId}`;
+}
+
+/** Appends the handoff marker once, after the conclusion that calls for it. */
+export function withHandoff(
+  entries: readonly TranscriptEntry[],
+  now: number
+): readonly TranscriptEntry[] {
+  const [conclusion] = conclusions(entries);
+  if (
+    !conclusion ||
+    entries.some(
+      (entry) =>
+        entry.kind === "probe-handoff" && entry.conclusionId === conclusion.id
+    )
+  ) {
+    return entries;
+  }
+  return [
+    ...entries,
+    {
+      conclusionId: conclusion.id,
+      content: HANDOFF_TEXT,
+      id: handoffId(conclusion.id),
+      kind: "probe-handoff",
+      timestamp: now,
+    },
+  ];
+}
+
+function interrupted(
+  assistant: AssistantEntry,
+  { call, ref }: Call,
+  now: number
+): ToolEntry {
+  return {
+    id: `interrupted:${ref.assistantId}:${ref.ordinal}`,
+    kind: "tool",
+    message: {
+      content: [
+        {
+          text: isQuestionTool(call.name)
+            ? QUESTION_INTERRUPTED_TEXT
+            : TOOL_INTERRUPTED_TEXT,
+          type: "text",
+        },
+      ],
+      details: { kind: "interrupted" },
+      isError: true,
+      role: "toolResult",
+      timestamp: now,
+      toolCallId: call.id,
+      toolName: call.name,
+    },
+    source: ref,
+    turn: assistant.turn,
+  };
+}
+
+/** Gives every call without a result, except the kept ones, a persisted interrupted result in its own batch. */
+export function closeDangling(
+  entries: readonly TranscriptEntry[],
+  keep: (call: Call, finalBatch: boolean) => boolean,
+  now: number
+): {
+  readonly closed: CallRef[];
+  readonly entries: readonly TranscriptEntry[];
+} {
+  const inserts = batches(entries).map((batch) => ({
+    at: batch.end,
+    results: batch.calls
+      .filter(
+        (call) => !(call.result || keep(call, batch.end === entries.length))
+      )
+      .map((call) => interrupted(batch.assistant, call, now)),
+  }));
+  const closed = inserts.flatMap(({ results }) =>
+    results.map((result) => result.source)
+  );
+  if (closed.length === 0) {
+    return { closed, entries };
+  }
+  const next: TranscriptEntry[] = [];
+  let from = 0;
+  for (const { at, results } of inserts) {
+    next.push(...entries.slice(from, at), ...results);
+    from = at;
+  }
+  next.push(...entries.slice(from));
+  return { closed, entries: next };
+}
+
+export function keepFinalQuestions(call: Call, finalBatch: boolean): boolean {
+  return finalBatch && call.question !== undefined;
+}
+
+export function toView(file: SessionFileV1): RecordView {
+  return {
+    entries: file.entries,
+    id: file.id,
+    lab: file.lab,
+    mechanics: file.mechanics,
+    phaseEvents: conclusions(file.entries),
+    questions: questionStates(file.entries),
+    revision: file.revision,
+    turn: file.turn,
+  };
+}
