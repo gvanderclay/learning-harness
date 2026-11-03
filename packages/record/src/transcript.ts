@@ -266,8 +266,7 @@ function interrupted(
   };
 }
 
-/** Handoff markers are the record's own, so a batch they follow is still the final one. */
-function endBeforeMarkers(entries: readonly TranscriptEntry[]): number {
+function finalBatchEnd(entries: readonly TranscriptEntry[]): number {
   let end = entries.length;
   while (entries[end - 1]?.kind === "probe-handoff") {
     end -= 1;
@@ -283,11 +282,11 @@ export function closeDangling(
   readonly closed: CallRef[];
   readonly entries: readonly TranscriptEntry[];
 } {
-  const end = endBeforeMarkers(entries);
+  const finalEnd = finalBatchEnd(entries);
   const inserts = batches(entries).map((batch) => ({
     at: batch.end,
     results: batch.calls
-      .filter((call) => !(call.result || keep(call, batch.end === end)))
+      .filter((call) => !(call.result || keep(call, batch.end === finalEnd)))
       .map((call) => interrupted(batch.assistant, call, now)),
   }));
   const closed = inserts.flatMap(({ results }) =>

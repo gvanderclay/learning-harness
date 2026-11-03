@@ -55,9 +55,7 @@ function contains(directory: string, path: string): boolean {
   );
 }
 
-/** Refuses a file decodeFile would reject, so no commit saves a session that cannot be opened.
- * The decoded copy is what a reopen would read, so memory adopts it instead of the candidate. */
-function encoded(file: SessionFileV1): {
+function encodeReadable(file: SessionFileV1): {
   readonly saved: SessionFileV1;
   readonly text: string;
 } {
@@ -108,7 +106,7 @@ export async function atomicReplace(path: string, text: string): Promise<void> {
 }
 
 async function save(path: string, file: SessionFileV1): Promise<SessionFileV1> {
-  const { saved, text } = encoded(file);
+  const { saved, text } = encodeReadable(file);
   await atomicReplace(path, text);
   return saved;
 }
@@ -213,7 +211,7 @@ class Handle implements RecordHandle {
     if (next === this.#file) {
       return withView(result, this.#view);
     }
-    const { saved, text } = encoded(next);
+    const { saved, text } = encodeReadable(next);
     try {
       await atomicReplace(this.#path, text);
     } catch (error) {
