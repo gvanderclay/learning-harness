@@ -33,7 +33,6 @@ import {
   submit,
 } from "./support.ts";
 
-/** Saves the file as the code before ticket 06's review fix did: a card for a question asked after the conclusion. */
 async function giveCard(path: string, assistantId: string): Promise<void> {
   const file = JSON.parse(await readFile(path, "utf8"));
   const asked = file.entries.find(

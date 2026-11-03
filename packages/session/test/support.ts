@@ -155,7 +155,6 @@ export function pending(view: RecordView): QuestionId[] {
   );
 }
 
-/** Calls no later result answers; a provider rejects a request that holds one. */
 export function unansweredCalls(messages: readonly Message[]): string[] {
   return messages.flatMap((message, index) =>
     message.role === "assistant"

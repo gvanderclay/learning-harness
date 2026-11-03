@@ -85,7 +85,6 @@ export function batches(entries: readonly TranscriptEntry[]): Batch[] {
   return found;
 }
 
-/** A question asked after the probe concluded can never be answered, so it gets no card. */
 export function questionsIn(input: {
   readonly assistantId: string;
   readonly askedAt: number;

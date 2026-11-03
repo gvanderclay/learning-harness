@@ -224,7 +224,6 @@ function endsAtCall(text: string, callId: string): boolean {
   );
 }
 
-/** The bytes the code before ticket 06's review fix saved: a card for the question asked after the conclusion. */
 function withOlderCard(text: string): string {
   const file = JSON.parse(text);
   const asked = file.entries.at(-1);

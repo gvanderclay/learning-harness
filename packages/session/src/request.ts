@@ -77,9 +77,7 @@ export function readGate(view: RecordView, rawToolCallId: string): ProbeGate {
   };
 }
 
-/** The saved card, not Pi's own argument check, decides whether a question is posed. Returns the
- * error the model gets when the record saved no card for this call. */
-export function unsavedQuestion(
+export function unsavedCardError(
   view: RecordView,
   assistantId: string | undefined,
   call: ToolCall
@@ -104,11 +102,12 @@ export function unsavedQuestion(
     return;
   }
   const built = questionFromCall(call, source, 0);
-  const problems =
-    built.kind === "invalid"
-      ? built.problems
-      : ["The question has no saved card."];
-  return `Invalid tool input for tool "${call.name}":\n${problems.map((problem) => `- ${problem}`).join("\n")}`;
+  if (built.kind === "valid") {
+    throw new Error(
+      `Question ${built.entry.id} is valid but has no saved card.`
+    );
+  }
+  return `Invalid tool input for tool "${call.name}":\n${built.problems.map((problem) => `- ${problem}`).join("\n")}`;
 }
 
 export function agentMessages(plan: ProbeTurn, view: RecordView): Message[] {

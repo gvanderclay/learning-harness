@@ -46,7 +46,7 @@ import {
   agentMessages,
   preparePersistedRequest,
   readGate,
-  unsavedQuestion,
+  unsavedCardError,
 } from "./request.ts";
 
 export interface Command {
@@ -333,7 +333,6 @@ export class Session {
     this.#end(reason);
   }
 
-  /** Synchronous, so no command or watch that arrives after it can start work. */
   #end(reason: unknown): void {
     const activity = this.#activity;
     if (activity.kind === "closed") {
@@ -470,7 +469,7 @@ export class Session {
         terminate: true,
       };
     }
-    const invalid = unsavedQuestion(
+    const invalid = unsavedCardError(
       view,
       run.savedIds.get(assistantMessage),
       toolCall
