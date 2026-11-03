@@ -1,0 +1,31 @@
+import SwiftUI
+import WebKit
+
+struct LessonWebView: NSViewRepresentable {
+  let markdown: String
+  @Binding var height: CGFloat
+
+  func makeCoordinator() -> LessonCoordinator { LessonCoordinator() }
+
+  func makeNSView(context: Context) -> WKWebView {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    configuration.userContentController.add(context.coordinator, name: "lessonHeight")
+    let view = WKWebView(frame: .zero, configuration: configuration)
+    view.navigationDelegate = context.coordinator
+    context.coordinator.update(markdown: markdown, height: $height, view: view)
+    view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
+    return view
+  }
+
+  func updateNSView(_ view: WKWebView, context: Context) {
+    context.coordinator.update(markdown: markdown, height: $height, view: view)
+  }
+
+  static func dismantleNSView(_ view: WKWebView, coordinator: LessonCoordinator) {
+    coordinator.cancel()
+    view.stopLoading()
+    view.navigationDelegate = nil
+    view.configuration.userContentController.removeScriptMessageHandler(forName: "lessonHeight")
+  }
+}

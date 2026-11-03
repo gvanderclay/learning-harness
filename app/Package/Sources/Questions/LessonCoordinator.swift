@@ -1,0 +1,61 @@
+import SwiftUI
+import WebKit
+
+@MainActor
+final class LessonCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+  static let directory = Bundle.module.resourceURL!.appendingPathComponent(
+    "Resources", isDirectory: true)
+  static let document = directory.appendingPathComponent("index.html")
+  private var ready = false
+  private var markdown = ""
+  private var height: Binding<CGFloat>?
+  private var renderTask: Task<Void, Never>?
+
+  func update(markdown: String, height: Binding<CGFloat>, view: WKWebView) {
+    let changed = self.markdown != markdown
+    self.markdown = markdown
+    self.height = height
+    if ready && changed { render(view) }
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    ready = true
+    render(webView)
+  }
+
+  func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
+    -> WKNavigationActionPolicy
+  {
+    navigationAction.request.url == Self.document && navigationAction.navigationType == .other
+      ? .allow : .cancel
+  }
+
+  func userContentController(
+    _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
+  ) {
+    guard let number = message.body as? Double, number.isFinite else { return }
+    height?.wrappedValue = max(24, number)
+  }
+
+  func cancel() {
+    renderTask?.cancel()
+    renderTask = nil
+  }
+
+  private func render(_ view: WKWebView) {
+    renderTask?.cancel()
+    let text = markdown
+    renderTask = Task { [weak self] in
+      do {
+        let value = try await view.callAsyncJavaScript(
+          "window.renderLesson(text); await document.fonts.ready; return Math.ceil(document.getElementById('content').getBoundingClientRect().height + 16);",
+          arguments: ["text": text], in: nil, contentWorld: .page)
+        guard !Task.isCancelled, let number = value as? Double, number.isFinite else { return }
+        self?.height?.wrappedValue = max(24, number)
+      } catch {
+        guard !Task.isCancelled else { return }
+        self?.height?.wrappedValue = 80
+      }
+    }
+  }
+}

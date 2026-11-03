@@ -1,0 +1,18 @@
+import Foundation
+
+public struct Assessment: Sendable, Equatable {
+  public struct Strand: Sendable, Equatable {
+    public let name: String
+    public let assessment: String
+    public init(name: String, assessment: String) {
+      self.name = name
+      self.assessment = assessment
+    }
+  }
+  public let strands: [Strand]
+  public let summary: String?
+  public init(strands: [Strand], summary: String? = nil) {
+    self.strands = strands
+    self.summary = summary
+  }
+}

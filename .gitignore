@@ -7,3 +7,4 @@ DerivedData/
 *.xcodeproj/
 *.xcworkspace/xcuserdata/
 .swiftpm/
+app/Package/Sources/Questions/Resources/Vendor/

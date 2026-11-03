@@ -1,0 +1,35 @@
+name: LearningHarness
+options:
+  bundleIdPrefix: dev.learningharness
+  deploymentTarget:
+    macOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+packages:
+  Session:
+    path: Package
+targets:
+  LearningHarnessApp:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: Session
+        product: Session
+      - package: Session
+        product: Connection
+    settings:
+      base:
+        PRODUCT_NAME: LearningHarness
+        PRODUCT_BUNDLE_IDENTIFIER: dev.learningharness.app
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: learning-harness
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"

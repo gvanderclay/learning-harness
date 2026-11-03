@@ -6,7 +6,10 @@
     "includes": [
       "!contract",
       "!spike/contract",
-      "!spike/app/Package/Sources/SpikeAPI/openapi.json"
+      "!spike/app/Package/Sources/SpikeAPI/openapi.json",
+      "!app/Package/Sources/API/openapi.json",
+      "!app/Package/Sources/Questions/Resources/Vendor",
+      "!app/**/.build"
     ]
   },
   "overrides": [

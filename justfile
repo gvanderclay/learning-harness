@@ -2,11 +2,13 @@ set shell := ["sh", "-cu"]
 
 # Authored spike Swift. Generated client code lives under .build/ and is never listed.
 spike_swift := "spike/app/App spike/app/Package/Package.swift spike/app/Package/Sources spike/app/Package/Tests"
+v1_swift := "app/App app/Package/Package.swift app/Package/Sources app/Package/Tests"
 
 # Spike diagnostics are advisory; tests still gate.
 check:
     # Add new top-level source directories to this Biome path list.
     mise exec -- pnpm exec biome check --no-errors-on-unmatched package.json tsconfig.json biome.jsonc packages scripts
+    mise exec -- pnpm exec biome check app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css
     mise exec -- pnpm exec tsc -p tsconfig.json
     mise exec -- node scripts/check-import-boundaries.ts
     -mise exec -- pnpm exec biome check --no-errors-on-unmatched spike
@@ -18,11 +20,15 @@ check:
     # Spike Swift format/lint is advisory; version 1 Swift gets the same line without the leading -.
     -swift format lint --strict --recursive {{spike_swift}}
     just spike-app-build
+    just app-test
+    swift format lint --strict --recursive {{v1_swift}}
+    just app-build
+    just app-integration
 
 # Apply Biome's safe fixes and swift format to authored sources.
 fmt:
     mise exec -- pnpm exec biome check --write .
-    swift format format --in-place --recursive {{spike_swift}}
+    swift format format --in-place --recursive {{spike_swift}} {{v1_swift}}
 
 contract:
     mise exec -- node packages/server/scripts/contract.ts write
@@ -72,3 +78,21 @@ spike-app port="4317": spike-app-build
         sleep 0.2
     done
     LH_TOKEN=$token LH_BASE_URL=http://127.0.0.1:{{port}} spike/app/.build/xcode/Build/Products/Debug/LearningHarnessSpike.app/Contents/MacOS/LearningHarnessSpike
+
+app-resources:
+    mise exec -- node scripts/app-resources.ts
+
+app-test: app-resources
+    swift test --package-path app/Package
+
+app-xcodeproj:
+    cd app && xcodegen generate --quiet
+
+app-build: app-resources app-xcodeproj
+    cd app && xcodebuild -project LearningHarness.xcodeproj -scheme LearningHarnessApp -configuration Debug -derivedDataPath .build/xcode -destination platform=macOS -skipPackagePluginValidation -quiet build
+
+app-integration: app-resources
+    mise exec -- node scripts/faux-app.ts --test
+
+app: app-build
+    mise exec -- node scripts/faux-app.ts

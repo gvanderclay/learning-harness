@@ -1,0 +1,164 @@
+import API
+import Foundation
+import HTTPTypes
+import OpenAPIRuntime
+import Testing
+
+@testable import Connection
+
+private actor StubTransport: ClientTransport {
+  var requests: [HTTPRequest] = []
+  var bodies: [String] = []
+  let status: HTTPResponse.Status
+  let contentType: String
+  let response: String
+
+  init(
+    status: HTTPResponse.Status = .ok, contentType: String = "application/json", response: String
+  ) {
+    self.status = status
+    self.contentType = contentType
+    self.response = response
+  }
+
+  func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws
+    -> (HTTPResponse, HTTPBody?)
+  {
+    requests.append(request)
+    if let body { bodies.append(try await String(collecting: body, upTo: 100_000)) }
+    return (
+      HTTPResponse(status: status, headerFields: [.contentType: contentType]), HTTPBody(response)
+    )
+  }
+}
+
+struct ConnectionTests {
+  let id = String(repeating: "a", count: 32)
+
+  @Test func generatedCommandEncodingAndBearer() async throws {
+    let command = CommandID(UUID())
+    let transport = StubTransport(
+      status: .accepted,
+      response: """
+        {"id":"\(command.value.uuidString)","revision":4,"turn":null}
+        """)
+    let client = Client(
+      serverURL: URL(string: "http://127.0.0.1:1234")!, transport: transport,
+      middlewares: [BearerAuth(token: "secret")])
+    let backend = BackendConnection(client: client)
+    let accepted = try await backend.submit(
+      SessionID(id), id: command,
+      action: .answer(
+        QuestionID("q"),
+        .submit(
+          values: ["a"], dontKnow: false, text: nil, other: nil, confidence: 90, thinking: "why",
+          thinkingWhileReading: "reading")))
+    #expect(accepted.revision == 4)
+    #expect(await transport.requests.first?.headerFields[.authorization] == "Bearer secret")
+    let body = try #require(await transport.bodies.first)
+    let encoded = try JSONDecoder().decode(Components.Schemas.Command.self, from: Data(body.utf8))
+    #expect(encoded.id == command.value.uuidString)
+    #expect(encoded.action.value2?.answer.value2?.confidence == 90)
+    #expect(encoded.action.value2?.answer.value2?.thinkingWhileReading == "reading")
+  }
+
+  @Test(arguments: [400, 401, 404, 409, 422, 500, 503])
+  func typedFailures(status: Int) async throws {
+    let transport = StubTransport(
+      status: .init(code: status), response: #"{"code":"invalid","message":"failure"}"#)
+    let backend = BackendConnection(
+      client: Client(serverURL: URL(string: "http://127.0.0.1:1")!, transport: transport))
+    await #expect(throws: ConnectionFailure.self) { _ = try await backend.open(SessionID(id)) }
+  }
+
+  @Test func streamRequiresSnapshotAndReattachesOnlyOnce() async throws {
+    let snapshot = """
+      {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","recovery":{"kind":"none"}}}
+      """
+    let frames =
+      ": keep-alive\n\nevent: snapshot\ndata: \(snapshot)\n\nevent: agent_end\ndata: {\"type\":\"agent_end\",\"revision\":0,\"recovery\":{\"kind\":\"none\"}}\n\n"
+    let transport = StubTransport(contentType: "text/event-stream", response: frames)
+    let backend = BackendConnection(
+      client: Client(serverURL: URL(string: "http://127.0.0.1:1")!, transport: transport))
+    var restored = 0
+    var ended = 0
+    do {
+      for try await update in try await backend.watch(SessionID(id)) {
+        if case .restored = update { restored += 1 }
+        if case .ended = update { ended += 1 }
+      }
+      Issue.record("EOF must surface after the single read-only reconnect.")
+    } catch is ConnectionFailure {}
+    #expect(restored == 2)
+    #expect(ended == 2)
+    #expect(await transport.requests.count == 2)
+    #expect(await transport.requests.allSatisfy { $0.method == .get })
+  }
+
+  @Test func invalidFirstEventNeverBecomesHistory() async throws {
+    let transport = StubTransport(
+      contentType: "text/event-stream",
+      response: "data: {\"type\":\"agent_start\",\"turnId\":\"t\"}\n\n")
+    let backend = BackendConnection(
+      client: Client(serverURL: URL(string: "http://127.0.0.1:1")!, transport: transport))
+    var starts = 0
+    do {
+      for try await update in try await backend.watch(SessionID(id)) {
+        if case .started = update { starts += 1 }
+      }
+      Issue.record("Expected rejection.")
+    } catch is ConnectionFailure {}
+    #expect(starts == 0)
+  }
+
+  @Test func everyGeneratedStreamCaseMaps() throws {
+    let events = [
+      #"{"type":"agent_start","turnId":"t"}"#,
+      #"{"type":"agent_end","revision":1,"recovery":{"kind":"continue-required","turnId":"t"}}"#,
+      #"{"type":"error","message":"failed","retryable":true}"#,
+      #"{"type":"message_end","revision":1,"item":{"kind":"text","id":"m","author":"tutor","text":"hello","failed":false}}"#,
+      #"{"type":"question","question":{"kind":"recall","id":"q","text":"recall"}}"#,
+      #"{"type":"teacher_ready","markerId":"h","assessment":{"strands":[{"strand":"s","assessment":"a"}]}}"#,
+      #"{"type":"text_delta","turnId":"t","messageId":"m","text":"delta","mode":"replace"}"#,
+      #"{"type":"tool_call_start","turnId":"t","occurrence":"q","name":"probe"}"#,
+    ]
+    for json in events {
+      let event = try JSONDecoder().decode(
+        Components.Schemas.StreamEvent.self, from: Data(json.utf8))
+      _ = try WireMapping.update(event)
+    }
+    #expect(events.count == 8)
+  }
+
+  @Test func questionAnswerRevealBoundary() throws {
+    let json =
+      #"{"kind":"question","id":"q","question":{"kind":"probe","id":"q","text":"Q","multiSelect":false,"options":[{"label":"A","value":"a"}]},"answer":{"kind":"probe","answeredAt":0,"values":["a"],"dontKnow":false,"confidence":70,"correct":true,"thinking":"why"},"reveal":{"kind":"probe","correctValues":["a"],"explanation":"key"}}"#
+    let wire = try JSONDecoder().decode(Components.Schemas.HistoryItem.self, from: Data(json.utf8))
+    guard case .question(_, _, let answer, let reveal) = try WireMapping.item(wire) else {
+      Issue.record("Expected question")
+      return
+    }
+    #expect(
+      answer
+        == .probe(values: ["a"], dontKnow: false, confidence: 70, correct: true, thinking: "why"))
+    #expect(reveal == .probe(correctValues: ["a"], explanation: "key"))
+    var leaked = wire
+    leaked.value2?.answer = nil
+    #expect(throws: ConnectionFailure.self) { _ = try WireMapping.item(leaked) }
+  }
+
+  @Test func askRecallSkipAndInterruptedMapping() throws {
+    let cases = [
+      #"{"kind":"question","id":"a","question":{"kind":"ask","id":"a","text":"Q","multiSelect":true,"options":[]},"answer":{"kind":"ask","answeredAt":0,"values":[],"other":"custom"},"reveal":{"kind":"none"}}"#,
+      #"{"kind":"question","id":"r","question":{"kind":"recall","id":"r","text":"Q"},"answer":{"kind":"recall","answeredAt":0,"text":"answer"},"reveal":{"kind":"recall","committedAnswer":"key"}}"#,
+      #"{"kind":"question","id":"s","question":{"kind":"recall","id":"s","text":"Q"},"answer":{"kind":"skipped","answeredAt":0},"reveal":{"kind":"none"}}"#,
+      #"{"kind":"interrupted-tool","id":"i","name":"tool","text":"interrupted"}"#,
+      #"{"kind":"handoff","id":"h","assessment":{"strands":[{"strand":"s","assessment":"a"}]}}"#,
+    ]
+    let items = try cases.map {
+      try WireMapping.item(
+        JSONDecoder().decode(Components.Schemas.HistoryItem.self, from: Data($0.utf8)))
+    }
+    #expect(items.map(\.id) == ["a", "r", "s", "i", "h"])
+  }
+}

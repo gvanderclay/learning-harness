@@ -1,0 +1,35 @@
+:root {
+  font:
+    1rem system-ui,
+    sans-serif;
+  color-scheme: light dark;
+}
+body {
+  padding: 4px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+p:first-child {
+  margin-top: 0;
+}
+p:last-child {
+  margin-bottom: 0;
+}
+pre {
+  padding: 8px;
+  overflow-x: auto;
+  background: #80808020;
+}
+table {
+  border-collapse: collapse;
+}
+td,
+th {
+  padding: 4px;
+  border: 1px solid gray;
+}
+.katex-display {
+  padding: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
