@@ -114,7 +114,21 @@ describe("create and open", () => {
     assert.deepEqual(again.view().entries, first.view().entries);
   });
 
-  it("a createId reused with other mechanics is refused", async () => {
+  it("a createId reused with other mechanics is refused while the session is open", async () => {
+    const { store } = await fresh();
+    await createRecord(store);
+    await assert.rejects(
+      store.create({
+        createId: "create-1",
+        initialMaterial: () => Promise.resolve("x"),
+        lab,
+        mechanics: "recall",
+      }),
+      alreadyNamed
+    );
+  });
+
+  it("a createId reused with other mechanics is refused after a restart", async () => {
     const { labs, store } = await fresh();
     await createRecord(store);
     await store.close();

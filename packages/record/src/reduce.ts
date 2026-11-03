@@ -70,7 +70,7 @@ function canonical(value: unknown): unknown {
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
       Object.entries(value)
-        .sort(([left], [right]) => left.localeCompare(right))
+        .sort(([left], [right]) => (left < right ? -1 : 1))
         .map(([key, item]) => [key, canonical(item)])
     );
   }
@@ -331,7 +331,7 @@ function isPlaceholder(message: ToolResultMessage): boolean {
   );
 }
 
-function checkResult(
+function assertResultAllowed(
   file: SessionFileV1,
   { question, ref }: Call,
   message: ToolResultMessage
@@ -387,7 +387,7 @@ function appendResult(
       `Tool result ${message.toolCallId} answers no open call of the current batch.`
     );
   }
-  checkResult(file, call, message);
+  assertResultAllowed(file, call, message);
   return committed(
     saved(
       file,

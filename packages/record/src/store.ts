@@ -67,7 +67,11 @@ export async function atomicReplace(
     await file.close();
   }
   await rename(temp, path);
-  const directory = await open(dirname(path), "r");
+  await syncDirectory(dirname(path));
+}
+
+async function syncDirectory(path: string): Promise<void> {
+  const directory = await open(path, "r");
   try {
     await directory.sync();
   } finally {
@@ -105,6 +109,17 @@ async function readRecord(path: string): Promise<SessionFileV1 | undefined> {
     });
   }
   return decodeFile(value);
+}
+
+function assertSameCreation(
+  existing: Pick<SessionFileV1, "lab" | "mechanics">,
+  input: Parameters<RecordStore["create"]>[0]
+): void {
+  if (existing.lab !== input.lab || existing.mechanics !== input.mechanics) {
+    throw new Error(
+      `createId ${input.createId} already names a ${existing.mechanics} session of lab ${existing.lab}.`
+    );
+  }
 }
 
 class Handle implements RecordHandle {
@@ -239,20 +254,13 @@ class Store implements RecordStore {
     const path = join(await this.#sessionsDirectory(input.lab), `${id}.json`);
     const live = this.#live(id);
     if (live) {
+      assertSameCreation(live.view(), input);
       return live;
     }
     await removeStaleTemps(path);
     const existing = await readRecord(path);
     if (existing) {
-      if (
-        existing.lab !== input.lab ||
-        existing.createId !== input.createId ||
-        existing.mechanics !== input.mechanics
-      ) {
-        throw new Error(
-          `createId ${input.createId} already names a ${existing.mechanics} session of lab ${existing.lab}.`
-        );
-      }
+      assertSameCreation(existing, input);
       return (await this.#adopt(id, path, existing)).handle;
     }
     const now = Date.now();
@@ -310,7 +318,9 @@ class Store implements RecordStore {
       throw new Error(`Lab ${lab} resolves outside the labs directory.`);
     }
     const sessions = join(realLab, "sessions");
-    await mkdir(sessions, { recursive: true });
+    if ((await mkdir(sessions, { recursive: true })) !== undefined) {
+      await syncDirectory(realLab);
+    }
     const realSessions = await realpath(sessions);
     if (!contains(realLab, realSessions)) {
       throw new Error(`Sessions of lab ${lab} resolve outside the lab.`);
