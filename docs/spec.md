@@ -105,13 +105,23 @@ The course repo's path is configurable. Today it is `~/workspace/legacy-labs`, w
 
 ## 6. Backend
 
-Version 1 is split into domain packages, each with its own pure core (logic that does no I/O, so it is tested without a server). The boundaries are decided after the spike (§12). The frontend's SwiftPM targets (§10) split the same way.
+Version 1 is split into domain packages, each with its own pure core (logic that does no I/O, so it is tested without a server). Each is a pnpm workspace package under `packages/`, tested with `node --test` and the faux provider. The boundaries follow the seams the spike's code already had; the evidence for each is in `docs/spike-results.md`, "Proposed version 1 packages".
+
+- **`contract`**: the TypeBox wire schemas, including the stream events. A pure leaf that imports nothing; `session` and `server` both depend on it. Reason: `session` emits the wire event types, and `server` depends on `session`, so schemas inside `server` would make a cycle.
+- **`questions`**: question tool schemas and descriptions, input checks, argument repair, shuffling, grading, the model-facing answer, and building a question entry from a raw call. The shell is only the `AgentTool` wrappers.
+- **`record`**: the session record types, repair on load and record invariants. The shell is the atomic file store. Repair asks `questions` which tools are question tools.
+- **`phases`**: prompt composition, each phase's tool set, and the current phase from the record's handoff events. The shell reads the prompt files. Its own package so prompt copies from LearnHarness are tested apart from turn logic.
+- **`models`**: provider and model selection, the environment allow-list, explicit request options. The shell is the credential store, sign-in and model wiring.
+- **`session`**: the turn state machine (which commands get 202, 400, 404 or 409) and the mapping from agent events to stream events. The shell builds the `Agent` each turn from the record, saves at `message_end`, and delivers job results at safe points (§6.5).
+- **`server`**: Fastify routes, Bearer auth, SSE, OpenAPI generation and the drift check.
+
+Container tools, research jobs, course-repo access and compaction get their boundaries when the first feature that needs each is built (§13). The frontend's SwiftPM targets (§10) also split by domain.
 
 ### 6.1 Packages
 
 Node, TypeScript. Pi packages at one pinned version (currently 1.4.0):
 
-- `@earendil-works/pi-ai`: providers, model catalog, OAuth sign-in and refresh, a pluggable `CredentialStore`, retries (`retryAssistantCall`), overflow detection, transcript utils for mid-conversation system-prompt and tool changes, the faux provider for tests.
+- `@earendil-works/pi-ai`: providers, model catalog, OAuth sign-in and refresh, a pluggable `CredentialStore`, retries (`retryAssistantCall`), overflow detection, the faux provider for tests.
 - `@earendil-works/pi-agent-core`: the agent loop (`Agent`: `prompt`, `steer`, `followUp`, `abort`, events), `prepareRequest` (load the saved record before each request), `beforeToolCall`/`afterToolCall`, `finishTurn`.
 - From `@earendil-works/pi-coding-agent`, individual pieces only: `createBashToolDefinition` and the other tool factories with their `Operations` interfaces, `withFileMutationQueue`, truncation helpers, compaction helpers (`findCutPoint`, `shouldCompact`, `estimateTokens`). Not its `AgentSession`, session storage or resource loader.
 
@@ -121,7 +131,7 @@ Possible later: `pi-codemode` (sandboxed tool scripts), `pi-mcp` (MCP client). N
 
 One transcript per session. Each turn, the backend builds the agent for the current phase from the saved record: that phase's system prompt and tool set, over the whole transcript. Phase transitions are events in the transcript (`probe_done` ends the probe; plan confirmation starts teaching), as in LearnHarness's `docs/probe-teach-split.md`.
 
-Spike check: confirm `pi-ai`'s transcript utils (`resolveTranscript`, `getToolStateChanges`, `getCurrentSystemPrompt`) carry system-prompt and tool changes across a phase switch on the providers in §6.4.
+As in LearnHarness, every request starts with one leading system prompt, composed for the current phase, and only that phase's tools. System messages are not saved in the record, and a handoff marker is sent to the model as a user-role message (LearnHarness: `src/agent/prompt-segments.ts`, `src/agent/teacher-agent.ts`, `src/core/native-messages.ts`). The spike also tested a persisted mid-conversation prompt update instead (`docs/spike-results.md`, A1 and A2); it works, but nothing forces it, so version 1 copies LearnHarness. A phase switch changes the leading prompt and may reduce prompt-cache reuse; the spike did not establish the effect, since no spike request read from the cache at all. Version 1 measures it (§12).
 
 Prompts are composed like LearnHarness's `src/agent/prompts/`: a shared base, numbered files per phase joined in order, and a shared appendix for tool mechanics. Tool descriptions say what a tool does; how to use it well lives in the prompts.
 
@@ -136,6 +146,10 @@ Tool sets per phase follow LearnHarness, plus the file and command tools in phas
 - Providers for version 1: OpenAI with Sign in with ChatGPT (`openai` provider, OAuth), or OpenCode Go (`opencode-go` provider, `OPENCODE_API_KEY`). Version 1 uses one provider for every role.
 - No Anthropic in version 1. Later: a Claude Code CLI provider, as in LearnHarness's `src/agent/claude-code/` (a `pi-ai` provider that drives the official `claude` CLI and exposes app tools over a local MCP bridge). Request reshaping that imitates Claude Code (as `@gotgenes/pi-anthropic-auth` does) is out.
 - The app has its own credential store and its own sign-in. It does not read or refresh Pi's `~/.pi/agent/auth.json`, because rotating refresh tokens shared between two programs can invalidate each other.
+- Credentials live in a mode-0600 file under `~/Library/Application Support/<app>/`, written with a lock and an atomic rename, as in the spike (07). The backend refreshes the ChatGPT token itself and writes the rotated refresh token back. Reason: it is tested, and Pi stores its credentials the same way; Keychain access would need either a new app–backend channel for rotated tokens or a CLI that puts the secret in process arguments.
+- `openai` is used only through the app's own OAuth store, never an ambient OpenAI key; OpenCode Go only through `OPENCODE_API_KEY`. Sign-in uses OAuth callback port 1455 and fails while another program holds it.
+- Environment boundary: pi-ai falls back to `process.env` for any setting the injected environment lacks (`utils/provider-env.js`), so a shell's `PI_CACHE_RETENTION` changed spike requests (A2). Version 1 sets every request option explicitly, `cacheRetention` at least, and the app starts the backend with an allow-listed environment (§10).
+- Request defaults: the same thinking level in every phase, the first the model supports in LearnHarness's order medium, low, high, minimal, xhigh, max (`src/core/settings.ts` `DEFAULT_THINKING_ORDER`; a non-reasoning model gets off), and no output cap beyond the model's maximum. Whether LearnHarness sets an output cap on any provider path is unchecked. The ChatGPT sign-in path drops `max_output_tokens` and `prompt_cache_retention` anyway.
 
 ### 6.5 Background jobs
 
@@ -145,9 +159,12 @@ Later job types reuse this: the blind practice-problem checker (§11), the drill
 
 ### 6.6 Turns, resume and compaction
 
-- One turn at a time per session; a second request while one runs is rejected or queued.
-- Question tools have no server-side execution, as in LearnHarness: the call ends the turn, the frontend shows the question, and the answer arrives as the next request. A question pending when the app restarts is still pending after restart.
-- Tool calls left hanging by a crash are closed with an "interrupted" result on the next load.
+- One turn at a time per session; a message sent while a turn runs is rejected with 409. The app follows turn state from `agent_start` and `agent_end` only.
+- Question tools have no server-side execution, as in LearnHarness (`makeQuestionStopper`): `finishTurn` ends the turn when the batch holds a question call and none of its question results is an error (invalid arguments return an error result and the model retries within the turn; LearnHarness `src/agent/teacher-agent.ts` `makeQuestionStopper`). `execute` returns a placeholder that is never saved; the record ends at the unanswered call plus its question entry. The frontend shows the question, and the answer arrives as the next request. A question pending when the app restarts is still pending after restart.
+- Repair on load (spike `recovery.ts`): skip calls in assistant messages that ended in `error` or `aborted`; match results to calls within the owning batch, never by a global id set; pose a question call with no entry again only if it is the record's last message, not a `"length"` stop, and validates as execution would; close every other hanging call with a persisted `isError: true` "interrupted" result (§11). Clean up stale `<id>.json.<pid>.tmp` files a kill during save leaves.
+- After a crash mid-turn, when the record ends at an answered question or at the learner's message, the app shows a "Continue" action that reruns the turn when the learner clicks it. Reason: an interrupted turn's tool side effects are unknown. A partly streamed reply is lost, since messages are saved at `message_end`.
+- On reconnect the app gets the earlier conversation back, not only the open question (§13).
+- Two learner messages in a row need no merging; both providers accept them.
 - Compaction: Pi's cut-point logic from `pi-coding-agent`, with a teaching-oriented summary prompt, as LearnHarness does (`docs/compaction-accounting.md`).
 
 ### 6.7 Backend tooling
@@ -161,7 +178,8 @@ Set up once at the repo root and kept for version 1. The spike's code is throwaw
 - **`typebox`** for schemas, the same package `pi-ai` uses. Reason: one schema library, not two.
 - **`node --test`**. Reason: built into Node; the faux provider covers offline tests.
 - **Biome alone**, extending Ultracite's Biome preset (installed as a package; no `ultracite init`), with the nursery rules `noFloatingPromises` and `noMisusedPromises` on. Reason: one tool, with a maintained rule set instead of our own; extending the preset directly avoids the extra setup and the agent and editor files `init` writes. A promise nobody awaits is how §8's "write before the model stream starts" fails without anyone noticing.
-- **`just check` is the only gate**: format check, lint, typecheck, tests, the contract drift check, and the Swift checks (§10). No git hooks. Reason: the agent runs it before every commit, and a hook adds a second path to keep in step. Lint and typecheck run on spike code, but their diagnostics do not fail the gate.
+- **The root `types.d.ts` placeholder is removed** once the first version 1 package exists.
+- **`just check` is the only gate**: format check, lint, typecheck, tests, the contract drift check, and the Swift checks (§10): `swift test`, `swift format lint --strict` and the app build, which catches app-target errors `swift test` never compiles. No git hooks. Reason: the agent runs it before every commit, and a hook adds a second path to keep in step. Lint and typecheck run on spike code, but their diagnostics do not fail the gate.
 - **A committed OpenAPI contract** (`contract/openapi.json`), generated from the backend's TypeBox schemas, with a drift check in `just check` that fails when the committed file differs from a fresh generation. Reason: the Swift types are generated from this file (§9, §10), so a stale file would go unnoticed.
 
 ## 7. Questions and the learner's answers
@@ -175,28 +193,33 @@ Set up once at the repo root and kept for version 1. The spike's code is throwaw
 | `plan` | teach | the lab plan (§4.3) |
 | `research` | any | dispatches a background job (§6.5) |
 
+Answer validation is lenient, as in LearnHarness's `buildAnswer` (`src/core/question-core.ts`): unknown option values are ignored, a missing confidence is accepted, and confidence sent with "I don't know" is dropped. Recognized options sent with "I don't know" are kept, and the answer is graded wrong. Version 1 restores what the spike cut: the plan step on questions, the thinking-while-reading channel on checks, the skip path, full argument repair (`healToolRecord`, `prepareQuestionArguments`, `stripModelValueDebris`), markdown and LaTeX in questions, options and explanations, and `terminate: true` on the placeholder. The app shows "Writing a question…" while a question's arguments stream (whether LearnHarness's current UI shows this is unchecked).
+
 Teach-phase questions carry `type` (`predict` or `check`) and the plan step they belong to. Predictions arrive open, before the teaching; checks arrive collapsed behind a "Check your understanding" control, after it. Reading confidence follows `shared/25-confidence.md` (a wrong answer at high confidence is the strongest signal of a misconception).
 
 ## 8. Session records
 
-Each session is one JSON file in the lab's folder, `<lab>/sessions/<session-id>.json`, committed to the course repo. The format is designed for this app, not for compatibility with Pi's session files. It holds the transcript (pi-ai messages, including tool calls and results), phase events, the probe assessment, every question with the learner's answer, confidence and thinking, and pending job deliveries. Writes happen before the model stream starts, so a crash loses no learner input.
+Each session is one JSON file in the lab's folder, `<lab>/sessions/<session-id>.json`, committed to the course repo. The format is designed for this app, not for compatibility with Pi's session files. It holds the transcript (pi-ai messages, including tool calls and results), phase events, the probe assessment, every question with the learner's answer, confidence and thinking, and pending job deliveries. Every message is saved at its `message_end` by atomic rename, and `Agent` awaits its listeners, so the learner's message is on disk before the model stream starts and a crash loses no learner input. Failed and aborted assistant messages are saved as they are; pi-ai drops them from the wire.
 
 ## 9. Frontend–backend contract
 
 - HTTP for commands: create or open a session, send a message, answer a question, abort, sign in.
 - One event stream per session (Server-Sent Events) carrying agent events, question calls, job status and delivered results.
 - The protocol is defined once in OpenAPI / JSON Schema. The backend's TypeBox schemas produce JSON Schema; Swift types are generated from the contract (e.g. `swift-openapi-generator`).
-- The backend listens on `127.0.0.1` only and requires a per-launch token.
+- The backend listens on `127.0.0.1` only and requires a per-launch Bearer token. `GET /health` is the readiness probe.
+- Schemas are registered by `$id`; the stream event is a `oneOf` with a `discriminator` on `type`, written with `Type.Unsafe`.
+- `question` and `agent_end` are sent after the run settles, so an answer cannot race the turn. An open question is re-sent when the stream connects. The stream also carries a tool-call-start event (for "Writing a question…") and SSE keep-alive comments, so an idle stream does not hit URLSession's timeout.
 
 ## 10. Frontend
 
-SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, mermaid, later interactive demos) renders in an embedded `WKWebView`. The desktop shell beyond that (how the backend is launched and bundled) is not decided.
+SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, mermaid, later interactive demos) renders in an embedded `WKWebView`. The app launches the bundled Node backend as a child process, passes it a per-launch token and an allow-listed environment, and stops it on quit. Reason: the app then owns exactly what the backend sees. The spike ran the backend from `just spike-app`, not from the app, so this launch path is untested. How the backend is bundled is not decided (§13).
 
 Tooling, kept for version 1 like §6.7:
 
 - **XcodeGen project built with `xcodebuild`; no Xcode GUI.** A committed `project.yml` is easy to review and edit, and the generated `.xcodeproj` stays out of git.
-- **A thin app target over a local Swift package** that holds the code. Reason: `swift build` and `swift test` work on the package alone, and version 1 can split it into SwiftPM targets by domain (§6), so the build enforces the boundaries.
+- **A thin app target over a local Swift package** that holds the code. Reason: `swift build` and `swift test` work on the package alone, and the build enforces the boundaries between targets. The targets split by domain, each holding its state (the pure core) and its views: `API` (generated from the contract), `Connection` (transport, Bearer middleware, readiness), `Session` (the session model, applying stream events), `Questions` (card state and views), and the thin app target (window, launch). Dependencies: `Session` uses `Questions` and `Connection`; `Questions` uses only `API`.
 - **`swift-openapi-generator` as a build plugin** over the committed contract (§6.7), with the URLSession transport; OpenAPIRuntime decodes SSE into the generated payload types. Generated code is not committed. Reason: the types cannot drift from the contract.
+- **`xcodebuild` runs with `-skipPackagePluginValidation`**, which the generator plugin needs (spike 04). The contract reaches the Swift package through a committed symlink. Warnings-as-errors applies to authored targets, not the generated one.
 - **macOS 27 deployment target**, the current release.
 - **Swift 6 language mode, complete strict concurrency, warnings as errors.**
 - **`swift format`** with a committed config, for formatting and lint. Reason: it ships with the toolchain; SwiftLint would be another dependency.
@@ -217,17 +240,20 @@ Tooling, kept for version 1 like §6.7:
 | Practice problems checked by a separate agent that sees only what the learner would know, not the model solution (later) | Learner's choice: a blind check of whether the problem is fair and requires the target idea; LearnHarness's practice agent checks its own problems |
 | Drill: spaced, blind-graded review kept beside live practice (later) | Existing course tool; LearnHarness has no spaced review |
 | No Anthropic in version 1 | Subscription access without imitating Claude Code needs the CLI bridge, which comes later |
+| Tool calls a crash leaves hanging are closed at load time with a persisted `isError: true` "interrupted" result (non-question tools; an open question stays pending) | LearnHarness adds an `isError: false` result worded for questions only when sending to the model, and never stores it. A stored result keeps the record honest and durable, and LearnHarness's text fits only questions |
 
 ## 12. Build order
 
 1. This spec.
 2. `teaching-methodology.md` in this repo (§2).
-3. Spike: one session with one phase prompt, the `quiz` tool with confidence, the event stream, and a minimal SwiftUI window that shows streamed text and answers a quiz card. Checks the transcript-utils question in §6.2 and resume-mid-question in §6.6. It also checks two tooling risks, the ones most likely to force a different choice: the OpenAPI pipeline, including SSE decoding through the generated Swift client and OpenAPIRuntime, and the generator build plugin under `xcodebuild` without the Xcode GUI. Spike code is throwaway: it lives in a spike folder, and version 1 starts as new packages that copy from it only where it fits.
-4. Version 1 (§3) on the cache-stampede lab.
+3. Spike: one session with one phase prompt, the `quiz` tool with confidence, the event stream, and a minimal SwiftUI window that shows streamed text and answers a quiz card. Checks the transcript-utils question in §6.2 and resume-mid-question in §6.6. It also checks two tooling risks, the ones most likely to force a different choice: the OpenAPI pipeline, including SSE decoding through the generated Swift client and OpenAPIRuntime, and the generator build plugin under `xcodebuild` without the Xcode GUI. Spike code is throwaway: it lives in a spike folder, and version 1 starts as new packages that copy from it only where it fits. **Done**: results and the evidence for the decisions in §6–§11 are in `docs/spike-results.md`.
+4. Version 1 (§3) on the cache-stampede lab. Once the real probe and teach prompts run, record cache-read tokens per turn; if phase switches prove costly, revisit §6.2 with the numbers as evidence.
 
 ## 13. Open questions
 
-- Desktop shell: how the Node backend is launched and bundled with the SwiftUI app.
+- Desktop shell: how the Node backend is bundled with the SwiftUI app (it is launched as a child process, §10).
+- History on reconnect: a history endpoint or replay when the stream connects (§6.6, §9).
+- Package boundaries for container tools, research jobs, course-repo access and compaction. Candidates: `workspace`, `jobs`, `course`.
 - How the frontend shows the plan (text list or diagram).
 - When to add a second provider per role (e.g. the practice checker on a different model).
 - Once version 1 development starts, consider `pi-lens` (`pi install npm:pi-lens`) for agent-side diagnostics (language-server diagnostics, linters and type checking as the agent edits). Ultracite's own agent hooks do not cover Pi.

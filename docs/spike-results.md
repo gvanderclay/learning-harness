@@ -1,6 +1,6 @@
 # Spike results
 
-Status: the spike (tickets 01–08) is finished. This file feeds the decisions about version 1: read "Verdicts and proposals" first; the per-ticket sections after it are the evidence. Nothing proposed here is in `docs/spec.md` yet.
+Status: the spike (tickets 01–08) is finished. This file feeds the decisions about version 1: read "Verdicts and proposals" first; the per-ticket sections after it are the evidence. The decisions taken on these proposals are recorded in `docs/spec.md`.
 
 ## Verdicts and proposals
 
