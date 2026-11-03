@@ -1,0 +1,244 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { after, describe, it } from "node:test";
+import { RecordFileError } from "../src/file.ts";
+import { isSessionId, sessionIdFor } from "../src/ids.ts";
+import { openStore, type RecordStore } from "../src/index.ts";
+import {
+  createRecord,
+  lab,
+  labsDirectory,
+  removeLabs,
+  send,
+  sessionPath,
+} from "./support.ts";
+
+const closed = /closed/u;
+const alreadyNamed = /already names a choice session/u;
+const noSpec = /no spec/u;
+const badLab = /not a lab name|does not exist|outside the labs directory/u;
+const futureVersion = /version 2 is not supported/u;
+const notJson = /is not JSON/u;
+const malformed = /malformed/u;
+const duplicateEntry = /two entries have id lab-material/u;
+
+const stores: RecordStore[] = [];
+const labsDirectories: string[] = [];
+after(async () => {
+  await Promise.all(stores.map((store) => store.close()));
+  await Promise.all(labsDirectories.map(removeLabs));
+});
+
+async function fresh() {
+  const labs = await labsDirectory();
+  labsDirectories.push(labs);
+  const store = await openStore(labs);
+  stores.push(store);
+  return { labs, store };
+}
+
+const holder = join(import.meta.dirname, "hold-store.ts");
+const anotherBackend = /Another backend holds the session store/u;
+
+describe("store lease", () => {
+  it("a second backend process cannot open the store until the first one dies", async () => {
+    const labs = await labsDirectory();
+    labsDirectories.push(labs);
+    const child = spawn(process.execPath, [holder, labs], {
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    try {
+      const lines = createInterface({ input: child.stdout });
+      const [line] = await once(lines, "line");
+      assert.equal(line, "held");
+      await assert.rejects(openStore(labs), anotherBackend);
+    } finally {
+      const exited = once(child, "exit");
+      child.kill("SIGKILL");
+      await exited;
+    }
+    const store = await openStore(labs);
+    stores.push(store);
+  });
+
+  it("the same process cannot open the store twice, and can again after closing it", async () => {
+    const { labs, store } = await fresh();
+    await assert.rejects(openStore(labs), anotherBackend);
+    await store.close();
+    const again = await openStore(labs);
+    stores.push(again);
+  });
+
+  it("a closed store refuses opens and commits", async () => {
+    const { store } = await fresh();
+    const record = await createRecord(store);
+    await store.close();
+    await assert.rejects(store.open(record.view().id), closed);
+    await assert.rejects(send(record, "m1", "hi"), closed);
+  });
+});
+
+describe("create and open", () => {
+  it("a retried create finds the same session and never asks for the material again", async () => {
+    const { store } = await fresh();
+    const first = await createRecord(store);
+    let asked = 0;
+    const again = await store.create({
+      createId: "create-1",
+      initialMaterial: () => {
+        asked += 1;
+        return Promise.resolve("other");
+      },
+      lab,
+      mechanics: "choice",
+    });
+    assert.equal(again, first);
+    assert.equal(asked, 0);
+    const [material] = first.view().entries;
+    assert.ok(material?.kind === "user" && material.origin === "lab-material");
+    assert.equal(material.message.content, "The cache-stampede lab spec.");
+  });
+
+  it("a create retried by a new backend reopens the saved session", async () => {
+    const { labs, store } = await fresh();
+    const first = await createRecord(store);
+    await send(first, "m1", "hello");
+    await store.close();
+    const next = await openStore(labs);
+    stores.push(next);
+    const again = await createRecord(next);
+    assert.deepEqual(again.view().entries, first.view().entries);
+  });
+
+  it("a createId reused with other mechanics is refused", async () => {
+    const { labs, store } = await fresh();
+    await createRecord(store);
+    await store.close();
+    const next = await openStore(labs);
+    stores.push(next);
+    await assert.rejects(
+      next.create({
+        createId: "create-1",
+        initialMaterial: () => Promise.resolve("x"),
+        lab,
+        mechanics: "recall",
+      }),
+      alreadyNamed
+    );
+  });
+
+  it("a failed initial-material read saves nothing", async () => {
+    const { labs, store } = await fresh();
+    await assert.rejects(
+      store.create({
+        createId: "create-2",
+        initialMaterial: () => Promise.reject(new Error("no spec")),
+        lab,
+        mechanics: "choice",
+      }),
+      noSpec
+    );
+    await assert.rejects(
+      readFile(sessionPath(labs, sessionIdFor(lab, "create-2"))),
+      { code: "ENOENT" }
+    );
+    const record = await createRecord(store, "create-2");
+    assert.equal(record.view().revision, 1);
+  });
+
+  it("lab names that leave the labs directory, and missing labs, are refused", async () => {
+    const { labs, store } = await fresh();
+    const outside = await labsDirectory();
+    labsDirectories.push(outside);
+    await symlink(join(outside, lab), join(labs, "escape"));
+    await Promise.all(
+      ["..", "../x", "a/b", "", "missing", "escape"].map((name) =>
+        assert.rejects(
+          store.create({
+            createId: "c",
+            initialMaterial: () => Promise.resolve("x"),
+            lab: name,
+            mechanics: "choice",
+          }),
+          badLab,
+          name
+        )
+      )
+    );
+  });
+
+  it("opening an unknown session returns null", async () => {
+    const { store } = await fresh();
+    const unknown = "0".repeat(32);
+    assert.ok(isSessionId(unknown));
+    assert.equal(await store.open(unknown), null);
+  });
+
+  const unreadable: [
+    string,
+    (saved: Record<string, unknown>) => string,
+    RegExp,
+  ][] = [
+    [
+      "a future version",
+      (saved) => JSON.stringify({ ...saved, version: 2 }),
+      futureVersion,
+    ],
+    ["truncated JSON", () => '{"version":1,"entries":[', notJson],
+    [
+      "a malformed entry",
+      (saved) => JSON.stringify({ ...saved, entries: [{ kind: "user" }] }),
+      malformed,
+    ],
+    [
+      "an inconsistent transcript",
+      (saved) =>
+        JSON.stringify({
+          ...saved,
+          entries: [saved.entries, saved.entries].flat(),
+        }),
+      duplicateEntry,
+    ],
+  ];
+  for (const [name, rewrite, message] of unreadable) {
+    it(`a file with ${name} is refused, never replaced`, async () => {
+      const { labs, store } = await fresh();
+      const { id } = (await createRecord(store)).view();
+      await store.close();
+      const path = sessionPath(labs, id);
+      const text = rewrite(JSON.parse(await readFile(path, "utf8")));
+      await writeFile(path, text);
+      const next = await openStore(labs);
+      stores.push(next);
+      await assert.rejects(
+        next.open(id),
+        (error) =>
+          error instanceof RecordFileError && message.test(error.message)
+      );
+      assert.equal(await readFile(path, "utf8"), text);
+    });
+  }
+
+  it("the sessions folder is made inside the lab on first use", async () => {
+    const { labs, store } = await fresh();
+    await mkdir(join(labs, "second-lab"));
+    const record = await store.create({
+      createId: "c",
+      initialMaterial: () => Promise.resolve("x"),
+      lab: "second-lab",
+      mechanics: "recall",
+    });
+    const saved = JSON.parse(
+      await readFile(
+        join(labs, "second-lab", "sessions", `${record.view().id}.json`),
+        "utf8"
+      )
+    );
+    assert.equal(saved.version, 1);
+    assert.equal(saved.lab, "second-lab");
+  });
+});
