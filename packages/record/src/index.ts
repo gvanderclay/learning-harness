@@ -12,6 +12,7 @@ import type {
   QuestionEntry,
   QuestionId,
 } from "@learning-harness/questions";
+import { openLeasedStore } from "./store.ts";
 
 export type SessionId = string & { readonly sessionId: unique symbol };
 export type TurnId = string & { readonly turnId: unique symbol };
@@ -168,62 +169,27 @@ export interface RepairReport {
 
 /** Owns one file. No mutation escape hatch; immutable candidates replace current state only after rename. */
 export interface RecordHandle {
-  commit(change: RecordChange): Promise<CommitResult>;
-  receipt(
+  commit: (change: RecordChange) => Promise<CommitResult>;
+  receipt: (
     id: CommandId,
     input: DurableInput
-  ): CommandReceipt | "id-reused" | null;
-  view(): RecordView;
+  ) => CommandReceipt | "id-reused" | null;
+  view: () => RecordView;
 }
 export interface RecordStore {
-  close(): Promise<void>;
-  create(input: {
+  close: () => Promise<void>;
+  create: (input: {
     readonly lab: string;
     readonly mechanics: Mechanics;
     readonly createId: string;
     readonly initialMaterial: () => Promise<string>;
-  }): Promise<RecordHandle>;
-  open(id: SessionId): Promise<{
+  }) => Promise<RecordHandle>;
+  open: (id: SessionId) => Promise<{
     readonly record: RecordHandle;
     readonly repair: RepairReport;
   } | null>;
 }
 /** Exclusive app-store lease; validates contained paths, refuses a second backend. */
-export async function openStore(labsDirectory: string): Promise<RecordStore> {
-  throw new Error("not implemented");
-}
-
-interface SessionFileV1 {
-  readonly commands: readonly {
-    readonly receipt: CommandReceipt;
-    readonly fingerprint: string;
-  }[];
-  readonly createdAt: number;
-  readonly createId: string;
-  readonly entries: readonly TranscriptEntry[];
-  readonly id: SessionId;
-  readonly lab: string;
-  readonly mechanics: Mechanics;
-  readonly revision: number;
-  readonly turn: TurnState;
-  readonly updatedAt: number;
-  readonly version: 1;
-}
-function decodeFile(value: unknown): SessionFileV1 {
-  throw new Error("not implemented");
-}
-function reduce(
-  file: SessionFileV1,
-  change: RecordChange
-): { readonly next: SessionFileV1; readonly result: CommitResult } {
-  throw new Error("not implemented");
-}
-function repair(
-  file: SessionFileV1,
-  now: number
-): { readonly next: SessionFileV1; readonly report: RepairReport } {
-  throw new Error("not implemented");
-}
-async function atomicReplace(path: string, next: SessionFileV1): Promise<void> {
-  throw new Error("not implemented");
+export function openStore(labsDirectory: string): Promise<RecordStore> {
+  return openLeasedStore(labsDirectory);
 }

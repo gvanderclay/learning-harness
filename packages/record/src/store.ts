@@ -1,0 +1,370 @@
+import { closeSync, constants, openSync } from "node:fs";
+import {
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import {
+  createdFile,
+  decodeFile,
+  RecordFileError,
+  type SessionFileV1,
+} from "./file.ts";
+import { isSessionId, sessionIdFor } from "./ids.ts";
+import type {
+  CommandId,
+  CommitResult,
+  DurableInput,
+  RecordChange,
+  RecordHandle,
+  RecordStore,
+  RecordView,
+  RepairReport,
+  SessionId,
+} from "./index.ts";
+import { receiptFor, reduce } from "./reduce.ts";
+import { noRepair, repair } from "./repair.ts";
+import { toView } from "./transcript.ts";
+
+/** macOS open(2) flags Node does not export: take a flock with the open, fail instead of waiting. */
+const O_EXLOCK = 0x20;
+const O_NONBLOCK = 0x4;
+
+const labNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+const pidPattern = /^\d+$/u;
+
+const noop = (): undefined => undefined;
+
+function isErrno(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+function contains(directory: string, path: string): boolean {
+  const fromDirectory = relative(directory, path);
+  return !(
+    fromDirectory === ".." ||
+    fromDirectory.startsWith(`..${sep}`) ||
+    isAbsolute(fromDirectory)
+  );
+}
+
+/** Temp file, file sync, rename, directory sync: a crash at any point leaves the old or the new file. */
+export async function atomicReplace(
+  path: string,
+  next: SessionFileV1
+): Promise<void> {
+  const temp = `${path}.${process.pid}.tmp`;
+  const file = await open(temp, "w");
+  try {
+    await file.writeFile(`${JSON.stringify(next, null, 2)}\n`);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+  await rename(temp, path);
+  const directory = await open(dirname(path), "r");
+  try {
+    await directory.sync();
+  } finally {
+    await directory.close();
+  }
+}
+
+/** Only this process writes temps while it holds the lease, so any left now belong to a dead writer. */
+async function removeStaleTemps(path: string): Promise<void> {
+  const prefix = `${basename(path)}.`;
+  const stale = (await readdir(dirname(path))).filter(
+    (name) =>
+      name.startsWith(prefix) &&
+      name.endsWith(".tmp") &&
+      pidPattern.test(name.slice(prefix.length, -".tmp".length))
+  );
+  await Promise.all(stale.map((name) => rm(join(dirname(path), name))));
+}
+
+async function readRecord(path: string): Promise<SessionFileV1 | undefined> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (isErrno(error, "ENOENT")) {
+      return;
+    }
+    throw error;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new RecordFileError(`Session record ${path} is not JSON.`, {
+      cause: error,
+    });
+  }
+  return decodeFile(value);
+}
+
+class Handle implements RecordHandle {
+  readonly #path: string;
+  #file: SessionFileV1;
+  #view: RecordView;
+  #refusal: Error | undefined;
+  #lane: Promise<unknown> = Promise.resolve();
+
+  constructor(path: string, file: SessionFileV1) {
+    this.#path = path;
+    this.#file = file;
+    this.#view = toView(file);
+  }
+
+  get usable(): boolean {
+    return this.#refusal === undefined;
+  }
+
+  view(): RecordView {
+    return this.#view;
+  }
+
+  receipt(
+    id: CommandId,
+    input: DurableInput
+  ): ReturnType<RecordHandle["receipt"]> {
+    return receiptFor(this.#file, id, input);
+  }
+
+  /** Commits run one at a time, each against the last saved file. */
+  commit(change: RecordChange): Promise<CommitResult> {
+    const run = this.#lane.then(() => this.#apply(change));
+    this.#lane = run.then(noop, noop);
+    return run;
+  }
+
+  async close(): Promise<void> {
+    await this.#lane;
+    this.#refusal ??= new Error("The session store is closed.");
+  }
+
+  async #apply(change: RecordChange): Promise<CommitResult> {
+    if (this.#refusal) {
+      throw this.#refusal;
+    }
+    const { next, result } = reduce(this.#file, change);
+    if (next === this.#file) {
+      return result;
+    }
+    try {
+      await atomicReplace(this.#path, next);
+    } catch (error) {
+      this.#refusal = new Error(
+        `Saving ${this.#path} failed; this handle keeps the last saved state and refuses commits until the session is reopened.`,
+        { cause: error }
+      );
+      throw this.#refusal;
+    }
+    this.#file = next;
+    this.#view = toView(next);
+    return result;
+  }
+}
+
+class Store implements RecordStore {
+  readonly #root: string;
+  #lease: number | undefined;
+  readonly #handles = new Map<SessionId, Handle>();
+  #lane: Promise<unknown> = Promise.resolve();
+
+  constructor(root: string, lease: number) {
+    this.#root = root;
+    this.#lease = lease;
+  }
+
+  create(input: Parameters<RecordStore["create"]>[0]): Promise<RecordHandle> {
+    return this.#serial(() => this.#create(input));
+  }
+
+  open(id: SessionId): ReturnType<RecordStore["open"]> {
+    return this.#serial(() => this.#open(id));
+  }
+
+  async close(): Promise<void> {
+    await this.#lane;
+    if (this.#lease === undefined) {
+      return;
+    }
+    await Promise.all([...this.#handles.values()].map((h) => h.close()));
+    this.#handles.clear();
+    closeSync(this.#lease);
+    this.#lease = undefined;
+  }
+
+  /** Create and open run one at a time, so one session never gets two writers in this process. */
+  #serial<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#lane.then(() => {
+      if (this.#lease === undefined) {
+        throw new Error("The session store is closed.");
+      }
+      return task();
+    });
+    this.#lane = run.then(noop, noop);
+    return run;
+  }
+
+  #live(id: SessionId): Handle | undefined {
+    const handle = this.#handles.get(id);
+    return handle?.usable ? handle : undefined;
+  }
+
+  async #adopt(
+    id: SessionId,
+    path: string,
+    file: SessionFileV1
+  ): Promise<{ readonly handle: Handle; readonly report: RepairReport }> {
+    const { next, report } = repair(file, Date.now());
+    if (next !== file) {
+      await atomicReplace(path, next);
+    }
+    const handle = new Handle(path, next);
+    this.#handles.set(id, handle);
+    return { handle, report };
+  }
+
+  async #create(
+    input: Parameters<RecordStore["create"]>[0]
+  ): Promise<RecordHandle> {
+    if (input.createId.length === 0) {
+      throw new Error("createId must not be empty.");
+    }
+    const id = sessionIdFor(input.lab, input.createId);
+    const path = join(await this.#sessionsDirectory(input.lab), `${id}.json`);
+    const live = this.#live(id);
+    if (live) {
+      return live;
+    }
+    await removeStaleTemps(path);
+    const existing = await readRecord(path);
+    if (existing) {
+      if (
+        existing.lab !== input.lab ||
+        existing.createId !== input.createId ||
+        existing.mechanics !== input.mechanics
+      ) {
+        throw new Error(
+          `createId ${input.createId} already names a ${existing.mechanics} session of lab ${existing.lab}.`
+        );
+      }
+      return (await this.#adopt(id, path, existing)).handle;
+    }
+    const now = Date.now();
+    const file = createdFile({
+      content: await input.initialMaterial(),
+      createId: input.createId,
+      id,
+      lab: input.lab,
+      mechanics: input.mechanics,
+      now,
+    });
+    await atomicReplace(path, file);
+    const handle = new Handle(path, file);
+    this.#handles.set(id, handle);
+    return handle;
+  }
+
+  async #open(id: SessionId): ReturnType<RecordStore["open"]> {
+    if (!isSessionId(id)) {
+      return null;
+    }
+    const live = this.#live(id);
+    if (live) {
+      return { record: live, repair: noRepair };
+    }
+    const path = await this.#find(id);
+    if (!path) {
+      return null;
+    }
+    await removeStaleTemps(path);
+    const file = await readRecord(path);
+    if (!file) {
+      return null;
+    }
+    const { handle, report } = await this.#adopt(id, path, file);
+    return { record: handle, repair: report };
+  }
+
+  /** The lab must already exist inside the labs directory; its sessions folder is made on first use. */
+  async #sessionsDirectory(lab: string): Promise<string> {
+    if (!labNamePattern.test(lab)) {
+      throw new Error(`${JSON.stringify(lab)} is not a lab name.`);
+    }
+    const labDirectory = join(this.#root, lab);
+    const found = await stat(labDirectory).catch((error: unknown) => {
+      if (isErrno(error, "ENOENT")) {
+        return;
+      }
+      throw error;
+    });
+    if (!found?.isDirectory()) {
+      throw new Error(`Lab ${lab} does not exist.`);
+    }
+    const realLab = await realpath(labDirectory);
+    if (!contains(this.#root, realLab)) {
+      throw new Error(`Lab ${lab} resolves outside the labs directory.`);
+    }
+    const sessions = join(realLab, "sessions");
+    await mkdir(sessions, { recursive: true });
+    const realSessions = await realpath(sessions);
+    if (!contains(realLab, realSessions)) {
+      throw new Error(`Sessions of lab ${lab} resolve outside the lab.`);
+    }
+    return realSessions;
+  }
+
+  async #find(id: SessionId): Promise<string | undefined> {
+    const labs = await readdir(this.#root, { withFileTypes: true });
+    const candidates = labs
+      .filter((lab) => lab.isDirectory() && labNamePattern.test(lab.name))
+      .map((lab) => join(this.#root, lab.name, "sessions", `${id}.json`));
+    const found = await Promise.all(
+      candidates.map(async (candidate) => {
+        const entry = await stat(candidate).catch(noop);
+        return entry?.isFile() ? await realpath(candidate) : undefined;
+      })
+    );
+    const path = found.find((real) => real !== undefined);
+    return path && contains(this.#root, path) ? path : undefined;
+  }
+}
+
+function acquireLease(root: string): number {
+  try {
+    return openSync(
+      root,
+      // biome-ignore lint/suspicious/noBitwiseOperators: open(2) flags are a bit set.
+      constants.O_RDONLY | constants.O_DIRECTORY | O_EXLOCK | O_NONBLOCK
+    );
+  } catch (error) {
+    if (isErrno(error, "EAGAIN") || isErrno(error, "EWOULDBLOCK")) {
+      throw new Error(`Another backend holds the session store at ${root}.`, {
+        cause: error,
+      });
+    }
+    throw error;
+  }
+}
+
+/** The lease is a kernel flock on the labs directory, so a killed backend never leaves a stale lock. */
+export async function openLeasedStore(
+  labsDirectory: string
+): Promise<RecordStore> {
+  if (process.platform !== "darwin") {
+    throw new Error(
+      "The session store lease needs macOS open(2) O_EXLOCK; this platform is not supported."
+    );
+  }
+  const root = await realpath(labsDirectory);
+  return new Store(root, acquireLease(root));
+}
