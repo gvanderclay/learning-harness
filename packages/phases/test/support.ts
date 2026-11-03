@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import { Agent } from "@earendil-works/pi-agent-core";
+import type { ToolCall } from "@earendil-works/pi-ai";
+import { type FauxRuntime, faux } from "@learning-harness/models";
+import type { Mechanics } from "@learning-harness/questions";
+import {
+  type CommandId,
+  type DurableInput,
+  openStore,
+  type RecordHandle,
+  type RecordStore,
+  type TurnId,
+} from "@learning-harness/record";
+import {
+  type ProbeGate,
+  phase,
+  probeTurn,
+  projectHistory,
+} from "../src/index.ts";
+
+export const assessment = {
+  strands: [
+    {
+      assessment:
+        "Floor: cache misses. Ceiling: concurrent expiry. Build from request fan-out.",
+      strand: "cache stampede",
+    },
+  ],
+  summary: "Explain why expiry multiplies database work.",
+};
+export const doneInput = { assessment };
+export const probeInput = {
+  correctAnswer: "many",
+  explanation: "All concurrent misses reach the database without coordination.",
+  options: [
+    { label: "One", value: "one" },
+    { label: "Many", value: "many" },
+  ],
+  question: "How many readers can hit the database when a hot key expires?",
+};
+
+function isCommandId(value: string): value is CommandId {
+  return value.length > 0;
+}
+
+export function command(value: string): CommandId {
+  if (!isCommandId(value)) {
+    throw new Error("A test command id must be nonempty.");
+  }
+  return value;
+}
+
+export async function fresh(
+  t: TestContext,
+  mechanics: Mechanics = "choice"
+): Promise<{
+  readonly labs: string;
+  readonly record: RecordHandle;
+  readonly store: RecordStore;
+}> {
+  const scratch = join(import.meta.dirname, "../../../.scratch/tmp");
+  await mkdir(scratch, { recursive: true });
+  const labs = await mkdtemp(join(scratch, "phases-"));
+  await mkdir(join(labs, "cache-stampede"));
+  const store = await openStore(labs);
+  t.after(async () => {
+    await store.close();
+    await rm(labs, { force: true, recursive: true });
+  });
+  const record = await store.create({
+    createId: "probe",
+    initialMaterial: () =>
+      Promise.resolve(
+        "Goal: understand cache expiry. Crux: concurrent misses."
+      ),
+    lab: "cache-stampede",
+    mechanics,
+  });
+  return { labs, record, store };
+}
+
+export async function accept(
+  record: RecordHandle,
+  input: DurableInput = { kind: "message", text: "Start this lab." },
+  id = "start"
+): Promise<TurnId> {
+  const accepted = await record.commit({
+    command: command(id),
+    input,
+    kind: "input",
+    now: 10,
+  });
+  assert.ok(accepted.kind === "accepted" && accepted.startTurn);
+  return accepted.startTurn;
+}
+
+export function gate(record: RecordHandle, rawId: string): ProbeGate {
+  const view = record.view();
+  const current = phase(view);
+  for (const entry of view.entries.toReversed()) {
+    if (entry.kind !== "assistant") {
+      continue;
+    }
+    const ordinal = entry.message.content
+      .filter((block): block is ToolCall => block.type === "toolCall")
+      .findIndex((call) => call.id === rawId);
+    if (ordinal !== -1) {
+      return {
+        conclusion: current.kind === "plan" ? current.conclusion : null,
+        pendingQuestions: view.questions.filter(
+          (state) => state.kind === "pending"
+        ).length,
+        source: { assistantId: entry.id, ordinal },
+      };
+    }
+  }
+  throw new Error(`No saved call for ${rawId}`);
+}
+
+export async function run(
+  record: RecordHandle,
+  turn: TurnId,
+  responses: Parameters<typeof faux>[0]
+): Promise<FauxRuntime> {
+  const scripted = faux(responses);
+  const registry = probeTurn(
+    "The probe prompt.",
+    record.view().mechanics,
+    (id) => gate(record, id)
+  );
+  const agent = new Agent({
+    finishTurn: registry.finishTurn,
+    initialState: {
+      messages: [...projectHistory(record.view())],
+      model: scripted.runtime.model,
+      systemPrompt: registry.systemPrompt,
+      thinkingLevel: scripted.runtime.thinking,
+      tools: [...registry.tools],
+    },
+    streamFn: scripted.runtime.stream,
+  });
+  let count = 0;
+  agent.subscribe(async (event) => {
+    if (
+      event.type !== "message_end" ||
+      (event.message.role !== "assistant" &&
+        event.message.role !== "toolResult")
+    ) {
+      return;
+    }
+    count += 1;
+    const committed = await record.commit({
+      kind: "message-end",
+      message: event.message,
+      messageId: `${turn}:message-${count}`,
+      turn,
+    });
+    assert.equal(committed.kind, "committed");
+  });
+  await agent.continue();
+  return scripted;
+}
+
+export async function settle(
+  record: RecordHandle,
+  turn: TurnId
+): Promise<void> {
+  const committed = await record.commit({
+    kind: "settle",
+    now: 100,
+    outcome: "complete",
+    turn,
+  });
+  assert.equal(committed.kind, "committed");
+}

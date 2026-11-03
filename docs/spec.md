@@ -244,6 +244,10 @@ Tooling, kept for version 1 like §6.7:
 | Tool calls a crash leaves hanging are closed at load time with a persisted `isError: true` "interrupted" result (non-question tools; an open question stays pending) | LearnHarness adds an `isError: false` result worded for questions only when sending to the model, and never stores it. A stored result keeps the record honest and durable, and LearnHarness's text fits only questions |
 | Answers are graded on the backend, from the learner's raw choices | LearnHarness builds the graded answer in the client and the server stores it. A Swift client would need a second copy of the grading rules, and the answer key would reach the app before the learner answers |
 | The lab spec and earlier labs' starting points are given to the prober as one user-role message when the session is created | A lab session starts from a lab spec, not from a topic the learner types. Read tools for the course repo come later (§6.3); until then this message is the prober's only view of the lab |
+| A successful `probe_done` result carries an explicit `probe-concluded` event and its canonical assessment | The record's saved-event contract (§6.2, §8) makes phase selection independent of arbitrary success-looking results. LearnHarness infers the seam from the call and its matching result |
+| `probe_done` executes sequentially against saved facts, including questions in its current batch | Per-message saving exposes the whole batch before execution. Reading the gate after each saved result prevents two conclusions in one batch without a second mutable phase flag |
+| The handoff marker stores its text, and the tracer stops at teacher-ready rather than queueing a teacher wake | Stored text preserves old model input (§6.2). The tracer's next phase has no plan tools yet, so only the faux-provider handoff test runs a teacher request |
+| Probe startup requires every copied prompt fragment and has no prompt overrides | The slice's fixed prompt contract must fail startup rather than silently change the teaching method. LearnHarness's loader tolerates absent directories and composes optional user overrides |
 
 ## 12. Build order
 

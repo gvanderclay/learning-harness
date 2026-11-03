@@ -23,7 +23,6 @@
     {
       "includes": [
         "packages/contract/src/index.ts",
-        "packages/phases/src/index.ts",
         "packages/session/src/index.ts",
         "packages/session/src/decide.ts",
         "packages/server/src/index.ts"
