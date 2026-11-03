@@ -130,7 +130,6 @@ export async function submit(
   });
 }
 
-/** Saves a learner message and returns the turn it starts. */
 export async function send(
   record: RecordHandle,
   id: string,
@@ -165,11 +164,6 @@ export interface Reopened {
   readonly store: RecordStore;
 }
 
-/**
- * A crash stops all writing, so closing the store without another commit leaves the same file a kill would.
- * Then a new backend opens it. On the way this checks repair is idempotent on the crashed file, and that
- * a second open finds nothing left to repair and leaves the saved bytes alone.
- */
 export async function crashAndReopen(
   store: RecordStore,
   labs: string,

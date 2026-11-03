@@ -29,7 +29,6 @@ export type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
 
 export const PROBE_DONE = "probe_done";
 
-/** One tool call of a batch, joined with its question entry and its result. */
 export interface Call {
   readonly call: ToolCall;
   readonly question: QuestionEntry | undefined;
@@ -37,11 +36,9 @@ export interface Call {
   readonly result: ToolEntry | undefined;
 }
 
-/** An assistant message that runs tools, and the tool entries right after it. */
 export interface Batch {
   readonly assistant: AssistantEntry;
   readonly calls: readonly Call[];
-  /** Index just past the batch's last tool entry. */
   readonly end: number;
 }
 
@@ -85,7 +82,6 @@ export function batches(entries: readonly TranscriptEntry[]): Batch[] {
   return found;
 }
 
-/** Question entries for every offered question call execution would accept. */
 export function questionsIn(input: {
   readonly assistantId: string;
   readonly askedAt: number;
@@ -187,7 +183,6 @@ export function concludedIn(
   );
 }
 
-/** The role the model sees last; error and aborted responses never reach it. */
 export function lastRole(
   entries: readonly TranscriptEntry[]
 ): "assistant" | "user" | "toolResult" | null {
@@ -216,7 +211,6 @@ export function handoffId(conclusionId: string): string {
   return `handoff:${conclusionId}`;
 }
 
-/** Appends the handoff marker once, after the conclusion that calls for it. */
 export function withHandoff(
   entries: readonly TranscriptEntry[],
   now: number
@@ -272,7 +266,6 @@ function interrupted(
   };
 }
 
-/** Gives every call without a result, except the kept ones, a persisted interrupted result in its own batch. */
 export function closeDangling(
   entries: readonly TranscriptEntry[],
   keep: (call: Call, finalBatch: boolean) => boolean,

@@ -16,7 +16,6 @@ export function isTurnId(value: string): value is TurnId {
   return value.startsWith(turnPrefix) && value.length > turnPrefix.length;
 }
 
-/** Deterministic, so a retried create finds the same file without an index. */
 export function sessionIdFor(lab: string, createId: string): SessionId {
   const id = createHash("sha256")
     .update(JSON.stringify([lab, createId]))

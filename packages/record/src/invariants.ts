@@ -158,7 +158,6 @@ function handoffProblems(entries: readonly TranscriptEntry[]): string[] {
   ];
 }
 
-/** Structural invariants the reducer and repair rely on and the schema cannot express. */
 export function fileProblems(file: SessionFileV1): string[] {
   const { entries } = file;
   return [

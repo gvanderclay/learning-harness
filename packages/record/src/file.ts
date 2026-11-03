@@ -28,7 +28,6 @@ export interface SessionFileV1 {
 
 export class RecordFileError extends Error {}
 
-/** Rejects future, malformed and inconsistent files; never substitutes an empty session. */
 export function decodeFile(value: unknown): SessionFileV1 {
   if (Value.Check(versioned, value) && value.version !== 1) {
     throw new RecordFileError(

@@ -54,7 +54,6 @@ function contains(directory: string, path: string): boolean {
   );
 }
 
-/** Temp file, file sync, rename, directory sync: a crash at any point leaves the old or the new file. */
 export async function atomicReplace(
   path: string,
   next: SessionFileV1
@@ -76,7 +75,6 @@ export async function atomicReplace(
   }
 }
 
-/** Only this process writes temps while it holds the lease, so any left now belong to a dead writer. */
 async function removeStaleTemps(path: string): Promise<void> {
   const prefix = `${basename(path)}.`;
   const stale = (await readdir(dirname(path))).filter(
@@ -137,7 +135,6 @@ class Handle implements RecordHandle {
     return receiptFor(this.#file, id, input);
   }
 
-  /** Commits run one at a time, each against the last saved file. */
   commit(change: RecordChange): Promise<CommitResult> {
     const run = this.#lane.then(() => this.#apply(change));
     this.#lane = run.then(noop, noop);
@@ -202,7 +199,6 @@ class Store implements RecordStore {
     this.#lease = undefined;
   }
 
-  /** Create and open run one at a time, so one session never gets two writers in this process. */
   #serial<T>(task: () => Promise<T>): Promise<T> {
     const run = this.#lane.then(() => {
       if (this.#lease === undefined) {
@@ -295,7 +291,6 @@ class Store implements RecordStore {
     return { record: handle, repair: report };
   }
 
-  /** The lab must already exist inside the labs directory; its sessions folder is made on first use. */
   async #sessionsDirectory(lab: string): Promise<string> {
     if (!labNamePattern.test(lab)) {
       throw new Error(`${JSON.stringify(lab)} is not a lab name.`);

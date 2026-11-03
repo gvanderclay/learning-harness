@@ -232,7 +232,6 @@ function planInput(
   }
 }
 
-/** Saves the input, its receipt and the turn it starts in one revision. */
 function reduceInput(file: SessionFileV1, change: Change<"input">): Reduced {
   const prior = receiptFor(file, change.command, change.input);
   if (prior === "id-reused") {
@@ -332,7 +331,6 @@ function isPlaceholder(message: ToolResultMessage): boolean {
   );
 }
 
-/** Only a probe_done success the gate allowed may become the conclusion event. */
 function checkResult(
   file: SessionFileV1,
   { question, ref }: Call,
@@ -368,7 +366,6 @@ function checkResult(
   }
 }
 
-/** Matches a result to a call of the batch it ends, never to an older batch's call with the same id. */
 function appendResult(
   file: SessionFileV1,
   change: Change<"message-end">,
@@ -453,7 +450,6 @@ function reduceSettle(file: SessionFileV1, change: Change<"settle">): Reduced {
   );
 }
 
-/** Pure: the next file and the caller's result. A refused or ignored change returns the same file. */
 export function reduce(file: SessionFileV1, change: RecordChange): Reduced {
   switch (change.kind) {
     case "input":

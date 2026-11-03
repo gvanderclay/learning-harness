@@ -16,7 +16,6 @@ export const noRepair: RepairReport = {
   reposed: [],
 };
 
-/** A question call saved without its entry is posed again only from the record's literally last message. */
 function repose(
   file: SessionFileV1,
   now: number
@@ -47,7 +46,6 @@ function repose(
   };
 }
 
-/** An open question or a conclusion in this turn ends it; anything else needs an explicit Continue. */
 function resolvedTurn(
   turn: TurnState,
   entries: readonly TranscriptEntry[]
@@ -60,7 +58,6 @@ function resolvedTurn(
     : { id: turn.id, kind: "interrupted" };
 }
 
-/** Pure and idempotent: repairing a repaired file returns it unchanged. Never runs a tool or invents a result. */
 export function repair(
   file: SessionFileV1,
   now: number
