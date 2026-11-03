@@ -27,7 +27,7 @@ import {
 } from "./support.ts";
 
 for (const mechanics of ["choice", "recall"] as const) {
-  test(`teacher handoff sends the teacher prompt, full ${mechanics} transcript, and stored user marker last`, async (t) => {
+  test(`teacher handoff request uses a stand-in prompt, full ${mechanics} transcript, and stored user marker last`, async (t) => {
     const { labs, record, store } = await fresh(t, mechanics);
     assert.equal(teacherHandoff(record.view()), null);
     const first = await accept(record);

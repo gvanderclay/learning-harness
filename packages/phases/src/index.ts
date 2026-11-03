@@ -123,20 +123,20 @@ const probeDoneInputSchema = Type.Object({
     {
       strands: Type.Array(
         Type.Object({
+          strand: Type.String({
+            description:
+              "The dependency strand (e.g. 'the derivative as a limit') — a name the plan can hang a node on.",
+          }),
           assessment: Type.String({
             description:
               "Where his edge sits on this strand: the floor (what he reliably gets right), the ceiling (where it runs out), " +
               "misconceptions found, and what the lesson should build from.",
           }),
-          strand: Type.String({
-            description:
-              "The dependency strand (e.g. 'the derivative as a limit') — a name the plan can hang a node on.",
-          }),
         }),
         {
+          minItems: 1,
           description:
             "Every strand the planned lesson will depend on, each with your read of his edge on it.",
-          minItems: 1,
         }
       ),
       summary: Type.Optional(
@@ -164,16 +164,16 @@ export function conclude(
 ): ProbeSuccessDetails | ProbeRefusalDetails {
   if (gate.pendingQuestions > 0) {
     return {
+      ok: false,
       error:
         "A question is still open — resolve it (or let him answer) before concluding the probe. " +
         "probe_done only fires with no question outstanding.",
-      ok: false,
     };
   }
   if (gate.conclusion) {
     return {
-      error: "The probe is already concluded — probe_done fires exactly once.",
       ok: false,
+      error: "The probe is already concluded — probe_done fires exactly once.",
     };
   }
   return {

@@ -23,7 +23,9 @@ The code in `src/index.ts` follows these LearnHarness files:
 - `src/agent/tools/probe.ts` supplies the tool description and refusal text.
 - `src/agent/tool-execute.ts` supplies the JSON refusal and text acknowledgment
   result convention.
-- `src/core/phases.ts` supplies the transcript-derived probe-to-plan rule.
+- `src/core/phases.ts` supplies the probe-to-plan transition. LearnHarness
+  scans calls and matching successful results in the native transcript;
+  this package folds explicit saved `probe-concluded` events instead.
 - `src/core/native-messages.ts` supplies native-message projection and the
   user-role handoff marker.
 
@@ -35,8 +37,18 @@ stored text, not a current constant.
 
 `probe_done` reads saved gate facts at sequential execution time. The caller
 must save the assistant message before execution and await each result's
-save before the next call executes. This catches questions anywhere in the
-current batch and prevents two successful conclusions in one batch.
+save before the next call executes. With the test gate reader, this catches
+valid pending question entries anywhere in the current batch and prevents
+two successful conclusions in one batch. The production reader belongs to
+ticket 06.
+
+The current gate counts validated pending question entries, not dangling
+question calls. A batch containing `probe_done` before an invalid probe
+question can therefore conclude, then return a question input error and
+continue the prober. LearnHarness's `danglingQuestionOf` scans question
+calls without validating arguments and refuses conclusion in that case.
+This boundary is recorded in `docs/spec.md` §11. Ticket 06 must also refuse
+question execution after conclusion.
 
 Successful details contain an explicit event with the canonical assessment
 and call occurrence. Phase selection folds only those saved events.
@@ -47,7 +59,10 @@ fragment. It never falls back to a smaller prompt. Prompt overrides are
 outside this slice.
 
 The tracer stops at a durable teacher handoff. A faux-provider test sends
-the handoff through a teacher Agent, but no production teacher turn runs.
+the handoff through an Agent with a stand-in teacher prompt and no tools.
+Q12 proves the request shape, including the leading prompt, full history,
+and stored user-role marker. It does not prove parity with LearnHarness's
+real teacher prompt, tools, or behavior. No production teacher turn runs.
 These adaptations and their reasons are recorded in `docs/spec.md` §11.
 
 ## Tests

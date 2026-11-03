@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
+import { conclude, probeDoneSchema, probeDoneTool } from "../src/index.ts";
+import { doneInput } from "./support.ts";
+
+const fixture = Value.Parse(
+  Type.Object({
+    concluded: Type.String(),
+    pending: Type.String(),
+    schema: Type.String(),
+  }),
+  JSON.parse(
+    await readFile(
+      new URL("./fixtures/learnharness-probe-tool.txt", import.meta.url),
+      "utf8"
+    )
+  )
+);
+
+test("probe_done schema serialization matches the upstream fixture byte for byte", () => {
+  assert.equal(JSON.stringify(probeDoneSchema()), fixture.schema);
+});
+
+test("both probe_done refusals send the upstream serialized content", async () => {
+  const source = { assistantId: "assistant", ordinal: 0 };
+  const gate = { conclusion: null, pendingQuestions: 0, source };
+  const success = conclude(doneInput, gate);
+  assert.ok(success.ok);
+  await Promise.all(
+    (
+      [
+        [{ ...gate, pendingQuestions: 1 }, fixture.pending],
+        [{ ...gate, conclusion: success.event }, fixture.concluded],
+      ] as const
+    ).map(async ([read, expected]) => {
+      const result = await probeDoneTool(() => read).execute("done", doneInput);
+      assert.deepEqual(result.content, [{ text: expected, type: "text" }]);
+      assert.equal(result.isError, undefined);
+      assert.equal(result.details.ok, false);
+    })
+  );
+});

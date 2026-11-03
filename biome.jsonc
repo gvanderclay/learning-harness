@@ -16,7 +16,8 @@
     {
       "includes": [
         "packages/questions/src/authoring.ts",
-        "packages/questions/src/descriptions.ts"
+        "packages/questions/src/descriptions.ts",
+        "packages/phases/src/index.ts"
       ],
       "assist": { "actions": { "source": { "useSortedKeys": "off" } } }
     },

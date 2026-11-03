@@ -24,3 +24,42 @@ mise exec -- ../learnharness/node_modules/.bin/tsx .scratch/generate-probe-fixtu
 
 The command exited with code 0. The parity test compares UTF-8 bytes against
 this file, so it does not depend on a sibling LearnHarness checkout.
+
+## Probe tool serialization fixture
+
+`learnharness-probe-tool.txt` captures the serialized schema and both refusal
+content strings from the same LearnHarness commit. It is an AGPL-3.0 copy.
+The schema comes from `src/core/contracts/probe.ts`. The refusals come from
+executing `probeDoneTool` in `src/agent/tools/probe.ts`, through its real
+`serverExecute` and `toToolResult` in `src/agent/tool-execute.ts`.
+
+The pending fixture supplies a dangling quiz call. The concluded fixture
+supplies a probe_done call and matching successful result. The executable
+generation script is reproduced below. Save it as
+`.scratch/review-04/generate-tool-fixture.ts` and run
+`mise exec -- node .scratch/review-04/generate-tool-fixture.ts` from this
+worktree. Generation exited with code 0. Tests read only the committed
+fixture and need no sibling checkout.
+
+```ts
+import { writeFile } from "node:fs/promises";
+import { probeDoneInputSchema } from "../../../learnharness/src/core/contracts/probe.ts";
+import { probeDoneTool } from "../../../learnharness/src/agent/tools/probe.ts";
+const input = { assessment: { strands: [{ strand: "s", assessment: "a" }] } };
+const pending = [{ id: "m", role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", id: "q", name: "quiz", arguments: {} }] }];
+const concluded = [
+ { id: "m", role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", id: "done", name: "probe_done", arguments: input }] },
+ { id: "r", role: "toolResult", toolCallId: "done", toolName: "probe_done", isError: false, details: { ok: true } },
+];
+async function refusal(messages: unknown[]) {
+ const tool = probeDoneTool({ chatId: "c", chatStore: { getChat: () => ({ messages }) } as never, deliver: () => {} }).probe_done!;
+ const result = await tool.execute("x", input, undefined as never);
+ return (result.content[0] as { text: string }).text;
+}
+const fixture = {
+ schema: JSON.stringify(probeDoneInputSchema),
+ pending: await refusal(pending),
+ concluded: await refusal(concluded),
+};
+await writeFile("packages/phases/test/fixtures/learnharness-probe-tool.txt", JSON.stringify(fixture, null, 2) + "\n");
+```
