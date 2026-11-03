@@ -55,6 +55,7 @@ async function fresh() {
   return { labs, store };
 }
 
+const noop = (): undefined => undefined;
 const holder = join(import.meta.dirname, "hold-store.ts");
 const anotherBackend = /Another backend holds the session store/u;
 
@@ -93,6 +94,37 @@ describe("store lease", () => {
     await store.close();
     await assert.rejects(store.open(record.view().id), closed);
     await assert.rejects(send(record, "m1", "hi"), closed);
+  });
+
+  it("closing a store refuses later creates at once, and closes the handles of running creates before it releases the lease", async () => {
+    const { labs, store } = await fresh();
+    const { promise: material, resolve } = Promise.withResolvers<string>();
+    const running = store.create({
+      createId: "early",
+      initialMaterial: () => material,
+      lab,
+      mechanics: "choice",
+    });
+    const closing = store.close();
+    const late = assert.rejects(createRecord(store, "late"), closed);
+    let released = false;
+    closing.then(() => {
+      released = true;
+    }, noop);
+    await new Promise((settled) => setImmediate(settled));
+    assert.equal(released, false, "close waits for the running create");
+
+    resolve("The cache-stampede lab spec.");
+    const early = await running;
+    await closing;
+    await late;
+    await assert.rejects(send(early, "m1", "hi"), closed);
+    const next = await openStore(labs);
+    stores.push(next);
+    await assert.rejects(
+      readFile(sessionPath(labs, sessionIdFor(lab, "late"))),
+      { code: "ENOENT" }
+    );
   });
 });
 

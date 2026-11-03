@@ -204,9 +204,10 @@ class Handle implements RecordHandle {
 
 class Store implements RecordStore {
   readonly #root: string;
-  #lease: number | undefined;
+  readonly #lease: number;
   readonly #handles = new Map<SessionId, Handle>();
   #lane: Promise<unknown> = Promise.resolve();
+  #closed: Promise<void> | undefined;
 
   constructor(root: string, lease: number) {
     this.#root = root;
@@ -221,24 +222,23 @@ class Store implements RecordStore {
     return this.#serial(() => this.#open(id));
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    this.#closed ??= this.#release();
+    return this.#closed;
+  }
+
+  async #release(): Promise<void> {
     await this.#lane;
-    if (this.#lease === undefined) {
-      return;
-    }
     await Promise.all([...this.#handles.values()].map((h) => h.close()));
     this.#handles.clear();
     closeSync(this.#lease);
-    this.#lease = undefined;
   }
 
   #serial<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.#lane.then(() => {
-      if (this.#lease === undefined) {
-        throw new Error("The session store is closed.");
-      }
-      return task();
-    });
+    if (this.#closed !== undefined) {
+      return Promise.reject(new Error("The session store is closed."));
+    }
+    const run = this.#lane.then(task);
     this.#lane = run.then(noop, noop);
     return run;
   }
