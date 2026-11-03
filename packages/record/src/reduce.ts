@@ -1,0 +1,470 @@
+import type {
+  AssistantMessage,
+  ToolResultMessage,
+} from "@earendil-works/pi-ai";
+import {
+  answer,
+  compactForModel,
+  isQuestionTool,
+} from "@learning-harness/questions";
+import { Value } from "typebox/value";
+import type { SessionFileV1 } from "./file.ts";
+import { turnFor } from "./ids.ts";
+import type {
+  AnswerDetails,
+  CommandId,
+  CommandReceipt,
+  CommitResult,
+  DurableInput,
+  RecordChange,
+  TranscriptEntry,
+  TurnId,
+} from "./index.ts";
+import {
+  placeholderSchema,
+  probeRefusalSchema,
+  probeSuccessSchema,
+} from "./schema.ts";
+import { RESUME_TEXT } from "./texts.ts";
+import {
+  batches,
+  type Call,
+  closeDangling,
+  conclusions,
+  hasPendingQuestion,
+  keepFinalQuestions,
+  lastRole,
+  PROBE_DONE,
+  questionsIn,
+  runsTools,
+  sameRef,
+  type ToolEntry,
+  toolCalls,
+  toView,
+  withHandoff,
+} from "./transcript.ts";
+
+type Change<Kind extends RecordChange["kind"]> = Extract<
+  RecordChange,
+  { kind: Kind }
+>;
+type InputOf<Kind extends DurableInput["kind"]> = Extract<
+  DurableInput,
+  { kind: Kind }
+>;
+interface Reduced {
+  readonly next: SessionFileV1;
+  readonly result: CommitResult;
+}
+type Refusal = Extract<CommitResult, { kind: "conflict" | "unknown-question" }>;
+interface Plan {
+  readonly entries: readonly TranscriptEntry[];
+  readonly kind: "append";
+  readonly startsTurn: boolean;
+}
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonical);
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, item]) => [key, canonical(item)])
+    );
+  }
+  return value;
+}
+
+function fingerprint(input: DurableInput): string {
+  return JSON.stringify(canonical(input));
+}
+
+export function receiptFor(
+  file: SessionFileV1,
+  id: CommandId,
+  input: DurableInput
+): CommandReceipt | "id-reused" | null {
+  const prior = file.commands.find((command) => command.receipt.id === id);
+  if (!prior) {
+    return null;
+  }
+  return prior.fingerprint === fingerprint(input) ? prior.receipt : "id-reused";
+}
+
+function saved(
+  file: SessionFileV1,
+  patch: Partial<Pick<SessionFileV1, "commands" | "entries" | "turn">>,
+  now: number
+): SessionFileV1 {
+  return { ...file, ...patch, revision: file.revision + 1, updatedAt: now };
+}
+
+function unchanged(file: SessionFileV1): Reduced {
+  return { next: file, result: { kind: "committed", view: toView(file) } };
+}
+
+function committed(next: SessionFileV1): Reduced {
+  return { next, result: { kind: "committed", view: toView(next) } };
+}
+
+function requireTurn(file: SessionFileV1, turn: TurnId): void {
+  if (file.turn.kind !== "unfinished" || file.turn.id !== turn) {
+    throw new Error(`Turn ${turn} is not the record's unfinished turn.`);
+  }
+}
+
+function planMessage(
+  file: SessionFileV1,
+  command: CommandId,
+  input: InputOf<"message">,
+  now: number
+): Plan | Refusal {
+  if (hasPendingQuestion(file.entries)) {
+    return { kind: "conflict", reason: "pending-question" };
+  }
+  return {
+    entries: [
+      ...file.entries,
+      {
+        id: `input:${command}`,
+        kind: "user",
+        message: { content: input.text, role: "user", timestamp: now },
+        origin: "learner",
+      },
+    ],
+    kind: "append",
+    startsTurn: true,
+  };
+}
+
+function planAnswer(
+  file: SessionFileV1,
+  command: CommandId,
+  input: InputOf<"answer">,
+  now: number
+): Plan | Refusal {
+  const target = batches(file.entries)
+    .flatMap((batch) => batch.calls.map((call) => ({ batch, call })))
+    .find(({ call }) => call.question?.id === input.question);
+  const question = target?.call.question;
+  if (!(target && question)) {
+    return { kind: "unknown-question" };
+  }
+  if (target.call.result) {
+    return { kind: "conflict", reason: "already-answered" };
+  }
+  const learnerAnswer = answer(question, input.answer, now);
+  const details: AnswerDetails = {
+    answer: learnerAnswer,
+    kind: "learner-answer",
+    question: question.id,
+  };
+  const message: ToolResultMessage<AnswerDetails> = {
+    content: [{ text: compactForModel(learnerAnswer), type: "text" }],
+    details,
+    isError: false,
+    role: "toolResult",
+    timestamp: now,
+    toolCallId: target.call.call.id,
+    toolName: target.call.call.name,
+  };
+  const result: ToolEntry = {
+    id: `answer:${command}`,
+    kind: "tool",
+    message,
+    source: target.call.ref,
+    turn: target.batch.assistant.turn,
+  };
+  const entries = file.entries.toSpliced(target.batch.end, 0, result);
+  return {
+    entries,
+    kind: "append",
+    startsTurn: !hasPendingQuestion(entries),
+  };
+}
+
+function planContinue(
+  file: SessionFileV1,
+  command: CommandId,
+  now: number
+): Plan | Refusal {
+  const role = lastRole(file.entries);
+  const resumable =
+    file.turn.kind === "interrupted" ||
+    role === "user" ||
+    role === "toolResult";
+  if (!resumable || hasPendingQuestion(file.entries)) {
+    return { kind: "conflict", reason: "cannot-continue" };
+  }
+  const entries: readonly TranscriptEntry[] =
+    role === "assistant"
+      ? [
+          ...file.entries,
+          {
+            id: `resume:${command}`,
+            kind: "user",
+            message: { content: RESUME_TEXT, role: "user", timestamp: now },
+            origin: "resume",
+          },
+        ]
+      : file.entries;
+  return { entries, kind: "append", startsTurn: true };
+}
+
+function planInput(
+  file: SessionFileV1,
+  change: Change<"input">
+): Plan | Refusal {
+  const { command, input, now } = change;
+  switch (input.kind) {
+    case "message":
+      return planMessage(file, command, input, now);
+    case "answer":
+      return planAnswer(file, command, input, now);
+    case "continue":
+      return planContinue(file, command, now);
+    default: {
+      const exhaustive: never = input;
+      return exhaustive;
+    }
+  }
+}
+
+/** Saves the input, its receipt and the turn it starts in one revision. */
+function reduceInput(file: SessionFileV1, change: Change<"input">): Reduced {
+  const prior = receiptFor(file, change.command, change.input);
+  if (prior === "id-reused") {
+    return { next: file, result: { kind: "conflict", reason: "id-reused" } };
+  }
+  if (prior) {
+    return {
+      next: file,
+      result: {
+        kind: "accepted",
+        receipt: prior,
+        startTurn: null,
+        view: toView(file),
+      },
+    };
+  }
+  if (file.turn.kind === "unfinished") {
+    throw new Error(
+      `Turn ${file.turn.id} is unfinished; command ${change.command} must wait for it to settle.`
+    );
+  }
+  const plan = planInput(file, change);
+  if (plan.kind !== "append") {
+    return { next: file, result: plan };
+  }
+  const turn = plan.startsTurn ? turnFor(change.command) : null;
+  const receipt: CommandReceipt = {
+    id: change.command,
+    revision: file.revision + 1,
+    turn,
+  };
+  const next = saved(
+    file,
+    {
+      commands: [
+        ...file.commands,
+        { fingerprint: fingerprint(change.input), receipt },
+      ],
+      entries: plan.entries,
+      turn: turn
+        ? { command: change.command, id: turn, kind: "unfinished" }
+        : file.turn,
+    },
+    change.now
+  );
+  return {
+    next,
+    result: { kind: "accepted", receipt, startTurn: turn, view: toView(next) },
+  };
+}
+
+function appendAssistant(
+  file: SessionFileV1,
+  change: Change<"message-end">,
+  message: AssistantMessage
+): Reduced {
+  const ids = toolCalls(message).map((call) => call.id);
+  if (runsTools(message) && new Set(ids).size !== ids.length) {
+    throw new Error(
+      `Assistant message ${change.messageId} repeats a tool call id, so its results cannot be matched.`
+    );
+  }
+  const superseded = closeDangling(
+    file.entries,
+    () => false,
+    message.timestamp
+  );
+  const next = saved(
+    file,
+    {
+      entries: [
+        ...superseded.entries,
+        {
+          id: change.messageId,
+          kind: "assistant",
+          message,
+          questions: questionsIn({
+            askedAt: message.timestamp,
+            assistantId: change.messageId,
+            mechanics: file.mechanics,
+            message,
+          }),
+          turn: change.turn,
+        },
+      ],
+    },
+    message.timestamp
+  );
+  return committed(next);
+}
+
+function isPlaceholder(message: ToolResultMessage): boolean {
+  return (
+    !message.isError &&
+    isQuestionTool(message.toolName) &&
+    Value.Check(placeholderSchema, message.details)
+  );
+}
+
+/** Only a probe_done success the gate allowed may become the conclusion event. */
+function checkResult(
+  file: SessionFileV1,
+  { question, ref }: Call,
+  message: ToolResultMessage
+): void {
+  if (message.isError) {
+    return;
+  }
+  if (question) {
+    throw new Error(
+      `Question ${question.id} got a result that is neither its placeholder nor an error.`
+    );
+  }
+  if (
+    message.toolName !== PROBE_DONE ||
+    Value.Check(probeRefusalSchema, message.details)
+  ) {
+    return;
+  }
+  if (!Value.Check(probeSuccessSchema, message.details)) {
+    throw new Error(
+      `${PROBE_DONE} returned neither a conclusion nor a refusal.`
+    );
+  }
+  if (!sameRef(message.details.event.source, ref)) {
+    throw new Error("The conclusion names a call other than its own.");
+  }
+  if (conclusions(file.entries).length > 0) {
+    throw new Error("The probe has already concluded.");
+  }
+  if (hasPendingQuestion(file.entries)) {
+    throw new Error("The probe cannot conclude while a question is open.");
+  }
+}
+
+/** Matches a result to a call of the batch it ends, never to an older batch's call with the same id. */
+function appendResult(
+  file: SessionFileV1,
+  change: Change<"message-end">,
+  message: ToolResultMessage
+): Reduced {
+  if (isPlaceholder(message)) {
+    return unchanged(file);
+  }
+  const batch = batches(file.entries).at(-1);
+  const call =
+    batch?.end === file.entries.length
+      ? batch.calls.find(
+          (candidate) =>
+            !candidate.result && candidate.call.id === message.toolCallId
+        )
+      : undefined;
+  if (!call) {
+    throw new Error(
+      `Tool result ${message.toolCallId} answers no open call of the current batch.`
+    );
+  }
+  checkResult(file, call, message);
+  return committed(
+    saved(
+      file,
+      {
+        entries: [
+          ...file.entries,
+          {
+            id: change.messageId,
+            kind: "tool",
+            message,
+            source: call.ref,
+            turn: change.turn,
+          },
+        ],
+      },
+      message.timestamp
+    )
+  );
+}
+
+function reduceMessage(
+  file: SessionFileV1,
+  change: Change<"message-end">
+): Reduced {
+  requireTurn(file, change.turn);
+  if (file.entries.some((entry) => entry.id === change.messageId)) {
+    throw new Error(`Message ${change.messageId} is already saved.`);
+  }
+  const { message } = change;
+  switch (message.role) {
+    case "system":
+      return unchanged(file);
+    case "user":
+      throw new Error(
+        "Learner input is saved by an input change before the run, never at message_end."
+      );
+    case "assistant":
+      return appendAssistant(file, change, message);
+    case "toolResult":
+      return appendResult(file, change, message);
+    default: {
+      const exhaustive: never = message;
+      return exhaustive;
+    }
+  }
+}
+
+function reduceSettle(file: SessionFileV1, change: Change<"settle">): Reduced {
+  requireTurn(file, change.turn);
+  const closed = closeDangling(file.entries, keepFinalQuestions, change.now);
+  return committed(
+    saved(
+      file,
+      {
+        entries: withHandoff(closed.entries, change.now),
+        turn: { id: change.turn, kind: "settled", outcome: change.outcome },
+      },
+      change.now
+    )
+  );
+}
+
+/** Pure: the next file and the caller's result. A refused or ignored change returns the same file. */
+export function reduce(file: SessionFileV1, change: RecordChange): Reduced {
+  switch (change.kind) {
+    case "input":
+      return reduceInput(file, change);
+    case "message-end":
+      return reduceMessage(file, change);
+    case "settle":
+      return reduceSettle(file, change);
+    default: {
+      const exhaustive: never = change;
+      return exhaustive;
+    }
+  }
+}
