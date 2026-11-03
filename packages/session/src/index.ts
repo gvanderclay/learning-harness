@@ -3,6 +3,8 @@ import {
   Agent,
   type AgentEvent,
   type AgentMessage,
+  type BeforeToolCallContext,
+  type BeforeToolCallResult,
 } from "@earendil-works/pi-agent-core";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import type { StreamEvent } from "@learning-harness/contract";
@@ -40,7 +42,12 @@ import {
   snapshot,
 } from "./history.ts";
 import { labMaterial } from "./material.ts";
-import { agentMessages, preparePersistedRequest, readGate } from "./request.ts";
+import {
+  agentMessages,
+  preparePersistedRequest,
+  readGate,
+  unsavedQuestion,
+} from "./request.ts";
 
 export interface Command {
   readonly action: DurableInput;
@@ -411,17 +418,8 @@ export class Session {
 
   #buildAgent(run: Run, plan: ProbeTurn): Agent {
     return new Agent({
-      beforeToolCall: ({ toolCall }) =>
-        Promise.resolve(
-          isQuestionTool(toolCall.name) &&
-            phase(this.#record.view()).kind === "plan"
-            ? {
-                block: true,
-                reason: QUESTION_AFTER_CONCLUSION,
-                terminate: true,
-              }
-            : undefined
-        ),
+      beforeToolCall: (context) =>
+        Promise.resolve(this.#refuseQuestion(run, context)),
       finishTurn: plan.finishTurn,
       initialState: {
         messages: agentMessages(plan, this.#record.view()),
@@ -440,6 +438,29 @@ export class Session {
       streamFn: this.#models.stream,
       toolExecution: "sequential",
     });
+  }
+
+  #refuseQuestion(
+    run: Run,
+    { assistantMessage, toolCall }: BeforeToolCallContext
+  ): BeforeToolCallResult | undefined {
+    if (!isQuestionTool(toolCall.name)) {
+      return;
+    }
+    const view = this.#record.view();
+    if (phase(view).kind === "plan") {
+      return {
+        block: true,
+        reason: QUESTION_AFTER_CONCLUSION,
+        terminate: true,
+      };
+    }
+    const invalid = unsavedQuestion(
+      view,
+      run.savedIds.get(assistantMessage),
+      toolCall
+    );
+    return invalid === undefined ? undefined : { block: true, reason: invalid };
   }
 
   async #onAgentEvent(run: Run, event: AgentEvent): Promise<void> {

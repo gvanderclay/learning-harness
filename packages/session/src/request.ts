@@ -7,6 +7,7 @@ import {
   type AssistantMessage,
   createInitialSystemMessage,
   type Message,
+  type ToolCall,
   type ToolResultMessage,
   toToolDeclaration,
 } from "@earendil-works/pi-ai";
@@ -16,6 +17,7 @@ import {
   phase,
   projectHistory,
 } from "@learning-harness/phases";
+import { questionFromCall } from "@learning-harness/questions";
 import type { RecordView, TranscriptEntry } from "@learning-harness/record";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
@@ -73,6 +75,40 @@ export function readGate(view: RecordView, rawToolCallId: string): ProbeGate {
       .length,
     source: { assistantId: batch.id, ordinal },
   };
+}
+
+/** The saved card, not Pi's own argument check, decides whether a question is posed. Returns the
+ * error the model gets when the record saved no card for this call. */
+export function unsavedQuestion(
+  view: RecordView,
+  assistantId: string | undefined,
+  call: ToolCall
+): string | undefined {
+  const batch = view.entries.find(
+    (entry) => entry.kind === "assistant" && entry.id === assistantId
+  );
+  if (batch?.kind !== "assistant") {
+    throw new Error(
+      `Tool call ${call.id} belongs to no saved assistant message.`
+    );
+  }
+  const source = {
+    assistantId: batch.id,
+    ordinal: callIds(batch.message).indexOf(call.id),
+  };
+  if (
+    batch.questions.some(
+      (question) => question.source.ordinal === source.ordinal
+    )
+  ) {
+    return;
+  }
+  const built = questionFromCall(call, source, 0);
+  const problems =
+    built.kind === "invalid"
+      ? built.problems
+      : ["The question has no saved card."];
+  return `Invalid tool input for tool "${call.name}":\n${problems.map((problem) => `- ${problem}`).join("\n")}`;
 }
 
 export function agentMessages(plan: ProbeTurn, view: RecordView): Message[] {

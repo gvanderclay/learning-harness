@@ -2,17 +2,23 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { test } from "node:test";
-import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type {
+  AssistantMessage,
+  ToolResultMessage,
+} from "@earendil-works/pi-ai";
+import { validateToolArguments } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
+  fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import type { StreamEvent } from "@learning-harness/contract";
 import {
   loadProbePrompt,
   phase,
   projectHistory,
 } from "@learning-harness/phases";
-import { questionFromCall } from "@learning-harness/questions";
+import { questionFromCall, questionTools } from "@learning-harness/questions";
 import type { RecordView } from "@learning-harness/record";
 import { history } from "../src/history.ts";
 import type { Session } from "../src/index.ts";
@@ -46,6 +52,12 @@ const refusedWhileOpen = {
 const closedQuestions =
   "The probe is already concluded, so no more questions can be posed. Say your closing sentence and end your turn.";
 const toolUse = { stopReason: "toolUse" } as const;
+
+function textOf(entry: { readonly message: ToolResultMessage }): string {
+  return entry.message.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("");
+}
 
 function results(view: RecordView) {
   return view.entries.flatMap((entry) =>
@@ -318,6 +330,100 @@ for (const outcome of ["unchanged", "unknown"] as const) {
     await reopenTwice(t, labs, session.id);
   });
 }
+
+const nullDetails = fauxToolCall(
+  "probe",
+  { ...probeArgs, details: null },
+  { id: "q" }
+);
+const invalidInput = /^Invalid tool input for tool "probe":\n- /u;
+
+test("the record rejects a question call that Pi's own argument check accepts", () => {
+  const tool = only(questionTools("choice").filter((t) => t.name === "probe"));
+  const prepared = tool.prepareArguments?.(nullDetails.arguments);
+  assert.ok(typeof prepared === "object" && prepared !== null);
+  assert.doesNotThrow(() =>
+    validateToolArguments(tool, { ...nullDetails, arguments: { ...prepared } })
+  );
+  assert.equal(
+    questionFromCall(nullDetails, { assistantId: "a", ordinal: 0 }, 0).kind,
+    "invalid"
+  );
+});
+
+async function runFirstTurn(session: Session): Promise<StreamEvent[]> {
+  const feed = await session.watch();
+  await session.submit({ action: start1, id: id("m1") });
+  const seen: StreamEvent[] = [];
+  let ends = 0;
+  for await (const event of feed.events) {
+    seen.push(event);
+    if (event.type === "agent_end") {
+      ends += 1;
+      if (ends === 2) {
+        break;
+      }
+    }
+  }
+  return seen;
+}
+
+function resultFor(view: RecordView, callId: string) {
+  return only(results(view).filter((r) => r.message.toolCallId === callId));
+}
+
+test("a question the record saved no card for gets an input error instead of a placeholder, and the prober retries", async (t) => {
+  const { scripted, sessions } = await start(t, [
+    fauxAssistantMessage([fauxText("Quick check."), nullDetails], toolUse),
+    (context) => {
+      const last = context.messages.at(-1);
+      assert.ok(last?.role === "toolResult" && last.toolCallId === "q");
+      assert.equal(last.isError, true);
+      return fauxAssistantMessage(
+        fauxToolCall("probe", probeArgs, { id: "q2" }),
+        toolUse
+      );
+    },
+  ]);
+  const session = await create(sessions);
+  const events = await runFirstTurn(session);
+  const view = session.view().record;
+  assert.equal(scripted.remainingResponses(), 0, "the model retried");
+  const refused = resultFor(view, "q");
+  assert.equal(refused.message.isError, true);
+  assert.match(textOf(refused), invalidInput);
+  const card = only(view.questions);
+  assert.equal(card.kind, "pending");
+  assert.equal(card.entry.source.assistantId, view.entries.at(-1)?.id);
+  assert.deepEqual(
+    events.flatMap((event) =>
+      event.type === "question" ? [event.question.id] : []
+    ),
+    [card.entry.id],
+    "the learner sees only the retried card"
+  );
+});
+
+test("[record-invalid question, probe_done] concludes after an input error for the question and hands the teacher every call answered", async (t) => {
+  const { scripted, sessions } = await start(t, [
+    fauxAssistantMessage(
+      [nullDetails, fauxToolCall("probe_done", doneArgs, { id: "d" })],
+      toolUse
+    ),
+    fauxAssistantMessage("Your edge is bracketed."),
+  ]);
+  const session = await create(sessions);
+  const events = await runFirstTurn(session);
+  const view = session.view().record;
+  assert.equal(scripted.remainingResponses(), 0);
+  assert.match(textOf(resultFor(view, "q")), invalidInput);
+  assert.equal(phase(view).kind, "plan");
+  assert.deepEqual(view.questions, []);
+  assert.ok(!events.some((event) => event.type === "question"));
+  const handoff = session.teacherHandoff();
+  assert.ok(handoff);
+  assert.deepEqual(unansweredCalls(handoff.messages), []);
+});
 
 test("a mixed valid and invalid question batch keeps the valid placeholder for the retry, then closes it as interrupted", async (t) => {
   const { sessions } = await start(t, [
