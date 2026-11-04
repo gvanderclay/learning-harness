@@ -45,8 +45,8 @@ struct SessionWindow: View {
   private func configure() async {
     let environment = ProcessInfo.processInfo.environment
     guard let token = environment["LH_TOKEN"], !token.isEmpty,
-      let url = URL(string: environment["LH_BASE_URL"] ?? ""),
-      url.scheme == "http", url.host == "127.0.0.1"
+          let url = URL(string: environment["LH_BASE_URL"] ?? ""),
+          url.scheme == "http", url.host == "127.0.0.1"
     else {
       error = "Launch with just app to connect to the local faux backend."
       return
@@ -71,7 +71,8 @@ struct SessionWindow: View {
       defer { busy = false }
       do {
         let id = try await connection.create(
-          lab: request.lab, recall: request.recall, createID: request.id)
+          lab: request.lab, recall: request.recall, createID: request.id
+        )
         createRequest = nil
         createID = UUID()
         session = id.value

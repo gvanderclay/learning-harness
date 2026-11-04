@@ -58,11 +58,11 @@ private func frame(_ json: String) -> String {
 @Test func decodesStreamedTextDeltasThroughTheGeneratedClient() async throws {
   let sse =
     ": connected\n\n"
-    + frame(#"{"type":"text_delta","delta":"Hel"}"#)
-    + frame(#"{"type":"text_delta","delta":"lo, "}"#)
-    + frame(#"{"type":"text_delta","delta":"learner."}"#)
-    + frame(#"{"type":"message_end","text":"Hello, learner."}"#)
-    + frame(#"{"type":"agent_end"}"#)
+      + frame(#"{"type":"text_delta","delta":"Hel"}"#)
+      + frame(#"{"type":"text_delta","delta":"lo, "}"#)
+      + frame(#"{"type":"text_delta","delta":"learner."}"#)
+      + frame(#"{"type":"message_end","text":"Hello, learner."}"#)
+      + frame(#"{"type":"agent_end"}"#)
   let client = Client(
     serverURL: URL(string: "http://127.0.0.1:1")!,
     transport: ScriptedTransport(sse: sse),
@@ -97,16 +97,16 @@ private final class Recorder: Sendable {
 
 private let questionJSON =
   #"{"type":"question","toolCallId":"quiz-1","questionType":"check","question":"How many queries?","#
-  + #""multiSelect":false,"options":[{"label":"One","value":"one"},{"label":"Many","value":"many"}]}"#
+    + #""multiSelect":false,"options":[{"label":"One","value":"one"},{"label":"Many","value":"many"}]}"#
 
 @MainActor
 @Test func showsAQuizCardAndSendsTheAnswer() async throws {
   let sse =
     frame(#"{"type":"text_delta","delta":"Teach."}"#)
-    + frame(questionJSON)
-    + frame(#"{"type":"agent_end"}"#)
-    // A reconnect re-sends the open question; it must not add a second card.
-    + frame(questionJSON)
+      + frame(questionJSON)
+      + frame(#"{"type":"agent_end"}"#)
+      // A reconnect re-sends the open question; it must not add a second card.
+      + frame(questionJSON)
   let transport = ScriptedTransport(sse: sse)
   let client = Client(
     serverURL: URL(string: "http://127.0.0.1:1")!,

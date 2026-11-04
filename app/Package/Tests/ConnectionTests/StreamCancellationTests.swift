@@ -30,10 +30,10 @@ struct StreamCancellationTests {
     }
     let id = String(repeating: "a", count: 32)
     let snapshot = """
-      data: {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","recovery":{"kind":"none"}}}
+    data: {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","recovery":{"kind":"none"}}}
 
 
-      """
+    """
     bytes.continuation.yield(ArraySlice(snapshot.utf8))
     let client = Client(
       serverURL: URL(string: "http://127.0.0.1:1")!,

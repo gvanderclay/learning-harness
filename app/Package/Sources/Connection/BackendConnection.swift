@@ -13,8 +13,10 @@ public actor BackendConnection {
     client = Client(
       serverURL: address.url,
       transport: URLSessionTransport(
-        configuration: .init(session: URLSession(configuration: configuration))),
-      middlewares: [BearerAuth(token: address.bearer)])
+        configuration: .init(session: URLSession(configuration: configuration))
+      ),
+      middlewares: [BearerAuth(token: address.bearer)]
+    )
   }
 
   init(client: any APIProtocol) { self.client = client }
@@ -40,7 +42,11 @@ public actor BackendConnection {
       .init(
         body: .json(
           .init(
-            createId: createID.uuidString, lab: lab, mechanics: mechanics))))
+            createId: createID.uuidString, lab: lab, mechanics: mechanics
+          )
+        )
+      )
+    )
     {
     case .created(let response): return SessionID(try response.body.json.id)
     case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
@@ -82,7 +88,9 @@ public actor BackendConnection {
     switch try await client.submitCommand(
       .init(
         path: .init(id: session.value),
-        body: .json(.init(action: WireMapping.action(action), id: id.value.uuidString))))
+        body: .json(.init(action: WireMapping.action(action), id: id.value.uuidString))
+      )
+    )
     {
     case .accepted(let response):
       let receipt = try response.body.json
@@ -127,7 +135,8 @@ public actor BackendConnection {
   > {
     try validate(session)
     let (stream, continuation) = AsyncThrowingStream<SessionUpdate, any Error>.makeStream(
-      bufferingPolicy: .bufferingOldest(256))
+      bufferingPolicy: .bufferingOldest(256)
+    )
     let task = Task {
       do {
         for attempt in 0..<2 {
@@ -135,7 +144,8 @@ public actor BackendConnection {
             let body = try await eventBody(session)
             var first = true
             for try await event in body.asDecodedServerSentEventsWithJSONData(
-              of: Components.Schemas.StreamEvent.self)
+              of: Components.Schemas.StreamEvent.self
+            )
             {
               try Task.checkCancellation()
               guard let data = event.data else { continue }
@@ -150,7 +160,8 @@ public actor BackendConnection {
               case .enqueued: break
               case .dropped:
                 throw ConnectionFailure.unavailable(
-                  "The event reader fell behind. Reconnect to restore history.")
+                  "The event reader fell behind. Reconnect to restore history."
+                )
               case .terminated: return
               @unknown default: throw ConnectionFailure.invalidResponse
               }
@@ -191,7 +202,7 @@ public actor BackendConnection {
 
   private func validate(_ session: SessionID) throws {
     guard session.value.count == 32,
-      session.value.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+          session.value.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
     else { throw ConnectionFailure.invalid("Invalid session identifier.") }
   }
 }

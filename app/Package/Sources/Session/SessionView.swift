@@ -14,7 +14,8 @@ public struct SessionView: View {
         Text(model.teacherReady ? "Teacher ready" : "Probe").font(.headline)
         Spacer()
         Text(
-          model.isConnected ? (model.isRunning ? "Tutor is working" : "Connected") : "Disconnected")
+          model.isConnected ? (model.isRunning ? "Tutor is working" : "Connected") : "Disconnected"
+        )
         Button("Reconnect") { run { if let id = model.sessionID { try await model.open(id) } } }
         Button("Abort") { run { try await model.abort() } }.disabled(!model.isRunning)
       }
@@ -62,7 +63,8 @@ public struct SessionView: View {
           .lineLimit(1...6)
         Button("Send") { run { try await model.send(model.draft) } }
           .disabled(
-            !model.canSend || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            !model.canSend || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+          )
       }
     }
     .padding()

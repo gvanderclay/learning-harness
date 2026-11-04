@@ -13,7 +13,7 @@ struct SessionTransport: Sendable {
 
   init(
     watch:
-      @escaping @Sendable (SessionID) async throws -> AsyncThrowingStream<SessionUpdate, any Error>,
+    @escaping @Sendable (SessionID) async throws -> AsyncThrowingStream<SessionUpdate, any Error>,
     submit: @escaping @Sendable (SessionID, CommandID, SessionAction) async throws -> Acceptance,
     abort: @escaping @Sendable (SessionID) async throws -> Void
   ) {

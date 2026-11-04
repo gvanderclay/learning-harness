@@ -198,7 +198,7 @@ public final class SessionModel {
       let definite: Bool
       switch error {
       case ConnectionFailure.invalid, ConnectionFailure.conflict,
-        ConnectionFailure.unauthorized, ConnectionFailure.missing:
+           ConnectionFailure.unauthorized, ConnectionFailure.missing:
         definite = true
       default: definite = false
       }
@@ -207,13 +207,14 @@ public final class SessionModel {
         cards[session]?[CardID(id.value)]?.submissionFailed(
           definite
             ? "Answer was rejected. Your draft is kept."
-            : "Response lost. Reconnect, then retry the same answer.")
+            : "Response lost. Reconnect, then retry the same answer."
+        )
       }
       guard sessionID == session, generation == request, !Task.isCancelled else { throw error }
       self.error =
         definite
-        ? "Command rejected. Your input is kept."
-        : "Response uncertain. Retry checks the saved command without sending it twice."
+          ? "Command rejected. Your input is kept."
+          : "Response uncertain. Retry checks the saved command without sending it twice."
       try? await open(session)
       throw error
     }

@@ -40,8 +40,8 @@ struct ConnectionTests {
     let transport = StubTransport(
       status: .accepted,
       response: """
-        {"id":"\(command.value.uuidString)","revision":4,"turn":null}
-        """)
+      {"id":"\(command.value.uuidString)","revision":4,"turn":null}
+      """)
     let client = Client(
       serverURL: URL(string: "http://127.0.0.1:1234")!, transport: transport,
       middlewares: [BearerAuth(token: "secret")])
@@ -73,8 +73,8 @@ struct ConnectionTests {
 
   @Test func streamRequiresSnapshotAndReattachesOnlyOnce() async throws {
     let snapshot = """
-      {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","recovery":{"kind":"none"}}}
-      """
+    {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","recovery":{"kind":"none"}}}
+    """
     let frames =
       ": keep-alive\n\nevent: snapshot\ndata: \(snapshot)\n\nevent: agent_end\ndata: {\"type\":\"agent_end\",\"revision\":0,\"recovery\":{\"kind\":\"none\"}}\n\n"
     let transport = StubTransport(contentType: "text/event-stream", response: frames)
@@ -140,7 +140,8 @@ struct ConnectionTests {
     }
     #expect(
       answer
-        == .probe(values: ["a"], dontKnow: false, confidence: 70, correct: true, thinking: "why"))
+        == .probe(values: ["a"], dontKnow: false, confidence: 70, correct: true, thinking: "why")
+    )
     #expect(reveal == .probe(correctValues: ["a"], explanation: "key"))
     var leaked = wire
     leaked.value2?.answer = nil

@@ -12,14 +12,16 @@ struct QuestionCardTests {
   @Test func confidenceAndDontKnow() {
     let card = QuestionCard(
       id: CardID("q"),
-      content: .probe(text: "Q", details: nil, options: options, multiSelect: false), restored: nil)
+      content: .probe(text: "Q", details: nil, options: options, multiSelect: false), restored: nil
+    )
     #expect(card.canSubmit == false)
     card.toggle("a")
     #expect(
       card.submission()
         == .answer(
           values: ["a"], dontKnow: false, text: nil, other: nil, confidence: 50, thinking: nil,
-          thinkingWhileReading: nil))
+          thinkingWhileReading: nil
+        ))
     card.draft.confidenceIndex = 4
     card.draft.thinking = "because"
     card.chooseDontKnow()
@@ -28,7 +30,8 @@ struct QuestionCardTests {
       card.submission()
         == .answer(
           values: [], dontKnow: true, text: nil, other: nil, confidence: nil, thinking: "because",
-          thinkingWhileReading: nil))
+          thinkingWhileReading: nil
+        ))
     card.toggle("b")
     #expect(card.draft.dontKnow == false)
     #expect(card.draft.confidenceIndex == 4)
@@ -38,7 +41,8 @@ struct QuestionCardTests {
   func otherSelectionPreservesText(multi: Bool) {
     let card = QuestionCard(
       id: CardID("q"), content: .ask(text: "Q", details: nil, options: options, multiSelect: multi),
-      restored: nil)
+      restored: nil
+    )
     card.toggle("a")
     card.toggleOther()
     card.draft.other = "custom"
@@ -54,12 +58,14 @@ struct QuestionCardTests {
       card.submission()
         == .answer(
           values: multi ? ["a", "b"] : ["b"], dontKnow: false, text: nil, other: nil,
-          confidence: nil, thinking: nil, thinkingWhileReading: nil))
+          confidence: nil, thinking: nil, thinkingWhileReading: nil
+        ))
   }
 
   @Test func recallHasNoLocalGradeAndRestoreLocks() {
     let card = QuestionCard(
-      id: CardID("r"), content: .recall(text: "Q", details: nil), restored: nil)
+      id: CardID("r"), content: .recall(text: "Q", details: nil), restored: nil
+    )
     card.draft.text = "  answer  "
     card.draft.thinkingWhileReading = "reading"
     #expect(card.canSubmit)
@@ -67,7 +73,8 @@ struct QuestionCardTests {
       card.submission()
         == .answer(
           values: [], dontKnow: false, text: "answer", other: nil, confidence: nil, thinking: nil,
-          thinkingWhileReading: "reading"))
+          thinkingWhileReading: "reading"
+        ))
     card.markSubmitting()
     #expect(card.canSubmit == false)
     card.restore(nil)
@@ -83,7 +90,8 @@ struct QuestionCardTests {
     let card = QuestionCard(
       id: CardID("q"),
       content: .probe(text: "Q", details: nil, options: options, multiSelect: false),
-      restored: .skipped)
+      restored: .skipped
+    )
     card.toggle("a")
     #expect(card.result == .skipped)
     #expect(card.draft.selected.isEmpty)
@@ -93,23 +101,27 @@ struct QuestionCardTests {
   @Test func askTextAndOptionOrder() {
     let text = QuestionCard(
       id: CardID("q"), content: .ask(text: "Q", details: nil, options: [], multiSelect: false),
-      restored: nil)
+      restored: nil
+    )
     text.draft.text = "choice"
     #expect(text.canSubmit)
     #expect(
       text.submission()
         == .answer(
           values: [], dontKnow: false, text: "choice", other: nil, confidence: nil, thinking: nil,
-          thinkingWhileReading: nil))
+          thinkingWhileReading: nil
+        ))
     let multi = QuestionCard(
       id: CardID("m"),
-      content: .probe(text: "Q", details: nil, options: options, multiSelect: true), restored: nil)
+      content: .probe(text: "Q", details: nil, options: options, multiSelect: true), restored: nil
+    )
     multi.toggle("b")
     multi.toggle("a")
     #expect(
       multi.submission()
         == .answer(
           values: ["a", "b"], dontKnow: false, text: nil, other: nil, confidence: 50, thinking: nil,
-          thinkingWhileReading: nil))
+          thinkingWhileReading: nil
+        ))
   }
 }

@@ -57,7 +57,8 @@ public final class ChatModel {
         Task { await send() }
       }
       let events = body.asDecodedServerSentEventsWithJSONData(
-        of: Components.Schemas.StreamEvent.self)
+        of: Components.Schemas.StreamEvent.self
+      )
       for try await event in events {
         if let data = event.data {
           apply(data)

@@ -47,20 +47,20 @@ struct LessonContentTests {
     let page = TestPage()
     try await page.load()
     let source = #"""
-      # Heading
-      **Bold** and $x^2$.
+    # Heading
+    **Bold** and $x^2$.
 
-      $$\frac{1}{2}$$
+    $$\frac{1}{2}$$
 
-      \(N + 1\)
+    \(N + 1\)
 
-      [bad](javascript:alert(1))
-      ![remote](https://example.invalid/image.png)
-      <script>window.pwned = true</script>
-      <iframe src="https://example.invalid"></iframe>
-      $\href{javascript:alert(1)}{bad}$
-      $\includegraphics{https://example.invalid/leak}$
-      """#
+    [bad](javascript:alert(1))
+    ![remote](https://example.invalid/image.png)
+    <script>window.pwned = true</script>
+    <iframe src="https://example.invalid"></iframe>
+    $\href{javascript:alert(1)}{bad}$
+    $\includegraphics{https://example.invalid/leak}$
+    """#
     let result = try await page.view.callAsyncJavaScript(
       """
       window.renderLesson(text);

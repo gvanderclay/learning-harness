@@ -6,7 +6,8 @@ let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   .appendingPathComponent("Sources/Questions/Resources/Vendor/katex.js")
 precondition(
   FileManager.default.fileExists(atPath: resources.path),
-  "Run just app-resources before building the Swift package.")
+  "Run just app-resources before building the Swift package."
+)
 
 let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 let package = Package(
@@ -27,7 +28,8 @@ let package = Package(
       name: "API",
       dependencies: [
         .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime")
-      ], plugins: [.plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator")]),
+      ], plugins: [.plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator")]
+    ),
     .target(
       name: "Connection",
       dependencies: [
@@ -35,10 +37,12 @@ let package = Package(
         .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
         .product(name: "OpenAPIURLSession", package: "swift-openapi-urlsession"),
         .product(name: "HTTPTypes", package: "swift-http-types"),
-      ], swiftSettings: strict),
+      ], swiftSettings: strict
+    ),
     .target(
       name: "Questions", dependencies: ["API"], resources: [.copy("Resources")],
-      swiftSettings: strict),
+      swiftSettings: strict
+    ),
     .target(name: "Session", dependencies: ["Connection", "Questions"], swiftSettings: strict),
     .testTarget(
       name: "ConnectionTests",
@@ -46,11 +50,13 @@ let package = Package(
         "Connection", "API",
         .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
         .product(name: "HTTPTypes", package: "swift-http-types"),
-      ], swiftSettings: strict),
+      ], swiftSettings: strict
+    ),
     .testTarget(name: "QuestionsTests", dependencies: ["Questions"], swiftSettings: strict),
     .testTarget(
       name: "SessionTests", dependencies: ["Session", "Questions", "Connection"],
-      swiftSettings: strict),
+      swiftSettings: strict
+    ),
   ],
   swiftLanguageModes: [.v6]
 )

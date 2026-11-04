@@ -12,13 +12,17 @@ struct SessionStateTests {
     var state = SessionState()
     state.apply(.started(turn))
     state.apply(
-      .saved(revision: 1, item: .text(id: "old", author: .tutor, text: "Old", failed: false)))
+      .saved(revision: 1, item: .text(id: "old", author: .tutor, text: "Old", failed: false))
+    )
     state.apply(
       .restored(
         .init(
           id: id, revision: 2,
           history: [.question(id: QuestionID("q"), content: question, answer: nil, reveal: nil)],
-          phase: .probe, continuation: turn)))
+          phase: .probe, continuation: turn
+        )
+      )
+    )
     #expect(state.history.map(\.id) == ["q"])
     #expect(state.isRunning)
     #expect(state.initialized == false)
@@ -39,11 +43,13 @@ struct SessionStateTests {
     state.apply(.saved(revision: 2, item: answered))
     state.apply(.question(question))
     state.apply(
-      .saved(revision: 1, item: .text(id: "stale", author: .tutor, text: "", failed: false)))
+      .saved(revision: 1, item: .text(id: "stale", author: .tutor, text: "", failed: false))
+    )
     #expect(state.history == [answered])
     state.apply(
       .restored(
-        .init(id: id, revision: 3, history: [answered, answered], phase: .probe, continuation: nil))
+        .init(id: id, revision: 3, history: [answered, answered], phase: .probe, continuation: nil)
+      )
     )
     #expect(state.history == [answered])
   }
@@ -59,7 +65,8 @@ struct SessionStateTests {
     state.apply(.progress(turn: turn, message: "m", text: "replacement", replace: true))
     #expect(state.progress == "replacement")
     state.apply(
-      .saved(revision: 2, item: .text(id: "m", author: .tutor, text: "final", failed: false)))
+      .saved(revision: 2, item: .text(id: "m", author: .tutor, text: "final", failed: false))
+    )
     #expect(state.progress.isEmpty)
     state.apply(.writingQuestion(occurrence: "q", name: "probe"))
     #expect(state.writingQuestion)

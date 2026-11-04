@@ -8,7 +8,8 @@ enum WireMapping {
       return .probe(
         id: QuestionID(q.id), text: q.text, details: q.details,
         choices: q.options.map { Choice(value: $0.value, label: $0.label) },
-        multiSelect: q.multiSelect)
+        multiSelect: q.multiSelect
+      )
     case (nil, .some(let q), nil):
       return .recall(id: QuestionID(q.id), text: q.text, details: q.details)
     case (nil, nil, .some(let q)):
@@ -17,7 +18,8 @@ enum WireMapping {
         choices: q.options.map {
           Choice(value: $0.value, label: $0.label, description: $0.description)
         },
-        multiSelect: q.multiSelect)
+        multiSelect: q.multiSelect
+      )
     default: throw ConnectionFailure.invalidResponse
     }
   }
@@ -31,7 +33,8 @@ enum WireMapping {
       }
       return .probe(
         values: a.values, dontKnow: a.dontKnow, confidence: a.confidence.map { Int($0) },
-        correct: a.correct, thinking: a.thinking)
+        correct: a.correct, thinking: a.thinking
+      )
     case (nil, nil, .some(let a), nil): return .recall(text: a.text, thinking: a.thinking)
     case (nil, nil, nil, .some(let a)):
       return .ask(values: a.values, text: a.text, other: a.other, thinking: a.thinking)
@@ -52,7 +55,8 @@ enum WireMapping {
   static func assessment(_ value: Components.Schemas.Assessment) -> Assessment {
     Assessment(
       strands: value.strands.map { .init(name: $0.strand, assessment: $0.assessment) },
-      summary: value.summary)
+      summary: value.summary
+    )
   }
 
   static func item(_ value: Components.Schemas.HistoryItem) throws -> ConversationItem {
@@ -72,8 +76,8 @@ enum WireMapping {
       let reveal = try q.reveal.map(Self.reveal)
       switch (content, answer, reveal) {
       case (_, nil, nil), (_, .skipped?, nil), (_, .skipped?, .none?),
-        (.probe, .probe?, .probe?), (.recall, .recall?, .recall?),
-        (.ask, .ask?, nil), (.ask, .ask?, .none?):
+           (.probe, .probe?, .probe?), (.recall, .recall?, .recall?),
+           (.ask, .ask?, nil), (.ask, .ask?, .none?):
         break
       default: throw ConnectionFailure.invalidResponse
       }
@@ -120,7 +124,8 @@ enum WireMapping {
       return .teacherReady(marker: e.markerId, assessment: assessment(e.assessment))
     case .text_delta(let e):
       return .progress(
-        turn: TurnID(e.turnId), message: e.messageId, text: e.text, replace: e.mode.value2 != nil)
+        turn: TurnID(e.turnId), message: e.messageId, text: e.text, replace: e.mode.value2 != nil
+      )
     case .tool_call_start(let e): return .writingQuestion(occurrence: e.occurrence, name: e.name)
     }
   }
@@ -133,12 +138,15 @@ enum WireMapping {
       switch input {
       case .skip: answer = .init(value1: .init(kind: .skip))
       case .submit(
-        let values, let dontKnow, let text, let other, let confidence, let thinking, let reading):
+        let values, let dontKnow, let text, let other, let confidence, let thinking, let reading
+      ):
         answer = .init(
           value2: .init(
             confidence: confidence.map(Double.init), dontKnow: dontKnow,
             kind: .submit, other: other, text: text, thinking: thinking,
-            thinkingWhileReading: reading, values: values))
+            thinkingWhileReading: reading, values: values
+          )
+        )
       }
       return .init(value2: .init(answer: answer, kind: .answer, question: question.value))
     case .continueInterrupted: return .init(value3: .init(kind: ._continue))

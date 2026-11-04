@@ -25,7 +25,8 @@ public struct QuestionCardView: View {
               Label(
                 card.draft.selected.contains(option.value) ? "Selected" : "Select",
                 systemImage: card.draft.selected.contains(option.value)
-                  ? "checkmark.circle.fill" : "circle")
+                  ? "checkmark.circle.fill" : "circle"
+              )
             }
             .accessibilityLabel("Select \(option.markdown)")
             VStack(alignment: .leading) {
@@ -44,7 +45,8 @@ public struct QuestionCardView: View {
               Text("Confidence \(QuestionCard.confidenceStops[Int(card.confidencePosition)])%")
             }
             .accessibilityValue(
-              "\(QuestionCard.confidenceStops[Int(card.confidencePosition)]) percent")
+              "\(QuestionCard.confidenceStops[Int(card.confidencePosition)]) percent"
+            )
           }
         case .recall:
           TextField("Your answer", text: $card.draft.text, axis: .vertical).lineLimit(3...8)

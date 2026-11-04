@@ -181,7 +181,7 @@ struct SessionModelTests {
     try await first.open(id)
     try await second.open(id)
     guard case .question(let cardA) = try #require(first.entries.first).content,
-      case .question(let cardB) = try #require(second.entries.first).content
+          case .question(let cardB) = try #require(second.entries.first).content
     else {
       Issue.record("Expected cards")
       return

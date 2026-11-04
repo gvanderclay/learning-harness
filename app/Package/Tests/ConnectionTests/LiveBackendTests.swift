@@ -16,7 +16,8 @@ struct LiveBackendTests {
     let createID = UUID()
     let id = try await backend.create(lab: "cache-stampede", recall: recall, createID: createID)
     let repeated = try await backend.create(
-      lab: "cache-stampede", recall: recall, createID: createID)
+      lab: "cache-stampede", recall: recall, createID: createID
+    )
     #expect(id == repeated)
     let initial = try await backend.open(id)
     #expect(initial.continuation == nil)
@@ -45,7 +46,10 @@ struct LiveBackendTests {
           values: recall ? [] : ["many"], dontKnow: false,
           text: recall ? "Each miss independently queries the database." : nil,
           other: nil, confidence: recall ? nil : 70, thinking: "No coordination",
-          thinkingWhileReading: nil)))
+          thinkingWhileReading: nil
+        )
+      )
+    )
     let answered = try await settled(backend, id)
     let saved = try #require(answered.history.first { $0.id == card.id.value })
     switch saved {

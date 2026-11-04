@@ -54,7 +54,8 @@ public final class QuestionCard: Identifiable {
     return .answer(
       values: content.options.filter { draft.selected.contains($0.value) }.map(\.value),
       dontKnow: dontKnow, text: text, other: other, confidence: confidence,
-      thinking: cleaned(draft.thinking), thinkingWhileReading: cleaned(draft.thinkingWhileReading))
+      thinking: cleaned(draft.thinking), thinkingWhileReading: cleaned(draft.thinkingWhileReading)
+    )
   }
 
   public func toggle(_ option: String) {

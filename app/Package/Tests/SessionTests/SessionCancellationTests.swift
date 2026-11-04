@@ -22,7 +22,8 @@ struct SessionCancellationTests {
         watched.continuation.yield(())
         return feed.stream
       },
-      submit: { _, command, _ in Acceptance(command: command, revision: 0) }, abort: { _ in })
+      submit: { _, command, _ in Acceptance(command: command, revision: 0) }, abort: { _ in }
+    )
     let model = SessionModel(transport: transport)
     let opening = Task { try await model.open(id) }
     for await _ in watched.stream { break }
@@ -42,7 +43,8 @@ struct SessionCancellationTests {
       watch: { session in
         let feed = AsyncThrowingStream<SessionUpdate, any Error>.makeStream()
         feed.continuation.yield(
-          .restored(.init(id: session, revision: 0, history: [], phase: .probe, continuation: nil)))
+          .restored(.init(id: session, revision: 0, history: [], phase: .probe, continuation: nil))
+        )
         feed.continuation.yield(.ended(revision: 0, continuation: nil))
         return feed.stream
       },
@@ -50,7 +52,8 @@ struct SessionCancellationTests {
         submitted.continuation.yield(())
         for await _ in release.stream { break }
         return Acceptance(command: command, revision: 1)
-      }, abort: { _ in })
+      }, abort: { _ in }
+    )
     let model = SessionModel(transport: transport)
     try await model.open(id)
     let send = Task { try await model.send("original") }
@@ -78,10 +81,12 @@ struct SessionCancellationTests {
         }
         let feed = AsyncThrowingStream<SessionUpdate, any Error>.makeStream()
         feed.continuation.yield(
-          .restored(.init(id: session, revision: 0, history: [], phase: .probe, continuation: nil)))
+          .restored(.init(id: session, revision: 0, history: [], phase: .probe, continuation: nil))
+        )
         feed.continuation.yield(.ended(revision: 0, continuation: nil))
         return feed.stream
-      }, submit: { _, command, _ in Acceptance(command: command, revision: 0) }, abort: { _ in })
+      }, submit: { _, command, _ in Acceptance(command: command, revision: 0) }, abort: { _ in }
+    )
     let model = SessionModel(transport: transport)
     let opening = Task { try await model.open(old) }
     for await _ in watched.stream { break }

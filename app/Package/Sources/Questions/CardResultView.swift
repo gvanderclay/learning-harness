@@ -10,7 +10,8 @@ struct CardResultView: View {
       case .skipped: Text("Skipped")
       case .probe(
         let selected, let dontKnow, let correct, let values, let explanation, let confidence,
-        let thinking):
+        let thinking
+      ):
         Text(dontKnow ? "I don't know" : (correct ? "Correct" : "Not correct"))
           .font(.headline)
         ForEach(selected, id: \.self) { value in
