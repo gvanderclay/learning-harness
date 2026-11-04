@@ -21,7 +21,8 @@ struct QuestionCardTests {
         == .answer(
           values: ["a"], dontKnow: false, text: nil, other: nil, confidence: 50, thinking: nil,
           thinkingWhileReading: nil
-        ))
+        )
+    )
     card.draft.confidenceIndex = 4
     card.draft.thinking = "because"
     card.chooseDontKnow()
@@ -31,7 +32,8 @@ struct QuestionCardTests {
         == .answer(
           values: [], dontKnow: true, text: nil, other: nil, confidence: nil, thinking: "because",
           thinkingWhileReading: nil
-        ))
+        )
+    )
     card.toggle("b")
     #expect(card.draft.dontKnow == false)
     #expect(card.draft.confidenceIndex == 4)
@@ -59,7 +61,8 @@ struct QuestionCardTests {
         == .answer(
           values: multi ? ["a", "b"] : ["b"], dontKnow: false, text: nil, other: nil,
           confidence: nil, thinking: nil, thinkingWhileReading: nil
-        ))
+        )
+    )
   }
 
   @Test func recallHasNoLocalGradeAndRestoreLocks() {
@@ -74,7 +77,8 @@ struct QuestionCardTests {
         == .answer(
           values: [], dontKnow: false, text: "answer", other: nil, confidence: nil, thinking: nil,
           thinkingWhileReading: "reading"
-        ))
+        )
+    )
     card.markSubmitting()
     #expect(card.canSubmit == false)
     card.restore(nil)
@@ -110,7 +114,8 @@ struct QuestionCardTests {
         == .answer(
           values: [], dontKnow: false, text: "choice", other: nil, confidence: nil, thinking: nil,
           thinkingWhileReading: nil
-        ))
+        )
+    )
     let multi = QuestionCard(
       id: CardID("m"),
       content: .probe(text: "Q", details: nil, options: options, multiSelect: true), restored: nil
@@ -122,6 +127,7 @@ struct QuestionCardTests {
         == .answer(
           values: ["a", "b"], dontKnow: false, text: nil, other: nil, confidence: 50, thinking: nil,
           thinkingWhileReading: nil
-        ))
+        )
+    )
   }
 }

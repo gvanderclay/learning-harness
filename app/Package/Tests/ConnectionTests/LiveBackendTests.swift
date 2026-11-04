@@ -5,7 +5,8 @@ import Testing
 struct LiveBackendTests {
   @Test(
     .enabled(if: ProcessInfo.processInfo.environment["LH_SWIFT_INTEGRATION"] == "1"),
-    .timeLimit(.minutes(1)), arguments: [false, true])
+    .timeLimit(.minutes(1)), arguments: [false, true]
+  )
   func generatedClientDrivesRealFauxProbe(recall: Bool) async throws {
     let env = ProcessInfo.processInfo.environment
     let address = try #require(env["LH_BASE_URL"])
@@ -29,12 +30,14 @@ struct LiveBackendTests {
       pending.history.compactMap { item -> QuestionPresentation? in
         if case .question(_, let content, nil, nil) = item { return content }
         return nil
-      }.first)
+      }.first
+    )
     #expect(
       pending.history.filter {
         if case .text(_, .learner, "Start the lab.", _) = $0 { return true }
         return false
-      }.count == 1)
+      }.count == 1
+    )
     try await backend.abort(id)
     let afterAbort = try await backend.open(id)
     #expect(afterAbort.history == pending.history)
@@ -65,7 +68,8 @@ struct LiveBackendTests {
       answered.history.compactMap { item -> QuestionPresentation? in
         if case .question(_, let content, nil, nil) = item { return content }
         return nil
-      }.first)
+      }.first
+    )
     _ = try await backend.submit(id, id: CommandID(UUID()), action: .answer(ask.id, .skip))
     let ready = try await settled(backend, id)
     #expect(ready.phase == .plan)
