@@ -180,7 +180,7 @@ Set up once at the repo root and kept for version 1. The spike's code is throwaw
 - **`node --test`**. Reason: built into Node; the faux provider covers offline tests.
 - **Biome alone**, extending Ultracite's Biome preset (installed as a package; no `ultracite init`), with the nursery rules `noFloatingPromises` and `noMisusedPromises` on. Reason: one tool, with a maintained rule set instead of our own; extending the preset directly avoids the extra setup and the agent and editor files `init` writes. A promise nobody awaits is how §8's "write before the model stream starts" fails without anyone noticing.
 - **The root `types.d.ts` placeholder is removed** once the first version 1 package exists.
-- **`just check` is the only gate**: format check, lint, typecheck, tests, the contract drift check, and the Swift checks (§10): `swift test`, `swift format lint --strict` and the app build, which catches app-target errors `swift test` never compiles. No git hooks. Reason: the agent runs it before every commit, and a hook adds a second path to keep in step. Lint and typecheck run on spike code, but their diagnostics do not fail the gate.
+- **`just check` is the only gate**: format check, lint, typecheck, tests, the contract drift check, and the Swift checks (§10): `swift test`, `swiftformat --lint` and the app build, which catches app-target errors `swift test` never compiles. No git hooks. Reason: the agent runs it before every commit, and a hook adds a second path to keep in step. Lint and typecheck run on spike code, but their diagnostics do not fail the gate.
 - **A committed OpenAPI contract** (`contract/openapi.json`), generated from the backend's TypeBox schemas, with a drift check in `just check` that fails when the committed file differs from a fresh generation. Reason: the Swift types are generated from this file (§9, §10), so a stale file would go unnoticed.
 
 ## 7. Questions and the learner's answers
@@ -223,7 +223,7 @@ Tooling, kept for version 1 like §6.7:
 - **`xcodebuild` runs with `-skipPackagePluginValidation`**, which the generator plugin needs (spike 04). The contract reaches the Swift package through a committed symlink. Warnings-as-errors applies to authored targets, not the generated one.
 - **macOS 27 deployment target**, the current release.
 - **Swift 6 language mode, complete strict concurrency, warnings as errors.**
-- **`swift format`** with a committed config, for formatting and lint. Reason: it ships with the toolchain; SwiftLint would be another dependency.
+- **SwiftFormat** (mise-pinned) with a committed config, for formatting and format checking. Reason: Pi Lens can use the same formatter for edit feedback; an explicit layout-only rule set limits semantic rewrites.
 - **Swift Testing** for tests.
 - **`@Observable`** for state, with no architecture framework.
 
@@ -265,4 +265,4 @@ Tooling, kept for version 1 like §6.7:
 - Package boundaries for container tools, research jobs, course-repo access and compaction. Candidates: `workspace`, `jobs`, `course`.
 - How the frontend shows the plan (text list or diagram).
 - When to add a second provider per role (e.g. the practice checker on a different model).
-- Once version 1 development starts, consider `pi-lens` (`pi install npm:pi-lens`) for agent-side diagnostics (language-server diagnostics, linters and type checking as the agent edits). Ultracite's own agent hooks do not cover Pi.
+- Agent-side diagnostics: project-local `npm:pi-lens@4.4.8` provides experimental edit feedback. Launch Pi through mise and run the explicit preflight in `README.md`; Lens is not a substitute for `just check`. Ultracite's own agent hooks do not cover Pi.

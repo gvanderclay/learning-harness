@@ -18,17 +18,21 @@ check:
     mise exec -- node spike/backend/scripts/contract.ts check
     swift test --package-path spike/app/Package --quiet
     # Spike Swift format/lint is advisory; version 1 Swift gets the same line without the leading -.
-    -swift format lint --strict --recursive {{spike_swift}}
+    -mise exec -- swiftformat --lint {{spike_swift}}
     just spike-app-build
     just app-test
-    swift format lint --strict --recursive {{v1_swift}}
+    mise exec -- swiftformat --lint {{v1_swift}}
     just app-build
     just app-integration
 
-# Apply Biome's safe fixes and swift format to authored sources.
+# Apply Biome's safe fixes and SwiftFormat to authored sources.
 fmt:
     mise exec -- pnpm exec biome check --write .
-    swift format format --in-place --recursive {{spike_swift}} {{v1_swift}}
+    mise exec -- swiftformat {{spike_swift}} {{v1_swift}}
+
+# Check the selected Lens prerequisites explicitly before starting Pi.
+lens-preflight:
+    mise exec -- sh scripts/lens-preflight.sh
 
 contract:
     mise exec -- node packages/server/scripts/contract.ts write

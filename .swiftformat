@@ -1,0 +1,7 @@
+# Keep formatting mechanical; opt in to layout rules only.
+--swift-version 6.4.2
+--language-mode 6
+--indent 2
+--maxwidth 100
+--ranges no-space
+--rules wrap,indent,linebreakAtEndOfFile,trailingSpace,consecutiveBlankLines,consecutiveSpaces,spaceAroundBraces,spaceAroundBrackets,spaceAroundComments,spaceAroundGenerics,spaceAroundOperators,spaceAroundParens,spaceInsideBraces,spaceInsideBrackets,spaceInsideGenerics,spaceInsideParens

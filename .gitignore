@@ -1,4 +1,6 @@
 node_modules/
+# Pi manages project-local package installations; settings.json is committed.
+.pi/npm/
 .scratch/
 .build/
 DerivedData/
