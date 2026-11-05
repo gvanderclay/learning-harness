@@ -2,7 +2,7 @@
 # Run via mise exec; missing tools are errors, not a Lens clean verdict.
 set -eu
 missing=0
-for tool in node pnpm swift swiftformat sourcekit-lsp typescript-language-server opengrep gitleaks; do
+for tool in node pnpm swift swiftformat sourcekit-lsp typescript-language-server vscode-css-language-server vscode-json-language-server vscode-html-language-server yaml-language-server marksman markdownlint-cli2 opengrep gitleaks; do
   if command -v "$tool" >/dev/null 2>&1; then
     printf '%-28s %s\n' "$tool" "$(command -v "$tool")"
   else
