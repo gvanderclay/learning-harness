@@ -1,0 +1,122 @@
+# Decisions
+
+Settled decisions that are not in `spec.md`, with the reason, the rejected alternatives and the evidence that decided them. Read the matching section before reopening one of these choices: the lesson renderer, reading-surface scrolling, probe UI scope, backend record/session behaviour, spike deletion, the test runner or agent diagnostics tooling. A record changes only with new evidence; add the new date and reason rather than rewriting history.
+
+Performance numbers below come from owner-driven runs on one machine (macOS 27.0.1, Xcode 27.2), not controlled benchmarks. Instruments flags main-thread stalls of about 250 ms or more only.
+
+## 1. Lesson renderer: one persistent WKWebView, native question below (2026-11-05)
+
+**Decision (owner).** Conversation history (tutor and learner text, answered questions with their results, the assessment) renders in one long-lived `WKWebView`, sized to its document height inside the native SwiftUI `ScrollView`. The page never scrolls vertically. The open question's prompt and its native controls sit below the page in the same scrolling column. Small, non-lazy web views remain only for the current question's prompt, details and rich option labels, without Mermaid. Marked 18.1.3, KaTeX 0.19.1 and Mermaid 12.3.0 are bundled locally (`package.json`, `scripts/app-resources.ts`).
+
+**Reason.** Expected lessons are mostly software architecture, so real HTML tables, sideways-scrolling code, selection across the lesson and Mermaid matter more than math. One page loads once, so nothing is rebuilt while scrolling.
+
+**Rejected:**
+
+- **One web view per row** (Sidekick-style, in a `LazyVStack`). Each lazy rebuild starts a new web content process and loads the page again: 90–140 ms from creation to content, with the default background showing meanwhile (the white flash). WebKit's log showed process caching and prewarming "disabled by client", and each new `WKWebViewConfiguration` gets its own process pool, so every view repeats a 26 ms installed-font scan on the main thread (WebKit `WebProcessPoolCocoa.mm` `registerUserInstalledFonts`). Page load was about 35 ms, rendering about 15 ms. A height cache keyed by content revision, width and typography fixed row geometry but not the flash; sharing one configuration would remove only the font scan.
+- **swift-markdown-engine 0.15.0** (nodes-app, with SwiftMath 1.7.3, TextKit 2, no web process). The lazy variant was smooth: 0 hangs in a 21.8 s trace, owner: "buttery smooth". It failed architecture content: wide tables are drawn as one image in an overlay that routes each wheel event by `abs(dx) > abs(dy)` without per-gesture latching (internal `final` class, so a patch is needed), which the owner found "funky", and table cells cannot be selected. Wide code wraps mid-word with no option to disable it. No Mermaid. Inline `$…$` containing `\,` `\;` `\|` `\{` `\}` and similar shows as raw source, because `InlineParser.swift` claims backslash escapes before inline LaTeX; a rejected formula can then mis-pair the next dollars. `\operatorname`, `\boxed`, `\dfrac`, `\pmod`, `\implies` and `\underbrace` show the whole formula as source.
+- **Textual Markdown library** (gonzalezreal/textual 0.5.0, `01b51875`, with swiftui-math 0.1.0). The owner liked its look best, but Long mode (100 rows) had a 1.80 s main-thread hang plus 253 ms, with 18.29 s of 18.59 s sampled CPU on the main thread; the hang included `BlockVStackLayout.makeCache` / `LayoutSubview.spacing`. A `LazyVStack` variant still had 418, 450 and 268 ms stalls ("better but still a bit choppy"). An abandoned xctrace attachment may have overlapped the Textual recordings, and action phases were not timestamped, so these traces establish observed stalls, not a controlled comparison or one proven bottleneck. Math: Foundation's Markdown pass splits multi-line `$$` into separate runs and the math tokenizer works per run, so multi-line display math never renders; it also drops the backslash before ASCII punctuation (`\\` row breaks, `\,`, `\{`); a malformed formula disappears with no fallback; "$5 and later $6" becomes math; `\(…\)` and `\[…\]` are unsupported; custom syntax extensions need a fork. Unrelated to the Textual IRC client in §2.
+- **Apple SwiftUI `WebView` / `WebPage`** (macOS 26+). Same engine, so no cure for flash or cost. The embedded view captured vertical scrolling; neither `.scrollDisabled(true)` nor `.scrollBounceBehavior(.basedOnSize, axes: .vertical)` fixed it, and there is no public way to subclass or forward wheel events (macOS `ScrollInputKind` has no wheel kind). One `WebPage` binds to one `WebView` at a time.
+- **Native SwiftUI `Text` with `AttributedString(markdown:)`**: inline styling only, no tables, code blocks or math. **Native math libraries** (SwaTex 0.5.0, SwiftMath, ExtendedSwiftMath) draw formulas as graphics, not selectable text, and need bespoke Markdown composition, inline attachments, copy and error fallback. MarkdownUI is in maintenance mode (superseded by Textual); Down is unmaintained.
+- **The web view scrolling itself with controls pinned below**: the open question would not scroll with the conversation, unlike the approved mockups.
+- **HTML answer controls** violate the native-control boundary. **Native controls overlaid on the page** were excluded because they need DOM/native geometry, focus and accessibility-order synchronization.
+
+**Evidence.** Single-web-view spike trace: 11.6 s, 0 hangs on the app's main thread, owner: "Webview works great!". The trace covered the app process only, not WebKit's web content process, and predates Mermaid. Memory, WebKit frame timing, fast flicks in Long, cross-row selection and keyboard use were not measured one by one.
+
+**Gotchas that still apply:**
+
+- The navigation policy compares exact absolute URL strings (`LessonCoordinator.swift`). `URL` equality rejected the bundled page and left rows blank; a regression test covers it.
+- Before content is applied, the page's `ResizeObserver` reports the empty shell's height (24 pt), which overwrote good heights. Conversation measurements carry `contentApplied`; `ConversationCoordinator` rejects unapplied or stale measurements.
+- Heights come from `window.measureLesson()`, the content's exact height. An earlier +16 pt cushion pushed radio glyphs below their label's centre.
+- `ScrollForwardingWebView` overrides the public `scrollWheel(with:)`, latches direction per gesture through momentum, and sends vertical gestures once to `enclosingScrollView` without calling `super`; horizontal ones stay in WebKit. Sidekick's per-event version can split one diagonal gesture. WebKit's AppKit gesture recognizer can synthesize wheel events that bypass the override (WebKit bug 308353), so retest after OS updates.
+- Use no private `_drawsBackground` KVC. `webView.scrollView` is iOS-only advice. `underPageBackgroundColor` colours behind the page, not the document background.
+- `lesson.css`: table cells use `overflow-wrap: normal` (the page-wide `anywhere` broke words in tables), wide blocks scroll sideways, and the root sets `overflow-x: hidden; overscroll-behavior-x: none`. Inline `$…$` follows Pandoc's rule, so currency stays text.
+- Mermaid's `securityLevel: "strict"` is not its strictest mode (a sandbox mode exists). The 5.5 MB bundle contains `fetch(` and `new Worker`, which the CSP blocks; it loads only for conversation documents containing a Mermaid fence.
+
+**References.** `spec.md` §10; `app/README.md` "Local content renderer"; `app/Package/Sources/Questions/{ConversationWebView,ConversationCoordinator,ScrollForwardingWebView,LessonCoordinator}.swift` and `Resources/`. Upstream: Sidekick `johnbean393/Sidekick@83b3e6e0` `Sidekick/Views/Chat/Markdown/ChatMarkdownWebView.swift`; WebKit `1bb4aac7` `Source/WebKit/UIProcess/mac/WKAppKitGestureController.mm`.
+
+## 2. Reading-surface scroll follow (owner accepted 2026-11-05)
+
+**Decision.** New content is followed only while the reader is at the bottom of the whole reading column, native controls included. Scrolling away suspends following; returning to the bottom resumes it. Growth above the reader keeps the passage in place, anchored to an unchanged DOM block, or to a surviving section when its text was replaced (not word-level). The owner accepted it after a hands-on trackpad check.
+
+**Rules in the code** (`app/Package/Sources/Session/ReadingScrollState.swift`, `ReadingScrollGeometry.swift`, `SessionReadingView.swift`):
+
+- `ReadingScrollState` is the only owner of follow intent. It decides on the geometry before content grows, never from the new content size alone.
+- Every correction is a one-shot concrete offset, `ScrollPosition.scrollTo(y:)`, never a persistent `scrollTo(edge: .bottom)`. A bound bottom edge kept re-applying after the reader had scrolled away, even after setting `isPositionedByUser = true`. Completed and cancelled positions are released.
+- Navigation is detected from geometry, without gesture or phase flags: movement at unchanged content and viewport sizes that does not match the policy's own outstanding destination is the reader's. Semantic, accessibility and programmatic scrolls produce no gesture flags; the original bug was such a scroll-away followed by a viewport change (1006 → 980 pt, working indicator) that triggered an unwanted bottom request. A real gesture cancels any pending correction.
+- Viewport size changes are layout, not navigation, and do not re-enable following.
+- Geometry is measured from `ScrollGeometry.visibleRect` (`minY`, `height`) and `contentSize.height`, in one coordinate space. Mixing the inset-adjusted offset with `containerSize` counted the title-bar inset twice (40 pt in the live window, 52 pt in the hidden test window). Requests add the inset back: `scrollTo(y: target + contentInsets.top)`; `scrollTo(y: 1440)` alone landed at raw offset 1388 with a 52 pt inset.
+- Content shorter than the viewport counts as at the bottom.
+- No sleeps or delayed restoration, and no wider bottom tolerance to hide coordinate errors.
+
+**Reference: the Textual IRC client** (blendbyte/Textual, formerly Codeux-Software/Textual, BSD-3-Clause; not the Markdown library in §1). Policy files on the v7 branch at `9eaed32d15b21e24c843e52a44f65ff54df66259`: `Sources/App/Resources/Styling/JavaScript/API/private/scroller/state.js` and `automatic.js`. Tests on main at `5e45d0dff48b2248d86580fec3e2a74fa54a6ca8`: `App/Tests/TVCLogScrollerTests.m`, whose scenarios `ReadingScrollStateTests.swift` adapts. What transfers: movement versus layout change, snapshotting intent before a mutation, cancelling a planned scroll the reader has superseded, and resuming only at the bottom. What does not: its JavaScript writes `scrollTop` on a self-scrolling document, while ours is a non-scrolling page inside a native scroll view; `TVCLogViewInternalWK2.m` uses private WebKit API and swizzling; its restoration is line-level; its tests run in JavaScriptCore stand-ins, not a WKWebView; its 25 pt tolerance hides coordinate errors; main is unstable Textual 8 development. Other chat apps read were weaker references: openclient-llm re-attaches on every new response and detaches on gesture phase only; Chital scrolls on every message-count change; Clarc scrolls unconditionally after streaming with 16–50 ms sleeps; Ayna uses fixed delays; Sidekick restores offsets after 50 ms.
+
+**Test host.** `OffscreenReadingTests` host the production `SessionView` and a real web view in a titled `NSWindow` that is never shown. An `NSHostingView` not attached to a window renders but never executes scroll requests. Limits: scrolling is programmatic clip-view movement, not trackpad or momentum; the titled window's inset differs from the app's compact toolbar; not every asynchronous reflow is covered. Setup and the `LH_SCROLL_TRACE` diagnostic are in `app/README.md`.
+
+## 3. Probe UI slice accepted (commit `c8aa503`, 2026-11-05)
+
+**What was built.** The scripted faux probe in the approved Notes-like layout: compact native toolbar showing the saved lab slug, development controls in a popover, one persistent conversation page (§1) holding history, saved results and the read-only "Your starting point" assessment, the first unanswered question natively below it, bottom-following and anchoring (§2), and Mermaid. The owner accepted the real app in light and dark appearance, including appearance switching while open and narrow windows. This is a presentation slice, not the real-ChatGPT probe milestone. Behaviour details are in `app/README.md` "Probe reading surface".
+
+**Constraints that still bind UI work** (owner decisions unless noted):
+
+- Reading surface, open-question block and composer share one 980 pt maximum width and shrink in narrow windows. No second width for prose versus wide blocks (a 680/960 split was proposed without approval and rejected). The confidence slider stays at most 280 pt.
+- The backend can save several sibling questions in one turn. Show only the first unanswered one in saved order; the next appears after an authoritative answer or skip, with no new tutor turn. Keep queued cards and drafts in `SessionModel`. This copies LearnHarness `713377f` (`src/core/native-messages.ts` 674–740, `src/server/chat-handler.ts` 337–355, `tests/chat-flow.test.ts` 1455–1590); its silent dismissal of the final question is not adopted.
+- A question moves into the page only when its authoritative result arrives, not on Submit or HTTP acceptance. Removing an answered card must not cancel its in-flight acceptance or reconnect (`QuestionSubmission.swift`).
+- "Why" and "Tutor's committed answer" are HTML `<details>`; a local toggle survives unrelated snapshots. They are the page's only interactive elements and never submit anything.
+- "Writing a question…" stays in the composer, once; it does not move into the page.
+- No scroll shadows or fades: the owner said missing overflow cues are not a problem, so do not list them as open issues.
+- Return sends; Shift-Return inserts a newline.
+- No Lab context button: the client contract has no lab title, goal or spec to show.
+- No dedicated accessibility audit; keep native behaviour and existing labels.
+- Native radio and checkbox controls, six confidence stops with 50 % default, answer semantics, command IDs, retries and saved content are preserved, as listed in `app/README.md`.
+- Follow system appearance; never force `preferredColorScheme` or `NSAppearance`. The page declares `color-scheme: light dark` early and pairs CSS `Canvas`/`CanvasText`.
+- No GUI automation, timed profiling or desktop control without the owner's approval. Closing a window does not quit the app; quit with Command-Q before testing a rebuild.
+- Visual test tooling, if repeated visual regressions justify it later: Point-Free SnapshotTesting (1.19.7 inspected; its SwiftUI image strategy is iOS-only, so macOS needs AppKit hosting). Skip SwiftUI Introspect and ViewInspector (no API gap; cannot verify rendered composition). SwiftUI `ImageRenderer` does not capture `WKWebView`.
+
+**Open.** `spec.md` §11 says the starting point is written to the lab spec; the approved probe writes nothing to the course repo. Align the spec before the behaviour is built. Write `DESIGN.md` from the inspected native app, not from the mockups.
+
+## 4. Backend version 1 decisions not stated in the spec (2026-11-03)
+
+Made while building tickets 01–08 and checked against `packages/` on 2026-11-05.
+
+- **Reconnect is snapshot-first.** `Session.watch()` yields a redacted full-history snapshot, then lifecycle state, then live events after an atomic cut (`packages/session/src/index.ts`, `feed.ts`). This settles the "history on reconnect" question still listed in `spec.md` §13. Rejected: a durable SSE event log with cursors, which needs replay coordination one session does not.
+- **Question IDs are occurrences**: `JSON.stringify([assistantMessageId, callOrdinal])` (`packages/questions/src/index.ts`). Shuffles are seeded from this ID, not the provider's call ID, which can repeat across messages. Rejected: message indexes, which repair can shift under a connected client.
+- **Model-facing answers match LearnHarness `compactAnswerForModel` key for key**, including `{dismissed: true, kind}` for a skip.
+- **Save failures.** `RecordSaveError.outcome` is `"unchanged"` or `"unknown"`. A failed directory sync after the rename is `"unknown"`: the rename cannot be undone, so the handle refuses further commits, reopening reads the disk, and a retried command ID returns its receipt if the change was saved. Saves call `fsync` on the file and the directory, not macOS `F_FULLFSYNC`; power-loss durability is unverified.
+- **A store lease** stops a second backend from opening the same store.
+- **Continue after a final assistant message.** Pi requires history to end in a user or tool-result message, so when repair leaves an assistant message last, the Continue command saves a user-role `"Continue where you left off."` message (`origin: "resume"`, `packages/record/src/reduce.ts`, `texts.ts`) instead of deleting completed text. Not listed in `spec.md` §11.
+- **Crash points.** The design's crash table (expected reload state before acceptance, mid-stream, after a question call, after `probe_done` before and after its result, during the handoff marker) became tests, one case per row, in `packages/record/test/crash.test.ts`; the session's crash injection at each save point is in `packages/session/test/`. The route and status table is `contract/openapi.json`, with a server test per route.
+- **HTTP errors.** Record failures reach the server only through `SessionAccessError`, so `server` imports only `session` and `contract`. Known storage faults return 503, unexpected bugs 500, with sanitized messages. `/health` returns 503 until ready, and the public `serve` requires an already-started session manager (`packages/server/src/app.ts`).
+- **Shutdown order.** `Sessions.close()` aborts the shutdown signal so no new work starts, aborts every session (ending feeds and runs), then closes the store. A command already being saved may still return a durable "accepted" receipt during close; it does not start a run, and reopening requires Continue.
+- **Model requests.** The backend environment is limited to `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ` and `OPENCODE_API_KEY`, and `cacheRetention` is set explicitly to `"short"` (`packages/models/src/index.ts`). Version 1 has OpenCode Go only so far; ChatGPT sign-in is still in the spike (§5).
+- **One contract.** Version 1's contract is `contract/openapi.json`, with a drift check in `just check`. The spike's separately frozen contract and its drift check were retired with the spike frontend (§5).
+- **Rejected record designs:** LearnHarness's call/result-only record (would reverse the spec's explicit question entries and phase events); the spike's global question array with a mutable phase (every writer must keep call, card, answer and phase in sync); waking the teacher from `probe_done.execute` (can wake before the conclusion is saved); guarding `probe_done` in `beforeToolCall`, because Pi 1.4.0 prepares every call in a parallel batch before running any (`agent-loop.js` 417–456), so two conclusions in one batch could both succeed.
+- **Pi 1.4.0 behaviour to remember.** A `"length"`-stopped response fails all its tool calls, and `finishTurn` cannot override that. Cache-read tokens are reported per assistant message, so a turn's total is the sum over its requests (needed for the real probe's cache measurement).
+
+## 5. Spike retention (2026-11-05)
+
+**Decision.** Delete `spike/app`, `spike/contract` and `spike/check-a1`: version 1 replaces them, and their findings are in `spike-results.md`. Keep `spike/backend` and `spike/check-a2`, the only working reference for:
+
+- ChatGPT OAuth sign-in and the app's own credential store: `spike/backend/scripts/login.ts`, `src/credentials.ts`, `src/providers.ts`, `test/providers.test.ts` (design in `spec.md` §6.4 and `spike-results.md` §07);
+- the redacted live-request check: `spike/check-a2/live.ts`, run by `just check-live`.
+
+**Removal trigger.** Delete them, with their `just` recipes, once version 1 has ChatGPT sign-in and a live request check, `just check` passes, and nothing outside `spike/` imports them.
+
+## 6. Test runner: Node's built-in runner, not Vitest (2026-11-04)
+
+**Decision.** Keep `node --test` for the backend.
+
+**Reason.** The backend runs as native Node 24 ESM with type stripping, and `node --test` runs the tests the same way, with each file in its own process. The suites inject the faux provider and fault seams instead of mocking modules, and test real files, loopback SSE and SIGKILLed child processes. They use no fake timers or snapshot assertions. In Node 24.22, function/timer mocks and snapshots are stable; test watch, coverage and module mocks remain experimental ([test docs](https://github.com/nodejs/node/blob/v24.22.0/doc/api/test.md)). `tsc` stays in `just check` either way, since neither runner typechecks. Baseline: 275 discovered entries in about 13 s, including seven helpers under `test/`; explicit test-file globs yield 268.
+
+**Rejected: Vitest 5.1.** Better mocking, coverage reports and interactive tooling, but it adds Vite and its config. By default it runs modules through Vite's module runner rather than native ESM, which can hide import errors the real backend would hit. Its experimental `experimental.viteModuleRunner: false` runs natively but still requires Vite ([config docs](https://github.com/vitest-dev/vitest/blob/v5.1.0/docs/config/experimental.md)). Migration is more than changing imports: hook mapping, cleanup order and timeout defaults differ.
+
+**Revisit when** one of these becomes concrete: repeated module mocking where Node's experimental loader causes friction; complex async fake-timer tests; per-file coverage policy or HTML reports; developers actually using watch, UI or related-test workflows; a side-by-side trial showing faster feedback at equal isolation; a JavaScript browser frontend. Pilot first on a pure-core file plus the fs fault-injection, SSE and subprocess-crash tests.
+
+## 7. Agent diagnostics: Pi Agent IDE (2026-11-04)
+
+**Decision.** `npm:pi-agent-ide@0.9.4` gives agents diagnostics and edit feedback (setup in `README.md`).
+
+**Reason.** SourceKit-LSP (Swift 6.4.2) first pushes an empty diagnostics list about 1.8 s after a file opens: the build-settings request times out after 500 ms (`buildSettingsTimeout`), the server falls back to syntax-only diagnostics, and publishes them after a 1 s debounce (`swiftPublishDiagnosticsDebounceDuration`). Real errors follow only after SwiftPM finishes loading, about 7 s in. The observed timing matches upstream `swift-6.4.2-RELEASE` (`1c9871b3`); equivalence to Xcode's binary and the precise fallback call path were not established. Pushed diagnostics carry no version and no fallback marker, so an early `[]` cannot be told from a clean file. Pi Agent IDE labels pushed results as snapshots whose completion is unknown and replaces them when later pushes arrive.
+
+**Rejected:** Pi Lens, which cached that early `[]` as clean, never opted into the pull diagnostics it implemented, and has no `node:test` runner; a shim that withholds early empty pushes, or longer SourceKit timeouts, because both rely on timers rather than a completion signal; `@narumitw/pi-lsp` (800 ms settle timer), `pi-lsp-adapter` (350 ms wait, no built-in Swift), `pi-lsp-extension` (treats an empty cache as clean), `pi-code-quality` (formatter/linter commands only).
+
+**Gotchas.** `just check` is the gate; an empty or stale IDE snapshot is not a clean result. In `app/Package`, IDE snapshots repeatedly show cross-file "Cannot find type" and "No such module 'Testing'" while the build passes; check each against the build rather than dismissing all of them. SourceKit's supported route to complete diagnostics is pull diagnostics with `workspace/diagnostic/refresh`, which requires the client to declare `textDocument.diagnostic.dynamicRegistration` and `workspace.diagnostics.refreshSupport`; a first pull can still return the fallback `[]` until the refresh arrives. Pull/refresh is source-supported but was not runtime-verified here.

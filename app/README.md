@@ -33,7 +33,7 @@ preview ID. Preparation failure stops the backend without launching the app.
 Records use the same scratch-directory restrictions as the ordinary faux launcher.
 
 This is the real rendering surface, not a mock UI or a screenshot framework.
-It bypasses creation UI and does not prove physical label hit-testing.
+It bypasses creation UI and does not prove physical label hit-testing. The default faux options are plain strings, so neither preview exercises long Markdown, math or descriptions inside native option labels; their wrapping and label hit-testing need a fixture that adds them.
 Initial launch may affect focus/window-manager placement; background validation
 must not move, resize or focus the window, inject keys, or change AeroSpace.
 Inspect exact-window screenshots and report unsupported background actions.
