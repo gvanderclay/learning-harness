@@ -13,6 +13,8 @@ final class OffscreenReadingHost {
   let host: NSHostingView<AnyView>
   let sink: AsyncThrowingStream<SessionUpdate, any Error>.Continuation
   var geometries: [ScrollGeometry] = []
+  /// Runs inside the geometry callback, so a test can act at an exact point in SwiftUI's update.
+  var geometryChanged: ((ScrollGeometry) -> Void)?
 
   init() {
     window = NSWindow(
@@ -34,6 +36,7 @@ final class OffscreenReadingHost {
       SessionView(model: model)
         .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [weak self] _, next in
           self?.geometries.append(next)
+          self?.geometryChanged?(next)
         }
     )
   }
@@ -61,6 +64,24 @@ final class OffscreenReadingHost {
     host.rootView = AnyView(EmptyView())
     window.contentView = nil
     window.close()
+  }
+
+  /// Moves the clip view the way native scrolling does, after SwiftUI's queued main-queue work.
+  /// A programmatic ScrollPosition scroll also queues a main-queue block
+  /// (HostingScrollView.updateAnimationTarget) that applies the same target again, so a scroll
+  /// that runs before that block is undone. One round trip on the main queue runs every block
+  /// already queued. Covered by scrollQueuedBeforeBottomFollowLandsIsKept.
+  func scrollNatively(to y: CGFloat) async throws {
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+    guard let native = descendants(of: NSScrollView.self).first else {
+      throw NSError(domain: "OffscreenReadingHost", code: 2, userInfo: [
+        NSLocalizedDescriptionKey: "No native scroll view to scroll",
+      ])
+    }
+    native.contentView.scroll(to: NSPoint(x: 0, y: y))
+    native.reflectScrolledClipView(native.contentView)
   }
 
   func descendants<T: NSView>(of type: T.Type) -> [T] {

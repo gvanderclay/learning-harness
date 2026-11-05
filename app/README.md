@@ -133,6 +133,15 @@ Readiness waits are predicate-driven with an eight-second deadline, not fixed
 restoration delays. Hidden-window cases are serialized and each host/feed is torn
 down after its test.
 
+Tests scroll through `OffscreenReadingHost.scrollNatively(to:)`, which first lets the
+main queue drain. A programmatic `ScrollPosition` scroll queues a main-queue block
+(`HostingScrollView.updateAnimationTarget`) that applies the same target again; a scroll
+that runs before that block is undone. Scrolling the clip view directly made
+`growthAboveUnchangedPassagePreservesItsViewportPosition` fail about 1 run in 7 to 22.
+`scrollQueuedBeforeBottomFollowLandsIsKept` scrolls in that window and fails without the
+drain. Whether real trackpad input can land in that window is unknown; SwiftUI does not
+document the step.
+
 The titled test window has a nonzero top inset. Bottom detection now compares
 content height with the visible rect in the same coordinates; point-scroll requests
 convert back to SwiftUI's inset-relative position. The tests exercise both directions
