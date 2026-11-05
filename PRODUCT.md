@@ -1,0 +1,71 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+Confirmed through the product discussion and explicit approval of the experience map. This records product intent, not a claim that every capability is implemented. See [the approved map](docs/experience-map.md) for the journey and [the first UI slice](docs/probe-ui-slice.md) before implementation.
+
+## Platform
+
+macos
+
+Native macOS app using SwiftUI, with embedded web rendering for lesson content. Impeccable 4.8.0's platform vocabulary omits macOS; this explicit value preserves product truth rather than selecting iOS, web or adaptive. Automatic platform routing may not recognize it.
+
+## Users
+
+The owner learning software concepts through hands-on labs, initially preparing for senior and staff system-design interviews. The product is not interview-specific; other learning goals can follow.
+
+## Product Purpose
+
+A learning companion that connects understanding, building and measurement. The tutor probes current understanding, proposes a plan, teaches through predictions and checks, and helps the learner reason about work and measured results.
+
+The first acceptance milestone is a useful real ChatGPT probe, judged through the owner's hands-on use before adding subsequent capabilities. Successful transport or a scripted demo is not proof of useful learning.
+
+## Operating Context
+
+- Lesson, questions, plan and discussion stay in the app. Coding and commands stay in the learner's external editor and terminal.
+- Opening the app prioritizes resuming the current lab; choosing another lab is secondary.
+- Course material lives in a separate repo. Its current location and deferred migration are recorded in `docs/course-repo-plan.md`; this work does not move it.
+- A session preserves the conversation across activities. The end-goal journey and screen grouping are in `docs/experience-map.md`.
+
+## Capabilities and Constraints
+
+### First real-probe milestone
+
+- Use the existing implementation in `app/` for the trial before deciding what to replace.
+- Supply the selected lab spec automatically. The tutor's context is that spec plus the conversation; no file tools, execution or research initially. Prompts must describe these limits honestly.
+- Support multiple choice with confidence and “I don't know,” free recall, and tutor-authored ungraded clarification/preferences questions. While a question is pending, the learner answers or skips before ordinary discussion; optional thinking is sent with the answer, not as an independent clarification message.
+- Finish by showing and saving strengths, gaps, misconceptions and a suggested starting point. Do not edit the lab spec. The assessment is a read-only stopping point for this probe-only milestone, with earlier history still available. This temporary boundary differs from LearnHarness: when planning is added, continue automatically into planning and discussion, then require plan confirmation before teaching.
+- Preserve completed messages, questions and submitted answers. Losing partial replies and unsent drafts is acceptable.
+- Restore saved history after a crash; offer explicit Continue for an interrupted reply rather than silently restarting it.
+- When submission acceptance is uncertain, stop further submissions while saved state is reloaded. Offer resubmission only once non-acceptance is established. This requirement does not authorize removing command IDs or reconciliation mechanisms.
+- Provider failure preserves input and offers Retry reply. Add no app-level automatic retry layer; underlying library retry behavior has not been established.
+
+### Later capabilities and open decisions
+
+Planning, teaching, code assistance, research and measured-results discussion follow incrementally after the probe trial. Review, practice and drills are later destinations; their detailed interactions are not commitments yet.
+
+The probe interaction choices and Notes-grounded visual foundation are approved in `docs/experience-map.md`. The owner viewed and approved the unanswered-question, submitted-answer and completed-assessment mockups in macOS Preview. These establish layout direction, not exact native control styling. The bounded presentation slice is separately approved in `docs/probe-ui-slice.md`; implementation resumed with explicit owner approval; current verification and hands-on acceptance status are recorded in that slice plan. Session/record simplification is deferred until after a useful real probe; existing complexity has not been proved unnecessary.
+
+Support light and dark appearances, following the macOS system setting without an app-specific theme picker initially. Use semantic system colors and materials across native views and embedded lesson rendering. Both appearances belong in the first UI slice’s acceptance checks. The approved mockups show light appearance only; dark appearance still needs rendered inspection.
+
+The teaching method remains governed by `docs/spec.md` §2 and `docs/teaching-methodology.md`. The newer approved probe boundary differs from the older spec's requirement to write the starting point into the lab spec (§4.2, §5.2, §11). Those sections have not been updated by this context capture; align them explicitly before implementation rather than silently choosing the older behavior.
+
+## Evidence on Hand
+
+- `app/README.md`: the current macOS tracer and its verification limits. `just app` runs a scripted faux demonstration, not a proven adaptive learning session.
+- `docs/spike-results.md`: completed spike evidence, including provider/transport experiments and their limits. It does not establish superior learning or cache preservation from a phase-prompt strategy.
+- `docs/spec.md`: architecture and intended teaching behavior; some scope/status wording predates the current implementation and the narrowed probe milestone.
+- `docs/teaching-methodology.md`: the teaching theory and lab adaptations, not independent evidence of learning outcomes.
+- No real version-1 learning session was independently run during the recent planning discussion. The existing appearance is evidence to inspect, not an approved design.
+
+## Product Principles
+
+1. Keep the learner's effort on understanding; make the next meaningful action clear.
+2. Keep the app a learning companion, not an IDE; make transitions to external work explicit.
+3. Preserve completed work and make uncertainty visible before accepting more input.
+4. Earn additional capabilities through small, inspectable, hands-on trials rather than a rewrite or broad audit.
+5. Distinguish confirmed product intent, implemented behavior and verified outcomes.
+
+## Accessibility & Inclusion
+
+Retain normal native-control behavior. A dedicated accessibility audit and full keyboard-only usability requirement are not part of the initial milestone; individually useful shortcuts can follow.

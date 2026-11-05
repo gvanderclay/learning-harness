@@ -1,0 +1,48 @@
+# Using Impeccable for native macOS design
+
+Project-scoped companion to the installed Impeccable skill, not a fork or CLI patch. Use it when shaping, implementing or reviewing the native `app/` UI. Keep Impeccable for design discovery, hierarchy, composition and critique; apply the macOS boundaries below when its generic or browser/mobile guidance does not fit.
+
+## Authority and existing decisions
+
+- Approved product goals and task scope govern what is built. Read `../PRODUCT.md`, `experience-map.md` and the applicable slice plan; for the probe, use `probe-ui-slice.md` and `design/probe/README.md`. Reuse confirmed decisions instead of repeating the product interview.
+- Current Apple macOS documentation and the installed SDK govern native API behavior, controls and platform conventions. Use Impeccable's general design advice within those constraints, not as an override of native behavior.
+- LearnHarness remains the teaching-method reference under `spec.md` §2. Design guidance does not authorize changing questions, grading, phases or persistence.
+- Apple Notes is the approved primary visual reference. Preserve the focused central reading column, comfortable lesson typography and bounded shortcut scope. Do not introduce a mandatory sidebar, mobile touch-target sizing, 13-point lesson prose, or a shortcut for every action merely to satisfy a generic checklist.
+
+## Platform and tool boundaries
+
+Keep `macos` as the truthful platform in PRODUCT.md. Target the current `app/`, not `spike/app/`. Do not relabel the app as web, iOS or adaptive to satisfy a tool's platform vocabulary.
+
+Impeccable 4.8.0's `reference/init.md` omits macOS from its platform values. Research checkout `5af4319` also routes unrecognized platforms as web in `crates/context/src/context_cli.rs`; exact parity with the installed binary was not established. This companion guides the agent around that limitation; it does not repair CLI detection. Treat context output as discovery information, not proof that its platform-specific instructions fit this app.
+
+For native work, substitute macOS evidence and checks for browser/mobile-only steps. Do not start a browser prototype, concept tournament, image round, hook, detector setup or background automation unless it serves the approved task and is authorized. A pinned reference or approved layout is not a request to generate a new identity. Browser live mode and DOM/CSS checks do not inspect SwiftUI controls or native window behavior. Checks on the embedded lesson renderer cover only that renderer.
+
+Keep the installed skill and shared record formats unchanged. Do not let another design tool independently initialize or overwrite PRODUCT.md, DESIGN.md or the approved brief. If a required tool step cannot represent native work, report the limitation and use the approved manual/native path rather than claiming the tool validated it.
+
+## Native construction
+
+- Use real system windows, toolbars, menus and controls. Do not implement traffic lights, fake titlebars or browser-style window frames to match a mockup.
+- Let the content occupy a quiet reading surface. Use spacing, typography and modest authorship labels before extra cards, shadows or tinted panels.
+- Use semantic colors and native materials; follow system light/dark appearance without a custom theme picker initially. Keep the lesson renderer consistent with the native surface, but add bridging only when inspected rendering establishes a need.
+- Use the installed `swiftui-pro` guidance for implementation/review, plus concurrency and testing guidance when those concerns are involved. Verify exact API availability against the project's existing target; do not silently upgrade it.
+- Preserve normal native focus, selection, keyboard and accessibility behavior. A broad audit, new shortcut system or additional dependencies require separate scope approval.
+
+## Evidence and review
+
+Inspect the actual running app at relevant window sizes and in light/dark appearance. Check native and embedded content together. Generated mockups establish composition intent; they do not prove native control fidelity. A build or model test is not visual verification, and a browser rendering is not a native app capture.
+
+For the first probe UI slice, use the approved existing faux journey and owner-assisted inspection if automated capture is unavailable. Do not add a screenshot framework, UI-test target or fixture infrastructure without approval. Label static findings, runtime findings and unverified behavior separately. Run the project's check gate for code changes as specified in `probe-ui-slice.md`.
+
+Default to one review pass and one bounded correction pass, returning further work or unrelated findings to the owner. Record any approved change to the brief; do not silently recompose the design during implementation. Create final DESIGN.md guidance from the inspected native result, not generated images alone.
+
+## Primary references
+
+Consult the relevant current pages before making platform-specific changes:
+
+- [Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
+- [Apple Design Resources](https://developer.apple.com/design/resources/)
+- [SwiftUI window toolbar styles](https://developer.apple.com/documentation/swiftui/windowtoolbarstyle)
+- [SwiftUI ColorScheme](https://developer.apple.com/documentation/swiftui/colorscheme)
+- [Modernize your AppKit app, WWDC26](https://developer.apple.com/videos/play/wwdc2026/289/) — platform direction, not a substitute for SwiftUI API checks
+
+The appearance and tool research conclusions, their source links and remaining verification gaps are preserved in `probe-ui-slice.md`. This companion does not certify every linked API or current rendered behavior.
