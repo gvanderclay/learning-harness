@@ -116,7 +116,7 @@ The owner viewed and approved all three states individually in macOS Preview. Du
 | Submitted answer | [submitted.png](design/probe/submitted.png) |
 | Completed assessment | [assessment.png](design/probe/assessment.png) |
 
-Original scratch artifacts are preserved. The earlier blue/purple/sage alternatives are not approved.
+The earlier blue/purple/sage alternatives are not approved.
 
 Carry forward the approved composition, using actual native controls rather than reproducing generated pixels. Corrections: soften the active question's heading weight, label submitted reasoning “Your thinking,” and show question-preparation status only once. Completed questions and answers remain available; compact presentation must not discard saved information. Assessment headings illustrate content, not authorization to replace the existing per-strand assessment schema or fabricate absent findings.
 

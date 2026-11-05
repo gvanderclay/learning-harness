@@ -20,13 +20,13 @@ Corrections already agreed:
 - Keep every saved answer/reveal accessible even when compactly presented.
 - Keep existing per-strand assessment data; the four illustrative section headings do not authorize a new schema or invented findings.
 
-The first code slice displays the authoritative lab slug, not the mockup's invented display title. Lab context is omitted until actual context data is available; no inert toolbar control. Dark appearance follows the system but has not yet been visually approved. Native controls and semantic appearance take precedence over generated control styling.
+The first code slice displays the authoritative lab slug, not the mockup's invented display title. Lab context is omitted until actual context data is available; no inert toolbar control. Dark appearance follows the system; the owner accepted both appearances in the built app on 2026-11-05. Native controls and semantic appearance take precedence over generated control styling.
 
 ## Provenance
 
-Generated using the pi-codex-image-gen subscription tool; the backend selected the image model (not independently identified). Prompts here are the exact request prompts, not backend-revised prompts. The reference supplied for all three was the earlier approved Notes-grounded mockup at `.scratch/design/probe-notes-reference/01a1a7e7-bf3d-701f-a8e8-e43b28281b02/ig_009dcf2c9a96ab2d016aeb905272e487d1a4c84dd2aa1bcbf9.png`, itself generated using an official Apple Notes screenshot as a style reference.
+Generated using the pi-codex-image-gen subscription tool; the backend selected the image model (not independently identified). Prompts here are the exact request prompts, not backend-revised prompts. The reference supplied for all three was an earlier approved Notes-grounded mockup (`ig_009dcf2c9a96ab2d016aeb905272e487d1a4c84dd2aa1bcbf9.png`, not kept), itself generated using an official Apple Notes screenshot as a style reference.
 
-Original outputs were copied without altering or removing them from `.scratch/design/probe-refinement/01a1a7e7-bf3d-701f-a8e8-e43b28281b02/`:
+The images here are the unaltered original outputs; the scratch originals and earlier rounds were deleted on 2026-11-05:
 
 - question: `ig_086bdce79fc844f0016aeb9183a19c87d1bfec645e217870b3.png`
 - submitted: `ig_01e6543a371159c8016aeb9184069887d1836eb14391ad6738.png`

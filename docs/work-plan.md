@@ -12,16 +12,16 @@ Working plan for the tasks agreed on 2026-11-05. Update it as each task finishes
 | Tool pins used only by Lens removed from `mise.toml` | `00b6e90` |
 | `AGENTS.md` routes UI work through `docs/macos-design-guidance.md` and points to `docs/decisions.md` | `9691784` |
 | Cleanup step 3: `spike/app`, `spike/contract`, `spike/check-a1` and their recipes deleted; `spike/backend` and `spike/check-a2` kept for ChatGPT sign-in | `d6ea9c5` |
+| Cleanup step 4: `.scratch` cut from 3.7 GB to 8 MB after a read-only coverage check found nothing more to promote. Kept: `spike-auth.json`, spike live-provider evidence (`tmp/a2*`, `tmp/07-*`) until the rest of `spike/` goes, the agent-desktop research and `tmp/ui-validation` for the skill, and `tmp/offscreen-rerun-2.log` for the flaky test. `.impeccable/questions/` is Impeccable's own ignored state and stays | `2b49d81` |
 
 ## To do, in order
 
-1. **Cleanup step 4: delete most of `.scratch`** (about 3.4 GB). First check the sources the review could not confirm are covered by `docs/decisions.md`: per-app survey evaluations, the losing v1 design candidates, component maps, three renderer research folders and the stray `.impeccable/questions/`. Show the owner the exact deletion list before deleting. Keep `.scratch/tmp`, because launchers and preview scripts write there, but delete old logs, faux runs and downloaded skill copies inside it.
-2. **Biome in Pi Agent IDE.** `.pi/pi-agent-ide/formatters.json` registers only SwiftFormat; add Biome for the TypeScript, JSON and renderer files `just check` gates.
-3. **lefthook pre-commit hook.** Exact pnpm dev dependency; checks staged files only, because the full check takes about 45 s. `just check` stays the completion gate. Confirm pnpm 10 runs lefthook's install step.
-4. **Steering text.**
+1. **Biome in Pi Agent IDE.** `.pi/pi-agent-ide/formatters.json` registers only SwiftFormat; add Biome for the TypeScript, JSON and renderer files `just check` gates.
+2. **lefthook pre-commit hook.** Exact pnpm dev dependency; checks staged files only, because the full check takes about 45 s. `just check` stays the completion gate. Confirm pnpm 10 runs lefthook's install step.
+3. **Steering text.**
    - Global `~/.pi/agent/AGENTS.md`: research documentation and source before fixing a failure; no trial-and-error patching.
    - Project skill `.pi/skills/agent-desktop/`: background-only desktop validation, loading version-matched guides with `mise exec -- agent-desktop skills get desktop` and `skills get platform`, the background-automation limits, and descriptive filenames for saved screenshots instead of UUIDs.
-5. **`DESIGN.md`** with Impeccable's `document` mode, from the accepted native app rather than the mockups; owner reviews it. Then add it to the reading list in `docs/macos-design-guidance.md`.
-6. **Fix the intermittent offscreen scroll test.** `OffscreenReadingTests.growthAboveUnchangedPassagePreservesItsViewportPosition` fails about 1 run in 7: after the test scrolls the reader to offset 1000, the reader returns to the bottom (5061) with no content-size change. Unknown whether the test navigates before the initial bottom-follow settles, or the app has a rarer form of the stale-bottom bug. Diagnose with `LH_SCROLL_TRACE` on failing runs and read the cause before changing code; add a deterministic regression test that fails first. Do not retry or loosen the test to hide it.
-7. **Plan the real ChatGPT probe milestone** (`PRODUCT.md`): selected lab, real probe, saved read-only assessment. Port ChatGPT sign-in and the redacted live-request check from `spike/backend` and `spike/check-a2`; once version 1 has both, delete the rest of `spike/` (`docs/decisions.md` §5).
-8. **Delete this file.**
+4. **`DESIGN.md`** with Impeccable's `document` mode, from the accepted native app rather than the mockups; owner reviews it. Then add it to the reading list in `docs/macos-design-guidance.md`.
+5. **Fix the intermittent offscreen scroll test.** `OffscreenReadingTests.growthAboveUnchangedPassagePreservesItsViewportPosition` fails about 1 run in 7: after the test scrolls the reader to offset 1000, the reader returns to the bottom (5061) with no content-size change. Unknown whether the test navigates before the initial bottom-follow settles, or the app has a rarer form of the stale-bottom bug. Diagnose with `LH_SCROLL_TRACE` on failing runs and read the cause before changing code; add a deterministic regression test that fails first. Do not retry or loosen the test to hide it.
+6. **Plan the real ChatGPT probe milestone** (`PRODUCT.md`): selected lab, real probe, saved read-only assessment. Port ChatGPT sign-in and the redacted live-request check from `spike/backend` and `spike/check-a2`; once version 1 has both, delete the rest of `spike/` (`docs/decisions.md` §5).
+7. **Delete this file.**
