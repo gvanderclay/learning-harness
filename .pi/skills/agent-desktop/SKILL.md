@@ -1,6 +1,6 @@
 ---
 name: agent-desktop
-description: Checks the running LearningHarness macOS app's pixels and controls with the agent-desktop CLI, in the background, without disturbing the owner's desktop. Use when taking a screenshot of the app, checking alignment, centering, wrapping or layout in the real window, operating the live app (selecting an answer, submitting, opening Why, scrolling, appending to the scroll preview), or confirming a UI fix in the running app rather than in offscreen tests.
+description: Checks the running LearningHarness macOS app with the agent-desktop CLI, in the background, without disturbing the owner's desktop. Use when checking or operating the running app: screenshots, layout or alignment in the real window, interacting with its controls, or confirming a UI fix outside the offscreen tests.
 ---
 
 # Checking the running app with agent-desktop
@@ -41,9 +41,10 @@ screenshots and let them decide.
 4. Pass `--app dev.learningharness.app --window-id <id>` to every snapshot
    and screenshot. A screenshot without them captures the whole screen,
    including the owner's other windows.
-5. Act, then check the effect with a fresh snapshot or `is`/`get`, and the
-   pixels with a screenshot. An action that reports success does not prove
-   the app changed.
+5. Before your first action, read [app-notes.md](app-notes.md), which lists
+   the controls that behave unexpectedly in the background. After each
+   action, take a screenshot as well as re-reading the tree, because layout
+   problems show only in pixels.
 6. Write the result note described under Screenshots. Done when every
    screenshot you cite is named in it.
 
@@ -54,31 +55,18 @@ screenshots and let them decide.
   `probe-question-dark-option-selected.png` or
   `scroll-dark-paused-after-append.png`. Generated or UUID names can't be
   told apart later.
-- Name the state you confirmed, not the one you intended. In one trial a
-  capture named `initial-bottom` turned out not to be at the bottom.
+- Name the state you confirmed, not the one you intended, because a later
+  reader trusts the name.
 - Look at a screenshot by reading its saved file, so the preview shows its
   descriptive name.
 - Beside the screenshots, write a short Markdown note: app commit, window ID
   and bounds, appearance, what each screenshot shows, and what you did not
   check. Captures are at display scale 2 and include the window shadow.
 
-## What we found in this app
+## What these checks cannot show
 
-- **Development controls popover**: its controls report offscreen, and a
-  background click is refused with no override. Use `just app-preview`
-  instead of creating sessions from the popover.
-- **Appending text**: setting the composer's value does not enable Send. In
-  the scroll preview, run `just preview-append` instead. It prints a command
-  ID; to retry an uncertain append, pass that ID.
-- **Waiting for text**: `--wait-for` with `-i` times out on text, because
-  interactive-only snapshots drop it. Without `-i`, the untyped selector
-  `':Append 1 08'` matches renderer headings where `'heading:Append 1 08'`
-  did not.
-- **Why**: it is a WebKit disclosure, exposed as a group with a disclosure
-  child labelled Why, not a button. `expand` can report an AXParent read
-  error after it worked; take a fresh snapshot before trying again.
-- **Scrolling**: background scroll sets the scroll bar value. It is not a
-  trackpad gesture and produces no SwiftUI scroll phases, so it says nothing
-  about trackpad behaviour, smoothness or momentum. Leave those to the owner.
-- **What screenshots miss**: transient flashes, animation and frame timing.
-  Report them as unchecked.
+- Background scrolling sets the scroll bar value. It is not a trackpad
+  gesture and can't be assumed to produce SwiftUI scroll phases, so it says nothing about
+  trackpad behaviour, smoothness or momentum. Leave those to the owner.
+- Screenshots miss transient flashes, animation and frame timing. Report
+  them as unchecked.
