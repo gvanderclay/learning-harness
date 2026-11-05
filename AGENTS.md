@@ -6,6 +6,6 @@
 - The course repo plan, including what moves where and what is paused, is in `docs/course-repo-plan.md`.
 - Before native macOS UI design, implementation or review, read `docs/macos-design-guidance.md`; it lists the product, flow, visual and behaviour docs to read for the task.
 - Before changing or reopening an existing design, behaviour or tool choice, check `docs/decisions.md` for its record.
-- For code changes, run `just check` before declaring completion; IDE diagnostics do not replace the project's tests and builds.
-- If IDE reports missing tooling, run `/agent-ide-doctor --no-apply` in Pi. Manage missing tools through mise.
+- For code changes, run `just fmt` before committing and `just check` before declaring completion. No editor extension formats or checks files after an edit.
+- Manage missing tools through mise; `just tools-preflight` checks them.
 - Keep Biome exclusions in `biome.jsonc`.

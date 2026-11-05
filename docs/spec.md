@@ -222,7 +222,7 @@ Tooling, kept for version 1 like §6.7:
 - **`xcodebuild` runs with `-skipPackagePluginValidation`**, which the generator plugin needs (spike 04). The contract reaches the Swift package through a committed symlink. Warnings-as-errors applies to authored targets, not the generated one.
 - **macOS 27 deployment target**, the current release.
 - **Swift 6 language mode, complete strict concurrency, warnings as errors.**
-- **SwiftFormat** (mise-pinned) with a committed config, for formatting and format checking. Reason: Pi Agent IDE uses the same formatter for edit feedback; an explicit layout-only rule set limits semantic rewrites.
+- **SwiftFormat** (mise-pinned) with a committed config, for formatting and format checking. Reason: `just fmt`, `just check` and the pre-commit hook all use it; an explicit layout-only rule set limits semantic rewrites.
 - **Swift Testing** for tests.
 - **`@Observable`** for state, with no architecture framework.
 
