@@ -2,18 +2,14 @@ set shell := ["sh", "-cu"]
 
 v1_swift := "app/App app/Package/Package.swift app/Package/Sources app/Package/Tests"
 # Gated Biome paths, shared by check and fmt; add new top-level source directories here.
-# spike/backend and spike/check-a2 are advisory and left unformatted.
 biome_paths := "package.json tsconfig.json biome.jsonc packages scripts"
 renderer_resources := "app/Package/Sources/Questions/Resources/diagrams.js app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css"
 
-# Spike diagnostics are advisory; tests still gate.
 check:
     mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
     mise exec -- pnpm exec biome check {{renderer_resources}}
     mise exec -- pnpm exec tsc -p tsconfig.json
     mise exec -- node scripts/check-import-boundaries.ts
-    -mise exec -- pnpm exec biome check --no-errors-on-unmatched spike
-    -mise exec -- pnpm -r --filter './spike/**' --if-present run typecheck
     mise exec -- node --test
     mise exec -- node packages/server/scripts/contract.ts check
     just app-test
@@ -42,18 +38,9 @@ login:
 unlock:
     mise exec -- node packages/models/scripts/unlock.ts
 
-# Sign in with ChatGPT using only .scratch/spike-auth.json (or LH_SPIKE_AUTH_FILE under .scratch/).
-spike-login:
-    mise exec -- node spike/backend/scripts/login.ts
-
-# Check A2 (ticket 08), on demand and never part of check: the phase switch on live providers.
-# Spends real tokens. Logs (credentials redacted) go to .scratch/tmp/a2/.
-check-live providers="openai opencode-go" runs="3":
-    LH_A2_PROVIDERS="{{providers}}" LH_A2_RUNS={{runs}} mise exec -- pnpm --filter @learning-harness/spike-check-a2 run check:live
-
-# Rescore saved check-live logs offline (no model calls); dirs are relative to the repo root.
-check-live-rescore dirs=".scratch/tmp/a2":
-    LH_A2_RESCORE="{{dirs}}" mise exec -- node spike/check-a2/live.ts
+# One real ChatGPT request; spends tokens and is not part of check.
+check-live:
+    @mise exec -- node packages/models/scripts/check-live.ts
 
 app-resources:
     mise exec -- node scripts/app-resources.ts

@@ -79,18 +79,21 @@ export function chatgptModels(credentials: CredentialFileStore): Models {
   return models;
 }
 
-export async function chatgpt(input: {
-  readonly modelId: string;
-  readonly credentials?: CredentialFileStore;
-}): Promise<ModelRuntime> {
+export async function chatgpt(
+  input: {
+    readonly modelId?: string;
+    readonly credentials?: CredentialFileStore;
+  } = {}
+): Promise<ModelRuntime> {
   const credentials = input.credentials ?? new CredentialFileStore();
   if ((await credentials.read("openai"))?.type !== "oauth") {
     throw new Error("ChatGPT is not signed in; run just login");
   }
   const models = chatgptModels(credentials);
-  const model = models.getModel("openai", input.modelId);
+  const modelId = input.modelId ?? "gpt-6-luna";
+  const model = models.getModel("openai", modelId);
   if (!model) {
-    throw new Error(`Unknown ChatGPT model: ${input.modelId}`);
+    throw new Error(`Unknown ChatGPT model: ${modelId}`);
   }
   if (!(await models.getAuth(model))) {
     throw new Error("ChatGPT credentials unavailable; run just login");

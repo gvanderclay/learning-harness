@@ -20,7 +20,7 @@ The first milestone in `PRODUCT.md`. The owner approves this plan before any cod
    - Add a ChatGPT provider to `packages/models`.
    - Give a plain error when port 1455 is busy.
    - Give a safe way to clear a stale lock after a crash. Today a crashed process leaves a lock that blocks a new login.
-2. **One live request check.** Port the spike's check, which keeps credentials out of its log. Delete the rest of `spike/` only under the conditions in `docs/decisions.md` §5: `just check` passes and nothing outside `spike/` imports it.
+2. **One live request check.** Version 1 provides `just check-live`, which prints a small summary without writing a log. The rest of the spike was deleted under the conditions in `docs/decisions.md` §5.
 3. **Real launcher and lab list.**
    - One command starts the backend with ChatGPT and opens the app.
    - The labs directory, the model and the question style are settings on that command.

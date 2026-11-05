@@ -10,7 +10,7 @@ export const HANDOFF_TEXT =
 export const QUESTION_INTERRUPTED_TEXT =
   "The question was interrupted — the learner never answered; continue without holding a result for it.";
 
-/** spike/backend/src/recovery.ts INTERRUPTED_TEXT; LearnHarness has none for other tools (spec §11). */
+/** Spike recovery INTERRUPTED_TEXT (see git history); LearnHarness has none for other tools (spec §11). */
 export const TOOL_INTERRUPTED_TEXT =
   "The tool call was interrupted: the backend stopped before it returned a result, so whether it ran, fully or partly, is unknown. " +
   "Before calling a tool with side effects again, inspect the current state to see what it already did.";

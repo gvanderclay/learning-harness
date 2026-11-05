@@ -94,12 +94,7 @@ Made while building tickets 01–08 and checked against `packages/` on 2026-11-0
 
 ## 5. Spike retention (2026-11-05)
 
-**Decision.** `spike/app`, `spike/contract` and `spike/check-a1` were deleted on 2026-11-05: version 1 replaces them, and their findings are in `spike-results.md`; git history keeps the code. Keep `spike/backend` and `spike/check-a2`, the only working reference for:
-
-- ChatGPT OAuth sign-in and the app's own credential store: `spike/backend/scripts/login.ts`, `src/credentials.ts`, `src/providers.ts`, `test/providers.test.ts` (design in `spec.md` §6.4 and `spike-results.md` §07);
-- the redacted live-request check: `spike/check-a2/live.ts`, run by `just check-live`.
-
-**Removal trigger.** Delete them, with their `just` recipes, once version 1 has ChatGPT sign-in and a live request check, `just check` passes, and nothing outside `spike/` imports them.
+**Decision.** `spike/app`, `spike/contract` and `spike/check-a1` were deleted on 2026-11-05: version 1 replaces them, and their findings are in `spike-results.md`; git history keeps the code. `spike/backend` and `spike/check-a2` were also deleted on 2026-11-05: version 1 now has ChatGPT sign-in (commit `7374945`) and its own `just check-live`. Their findings remain in `spike-results.md` and their code in git history.
 
 ## 6. Test runner: Node's built-in runner, not Vitest (2026-11-04)
 
