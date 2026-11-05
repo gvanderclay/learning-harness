@@ -7,6 +7,7 @@ import {
   CreatedSchema,
   CreateSchema,
   HealthSchema,
+  LabsSchema,
   ProblemSchema,
   ReceiptSchema,
   SessionParamsSchema,
@@ -77,6 +78,7 @@ export async function createServer(input: {
   readonly sessions?: Sessions;
   readonly bearerToken: string;
   readonly keepAliveMs?: number;
+  readonly mechanics?: "choice" | "recall";
 }): Promise<FastifyInstance> {
   if (input.bearerToken.length === 0) {
     throw new Error("The launch bearer token must not be empty.");
@@ -182,7 +184,13 @@ export async function createServer(input: {
     }
     await input.sessions?.close();
   });
-  registerRoutes(app, input.sessions, streams, keepAliveMs);
+  registerRoutes(
+    app,
+    input.sessions,
+    streams,
+    keepAliveMs,
+    input.mechanics ?? "choice"
+  );
   return app;
 }
 
@@ -190,7 +198,8 @@ function registerRoutes(
   app: FastifyInstance,
   sessions: Sessions | undefined,
   streams: Set<() => void>,
-  keepAliveMs: number
+  keepAliveMs: number,
+  mechanics: "choice" | "recall"
 ): void {
   const routes = app.withTypeProvider<TypeBoxTypeProvider>();
   function readySessions(): Sessions {
@@ -205,6 +214,16 @@ function registerRoutes(
     }
     return await readySessions().open(id);
   }
+  routes.get(
+    "/v1/labs",
+    {
+      schema: {
+        operationId: "listLabs",
+        response: { ...failureResponses, 200: ref(LabsSchema) },
+      },
+    },
+    async () => ({ config: { mechanics }, labs: await readySessions().list() })
+  );
   routes.post(
     "/v1/sessions",
     {

@@ -10,9 +10,31 @@ The package exports `serve`, `openAPI`, and `assertContractUnchanged`. Its Fasti
 
 All `/v1` routes require the exact `Authorization: Bearer <launch-token>` header. Startup failure rejects before listening. Shutdown refuses new work and closes the listener.
 
+## Lab discovery
+
+`GET /v1/labs` is authenticated like every other `/v1` route. It returns
+`{config: {mechanics}, labs: [...]}`. Each lab has its directory ID, the first
+H1 name (falling back to the ID), the first paragraph of `## Goal` (empty when
+absent), and saved sessions with their real IDs, mechanic, phase, revision,
+creation time and last-saved time (Unix milliseconds).
+
+Sessions sort newest saved first, then newest created, then ID. Labs with
+recent sessions come first, then directory ID; ties are deterministic. This is
+a resume suggestion order, not a last-opened preference. Explicit mechanics
+on session creation remain required and take precedence over launcher defaults.
+
+The server delegates to session/record. Discovery reuses the leased store's
+lab/path checks and record decoder. It never opens/repairs a session, creates
+a sessions directory, cleans temporary files or starts a model. No transcript,
+spec body, answers, assessment text or internal paths are returned. Malformed,
+future-version, misplaced or escaping records are omitted and counted in
+`unavailableSessions`. Labs without a contained spec, symlinked lab entries,
+and escaping sessions directories are omitted. Other I/O faults fail safely
+with 503 rather than pretending the catalog is empty.
+
 ## Commands and failures
 
-The generated [contract](../../contract/openapi.json) defines create, open, command, abort, and event routes. Fastify validates structural inputs without coercion or field removal. The adapter validates branded identifiers before forwarding commands to `Session.submit`.
+The generated [contract](../../contract/openapi.json) defines catalog, create, open, command, abort, and event routes. Fastify validates structural inputs without coercion or field removal. The adapter validates branded identifiers before forwarding commands to `Session.submit`.
 
 A 202 command response is the saved receipt, not proof of model completion. Exact retries return the same receipt. Reused identifiers with changed payloads return 409. Opening a session and reconnecting never start a model. Interrupted accepted input needs an explicit Continue command.
 

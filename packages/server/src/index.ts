@@ -11,6 +11,7 @@ export async function serve(input: {
   readonly sessions: Sessions;
   readonly bearerToken: string;
   readonly port?: number;
+  readonly mechanics?: "choice" | "recall";
 }): Promise<Server> {
   const app = await createServer(input);
   try {

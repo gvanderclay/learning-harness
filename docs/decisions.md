@@ -87,7 +87,7 @@ Made while building tickets 01–08 and checked against `packages/` on 2026-11-0
 - **Crash points.** The design's crash table (expected reload state before acceptance, mid-stream, after a question call, after `probe_done` before and after its result, during the handoff marker) became tests, one case per row, in `packages/record/test/crash.test.ts`; the session's crash injection at each save point is in `packages/session/test/`. The route and status table is `contract/openapi.json`, with a server test per route.
 - **HTTP errors.** Record failures reach the server only through `SessionAccessError`, so `server` imports only `session` and `contract`. Known storage faults return 503, unexpected bugs 500, with sanitized messages. `/health` returns 503 until ready, and the public `serve` requires an already-started session manager (`packages/server/src/app.ts`).
 - **Shutdown order.** `Sessions.close()` aborts the shutdown signal so no new work starts, aborts every session (ending feeds and runs), then closes the store. A command already being saved may still return a durable "accepted" receipt during close; it does not start a run, and reopening requires Continue.
-- **Model requests.** The backend environment is limited to `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ` and `OPENCODE_API_KEY`, and `cacheRetention` is set explicitly to `"short"` (`packages/models/src/index.ts`). Version 1 supports OpenCode Go and app-owned ChatGPT OAuth sign-in (`just login`).
+- **Model requests (corrected during probe step 3).** `packages/models/src/index.ts` defines an allow-list of `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ` and `OPENCODE_API_KEY`, and explicitly sets `cacheRetention` to `"short"`. The earlier wording incorrectly claimed the launch environment was already limited: the in-process faux launcher did not apply that helper. `just app-live` now applies it at an actual child-process boundary (§8); the faux launcher remains in-process. Version 1 supports OpenCode Go and app-owned ChatGPT OAuth sign-in (`just login`).
 - **One contract.** Version 1's contract is `contract/openapi.json`, with a drift check in `just check`. The spike's separately frozen contract and its drift check were retired with the spike frontend (§5).
 - **Rejected record designs:** LearnHarness's call/result-only record (would reverse the spec's explicit question entries and phase events); the spike's global question array with a mutable phase (every writer must keep call, card, answer and phase in sync); waking the teacher from `probe_done.execute` (can wake before the conclusion is saved); guarding `probe_done` in `beforeToolCall`, because Pi 1.4.0 prepares every call in a parallel batch before running any (`agent-loop.js` 417–456), so two conclusions in one batch could both succeed.
 - **Pi 1.4.0 behaviour to remember.** A `"length"`-stopped response fails all its tool calls, and `finishTurn` cannot override that. Cache-read tokens are reported per assistant message, so a turn's total is the sum over its requests (needed for the real probe's cache measurement).
@@ -119,3 +119,33 @@ Made while building tickets 01–08 and checked against `packages/` on 2026-11-0
 - Any candidate must pass this check before adoption: a Swift file with a deliberate error, checked right after opening, must not read as clean.
 
 **SourceKit findings, for any later LSP.** SourceKit-LSP (Swift 6.4.2) first pushes an empty diagnostics list about 1.8 s after a file opens: the build-settings request times out after 500 ms (`buildSettingsTimeout`), the server falls back to syntax-only diagnostics, and publishes them after a 1 s debounce (`swiftPublishDiagnosticsDebounceDuration`). Real errors follow only after SwiftPM finishes loading, about 7 s in. The observed timing matches upstream `swift-6.4.2-RELEASE` (`1c9871b3`); equivalence to Xcode's binary and the precise fallback call path were not established. Pushed diagnostics carry no version and no fallback marker, so an early `[]` cannot be told from a clean file. SourceKit's supported route to complete diagnostics is pull diagnostics with `workspace/diagnostic/refresh`, which requires the client to declare `textDocument.diagnostic.dynamicRegistration` and `workspace.diagnostics.refreshSupport`; a first pull can still return the fallback `[]` until the refresh arrives. Pull/refresh is source-supported but was not runtime-verified here. In `app/Package`, IDE snapshots also repeatedly showed cross-file "Cannot find type" and "No such module 'Testing'" while the build passed.
+
+
+## 8. Real probe launcher and catalog (2026-11-05, probe-plan step 3)
+
+**Decision.** Keep `just app` as the faux demonstration. `just app-live` owns a
+minimal forked Node backend and directly spawns the existing app executable.
+The backend receives the existing environment allow-list only; labs, model,
+mechanic, credential-file path and bearer token are explicit IPC configuration.
+Do not use environment filtering solely inside the auth context: Pi may still
+read `process.env`. No tokens in argv or logs. The app-owned credential format
+and refresh mechanism are unchanged.
+
+**Catalog boundary.** Server delegates to session, which projects a read-only
+record-store discovery result into names, Goal paragraphs and session metadata.
+Use the existing decoder and contained paths, not a second record parser.
+Browsing does not repair, clean or rewrite records. Invalid/unsupported records
+are counted and omitted; unsafe labs are omitted. Resume order uses saved time,
+then deterministic ties, not file mtime or an invented last-opened preference.
+Launcher mechanics are advisory response config; explicit session mechanics
+remain compatible. No launch-time session creation or tutor turn.
+
+**Scope/evidence.** No Swift or teaching changes. Offline tests exercise the
+actual process boundary, fake app exit/failure/cancellation, SIGINT/SIGTERM,
+timeout/backend death, authenticated discovery, persisted IDs after restart,
+redaction and symlink escapes. macOS may add its own runtime environment
+metadata (observed `__CF_USER_TEXT_ENCODING`); tests check allowed values and
+the absence of injected provider/cache/Node/secret sentinels rather than
+claiming the OS cannot introduce a variable. No real app launch, live request
+or real course/credential access was performed for this step. Starting and
+resuming UI remains step 5.

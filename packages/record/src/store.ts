@@ -24,7 +24,9 @@ import {
   type RecordStore,
   type RecordView,
   type RepairReport,
+  type SavedSessionSummary,
   type SessionId,
+  type StoredLab,
 } from "./index.ts";
 import { receiptFor, reduce } from "./reduce.ts";
 import { noRepair, repair } from "./repair.ts";
@@ -242,6 +244,10 @@ class Store implements RecordStore {
     return this.#serial(() => this.#open(id));
   }
 
+  list(): Promise<readonly StoredLab[]> {
+    return this.#serial(() => this.#list());
+  }
+
   close(): Promise<void> {
     this.#closed ??= this.#release();
     return this.#closed;
@@ -287,7 +293,11 @@ class Store implements RecordStore {
       throw new Error("createId must not be empty.");
     }
     const id = sessionIdFor(input.lab, input.createId);
-    const path = join(await this.#sessionsDirectory(input.lab), `${id}.json`);
+    const directory = await this.#sessionsDirectory(input.lab);
+    if (!directory) {
+      throw new Error("The sessions directory was not created.");
+    }
+    const path = join(directory, `${id}.json`);
     const live = this.#live(id);
     if (live) {
       assertSameCreation(live.view(), input);
@@ -321,20 +331,28 @@ class Store implements RecordStore {
     if (live) {
       return { record: live, repair: noRepair };
     }
-    const path = await this.#find(id);
-    if (!path) {
+    const found = await this.#find(id);
+    if (!found) {
       return null;
     }
+    const { path, lab } = found;
     await removeStaleTemps(path);
     const file = await readRecord(path);
     if (!file) {
       return null;
     }
+    if (
+      file.id !== id ||
+      file.lab !== lab ||
+      sessionIdFor(lab, file.createId) !== id
+    ) {
+      throw new RecordFileError("The session record does not match its path.");
+    }
     const { handle, report } = await this.#adopt(id, path, file);
     return { record: handle, repair: report };
   }
 
-  async #sessionsDirectory(lab: string): Promise<string> {
+  async #labDirectory(lab: string): Promise<string> {
     if (!labNamePattern.test(lab)) {
       throw new RecordAccessError(
         "invalid-lab",
@@ -358,11 +376,33 @@ class Store implements RecordStore {
         `Lab ${lab} resolves outside the labs directory.`
       );
     }
+    return realLab;
+  }
+
+  async #sessionsDirectory(
+    lab: string,
+    create = true
+  ): Promise<string | undefined> {
+    const realLab = await this.#labDirectory(lab);
     const sessions = join(realLab, "sessions");
-    if ((await mkdir(sessions, { recursive: true })) !== undefined) {
+    if (create && (await mkdir(sessions, { recursive: true })) !== undefined) {
       await syncDirectory(realLab);
     }
-    const realSessions = await realpath(sessions);
+    const realSessions = await realpath(sessions).catch((error: unknown) => {
+      if (!create && isErrno(error, "ENOENT")) {
+        return;
+      }
+      if (isErrno(error, "ELOOP")) {
+        throw new RecordAccessError(
+          "invalid-lab",
+          "The sessions directory contains a symlink loop."
+        );
+      }
+      throw error;
+    });
+    if (!realSessions) {
+      return undefined;
+    }
     if (!contains(realLab, realSessions)) {
       throw new RecordAccessError(
         "invalid-lab",
@@ -372,19 +412,141 @@ class Store implements RecordStore {
     return realSessions;
   }
 
-  async #find(id: SessionId): Promise<string | undefined> {
-    const labs = await readdir(this.#root, { withFileTypes: true });
-    const candidates = labs
+  async #labs(): Promise<string[]> {
+    return (await readdir(this.#root, { withFileTypes: true }))
       .filter((lab) => lab.isDirectory() && labNamePattern.test(lab.name))
-      .map((lab) => join(this.#root, lab.name, "sessions", `${id}.json`));
-    const found = await Promise.all(
-      candidates.map(async (candidate) => {
-        const entry = await stat(candidate).catch(noop);
-        return entry?.isFile() ? await realpath(candidate) : undefined;
-      })
+      .map((lab) => lab.name)
+      .sort();
+  }
+
+  static async #recordPath(
+    directory: string,
+    name: string
+  ): Promise<string | undefined> {
+    const candidate = join(directory, name);
+    const entry = await stat(candidate).catch((error: unknown) => {
+      if (isErrno(error, "ENOENT") || isErrno(error, "ELOOP")) {
+        return;
+      }
+      throw error;
+    });
+    if (!entry?.isFile()) {
+      return undefined;
+    }
+    const path = await realpath(candidate);
+    return contains(directory, path) ? path : undefined;
+  }
+
+  async #find(
+    id: SessionId
+  ): Promise<{ path: string; lab: string } | undefined> {
+    for (const lab of await this.#labs()) {
+      // biome-ignore lint/performance/noAwaitInLoops: deterministic discovery with contained paths.
+      const directory = await this.#sessionsDirectory(lab, false).catch(
+        (error: unknown) => {
+          if (error instanceof RecordAccessError || isErrno(error, "ENOENT")) {
+            return;
+          }
+          throw error;
+        }
+      );
+      if (!directory) {
+        continue;
+      }
+      const path = await Store.#recordPath(directory, `${id}.json`);
+      if (path) {
+        return { lab, path };
+      }
+    }
+    return undefined;
+  }
+
+  static async #summary(
+    directory: string,
+    lab: string,
+    name: string
+  ): Promise<SavedSessionSummary | undefined> {
+    const id = name.slice(0, -5);
+    if (!isSessionId(id)) {
+      return undefined;
+    }
+    try {
+      const path = await Store.#recordPath(directory, name);
+      const file = path ? await readRecord(path) : undefined;
+      if (
+        !file ||
+        file.id !== id ||
+        file.lab !== lab ||
+        sessionIdFor(lab, file.createId) !== id
+      ) {
+        return undefined;
+      }
+      return {
+        createdAt: file.createdAt,
+        id,
+        mechanics: file.mechanics,
+        phase: toView(file).phaseEvents.length > 0 ? "plan" : "probe",
+        revision: file.revision,
+        updatedAt: file.updatedAt,
+      };
+    } catch (error) {
+      if (error instanceof RecordFileError || isErrno(error, "ENOENT")) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  async #listedLab(id: string): Promise<StoredLab | undefined> {
+    try {
+      const labDirectory = await this.#labDirectory(id);
+      const specPath = await Store.#recordPath(labDirectory, "spec.md");
+      if (!specPath) {
+        return undefined;
+      }
+      const spec = await readFile(specPath, "utf8");
+      const directory = await this.#sessionsDirectory(id, false);
+      const names = directory
+        ? (await readdir(directory)).filter((name) => name.endsWith(".json"))
+        : [];
+      const summaries = directory
+        ? await Promise.all(
+            names.map((name) => Store.#summary(directory, id, name))
+          )
+        : [];
+      const sessions = summaries
+        .filter((item): item is SavedSessionSummary => item !== undefined)
+        .sort(
+          (a, b) =>
+            b.updatedAt - a.updatedAt ||
+            b.createdAt - a.createdAt ||
+            a.id.localeCompare(b.id)
+        );
+      return {
+        id,
+        sessions,
+        spec,
+        unavailableSessions: names.length - sessions.length,
+      };
+    } catch (error) {
+      if (error instanceof RecordAccessError || isErrno(error, "ENOENT")) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  async #list(): Promise<readonly StoredLab[]> {
+    const labs = await Promise.all(
+      (await this.#labs()).map((id) => this.#listedLab(id))
     );
-    const path = found.find((real) => real !== undefined);
-    return path && contains(this.#root, path) ? path : undefined;
+    return labs
+      .filter((lab): lab is StoredLab => lab !== undefined)
+      .sort(
+        (a, b) =>
+          (b.sessions[0]?.updatedAt ?? 0) - (a.sessions[0]?.updatedAt ?? 0) ||
+          a.id.localeCompare(b.id)
+      );
   }
 }
 

@@ -60,6 +60,11 @@ app-integration: app-resources
 app: app-build
     mise exec -- node scripts/faux-app.ts
 
+# Real ChatGPT; no session or tutor turn is started by the launcher.
+[positional-arguments]
+app-live *args: app-build
+    mise exec -- node scripts/live-app.ts "$@"
+
 # Open a prepared faux question without the development popover (Debug only).
 app-preview state="question": app-build
     mise exec -- node scripts/faux-app.ts --preview {{state}}

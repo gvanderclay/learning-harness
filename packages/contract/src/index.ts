@@ -207,6 +207,42 @@ export const SnapshotSchema = named(
   )
 );
 
+const MechanicsSchema = Type.Union([
+  Type.Literal("choice"),
+  Type.Literal("recall"),
+]);
+export const SavedSessionSchema = named(
+  Type.Object(
+    {
+      createdAt: Type.Number(),
+      id: Id,
+      mechanics: MechanicsSchema,
+      phase: Type.Union([Type.Literal("probe"), Type.Literal("plan")]),
+      revision: Type.Integer({ minimum: 0 }),
+      updatedAt: Type.Number(),
+    },
+    { $id: "SavedSession" }
+  )
+);
+export const LabsSchema = named(
+  Type.Object(
+    {
+      config: Type.Object({ mechanics: MechanicsSchema }),
+      labs: Type.Array(
+        Type.Object({
+          goal: Type.String(),
+          id: Type.String(),
+          name: Type.String(),
+          sessions: Type.Array(ref(SavedSessionSchema)),
+          unavailableSessions: Type.Integer({ minimum: 0 }),
+        })
+      ),
+    },
+    { $id: "Labs" }
+  )
+);
+export type LabsWire = Static<typeof LabsSchema>;
+
 export const CreateSchema = named(
   Type.Object(
     {

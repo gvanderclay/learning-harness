@@ -220,6 +220,21 @@ export interface RecordHandle {
   ) => CommandReceipt | "id-reused" | null;
   view: () => RecordView;
 }
+export interface SavedSessionSummary {
+  readonly createdAt: number;
+  readonly id: SessionId;
+  readonly mechanics: Mechanics;
+  readonly phase: "probe" | "plan";
+  readonly revision: number;
+  readonly updatedAt: number;
+}
+export interface StoredLab {
+  readonly id: string;
+  readonly sessions: readonly SavedSessionSummary[];
+  readonly spec: string;
+  /** Unreadable, unsupported or unsafe records are omitted, not repaired. */
+  readonly unavailableSessions: number;
+}
 export interface RecordStore {
   close: () => Promise<void>;
   create: (input: {
@@ -228,6 +243,7 @@ export interface RecordStore {
     readonly createId: string;
     readonly initialMaterial: () => Promise<string>;
   }) => Promise<RecordHandle>;
+  list: () => Promise<readonly StoredLab[]>;
   open: (id: SessionId) => Promise<{
     readonly record: RecordHandle;
     readonly repair: RepairReport;

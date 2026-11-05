@@ -9,6 +9,39 @@ just app
 
 The launcher creates a lab under `.scratch/tmp/swift-faux-*`, binds the backend to loopback, and passes a fresh bearer token to the app without logging it. Quitting the app stops the backend. The launcher does not contact a provider or modify the course repo.
 
+## Live backend (probe plan step 3)
+
+After `just login`, `just app-live` builds the existing app and starts a separate
+ChatGPT backend process. Defaults: labs at `~/workspace/legacy-labs`,
+model `gpt-6-luna`, multiple-choice questions.
+
+```sh
+just app-live --labs "$HOME/workspace/legacy-labs" --model gpt-6-luna --mechanics recall
+```
+
+Paths containing spaces are supported. `--mechanics` accepts `choice` or
+`recall`. `LH_CREDENTIALS_FILE`, when set, is resolved by the launcher and
+passed as explicit configuration; it is not inherited by the backend. Other
+ambient `LH_*` model/provider settings do not configure this launcher.
+
+The child starts with `allowedEnvironment` from `packages/models`, not the
+shell's provider, cache, proxy, debug or Node settings. Configuration and the
+fresh bearer token travel over private IPC, not arguments or logs. The app
+receives `LH_BASE_URL` and `LH_TOKEN`; faux-preview auto-open flags are cleared.
+App exit, launch failure, SIGINT and SIGTERM stop the backend and release its
+store lease. A stuck child gets a bounded shutdown followed by SIGKILL.
+Quit the app (Command-Q), rather than only closing its window.
+
+This command **does not create a session or start a tutor**. The authenticated
+`GET /v1/labs` endpoint supplies the later starting/resuming UI with lab names,
+Goal paragraphs, saved session IDs/metadata and the selected mechanic. This
+step changes no Swift UI: the existing development controls remain, and the
+approved lab chooser/Start probe/Resume flow is still probe-plan step 5.
+The live app and provider behavior have not been exercised in this step;
+offline tests use a fake app executable and faux model runtime.
+
+## Faux record reuse
+
 To reopen records across launches, create a directory inside this checkout's `.scratch/tmp` and set `LH_FAUX_LABS` to its absolute path. The launcher refuses paths outside that directory.
 
 ```sh

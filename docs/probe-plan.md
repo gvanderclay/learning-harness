@@ -21,10 +21,10 @@ The first milestone in `PRODUCT.md`. The owner approves this plan before any cod
    - Give a plain error when port 1455 is busy.
    - Give a safe way to clear a stale lock after a crash. Today a crashed process leaves a lock that blocks a new login.
 2. **One live request check.** Version 1 provides `just check-live`, which prints a small summary without writing a log. The rest of the spike was deleted under the conditions in `docs/decisions.md` §5.
-3. **Real launcher and lab list.**
+3. **Real launcher and lab list.** Implemented as `just app-live` and authenticated `GET /v1/labs` (offline-tested; UI consumption is step 5). Defaults: `~/workspace/legacy-labs`, `gpt-6-luna`, `choice`. Override with `--labs`, `--model`, `--mechanics`.
    - One command starts the backend with ChatGPT and opens the app.
    - The labs directory, the model and the question style are settings on that command.
-   - The backend's environment is actually limited to the allowed variables, as `docs/spec.md` §6/§10 require. Today that list exists but nothing uses it.
+   - The backend's environment is actually limited at a child-process boundary using the allowed variables, as `docs/spec.md` §6/§10 require. The faux launcher remains in-process.
    - An endpoint lists each lab's name and goal, plus its sessions, so the app can resume one.
 4. **Honest prompts.** These changes are recorded as deviations in `docs/spec.md` §11, and the upstream copy stays as provenance:
    - Reword the lines saying the tutor can search and read your files.

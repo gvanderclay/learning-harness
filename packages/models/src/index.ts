@@ -14,6 +14,10 @@ import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 import { CredentialFileStore } from "./credentials.ts";
 
+// biome-ignore lint/performance/noBarrelFile: public models boundary; callers must not import private credential modules.
+export { CredentialFileStore } from "./credentials.ts";
+export { loginErrorMessage } from "./login-error.ts";
+
 export interface ModelRuntime {
   readonly model: Model<Api>;
   readonly stream: StreamFn;

@@ -7,7 +7,7 @@ import {
   type BeforeToolCallResult,
 } from "@earendil-works/pi-agent-core";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
-import type { StreamEvent } from "@learning-harness/contract";
+import type { LabsWire, StreamEvent } from "@learning-harness/contract";
 import type { ModelRuntime } from "@learning-harness/models";
 import {
   loadProbePrompt,
@@ -43,7 +43,7 @@ import {
   questionWire,
   snapshot,
 } from "./history.ts";
-import { labMaterial } from "./material.ts";
+import { labIntroduction, labMaterial } from "./material.ts";
 import {
   agentMessages,
   preparePersistedRequest,
@@ -648,6 +648,19 @@ export class Sessions {
       prompt,
       store,
     });
+  }
+
+  async list(): Promise<LabsWire["labs"]> {
+    this.#assertOpen();
+    try {
+      return (await this.#store.list()).map(({ spec, ...lab }) => ({
+        ...lab,
+        ...labIntroduction(spec, lab.id),
+        sessions: [...lab.sessions],
+      }));
+    } catch (error) {
+      throw sessionAccessError(error);
+    }
   }
 
   async create(input: {

@@ -652,6 +652,133 @@
           }
         }
       },
+      "SavedSession": {
+        "type": "object",
+        "required": [
+          "createdAt",
+          "id",
+          "mechanics",
+          "phase",
+          "revision",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "mechanics": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "recall"
+                ]
+              }
+            ]
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "probe"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "plan"
+                ]
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        }
+      },
+      "Labs": {
+        "type": "object",
+        "required": [
+          "config",
+          "labs"
+        ],
+        "properties": {
+          "config": {
+            "type": "object",
+            "required": [
+              "mechanics"
+            ],
+            "properties": {
+              "mechanics": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "choice"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "recall"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "labs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "goal",
+                "id",
+                "name",
+                "sessions",
+                "unavailableSessions"
+              ],
+              "properties": {
+                "goal": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "sessions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SavedSession"
+                  }
+                },
+                "unavailableSessions": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      },
       "CreateSession": {
         "type": "object",
         "required": [
@@ -1231,6 +1358,93 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/labs": {
+      "get": {
+        "operationId": "listLabs",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Labs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
