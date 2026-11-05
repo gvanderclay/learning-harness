@@ -4,7 +4,7 @@ Project-scoped companion to the installed Impeccable skill, not a fork or CLI pa
 
 ## Authority and existing decisions
 
-- Approved product goals and task scope govern what is built. Read `../PRODUCT.md`, `experience-map.md`, `decisions.md` §3 and, for the probe, `design/probe/README.md`. Reuse confirmed decisions instead of repeating the product interview.
+- Approved product goals and task scope govern what is built. Read `../PRODUCT.md` (product intent), `experience-map.md` (approved flow), `decisions.md` §1–3 (renderer, scrolling and layout constraints), `../app/README.md` (behaviour to preserve, previews and hands-on checks) and, for the probe, `design/probe/README.md` (approved mockups). Reuse confirmed decisions instead of repeating the product interview.
 - Current Apple macOS documentation and the installed SDK govern native API behavior, controls and platform conventions. Use Impeccable's general design advice within those constraints, not as an override of native behavior.
 - LearnHarness remains the teaching-method reference under `spec.md` §2. Design guidance does not authorize changing questions, grading, phases or persistence.
 - Apple Notes is the approved primary visual reference. Preserve the focused central reading column, comfortable lesson typography and bounded shortcut scope. Do not introduce a mandatory sidebar, mobile touch-target sizing, 13-point lesson prose, or a shortcut for every action merely to satisfy a generic checklist.
