@@ -26,6 +26,6 @@ Frames contain an `event` line, one JSON `data` line, and a blank line. Idle str
 
 ## Contract generation
 
-`just contract` regenerates the v1 document. `just check` checks byte-for-byte drift for both v1 and spike contracts. The old Swift spike uses `spike/contract/openapi.json` through its own symlink. `just spike-contract` regenerates that independent document until ticket10 retires it.
+`just contract` regenerates the v1 document. `just check` checks it for byte-for-byte drift.
 
 Tests use real session managers and Pi 1.4.0's faux provider. The faux API used by the fixtures is defined in `@earendil-works/pi-ai/dist/providers/faux.d.ts` and `faux.js`, both read in full during implementation. No live provider requests are part of these tests.

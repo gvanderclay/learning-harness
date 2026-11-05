@@ -73,7 +73,7 @@ export async function buildServer(
     }
   });
 
-  // Readiness probe for `just spike-app`: 200 only from this server with this launch's token.
+  // Readiness probe: 200 only from this server with this launch's token.
   app.get(
     "/health",
     {

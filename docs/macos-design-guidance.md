@@ -11,7 +11,7 @@ Project-scoped companion to the installed Impeccable skill, not a fork or CLI pa
 
 ## Platform and tool boundaries
 
-Keep `macos` as the truthful platform in PRODUCT.md. Target the current `app/`, not `spike/app/`. Do not relabel the app as web, iOS or adaptive to satisfy a tool's platform vocabulary.
+Keep `macos` as the truthful platform in PRODUCT.md. Target `app/`. Do not relabel the app as web, iOS or adaptive to satisfy a tool's platform vocabulary.
 
 Impeccable 4.8.0's `reference/init.md` omits macOS from its platform values. Research checkout `5af4319` also routes unrecognized platforms as web in `crates/context/src/context_cli.rs`; exact parity with the installed binary was not established. This companion guides the agent around that limitation; it does not repair CLI detection. Treat context output as discovery information, not proof that its platform-specific instructions fit this app.
 
