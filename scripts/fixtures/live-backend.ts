@@ -8,6 +8,7 @@ runBackend(async (config) => {
     JSON.stringify({
       argv: process.argv,
       environment: process.env,
+      execArgv: process.execArgv,
       mechanics: config.mechanics,
       modelId: config.modelId,
       pid: process.pid,

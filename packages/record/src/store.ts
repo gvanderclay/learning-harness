@@ -151,6 +151,20 @@ async function readRecord(path: string): Promise<SessionFileV1 | undefined> {
   return decodeFile(value);
 }
 
+function assertRecordIdentity(
+  file: SessionFileV1,
+  id: SessionId,
+  lab: string
+): void {
+  if (
+    file.id !== id ||
+    file.lab !== lab ||
+    sessionIdFor(lab, file.createId) !== id
+  ) {
+    throw new RecordFileError("The session record does not match its path.");
+  }
+}
+
 function assertSameCreation(
   existing: Pick<SessionFileV1, "lab" | "mechanics">,
   input: Parameters<RecordStore["create"]>[0]
@@ -306,6 +320,7 @@ class Store implements RecordStore {
     await removeStaleTemps(path);
     const existing = await readRecord(path);
     if (existing) {
+      assertRecordIdentity(existing, id, input.lab);
       assertSameCreation(existing, input);
       return (await this.#adopt(id, path, existing)).handle;
     }
@@ -335,19 +350,8 @@ class Store implements RecordStore {
     if (!found) {
       return null;
     }
-    const { path, lab } = found;
+    const { path, file } = found;
     await removeStaleTemps(path);
-    const file = await readRecord(path);
-    if (!file) {
-      return null;
-    }
-    if (
-      file.id !== id ||
-      file.lab !== lab ||
-      sessionIdFor(lab, file.createId) !== id
-    ) {
-      throw new RecordFileError("The session record does not match its path.");
-    }
     const { handle, report } = await this.#adopt(id, path, file);
     return { record: handle, repair: report };
   }
@@ -385,8 +389,19 @@ class Store implements RecordStore {
   ): Promise<string | undefined> {
     const realLab = await this.#labDirectory(lab);
     const sessions = join(realLab, "sessions");
-    if (create && (await mkdir(sessions, { recursive: true })) !== undefined) {
-      await syncDirectory(realLab);
+    if (create) {
+      const made = await mkdir(sessions, { recursive: true }).catch(
+        (error: unknown) => {
+          // An existing file or file symlink is classified by the same layout check as discovery.
+          if (isErrno(error, "EEXIST")) {
+            return;
+          }
+          throw error;
+        }
+      );
+      if (made !== undefined) {
+        await syncDirectory(realLab);
+      }
     }
     const realSessions = await realpath(sessions).catch((error: unknown) => {
       if (!create && isErrno(error, "ENOENT")) {
@@ -407,6 +422,12 @@ class Store implements RecordStore {
       throw new RecordAccessError(
         "invalid-lab",
         `Sessions of lab ${lab} resolve outside the lab.`
+      );
+    }
+    if (!(await stat(realSessions)).isDirectory()) {
+      throw new RecordAccessError(
+        "invalid-lab",
+        `Sessions of lab ${lab} are not a directory.`
       );
     }
     return realSessions;
@@ -437,26 +458,51 @@ class Store implements RecordStore {
     return contains(directory, path) ? path : undefined;
   }
 
+  async #locateRecord(
+    lab: string,
+    id: SessionId
+  ): Promise<{ path: string; file: SessionFileV1 } | undefined> {
+    const directory = await this.#sessionsDirectory(lab, false).catch(
+      (error: unknown) => {
+        if (error instanceof RecordAccessError || isErrno(error, "ENOENT")) {
+          return;
+        }
+        throw error;
+      }
+    );
+    if (!directory) {
+      return undefined;
+    }
+    const path = await Store.#recordPath(directory, `${id}.json`);
+    const file = path ? await readRecord(path) : undefined;
+    if (!(path && file)) {
+      return undefined;
+    }
+    assertRecordIdentity(file, id, lab);
+    return { file, path };
+  }
+
   async #find(
     id: SessionId
-  ): Promise<{ path: string; lab: string } | undefined> {
+  ): Promise<{ path: string; file: SessionFileV1 } | undefined> {
+    let failure: RecordFileError | undefined;
     for (const lab of await this.#labs()) {
-      // biome-ignore lint/performance/noAwaitInLoops: deterministic discovery with contained paths.
-      const directory = await this.#sessionsDirectory(lab, false).catch(
-        (error: unknown) => {
-          if (error instanceof RecordAccessError || isErrno(error, "ENOENT")) {
-            return;
-          }
+      try {
+        // biome-ignore lint/performance/noAwaitInLoops: a misplaced/corrupt candidate must not shadow its valid owner in a later lab.
+        const found = await this.#locateRecord(lab, id);
+        if (found) {
+          return found;
+        }
+      } catch (error) {
+        if (!(error instanceof RecordFileError)) {
           throw error;
         }
-      );
-      if (!directory) {
-        continue;
+        failure ??= error;
       }
-      const path = await Store.#recordPath(directory, `${id}.json`);
-      if (path) {
-        return { lab, path };
-      }
+    }
+    // Keep the original typed record error if candidates exist but none is a valid owner.
+    if (failure) {
+      throw failure;
     }
     return undefined;
   }
@@ -473,14 +519,10 @@ class Store implements RecordStore {
     try {
       const path = await Store.#recordPath(directory, name);
       const file = path ? await readRecord(path) : undefined;
-      if (
-        !file ||
-        file.id !== id ||
-        file.lab !== lab ||
-        sessionIdFor(lab, file.createId) !== id
-      ) {
+      if (!file) {
         return undefined;
       }
+      assertRecordIdentity(file, id, lab);
       return {
         createdAt: file.createdAt,
         id,

@@ -130,6 +130,7 @@ test("actual backend child is isolated, receives IPC config, authenticates app a
     assert.equal(child.environment[key], undefined, key);
   }
   assert.ok(!JSON.stringify(child.argv).includes(f.config.token));
+  assert.deepEqual(child.execArgv, []);
   assert.equal(child.modelId, "explicit-model");
   assert.equal(child.mechanics, "recall");
   assert.equal(app.labs.config.mechanics, "recall");
@@ -242,6 +243,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     const child = spawn(
       process.execPath,
       [
+        "--no-warnings",
         join(import.meta.dirname, "fixtures/live-command.ts"),
         "--labs",
         f.config.labsDirectory,
@@ -269,6 +271,11 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       await readFile(f.config.credentialsFile, "utf8")
     );
     const app = JSON.parse(await readFile(f.output, "utf8"));
+    assert.deepEqual(
+      backend.execArgv,
+      [],
+      "launcher execution flags must not reach the backend"
+    );
     assert.throws(() => process.kill(backend.pid, 0), noSuchProcess);
     assert.throws(() => process.kill(app.pid, 0), noSuchProcess);
   });

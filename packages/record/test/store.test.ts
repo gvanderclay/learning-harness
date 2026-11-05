@@ -284,6 +284,33 @@ describe("create and open", () => {
     });
   }
 
+  for (const field of ["id", "lab", "createId"] as const) {
+    it(
+      "creation retries refuse mismatched saved " +
+        field +
+        " without adopting or rewriting the record",
+      async () => {
+        const { labs, store } = await fresh();
+        const { id } = (await createRecord(store)).view();
+        await store.close();
+        const path = sessionPath(labs, id);
+        const original = JSON.parse(await readFile(path, "utf8"));
+        const text = JSON.stringify({
+          ...original,
+          [field]: field === "id" ? "0".repeat(32) : "other",
+        });
+        await writeFile(path, text);
+        const next = await openStore(labs);
+        stores.push(next);
+        const corrupt = (error: unknown) =>
+          error instanceof RecordFileError && error.reason === "corrupt-record";
+        await assert.rejects(createRecord(next), corrupt);
+        await assert.rejects(next.open(id), corrupt);
+        assert.equal(await readFile(path, "utf8"), text);
+      }
+    );
+  }
+
   it("the sessions folder is made inside the lab on first use", async () => {
     const { labs, store } = await fresh();
     await mkdir(join(labs, "second-lab"));
