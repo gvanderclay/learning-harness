@@ -17,9 +17,10 @@ Working plan for the tasks agreed on 2026-11-05. Update it as each task finishes
 | lefthook 2.2.2 pre-commit hook: Biome check and SwiftFormat lint on staged files in the paths `just check` gates; check-only; approved through pnpm's `allowBuilds` so `pnpm install` installs it | `7f4cfab` |
 | Steering: the owner added the research-first rule to the global `~/.pi/agent/AGENTS.md` ("Finding things out", "Fixing problems"); `.pi/skills/agent-desktop/` covers background-only checks of the running app, the version-matched guides, this app's known limits and descriptive screenshot names | `a6e0f2d` |
 | `DESIGN.md` from the accepted native code via Impeccable `document` (scan mode, no browser sidecar since the controls are native); added to the UI reading list | `6a3f9f6` |
+| Pi Agent IDE removed: its node-pty 1.1.0 leaked one pty per command until macOS ran out; no editor or LSP extension now (`docs/decisions.md` §7) | `349b173` |
+| Intermittent offscreen scroll test: a test scroll racing SwiftUI's queued re-application of a programmatic scroll; tests now drain the main queue first (`OffscreenReadingHost.scrollNatively`), with a regression test that fails without it | `fec4ec1` |
 
 ## To do, in order
 
-1. **Fix the intermittent offscreen scroll test.** `OffscreenReadingTests.growthAboveUnchangedPassagePreservesItsViewportPosition` fails about 1 run in 7: after the test scrolls the reader to offset 1000, the reader returns to the bottom (5061) with no content-size change. Unknown whether the test navigates before the initial bottom-follow settles, or the app has a rarer form of the stale-bottom bug. Diagnose with `LH_SCROLL_TRACE` on failing runs and read the cause before changing code; add a deterministic regression test that fails first. Do not retry or loosen the test to hide it.
-2. **Plan the real ChatGPT probe milestone** (`PRODUCT.md`): selected lab, real probe, saved read-only assessment. Port ChatGPT sign-in and the redacted live-request check from `spike/backend` and `spike/check-a2`; once version 1 has both, delete the rest of `spike/` (`docs/decisions.md` §5).
-3. **Delete this file.**
+1. **Plan the real ChatGPT probe milestone** (`PRODUCT.md`): selected lab, real probe, saved read-only assessment. Port ChatGPT sign-in and the redacted live-request check from `spike/backend` and `spike/check-a2`; once version 1 has both, delete the rest of `spike/` (`docs/decisions.md` §5).
+2. **Delete this file.**
