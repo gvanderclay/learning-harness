@@ -213,7 +213,7 @@ Each session is one JSON file in the lab's folder, `<lab>/sessions/<session-id>.
 
 ## 10. Frontend
 
-SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, mermaid, later interactive demos) renders in an embedded `WKWebView`. The app launches the bundled Node backend as a child process, passes it a per-launch token and an allow-listed environment, and stops it on quit. Reason: the app then owns exactly what the backend sees. The spike ran the backend from `just spike-app`, not from the app, so this launch path is untested. How the backend is bundled is not decided (§13).
+SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, mermaid, later interactive demos) renders in an embedded `WKWebView`: one web view for the whole conversation, with the open question's native controls below it (owner decision 2026-11-05; evidence in `single-webview-plan.md`). The app launches the bundled Node backend as a child process, passes it a per-launch token and an allow-listed environment, and stops it on quit. Reason: the app then owns exactly what the backend sees. The spike ran the backend from `just spike-app`, not from the app, so this launch path is untested. How the backend is bundled is not decided (§13).
 
 Tooling, kept for version 1 like §6.7:
 
