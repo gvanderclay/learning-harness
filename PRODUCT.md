@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Confirmed through the product discussion and explicit approval of the experience map. This records product intent, not a claim that every capability is implemented. See [the approved map](docs/experience-map.md) for the journey and [the first UI slice](docs/probe-ui-slice.md) before implementation.
+Confirmed through the product discussion and explicit approval of the experience map. This records product intent, not a claim that every capability is implemented. See [the approved map](docs/experience-map.md) for the journey and `docs/decisions.md` §3 for the accepted probe UI.
 
 ## Platform
 
@@ -44,19 +44,19 @@ The first acceptance milestone is a useful real ChatGPT probe, judged through th
 
 Planning, teaching, code assistance, research and measured-results discussion follow incrementally after the probe trial. Review, practice and drills are later destinations; their detailed interactions are not commitments yet.
 
-The probe interaction choices and Notes-grounded visual foundation are approved in `docs/experience-map.md`. The owner viewed and approved the unanswered-question, submitted-answer and completed-assessment mockups in macOS Preview. These establish layout direction, not exact native control styling. The bounded presentation slice is separately approved in `docs/probe-ui-slice.md`; implementation resumed with explicit owner approval; current verification and hands-on acceptance status are recorded in that slice plan. Session/record simplification is deferred until after a useful real probe; existing complexity has not been proved unnecessary.
+The probe interaction choices and Notes-grounded visual foundation are approved in `docs/experience-map.md`. The owner viewed and approved the unanswered-question, submitted-answer and completed-assessment mockups in macOS Preview. These establish layout direction, not exact native control styling. The presentation slice was built and accepted on 2026-11-05 (`docs/decisions.md` §3). Session/record simplification is deferred until after a useful real probe; existing complexity has not been proved unnecessary.
 
-Support light and dark appearances, following the macOS system setting without an app-specific theme picker initially. Use semantic system colors and materials across native views and embedded lesson rendering. Both appearances belong in the first UI slice’s acceptance checks. The approved mockups show light appearance only; dark appearance still needs rendered inspection.
+Support light and dark appearances, following the macOS system setting without an app-specific theme picker initially. Use semantic system colors and materials across native views and embedded lesson rendering. The owner accepted both appearances in the built app.
 
-The teaching method remains governed by `docs/spec.md` §2 and `docs/teaching-methodology.md`. The newer approved probe boundary differs from the older spec's requirement to write the starting point into the lab spec (§4.2, §5.2, §11). Those sections have not been updated by this context capture; align them explicitly before implementation rather than silently choosing the older behavior.
+The teaching method remains governed by `docs/spec.md` §2 and `docs/teaching-methodology.md`.
 
 ## Evidence on Hand
 
 - `app/README.md`: the current macOS tracer and its verification limits. `just app` runs a scripted faux demonstration, not a proven adaptive learning session.
 - `docs/spike-results.md`: completed spike evidence, including provider/transport experiments and their limits. It does not establish superior learning or cache preservation from a phase-prompt strategy.
-- `docs/spec.md`: architecture and intended teaching behavior; some scope/status wording predates the current implementation and the narrowed probe milestone.
+- `docs/spec.md`: architecture and intended teaching behavior.
 - `docs/teaching-methodology.md`: the teaching theory and lab adaptations, not independent evidence of learning outcomes.
-- No real version-1 learning session was independently run during the recent planning discussion. The existing appearance is evidence to inspect, not an approved design.
+- No real version-1 learning session has run yet.
 
 ## Product Principles
 

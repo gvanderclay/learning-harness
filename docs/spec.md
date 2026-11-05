@@ -1,6 +1,6 @@
 # learning-harness: spec
 
-Status: draft, written 2026-10-30 from a design session. Nothing is built yet.
+Status: written 2026-10-30 from a design session. The version 1 backend (`packages/`) and the probe presentation in `app/` are built and run against the faux provider; the next milestone is the real ChatGPT probe in `PRODUCT.md`. Settled decisions this spec does not state are in `decisions.md`.
 
 ## 1. Purpose
 
@@ -23,7 +23,7 @@ This repo will hold its own `teaching-methodology.md`, started from theirs, with
 
 ## 3. Scope
 
-**Version 1:** one lab session, end to end, on an existing lab spec: goal check → probe → plan → teach (with predict/check and confidence) → build steps → measured runs and their checks. Plus one background job type: research.
+**Version 1:** one lab session, end to end, on an existing lab spec: goal check → probe → plan → teach (with predict/check and confidence) → build steps → measured runs and their checks. Plus one background job type: research. It is built in milestones, each judged in hands-on use before the next is added. The first is the real probe (`PRODUCT.md`): the selected lab spec is supplied, the tutor probes, and the session ends at a saved, read-only starting-point assessment.
 
 **Later, in rough order:** debrief; live practice (below); drill (spaced, blind-graded review); spec writing for new labs; course catalog and re-check across labs; Claude subscription through the Claude Code CLI; knowledge graph; dictation; interactive demos.
 
@@ -55,7 +55,7 @@ Follow `src/agent/prompts/prober/10-probe-doctrine.md`:
 - Questions are graded: multiple choice with a confidence slider, or free recall (§7).
 - Conclude with `probe_done`: per strand, floor, ceiling, misconceptions, where to start.
 
-The result is written to the spec's `## Starting point` section (§5.2) so later sessions and labs can read it.
+The assessment is saved in the session record (§8) and shown read-only; the probe does not edit the lab spec. Later sessions and labs read earlier assessments from the session records.
 
 ### 4.3 Plan
 
@@ -95,7 +95,6 @@ The course repo's path is configurable. Today it is `~/workspace/legacy-labs`, w
 |---|---|---|
 | `<lab>/spec.md` Goal, Scope, Crux, Checks, Path | yes | course author |
 | `<lab>/spec.md` `## Who writes` | yes | course author; agent proposes changes at debrief |
-| `<lab>/spec.md` `## Starting point` | yes | agent, after the probe |
 | `<lab>/spec.md` `## Predictions`, `## Results`, `## Decisions` | yes | learner |
 | `<lab>/notes.md` | yes | agent, after learner approval (§4.7) |
 | `<lab>/sessions/<session-id>.json` | yes | app (§8) |
@@ -164,13 +163,13 @@ Later job types reuse this: the blind practice-problem checker (§11), the drill
 - Question tools have no server-side execution, as in LearnHarness (`makeQuestionStopper`): `finishTurn` ends the turn when the batch holds a question call and none of its question results is an error (invalid arguments return an error result and the model retries within the turn; LearnHarness `src/agent/teacher-agent.ts` `makeQuestionStopper`). A question tool runs only when the record saved a question entry for that call in its own assistant message; a call without one gets the record's input error, and the model retries within the turn (§11). `execute` returns a placeholder that is never saved; the record ends at the unanswered call plus its question entry. The frontend shows the question, and the answer arrives as the next request. A question pending when the app restarts is still pending after restart.
 - Repair on load (spike `recovery.ts`): skip calls in assistant messages that ended in `error` or `aborted`; match results to calls within the owning batch, never by a global id set; pose a question call with no entry again only if it is the record's last message, not a `"length"` stop, validates as execution would, and follows no saved conclusion; close every other hanging call with a persisted `isError: true` "interrupted" result (§11). A question asked after a saved conclusion never gets an entry, and repair closes it even in a file whose older code gave it one. Clean up stale `<id>.json.<pid>.tmp` files a kill during save leaves.
 - The record keeps a ticket for the running turn, so a load can tell an interrupted turn from a finished one. After a crash mid-turn, when the record ends at an answered question or at the learner's message, the app shows a "Continue" action that reruns the turn when the learner clicks it. Reason: an interrupted turn's tool side effects are unknown. A partly streamed reply is lost, since messages are saved at `message_end`.
-- On reconnect the app gets the earlier conversation back, not only the open question (§13).
+- On reconnect the app receives a full-history snapshot, then lifecycle state, then live events (`decisions.md` §4).
 - Two learner messages in a row need no merging; both providers accept them.
 - Compaction: Pi's cut-point logic from `pi-coding-agent`, with a teaching-oriented summary prompt, as LearnHarness does (`docs/compaction-accounting.md`).
 
 ### 6.7 Backend tooling
 
-Set up once at the repo root and kept for version 1. The spike's code is throwaway (§12); its tooling is not.
+Set up once at the repo root and kept for version 1. The spike's code is throwaway (`decisions.md` §5); its tooling is not.
 
 - **Node 24 LTS**, pinned in `mise.toml` and `engines`. The backend ships inside the app, so it runs on an LTS release.
 - **pnpm workspace.** Spike and version 1 packages (§6) share one workspace, so domain packages can be added without changing the repo's tooling.
@@ -180,7 +179,7 @@ Set up once at the repo root and kept for version 1. The spike's code is throwaw
 - **`node --test`**. Reason: built into Node; the faux provider covers offline tests.
 - **Biome alone**, extending Ultracite's Biome preset (installed as a package; no `ultracite init`), with the nursery rules `noFloatingPromises` and `noMisusedPromises` on. Reason: one tool, with a maintained rule set instead of our own; extending the preset directly avoids the extra setup and the agent and editor files `init` writes. A promise nobody awaits is how §8's "write before the model stream starts" fails without anyone noticing.
 - **The root `types.d.ts` placeholder is removed** once the first version 1 package exists.
-- **`just check` is the only gate**: format check, lint, typecheck, tests, the contract drift check, and the Swift checks (§10): `swift test`, `swiftformat --lint` and the app build, which catches app-target errors `swift test` never compiles. No git hooks. Reason: the agent runs it before every commit, and a hook adds a second path to keep in step. Lint and typecheck run on spike code, but their diagnostics do not fail the gate.
+- **`just check` is the only gate**: format check, lint, typecheck, tests, the contract drift check, and the Swift checks (§10): `swift test`, `swiftformat --lint` and the app build, which catches app-target errors `swift test` never compiles. Lint and typecheck run on spike code, but their diagnostics do not fail the gate.
 - **A committed OpenAPI contract** (`contract/openapi.json`), generated from the backend's TypeBox schemas, with a drift check in `just check` that fails when the committed file differs from a fresh generation. Reason: the Swift types are generated from this file (§9, §10), so a stale file would go unnoticed.
 
 ## 7. Questions and the learner's answers
@@ -213,7 +212,7 @@ Each session is one JSON file in the lab's folder, `<lab>/sessions/<session-id>.
 
 ## 10. Frontend
 
-SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, mermaid, later interactive demos) renders in an embedded `WKWebView`: one web view for the whole conversation, with the open question's native controls below it (owner decision 2026-11-05; evidence in `single-webview-plan.md`). The app launches the bundled Node backend as a child process, passes it a per-launch token and an allow-listed environment, and stops it on quit. Reason: the app then owns exactly what the backend sees. The spike ran the backend from `just spike-app`, not from the app, so this launch path is untested. How the backend is bundled is not decided (§13).
+SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, mermaid, later interactive demos) renders in an embedded `WKWebView`: one web view for the whole conversation, with the open question's native controls below it (owner decision 2026-11-05; `decisions.md` §1). The app launches the bundled Node backend as a child process, passes it a per-launch token and an allow-listed environment, and stops it on quit. Reason: the app then owns exactly what the backend sees. The spike and the current faux launchers start the backend themselves, not from the app, so this launch path is untested. How the backend is bundled is not decided (§13).
 
 Tooling, kept for version 1 like §6.7:
 
@@ -233,7 +232,7 @@ Tooling, kept for version 1 like §6.7:
 |---|---|
 | Lab phases: build steps, measured runs, "who writes" marks | LearnHarness teaches concepts in conversation; labs build and measure things |
 | Goal check covers the whole course and can propose other labs | Learner's choice: the course should evolve, nothing set in stone |
-| Starting point written to the lab spec | No knowledge graph; later sessions need it on disk |
+| The first milestone ends the probe at a saved, read-only assessment, with no planning or teacher turn | `PRODUCT.md`: judge a useful real probe before adding capabilities. LearnHarness continues into planning automatically; this returns when planning is added |
 | Run predictions with confidence % and a "because" | LearnHarness predictions are questions about the next idea, not measured outcomes; no direct counterpart |
 | Learner runs lab commands in their own terminal | Learner's choice: keep the learner's and the agent's contexts separate |
 | Agent tools run in a Podman container | Learner's choice, instead of per-command permission prompts |
@@ -253,16 +252,13 @@ Tooling, kept for version 1 like §6.7:
 
 ## 12. Build order
 
-1. This spec.
-2. `teaching-methodology.md` in this repo (§2).
-3. Spike: one session with one phase prompt, the `quiz` tool with confidence, the event stream, and a minimal SwiftUI window that shows streamed text and answers a quiz card. Checks the transcript-utils question in §6.2 and resume-mid-question in §6.6. It also checks two tooling risks, the ones most likely to force a different choice: the OpenAPI pipeline, including SSE decoding through the generated Swift client and OpenAPIRuntime, and the generator build plugin under `xcodebuild` without the Xcode GUI. Spike code is throwaway: it lives in a spike folder, and version 1 starts as new packages that copy from it only where it fits. **Done**: results and the evidence for the decisions in §6–§11 are in `docs/spike-results.md`.
-4. Version 1 (§3) on the cache-stampede lab. Once the real probe and teach prompts run, record cache-read tokens per turn; if phase switches prove costly, revisit §6.2 with the numbers as evidence.
+Done: this spec, `teaching-methodology.md` (§2), the spike (results and the evidence for §6–§11 in `spike-results.md`), the version 1 backend packages, and the probe presentation in `app/` (`decisions.md` §3).
+
+Next: the real probe milestone (`PRODUCT.md`) on the cache-stampede lab, then the remaining version 1 phases (§3). Once real probe and teach prompts run, record cache-read tokens per turn; if phase switches prove costly, revisit §6.2 with the numbers as evidence.
 
 ## 13. Open questions
 
 - Desktop shell: how the Node backend is bundled with the SwiftUI app (it is launched as a child process, §10).
-- History on reconnect: a history endpoint or replay when the stream connects (§6.6, §9).
 - Package boundaries for container tools, research jobs, course-repo access and compaction. Candidates: `workspace`, `jobs`, `course`.
 - How the frontend shows the plan (text list or diagram).
 - When to add a second provider per role (e.g. the practice checker on a different model).
-- Agent-side diagnostics: project-local `npm:pi-agent-ide@0.9.4` provides edit feedback. Launch Pi through mise and follow the setup in `README.md`; asynchronous diagnostic snapshots are not a substitute for `just check`. Ultracite's own agent hooks do not cover Pi.

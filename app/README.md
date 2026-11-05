@@ -71,7 +71,32 @@ prove real trackpad behavior or anchoring above an offscreen reading position.
 
 The presentation uses a compact native toolbar and a centered reading column capped at 980 points, shrinking with the window, with no enclosing question card. One persistent WebView holds history, saved answers and the assessment. Only the first unanswered question is shown natively below it; sibling questions advance after authoritative answers or skips, with the existing backend deciding when the tutor resumes. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. Answer and thinking fields retain their separate input behavior. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
 
-The app follows system appearance. Light/dark rendering, native/WebKit seams, radio labels with long Markdown, normal/narrow windows, and the development popover still need hands-on acceptance; successful tests/builds do not verify those visuals. See [the slice plan](../docs/probe-ui-slice.md).
+The app follows system appearance. The owner accepted light and dark rendering, appearance switching and narrow windows on 2026-11-05; layout constraints and reasons are in `docs/decisions.md` §3.
+
+### Behaviour to preserve
+
+Keep these when changing the UI; each is existing, tested or owner-approved behaviour.
+
+Questions and saved content:
+
+- Backend option order is authoritative; selected values submit in content order. Single-select replaces, multi-select toggles.
+- **I don't know** clears selected options and omits confidence; choosing an option clears it and keeps the prior confidence position.
+- Recall requires nonempty trimmed text, submits no confidence and gets no client-side grade.
+- Ungraded questions keep free-text, single/multi-select and **Other…** semantics, including keeping typed Other text after deselecting it.
+- Optional thinking submits with the answer; it is not a separate clarification message.
+- Skip needs no answer, resolves the question and reveals no key. Submitted cards stay locked.
+- Results come only from authoritative saved answers and reveals: probe selections, correctness, correct options, explanation, confidence and thinking; recall answer and committed answer; ungraded text, selections, Other and thinking. Never fabricate a grade or show an unrevealed answer.
+- Card identity is reused across snapshots so drafts survive.
+
+Session and recovery:
+
+- Keep the existing enablement gates for Send, Answer, Continue and submission locking. Only lifecycle events establish running or idle, never HTTP acceptance or a question's arrival.
+- Keep creation and open errors, Retry creation, open by ID, the copyable session ID, Reconnect, Abort while running, explicit Continue and uncertain-command recovery reachable.
+- Retries resend the original command ID and exact payload after reloading saved state; there is no discard or new-ID substitute and no automatic retry layer. Known acceptance followed by a failed reconnect stays accepted; a definite rejection keeps the input and adds no history.
+- Opening or reconnecting never continues an interrupted turn. Abort does not delete an idle pending question.
+- Probe completion is terminal for now: history stays readable and no teacher turn runs.
+
+Product intent includes Retry reply and stricter handling of uncertain acceptance (`PRODUCT.md`); the current code does not implement all of it yet.
 
 ## Checks
 
@@ -104,7 +129,6 @@ execute SwiftUI's bottom-scroll request. Attaching it to a never-shown window
 allowed that request and native clip-view movement to complete. Tests cover
 long-content rendering, append-at-bottom, scroll-away followed by viewport shrink
 and append, return-to-bottom resumption, and growth above an unchanged passage.
-The scroll-away regression failed before the correction and now passes.
 Readiness waits are predicate-driven with an eight-second deadline, not fixed
 restoration delays. Hidden-window cases are serialized and each host/feed is torn
 down after its test.
@@ -117,7 +141,7 @@ momentum, appearance and all possible asynchronous reflows remain outside this f
 
 ## Scroll-follow diagnostic trace
 
-For the current scroll-away investigation only, quit the old preview and launch:
+To trace reading-surface scrolling, quit the old preview and launch:
 
 ```sh
 LH_SCROLL_TRACE=1 just app-preview scroll > .scratch/tmp/scroll-follow-trace.log 2>&1
@@ -133,14 +157,7 @@ normalization can be checked independently. They contain no conversation text or
 credentials. Logging does not change the follow policy or issue extra scrolls.
 It is synchronous diagnostic logging, not a performance measurement.
 
-The original trace showed unflagged navigation leaving follow intent enabled and
-triggering an unwanted bottom request on viewport resize. The correction recognizes
-actual navigation independently of gesture flags, distinguishes requested-scroll
-acknowledgments, cancels superseded corrections, and uses one-shot offsets instead of
-a persistent SwiftUI bottom edge. Completed/cancelled positions are released.
-The offscreen fixture also exposed and guards against titlebar-inset errors in
-bottom detection and anchor corrections. Do not claim real trackpad behavior from
-the programmatic-scroll results.
+Why the follow policy works as it does is in `docs/decisions.md` §2.
 
 ## Local content renderer
 
@@ -157,19 +174,14 @@ API evidence read for this implementation:
 - Pi 1.4.0 `dist/providers/faux.d.ts` and `faux.js`.
 - LearnHarness `src/core/question-core.ts`, read in full for the confidence stops, single-select and multi-select Other rules, recall input, and skipped-answer behavior. Backend grading replaces LearnHarness client grading as required by spec §11.
 
-## Ticket09 manual UI checks
+## Hands-on checks
 
-Native macOS control automation was unavailable during ticket08. App builds and WebKit DOM tests are automated evidence, not visual or keyboard verification.
+Builds, package tests and WebKit DOM tests are not visual evidence. After a UI change, ask the owner to inspect the affected items in `just app` or a preview:
 
-1. Run `just app`. Create a session and send a message. Confirm that the question arrives open and no explanation or commitment appears before submission.
-2. Select an option. Check all six confidence stops, the optional thinking field, and **I don't know**. Confirm that the confidence slider disappears for that choice.
-3. Submit an answer. Confirm the saved selection, confidence, explanation, and tutor continuation. Open the same session ID in another window and confirm the saved result.
-4. On the preference card, select **Other…**, type text, select another option, then select Other again. Confirm that the typed text survives. Repeat with free recall and with **Skip question**.
-5. Type an unsent answer and select **Reconnect**. Confirm that the draft survives and no extra turn starts.
-6. Finish the preference question. Confirm that the assessment and teacher-ready state appear, and that no teacher turn starts.
-7. With a turn active, select **Abort**. Reopen the session. If the backend offers **Continue interrupted turn**, verify that it starts only after a click. Aborting an idle pending question must leave it pending.
-8. Resize the window narrowly and widely. Inspect markdown, inline and display math, option labels, and long answers for clipping. Check light and dark appearances.
-9. Use Tab, Shift-Tab, Space, and Return to navigate without a mouse. Check VoiceOver labels and focus after submission and reconnect.
-10. Quit and relaunch with the same `LH_FAUX_LABS`. Open the copied session ID. Confirm restored authoritative history and reveals. Unsent drafts do not survive process exit in this slice.
+1. Unanswered, selected, submitting, submitted and completed states; recall, ungraded/Other and skipped answers.
+2. Light and dark appearance, including switching appearance while the window is open.
+3. Normal and narrow windows: long prose and options, inline and display math, code, tables and diagrams.
+4. Native/web seams, secondary, error and disabled text.
+5. Saved history after reopening the same session; Reconnect, Abort, uncertain-command and Continue controls when their states occur. Do not report a recovery scenario as exercised if it was only checked statically.
 
 Live-provider, sign-in, bundled backend startup, and teacher execution remain unverified and out of scope.

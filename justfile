@@ -34,9 +34,9 @@ fmt:
     # A stale SwiftFormat cache can hide changes after configuration updates.
     mise exec -- swiftformat --cache ignore {{spike_swift}} {{v1_swift}}
 
-# Check the selected Lens prerequisites explicitly before starting Pi.
-lens-preflight:
-    mise exec -- sh scripts/lens-preflight.sh
+# Check that the pinned development tools are installed before starting Pi.
+tools-preflight:
+    mise exec -- sh scripts/tools-preflight.sh
 
 contract:
     mise exec -- node packages/server/scripts/contract.ts write

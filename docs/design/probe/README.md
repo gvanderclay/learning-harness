@@ -34,4 +34,4 @@ Original outputs were copied without altering or removing them from `.scratch/de
 
 Supporting published references: [Apple Notes guide](https://support.apple.com/guide/notes/welcome/mac), [Bear](https://bear.app/), [NetNewsWire 7 screenshots](https://netnewswire.com/screenshots-mac-7.html), [Messages guide](https://support.apple.com/guide/messages/welcome/mac). These were screenshot references, not live installed-app behavior tests. Earlier blue/purple/sage proposals were rejected and are not part of this approved set.
 
-See [the implementation slice](../../probe-ui-slice.md) for scope and acceptance, and [the experience map](../../experience-map.md) for the broader journey. These files are design references, not runtime app assets.
+See `../../decisions.md` §3 for the accepted implementation and its constraints, and [the experience map](../../experience-map.md) for the broader journey. These files are design references, not runtime app assets.

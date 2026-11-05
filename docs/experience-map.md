@@ -120,10 +120,10 @@ Original scratch artifacts are preserved. The earlier blue/purple/sage alternati
 
 Carry forward the approved composition, using actual native controls rather than reproducing generated pixels. Corrections: soften the active question's heading weight, label submitted reasoning “Your thinking,” and show question-preparation status only once. Completed questions and answers remain available; compact presentation must not discard saved information. Assessment headings illustrate content, not authorization to replace the existing per-strand assessment schema or fabricate absent findings.
 
-Light and dark appearance follow the system with no custom theme picker initially. Preserve hierarchy and layout across both; use semantic colors/materials, including in embedded lesson content. The light layouts are approved; dark appearance remains to be inspected in the real app. Both appearances are acceptance criteria for the first UI slice, with one review and one bounded correction pass by default.
+Light and dark appearance follow the system with no custom theme picker initially. Preserve hierarchy and layout across both; use semantic colors/materials, including in embedded lesson content. The owner accepted both appearances in the built app on 2026-11-05.
 
 ## First milestone and approval boundary
 
 Selected lab → real ChatGPT probe → saved starting-point assessment.
 
-The broader map gives the probe a place to grow without requiring planning, teaching or later capabilities now. The probe interaction flow and three visual states above are approved. The [first UI slice](probe-ui-slice.md) is separately approved, including client-only authoritative lab-slug plumbing and hands-on verification without new capture infrastructure. Implementation resumed with explicit owner approval; see the slice plan for current verification and hands-on acceptance status. This is not approval of live-provider validation, later behavioral capabilities or old-spike removal.
+The broader map gives the probe a place to grow without requiring planning, teaching or later capabilities now. The probe interaction flow and three visual states above are approved. The first UI slice was built and accepted on 2026-11-05 (`decisions.md` §3). Later behavioural capabilities each need their own approval.

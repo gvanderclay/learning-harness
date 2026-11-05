@@ -4,7 +4,7 @@ Project-scoped companion to the installed Impeccable skill, not a fork or CLI pa
 
 ## Authority and existing decisions
 
-- Approved product goals and task scope govern what is built. Read `../PRODUCT.md`, `experience-map.md` and the applicable slice plan; for the probe, use `probe-ui-slice.md` and `design/probe/README.md`. Reuse confirmed decisions instead of repeating the product interview.
+- Approved product goals and task scope govern what is built. Read `../PRODUCT.md`, `experience-map.md`, `decisions.md` §3 and, for the probe, `design/probe/README.md`. Reuse confirmed decisions instead of repeating the product interview.
 - Current Apple macOS documentation and the installed SDK govern native API behavior, controls and platform conventions. Use Impeccable's general design advice within those constraints, not as an override of native behavior.
 - LearnHarness remains the teaching-method reference under `spec.md` §2. Design guidance does not authorize changing questions, grading, phases or persistence.
 - Apple Notes is the approved primary visual reference. Preserve the focused central reading column, comfortable lesson typography and bounded shortcut scope. Do not introduce a mandatory sidebar, mobile touch-target sizing, 13-point lesson prose, or a shortcut for every action merely to satisfy a generic checklist.
@@ -31,7 +31,7 @@ Keep the installed skill and shared record formats unchanged. Do not let another
 
 Inspect the actual running app at relevant window sizes and in light/dark appearance. Check native and embedded content together. Generated mockups establish composition intent; they do not prove native control fidelity. A build or model test is not visual verification, and a browser rendering is not a native app capture.
 
-For the first probe UI slice, use the approved existing faux journey and owner-assisted inspection if automated capture is unavailable. Do not add a screenshot framework, UI-test target or fixture infrastructure without approval. Label static findings, runtime findings and unverified behavior separately. Run the project's check gate for code changes as specified in `probe-ui-slice.md`.
+Use the faux previews in `app/README.md` and owner-assisted inspection. Do not add a screenshot framework, UI-test target or fixture infrastructure without approval. Label static findings, runtime findings and unverified behavior separately. Run `just check` for code changes.
 
 Default to one review pass and one bounded correction pass, returning further work or unrelated findings to the owner. Record any approved change to the brief; do not silently recompose the design during implementation. Create final DESIGN.md guidance from the inspected native result, not generated images alone.
 
@@ -45,4 +45,4 @@ Consult the relevant current pages before making platform-specific changes:
 - [SwiftUI ColorScheme](https://developer.apple.com/documentation/swiftui/colorscheme)
 - [Modernize your AppKit app, WWDC26](https://developer.apple.com/videos/play/wwdc2026/289/) — platform direction, not a substitute for SwiftUI API checks
 
-The appearance and tool research conclusions, their source links and remaining verification gaps are preserved in `probe-ui-slice.md`. This companion does not certify every linked API or current rendered behavior.
+The appearance conclusions and visual-test tooling notes are in `decisions.md` §1 and §3. This companion does not certify every linked API or current rendered behavior.
