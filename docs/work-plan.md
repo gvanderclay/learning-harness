@@ -12,7 +12,7 @@ Working plan for the tasks agreed on 2026-11-05. Update it as each task finishes
 | Tool pins used only by Lens removed from `mise.toml` | `00b6e90` |
 | `AGENTS.md` routes UI work through `docs/macos-design-guidance.md` and points to `docs/decisions.md` | `9691784` |
 | Cleanup step 3: `spike/app`, `spike/contract`, `spike/check-a1` and their recipes deleted; `spike/backend` and `spike/check-a2` kept for ChatGPT sign-in | `d6ea9c5` |
-| Cleanup step 4: `.scratch` cut from 3.7 GB to 8 MB after a read-only coverage check found nothing more to promote. Kept: `spike-auth.json`, spike live-provider evidence (`tmp/a2*`, `tmp/07-*`) until the rest of `spike/` goes, the agent-desktop research and `tmp/ui-validation` for the skill, and `tmp/offscreen-rerun-2.log` for the flaky test. `.impeccable/questions/` is Impeccable's own ignored state and stays | `2b49d81` |
+| Cleanup step 4: `.scratch` cut from 3.7 GB to 8 MB after a read-only coverage check found nothing more to promote. Kept: `spike-auth.json`, spike live-provider evidence (`tmp/a2*`, `tmp/07-*`) until the rest of `spike/` goes, the agent-desktop research and `tmp/ui-validation` for the skill, and `tmp/offscreen-rerun-2.log` for the flaky test. `.impeccable/questions/` is Impeccable's own ignored state and stays | `5c1d4f6` |
 
 ## To do, in order
 
