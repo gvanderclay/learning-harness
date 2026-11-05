@@ -26,8 +26,14 @@ final class LessonCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHa
   func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
     -> WKNavigationActionPolicy
   {
-    navigationAction.request.url == Self.document && navigationAction.navigationType == .other
+    Self.allowsNavigation(to: navigationAction.request.url, type: navigationAction.navigationType)
       ? .allow : .cancel
+  }
+
+  static func allowsNavigation(to url: URL?, type: WKNavigationType) -> Bool {
+    // WebKit reconstructs the URL without Bundle's base URL. Compare the exact
+    // absolute serialization so the bundled page loads without allowing other files.
+    type == .other && url?.absoluteString == document.absoluteString
   }
 
   func userContentController(

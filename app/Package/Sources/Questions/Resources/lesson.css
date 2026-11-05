@@ -1,11 +1,22 @@
 :root {
+  --code-background: #f2f2f2;
+  --table-border: #b8b8b8;
   font:
     1rem system-ui,
     sans-serif;
+  line-height: 1.5;
+  color: CanvasText;
   color-scheme: light dark;
+  background-color: Canvas;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --code-background: #292929;
+    --table-border: #707070;
+  }
 }
 body {
-  padding: 4px;
+  padding: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -18,7 +29,7 @@ p:last-child {
 pre {
   padding: 8px;
   overflow-x: auto;
-  background: #80808020;
+  background: var(--code-background);
 }
 table {
   border-collapse: collapse;
@@ -26,7 +37,7 @@ table {
 td,
 th {
   padding: 4px;
-  border: 1px solid gray;
+  border: 1px solid var(--table-border);
 }
 .katex-display {
   padding: 4px;

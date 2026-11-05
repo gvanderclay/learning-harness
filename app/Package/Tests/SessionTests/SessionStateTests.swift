@@ -8,6 +8,19 @@ struct SessionStateTests {
   let turn = TurnID("turn")
   let question = QuestionPresentation.recall(id: QuestionID("q"), text: "Recall", details: nil)
 
+  @Test func labIdentityComesFromReplacementSnapshots() {
+    var state = SessionState()
+    #expect(state.lab == nil)
+    state.apply(.restored(.init(
+      id: id, lab: "cache-stampede", revision: 0, history: [], phase: .probe, continuation: nil
+    )))
+    #expect(state.lab == "cache-stampede")
+    state.apply(.restored(.init(
+      id: id, lab: "another-lab", revision: 1, history: [], phase: .probe, continuation: nil
+    )))
+    #expect(state.lab == "another-lab")
+  }
+
   @Test func snapshotsReplaceAndOnlyLifecycleSetsRunning() {
     var state = SessionState()
     state.apply(.started(turn))

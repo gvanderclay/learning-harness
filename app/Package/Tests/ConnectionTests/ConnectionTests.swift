@@ -84,7 +84,10 @@ struct ConnectionTests {
     var ended = 0
     do {
       for try await update in try await backend.watch(SessionID(id)) {
-        if case .restored = update { restored += 1 }
+        if case .restored(let snapshot) = update {
+          restored += 1
+          #expect(snapshot.lab == "lab")
+        }
         if case .ended = update { ended += 1 }
       }
       Issue.record("EOF must surface after the single read-only reconnect.")

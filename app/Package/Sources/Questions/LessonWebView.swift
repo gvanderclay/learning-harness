@@ -12,6 +12,7 @@ struct LessonWebView: NSViewRepresentable {
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(context.coordinator, name: "lessonHeight")
     let view = WKWebView(frame: .zero, configuration: configuration)
+    view.underPageBackgroundColor = .textBackgroundColor
     view.navigationDelegate = context.coordinator
     context.coordinator.update(markdown: markdown, height: $height, view: view)
     view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)

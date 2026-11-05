@@ -36,6 +36,7 @@ public final class SessionModel {
     let action: SessionAction
   }
 
+  public var lab: String? { state.lab }
   public var isRunning: Bool { state.isRunning }
   public var continuation: TurnID? { state.continuation }
   public var teacherReady: Bool { state.teacherReady }

@@ -33,7 +33,7 @@ private actor TestBackend {
     sink.yield(
       .restored(
         .init(
-          id: session, revision: revision, history: history, phase: .probe,
+          id: session, lab: "cache-stampede", revision: revision, history: history, phase: .probe,
           continuation: continuation)))
     sink.yield(.ended(revision: revision, continuation: continuation))
     return stream
@@ -92,6 +92,17 @@ struct SessionModelTests {
   private let backend = TestBackend()
   private let id = SessionID(String(repeating: "a", count: 32))
   private let q = QuestionPresentation.recall(id: QuestionID("q"), text: "Recall", details: nil)
+
+  @Test func exposesSnapshotLabAfterOpenAndReconnect() async throws {
+    let model = SessionModel(transport: backend.transport)
+    #expect(model.lab == nil)
+    try await model.open(id)
+    #expect(model.lab == "cache-stampede")
+    try await model.open(id)
+    #expect(model.lab == "cache-stampede")
+    model.close()
+    await backend.waitClosed()
+  }
 
   @Test func rejectedSendLeavesNoPhantomAndKeepsDraft() async throws {
     await backend.configure(.reject)

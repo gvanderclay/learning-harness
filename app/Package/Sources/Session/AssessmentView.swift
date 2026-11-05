@@ -5,11 +5,13 @@ import SwiftUI
 struct AssessmentView: View {
   let assessment: Assessment
   var body: some View {
-    VStack(alignment: .leading) {
-      Text("Probe complete. Ready for the teacher.").font(.headline)
+    VStack(alignment: .leading, spacing: 24) {
+      Text("Your starting point").font(.title2.weight(.medium))
       ForEach(assessment.strands.indices, id: \.self) { index in
-        Text(assessment.strands[index].name).font(.headline)
-        LessonContent(markdown: assessment.strands[index].assessment)
+        VStack(alignment: .leading, spacing: 8) {
+          Text(assessment.strands[index].name).font(.body.weight(.medium))
+          LessonContent(markdown: assessment.strands[index].assessment)
+        }
       }
       if let summary = assessment.summary { LessonContent(markdown: summary) }
     }

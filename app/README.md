@@ -16,7 +16,13 @@ mkdir -p .scratch/tmp/manual-labs
 LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 ```
 
-Use **Create session**, enter a message, and select **Send**. Creation and opening do not start a turn. Copy the displayed session ID to open the same session again. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question, asks a preference question, then saves the teacher handoff. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+Open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the lab slug from the saved snapshot, not the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question, asks a preference question, then saves the teacher handoff. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+
+## Probe reading surface
+
+The presentation uses a compact native toolbar and a centered reading column, with no enclosing question card. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. Answer and thinking fields retain their separate input behavior. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
+
+The app follows system appearance. Light/dark rendering, native/WebKit seams, radio labels with long Markdown, normal/narrow windows, and the development popover still need hands-on acceptance; successful tests/builds do not verify those visuals. See [the slice plan](../docs/probe-ui-slice.md).
 
 ## Checks
 

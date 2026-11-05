@@ -1,5 +1,3 @@
-import Connection
-import Session
 import SwiftUI
 
 @main
@@ -9,5 +7,6 @@ struct LearningHarnessApp: App {
       SessionWindow()
     }
     .defaultSize(width: 900, height: 800)
+    .windowToolbarStyle(.unifiedCompact)
   }
 }

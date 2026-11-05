@@ -8,6 +8,7 @@ struct SessionWindow: View {
   @State private var lab = "cache-stampede"
   @State private var session = ""
   @State private var recall = false
+  @State private var showingDevelopmentControls = false
   @State private var error: String?
   @State private var busy = false
   @State private var createID = UUID()
@@ -22,24 +23,65 @@ struct SessionWindow: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading) {
-      HStack {
-        TextField("Lab", text: $lab)
-        Toggle("Free recall", isOn: $recall)
-        Button(createRequest == nil ? "Create session" : "Retry creation", action: create)
-        TextField("Session ID", text: $session)
-        Button("Open session", action: open)
+    VStack(spacing: 0) {
+      if let error {
+        Label(error, systemImage: "exclamationmark.triangle")
+          .foregroundStyle(.red)
+          .textSelection(.enabled)
+          .padding()
       }
-      .disabled(busy || connection == nil)
-      .padding()
-      if let error { Text(error).foregroundStyle(.red).padding(.horizontal) }
-      if let model { SessionView(model: model) }
+      if let model {
+        SessionView(model: model)
+      } else {
+        ContentUnavailableView(
+          "Local learning session", systemImage: "text.book.closed",
+          description: Text("Connect to the faux backend with just app.")
+        )
+      }
+    }
+    .frame(minWidth: 480, minHeight: 420)
+    .background(Color(nsColor: .textBackgroundColor))
+    .navigationTitle(model?.lab ?? "Learning Harness")
+    .toolbar {
+      ToolbarItem(placement: .automatic) {
+        Button("Development controls", systemImage: "slider.horizontal.3") {
+          showingDevelopmentControls.toggle()
+        }
+        .help("Create or open a faux session")
+        .popover(isPresented: $showingDevelopmentControls) {
+          developmentControls
+        }
+      }
     }
     .task { await configure() }
     .onDisappear {
       actionTask?.cancel()
       model?.close()
     }
+  }
+
+  private var developmentControls: some View {
+    Form {
+      Section("Create a faux session") {
+        TextField("Lab", text: $lab)
+        Toggle("Free recall", isOn: $recall)
+        Button(createRequest == nil ? "Create session" : "Retry creation", action: create)
+      }
+      Section("Open a saved session") {
+        TextField("Session ID", text: $session)
+        Button("Open session", action: open)
+      }
+      if let id = model?.sessionID {
+        Section("Current session ID") {
+          Text(id.value).textSelection(.enabled)
+        }
+      }
+    }
+    .formStyle(.grouped)
+    .frame(width: 360)
+    .fixedSize(horizontal: false, vertical: true)
+    .disabled(busy || connection == nil)
+    .padding()
   }
 
   private func configure() async {

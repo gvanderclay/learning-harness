@@ -106,7 +106,7 @@ enum WireMapping {
     default: throw ConnectionFailure.invalidResponse
     }
     return SessionSnapshot(
-      id: SessionID(value.id), revision: value.revision,
+      id: SessionID(value.id), lab: value.lab, revision: value.revision,
       history: try value.history.map(item), phase: phase, continuation: try recovery(value.recovery)
     )
   }
