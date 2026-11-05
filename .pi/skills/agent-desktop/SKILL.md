@@ -1,6 +1,6 @@
 ---
 name: agent-desktop
-description: Checks the running LearningHarness macOS app with the agent-desktop CLI, in the background, without disturbing the owner's desktop. Use when checking or operating the running app: screenshots, layout or alignment in the real window, interacting with its controls, or confirming a UI fix outside the offscreen tests.
+description: "Checks the running LearningHarness macOS app with the agent-desktop CLI, in the background, without disturbing the owner's desktop. Use when checking or operating the running app: screenshots, layout or alignment in the real window, interacting with its controls, or confirming a UI fix outside the offscreen tests."
 ---
 
 # Checking the running app with agent-desktop
