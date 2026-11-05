@@ -3,12 +3,15 @@ set shell := ["sh", "-cu"]
 # Authored spike Swift. Generated client code lives under .build/ and is never listed.
 spike_swift := "spike/app/App spike/app/Package/Package.swift spike/app/Package/Sources spike/app/Package/Tests"
 v1_swift := "app/App app/Package/Package.swift app/Package/Sources app/Package/Tests"
+# Gated Biome paths, shared by check and fmt; add new top-level source directories here.
+# spike/ is advisory and left unformatted.
+biome_paths := "package.json tsconfig.json biome.jsonc packages scripts"
+renderer_resources := "app/Package/Sources/Questions/Resources/diagrams.js app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css"
 
 # Spike diagnostics are advisory; tests still gate.
 check:
-    # Add new top-level source directories to this Biome path list.
-    mise exec -- pnpm exec biome check --no-errors-on-unmatched package.json tsconfig.json biome.jsonc packages scripts
-    mise exec -- pnpm exec biome check app/Package/Sources/Questions/Resources/diagrams.js app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css
+    mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
+    mise exec -- pnpm exec biome check {{renderer_resources}}
     mise exec -- pnpm exec tsc -p tsconfig.json
     mise exec -- node scripts/check-import-boundaries.ts
     -mise exec -- pnpm exec biome check --no-errors-on-unmatched spike
@@ -27,7 +30,7 @@ check:
 
 # Apply Biome's safe fixes and SwiftFormat to authored sources.
 fmt:
-    mise exec -- pnpm exec biome check --write .
+    mise exec -- pnpm exec biome check --write --no-errors-on-unmatched {{biome_paths}} {{renderer_resources}}
     # A stale SwiftFormat cache can hide changes after configuration updates.
     mise exec -- swiftformat --cache ignore {{spike_swift}} {{v1_swift}}
 
