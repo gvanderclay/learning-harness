@@ -52,6 +52,16 @@ export function lockOwner(target: string): { pid: number; alive: boolean } {
   }
 }
 
+export class CredentialLockTimeoutError extends Error {
+  constructor(lock: string, description: string, options: ErrorOptions) {
+    super(
+      `credential store locked: ${lock} (${description}); stop the backend and run just unlock`,
+      options
+    );
+    this.name = "CredentialLockTimeoutError";
+  }
+}
+
 export class CredentialFileStore implements CredentialStore {
   readonly path: string;
   readonly lockTimeoutMs: number;
@@ -150,10 +160,10 @@ export class CredentialFileStore implements CredentialStore {
               continue;
             }
           }
-          throw new Error(
-            `credential store locked: ${lock} (${description}); stop the backend and run just unlock`,
-            { cause: error }
-          );
+          // biome-ignore lint/style/useErrorCause: this custom error forwards cause to Error.
+          throw new CredentialLockTimeoutError(lock, description, {
+            cause: error,
+          });
         }
         await delay(
           25,

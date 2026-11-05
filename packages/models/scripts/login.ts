@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { CredentialFileStore } from "../src/credentials.ts";
 import { chatgptModels } from "../src/index.ts";
+import { loginErrorMessage } from "../src/login-error.ts";
 
 const credentials = new CredentialFileStore();
 
@@ -45,13 +46,8 @@ try {
     `ChatGPT signed in. Credentials saved privately in ${credentials.path}`
   );
 } catch (error) {
-  // Only this local bind diagnostic is safe to pass through. Token endpoint
-  // errors can include response bodies, so keep all other failures generic.
-  console.error(
-    error instanceof Error && error.message.startsWith("Port 1455 is in use,")
-      ? error.message
-      : "ChatGPT sign-in failed or was cancelled. Retry just login."
-  );
+  // Token endpoint errors can contain response bodies; only known diagnostics pass through.
+  console.error(loginErrorMessage(error));
   process.exitCode = 1;
 } finally {
   terminal.close();

@@ -11,7 +11,11 @@ import {
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { CredentialFileStore } from "./credentials.ts";
+import {
+  CredentialFileStore,
+  CredentialLockTimeoutError,
+} from "./credentials.ts";
+import { loginErrorMessage } from "./login-error.ts";
 import { unlock } from "./unlock.ts";
 
 async function fixture() {
@@ -85,6 +89,50 @@ test("lock timeout reports live and dead owners without stealing", async () => {
       assert.equal(await readlink(`${path}.lock`), target);
       await unlink(`${path}.lock`);
     }
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test("login displays wrapped lock timeout safely but redacts token errors", async () => {
+  const { dir, path } = await fixture();
+  try {
+    await mkdir(join(dir, "private"));
+    await symlink(`${process.pid}-${suffix}`, `${path}.lock`);
+    const store = new CredentialFileStore(path, 0);
+    let caught: unknown;
+    try {
+      await store.deviceId();
+    } catch (error) {
+      caught = error;
+    }
+    assert.ok(caught instanceof CredentialLockTimeoutError);
+    const wrapped = new Error("Credential store modify failed for openai", {
+      cause: caught,
+    });
+    const message = loginErrorMessage(wrapped);
+    assert.ok(message.includes(`${path}.lock`));
+    assert.ok(message.includes(`pid ${process.pid} is alive`));
+    assert.ok(message.includes("stop the backend and run just unlock"));
+    const secret = "TOKEN_ENDPOINT_SENTINEL_SECRET";
+    const sensitive = new Error(`token request failed: ${secret}`);
+    assert.equal(
+      loginErrorMessage(sensitive),
+      "ChatGPT sign-in failed or was cancelled. Retry just login."
+    );
+    assert.ok(!loginErrorMessage(sensitive).includes(secret));
+    assert.equal(
+      loginErrorMessage(new Error("Port 1455 is in use, busy")),
+      "Port 1455 is in use, busy"
+    );
+    let deep: Error = caught;
+    for (let i = 0; i < 10; i += 1) {
+      deep = new Error("wrapped", { cause: deep });
+    }
+    assert.equal(
+      loginErrorMessage(deep),
+      "ChatGPT sign-in failed or was cancelled. Retry just login."
+    );
   } finally {
     await rm(dir, { force: true, recursive: true });
   }

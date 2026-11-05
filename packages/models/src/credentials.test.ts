@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -40,6 +42,69 @@ test("spike store persists private credentials and stable device id; serializes 
     assert.deepEqual(await second.read("count"), { key: "5", type: "api_key" });
     await store.delete("count");
     assert.equal(await second.read("count"), undefined);
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test("separate processes serialize concurrent credential increments", async () => {
+  const { dir, store } = await fixture();
+  const children = Array.from({ length: 2 }, () =>
+    fork(
+      new URL("../scripts/credential-counter.ts", import.meta.url),
+      [store.path],
+      {
+        execArgv: [],
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
+      }
+    )
+  );
+  try {
+    const exits = children.map((child) => once(child, "exit"));
+    await Promise.all(
+      children.map((child, index) =>
+        Promise.race([
+          once(child, "message"),
+          exits[index]?.then(() => {
+            throw new Error("counter child exited before ready");
+          }),
+        ])
+      )
+    );
+    for (const child of children) {
+      child.send("go");
+    }
+    const results = await Promise.all(exits);
+    for (const [code, signal] of results) {
+      assert.equal(code, 0);
+      assert.equal(signal, null);
+    }
+    assert.deepEqual(await store.read("count"), { key: "20", type: "api_key" });
+  } finally {
+    for (const child of children) {
+      child.kill();
+    }
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test("modify persists replacement when callback aborts its signal", async () => {
+  const { dir, store } = await fixture();
+  try {
+    const controller = new AbortController();
+    const replacement = { key: "rotated", type: "api_key" } as const;
+    await store.modify(
+      "openai",
+      () => {
+        controller.abort();
+        return Promise.resolve(replacement);
+      },
+      { signal: controller.signal }
+    );
+    assert.deepEqual(
+      await new CredentialFileStore(store.path).read("openai"),
+      replacement
+    );
   } finally {
     await rm(dir, { force: true, recursive: true });
   }
