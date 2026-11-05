@@ -22,5 +22,5 @@ Working plan for the tasks agreed on 2026-11-05. Update it as each task finishes
 
 ## To do, in order
 
-1. **Plan the real ChatGPT probe milestone** (`PRODUCT.md`): selected lab, real probe, saved read-only assessment. Port ChatGPT sign-in and the redacted live-request check from `spike/backend` and `spike/check-a2`; once version 1 has both, delete the rest of `spike/` (`docs/decisions.md` §5).
+1. **Build the real ChatGPT probe milestone** following `docs/probe-plan.md` (approved 2026-11-05).
 2. **Delete this file.**
