@@ -1,3 +1,5 @@
 packages:
   - 'packages/*'
   - 'spike/*'
+allowBuilds:
+  lefthook: true

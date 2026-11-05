@@ -1,0 +1,25 @@
+# Pre-commit guardrail: the per-file parts of `just check`, on staged files only.
+# `just check` stays the completion gate; type-checking, tests and builds run there.
+# Globs mirror biome_paths, renderer_resources and v1_swift in the justfile; keep them in sync.
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: biome
+      run: mise exec -- pnpm exec biome check --no-errors-on-unmatched {staged_files}
+      glob:
+        - "package.json"
+        - "tsconfig.json"
+        - "biome.jsonc"
+        - "packages/**/*.{js,mjs,cjs,ts,mts,cts,json,jsonc,css}"
+        - "scripts/**/*.{js,mjs,cjs,ts,mts,cts,json,jsonc,css}"
+        - "app/Package/Sources/Questions/Resources/{diagrams.js,renderer.js,index.html,lesson.css}"
+
+    - name: swiftformat
+      run: mise exec -- swiftformat --cache ignore --lint {staged_files}
+      glob:
+        - "app/App/**/*.swift"
+        - "app/Package/Package.swift"
+        - "app/Package/Sources/**/*.swift"
+        - "app/Package/Tests/**/*.swift"
