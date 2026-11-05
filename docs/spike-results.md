@@ -177,7 +177,7 @@ Versions: macOS 27.0.1, Xcode 27.2, Swift 6.4.2, XcodeGen 2.46.0, swift-openapi-
 - `just check` gains these steps:
   - `node spike/backend/scripts/contract.ts check` (gating). Editing the committed `contract/openapi.json` made `just check` exit 1. `just contract` regenerates the file.
   - `swift test --package-path spike/app/Package` (gating).
-  - `swift format lint --strict` over the authored spike Swift, using the committed root `.swift-format` (the toolchain defaults from `swift format dump-configuration`, 6.4.4). Advisory, like Biome on `spike/`.
+  - `swift format lint --strict` over the authored spike Swift, using the then-committed root `.swift-format` (the toolchain defaults from `swift format dump-configuration`, 6.4.4; later replaced by `.swiftformat`, with the old file removed during the Pi Agent IDE migration). Advisory, like Biome on `spike/`.
   - `just spike-app-build` (XcodeGen plus `xcodebuild -skipPackagePluginValidation`), gating, because `swift test` never compiles the app target. A type error put in `App/SpikeApp.swift` failed `just check`.
 - Warm `just check` time went from 10.8 s before the Swift format and app-build steps to 13.4 s after. The first run after source changes took 21 s.
 - `just fmt` applies Biome's safe fixes and `swift format`. Biome now skips `contract/` and the `SpikeAPI/openapi.json` symlink; with Ultracite's preset, `files.includes` must not start with `**` (`noBiomeFirstException`).

@@ -223,7 +223,7 @@ Tooling, kept for version 1 like §6.7:
 - **`xcodebuild` runs with `-skipPackagePluginValidation`**, which the generator plugin needs (spike 04). The contract reaches the Swift package through a committed symlink. Warnings-as-errors applies to authored targets, not the generated one.
 - **macOS 27 deployment target**, the current release.
 - **Swift 6 language mode, complete strict concurrency, warnings as errors.**
-- **SwiftFormat** (mise-pinned) with a committed config, for formatting and format checking. Reason: Pi Lens can use the same formatter for edit feedback; an explicit layout-only rule set limits semantic rewrites.
+- **SwiftFormat** (mise-pinned) with a committed config, for formatting and format checking. Reason: Pi Agent IDE uses the same formatter for edit feedback; an explicit layout-only rule set limits semantic rewrites.
 - **Swift Testing** for tests.
 - **`@Observable`** for state, with no architecture framework.
 
@@ -265,4 +265,4 @@ Tooling, kept for version 1 like §6.7:
 - Package boundaries for container tools, research jobs, course-repo access and compaction. Candidates: `workspace`, `jobs`, `course`.
 - How the frontend shows the plan (text list or diagram).
 - When to add a second provider per role (e.g. the practice checker on a different model).
-- Agent-side diagnostics: project-local `npm:pi-lens@4.4.8` provides experimental edit feedback. Launch Pi through mise and run the explicit preflight in `README.md`; Lens is not a substitute for `just check`. Ultracite's own agent hooks do not cover Pi.
+- Agent-side diagnostics: project-local `npm:pi-agent-ide@0.9.4` provides edit feedback. Launch Pi through mise and follow the setup in `README.md`; asynchronous diagnostic snapshots are not a substitute for `just check`. Ultracite's own agent hooks do not cover Pi.

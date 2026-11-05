@@ -2,9 +2,9 @@
 
 A macOS app that runs hands-on learning labs with an agent tutor. See [docs/spec.md](docs/spec.md).
 
-## Development tools and Pi Lens
+## Development tools and Pi Agent IDE
 
-Install the pinned tools and workspace dependencies, then verify the selected Lens prerequisites:
+Install the pinned tools and workspace dependencies, then verify the selected prerequisites (the existing preflight command retains its Lens-era name):
 
 ```sh
 mise trust
@@ -14,7 +14,11 @@ just lens-preflight
 mise exec -- pi
 ```
 
-Grant Pi project trust to load the project-local `npm:pi-lens@4.4.8` package. The preflight checks the selected executables, not every optional Lens tool or scanner. Xcode's Swift toolchain supplies `swift` and `sourcekit-lsp`; XcodeGen and Xcode are also required for app builds. Mise sets Lens's tool and LSP install-disable flags, while scanner defaults remain enabled. These flags are not a network sandbox: published Lens has native lazy-download paths that may bypass them. Review the package and use OS-level controls if downloads must be prohibited. Lens diagnostics can be incomplete or falsely clean; `just check` remains the gate, including Node's built-in tests. Format with `just fmt`.
+Grant Pi project trust to load `npm:pi-agent-ide@0.9.4`. Run `/agent-ide-doctor --no-apply` in Pi to inspect IDE's effective tool mappings. The shell preflight checks selected executables, not every optional IDE feature. Xcode supplies `swift` and `sourcekit-lsp`; XcodeGen and Xcode are also required for app builds.
+
+IDE uses the mise-pinned Nick Lockwood `swiftformat`, matching `just fmt` and `just check`, through `.pi/pi-agent-ide/formatters.json`. Project settings disable the conflicting `pi-bg-bash` and `pi-codemode-diff` extensions; IDE supplies the terminal and editing tools instead. SSH support is disabled. A project extension repairs missing execute permissions on node-pty's macOS spawn-helper after installation.
+
+Swift diagnostics arrive asynchronously. An empty SourceKit snapshot is not a completed clean check; `just check` remains the gate, including Node's built-in tests. IDE is not a verified replacement for every Lens scanner. Existing scanner tool pins and Lens install-disable environment variables are retained, but do not enable Lens in this project.
 
 ## License
 
