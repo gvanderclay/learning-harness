@@ -34,6 +34,14 @@ tools-preflight:
 contract:
     mise exec -- node packages/server/scripts/contract.ts write
 
+# Sign in with ChatGPT to the app-owned credential store.
+login:
+    mise exec -- node packages/models/scripts/login.ts
+
+# Stop all backend/login processes before clearing a dead credential lock.
+unlock:
+    mise exec -- node packages/models/scripts/unlock.ts
+
 # Sign in with ChatGPT using only .scratch/spike-auth.json (or LH_SPIKE_AUTH_FILE under .scratch/).
 spike-login:
     mise exec -- node spike/backend/scripts/login.ts

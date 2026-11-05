@@ -10,7 +10,9 @@ import {
   type FauxResponseStep,
   fauxProvider,
 } from "@earendil-works/pi-ai/providers/faux";
+import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
+import { CredentialFileStore } from "./credentials.ts";
 
 export interface ModelRuntime {
   readonly model: Model<Api>;
@@ -61,6 +63,37 @@ export async function opencodeGo(input: {
   }
   if (!(await models.getAuth(model))) {
     throw new Error("OpenCode Go credentials are unavailable");
+  }
+  return runtimeFor(models, model);
+}
+
+export function chatgptModels(credentials: CredentialFileStore): Models {
+  const models = createModels({
+    authContext: {
+      env: () => Promise.resolve(undefined),
+      fileExists: () => Promise.resolve(false),
+    },
+    credentials,
+  });
+  models.setProvider(openaiProvider());
+  return models;
+}
+
+export async function chatgpt(input: {
+  readonly modelId: string;
+  readonly credentials?: CredentialFileStore;
+}): Promise<ModelRuntime> {
+  const credentials = input.credentials ?? new CredentialFileStore();
+  if ((await credentials.read("openai"))?.type !== "oauth") {
+    throw new Error("ChatGPT is not signed in; run just login");
+  }
+  const models = chatgptModels(credentials);
+  const model = models.getModel("openai", input.modelId);
+  if (!model) {
+    throw new Error(`Unknown ChatGPT model: ${input.modelId}`);
+  }
+  if (!(await models.getAuth(model))) {
+    throw new Error("ChatGPT credentials unavailable; run just login");
   }
   return runtimeFor(models, model);
 }
