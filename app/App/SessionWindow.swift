@@ -99,6 +99,18 @@ struct SessionWindow: View {
       connection = backend
       model = SessionModel(connection: backend)
       session = lastSession
+      #if DEBUG
+        if environment["LH_SWIFT_INTEGRATION"] == "1",
+           let preview = environment["LH_FAUX_PREVIEW_SESSION"], !preview.isEmpty
+        {
+          session = preview
+          do {
+            try await model?.open(SessionID(preview))
+          } catch {
+            self.error = "Could not open faux preview: \(error)"
+          }
+        }
+      #endif
     } catch {
       self.error = "Backend is not ready."
     }

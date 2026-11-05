@@ -9,6 +9,14 @@ const destination = join(
 await mkdir(destination, { recursive: true });
 await Promise.all([
   copyFile(
+    join(root, "node_modules/mermaid/dist/mermaid.min.js"),
+    join(destination, "mermaid.min.js")
+  ),
+  copyFile(
+    join(root, "node_modules/mermaid/LICENSE"),
+    join(destination, "mermaid-LICENSE")
+  ),
+  copyFile(
     join(root, "node_modules/marked/lib/marked.umd.js"),
     join(destination, "marked.js")
   ),

@@ -54,7 +54,7 @@ final class LessonCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHa
     renderTask = Task { [weak self] in
       do {
         let value = try await view.callAsyncJavaScript(
-          "window.renderLesson(text); await document.fonts.ready; return Math.ceil(document.getElementById('content').getBoundingClientRect().height + 16);",
+          "window.renderLesson(text); await document.fonts.ready; return window.measureLesson();",
           arguments: ["text": text], in: nil, contentWorld: .page)
         guard !Task.isCancelled, let number = value as? Double, number.isFinite else { return }
         self?.height?.wrappedValue = max(24, number)

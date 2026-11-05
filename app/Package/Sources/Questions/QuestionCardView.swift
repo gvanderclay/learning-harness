@@ -3,7 +3,7 @@ import SwiftUI
 public struct QuestionCardView: View {
   @Bindable private var card: QuestionCard
   private let submit: @MainActor (CardSubmission) async -> Void
-  @State private var sendTask: Task<Void, Never>?
+  @State private var submissionTask = QuestionSubmission()
 
   private enum Selection: Hashable {
     case option(String), dontKnow, other
@@ -40,7 +40,7 @@ public struct QuestionCardView: View {
         }
       }
     }
-    .onDisappear { sendTask?.cancel() }
+    .onDisappear { submissionTask.disappear(result: card.result) }
   }
 
   private var answerControls: some View {
@@ -56,10 +56,16 @@ public struct QuestionCardView: View {
                 .tag(Selection.option(option.value))
             }
             if case .probe = card.content {
-              Text("I don't know").tag(Selection.dontKnow)
+              Text("I don't know")
+                .font(.system(size: 16))
+                .frame(minHeight: 24, alignment: .leading)
+                .tag(Selection.dontKnow)
             }
             if case .ask = card.content {
-              Text("Other…").tag(Selection.other)
+              Text("Other…")
+                .font(.system(size: 16))
+                .frame(minHeight: 24, alignment: .leading)
+                .tag(Selection.other)
             }
           }
           .pickerStyle(.radioGroup)
@@ -170,7 +176,6 @@ public struct QuestionCardView: View {
   }
 
   private func send(_ submission: CardSubmission) {
-    sendTask?.cancel()
-    sendTask = Task { await submit(submission) }
+    submissionTask.start { await submit(submission) }
   }
 }

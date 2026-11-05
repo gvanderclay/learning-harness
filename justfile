@@ -8,7 +8,7 @@ v1_swift := "app/App app/Package/Package.swift app/Package/Sources app/Package/T
 check:
     # Add new top-level source directories to this Biome path list.
     mise exec -- pnpm exec biome check --no-errors-on-unmatched package.json tsconfig.json biome.jsonc packages scripts
-    mise exec -- pnpm exec biome check app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css
+    mise exec -- pnpm exec biome check app/Package/Sources/Questions/Resources/diagrams.js app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css
     mise exec -- pnpm exec tsc -p tsconfig.json
     mise exec -- node scripts/check-import-boundaries.ts
     -mise exec -- pnpm exec biome check --no-errors-on-unmatched spike
@@ -101,3 +101,11 @@ app-integration: app-resources
 
 app: app-build
     mise exec -- node scripts/faux-app.ts
+
+# Open a prepared faux question without the development popover (Debug only).
+app-preview state="question": app-build
+    mise exec -- node scripts/faux-app.ts --preview {{state}}
+
+# Append to the running scroll preview; reuse the printed ID for an uncertain retry.
+preview-append id="":
+    mise exec -- node scripts/preview-append.ts {{id}}

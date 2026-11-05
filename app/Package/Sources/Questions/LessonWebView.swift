@@ -11,7 +11,7 @@ struct LessonWebView: NSViewRepresentable {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(context.coordinator, name: "lessonHeight")
-    let view = WKWebView(frame: .zero, configuration: configuration)
+    let view = ScrollForwardingWebView(frame: .zero, configuration: configuration)
     view.underPageBackgroundColor = .textBackgroundColor
     view.navigationDelegate = context.coordinator
     context.coordinator.update(markdown: markdown, height: $height, view: view)

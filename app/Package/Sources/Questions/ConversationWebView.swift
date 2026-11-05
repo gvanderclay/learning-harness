@@ -1,0 +1,43 @@
+import SwiftUI
+import WebKit
+
+struct ConversationWebView: NSViewRepresentable {
+  let sections: [LessonSection]
+  @Binding var height: CGFloat
+  @Binding var failure: String?
+  let retry: Int
+  let disclosureChanged: (String, Bool) -> Void
+  let layoutChanged: (ConversationLayout) -> Void
+
+  func makeCoordinator() -> ConversationCoordinator { ConversationCoordinator() }
+
+  func makeNSView(context: Context) -> WKWebView {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    configuration.userContentController.add(context.coordinator, name: "conversationHeight")
+    configuration.userContentController.add(context.coordinator, name: "conversationDisclosure")
+    let view = ScrollForwardingWebView(frame: .zero, configuration: configuration)
+    view.underPageBackgroundColor = .textBackgroundColor
+    view.navigationDelegate = context.coordinator
+    updateNSView(view, context: context)
+    view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
+    return view
+  }
+
+  func updateNSView(_ view: WKWebView, context: Context) {
+    context.coordinator.update(
+      sections: sections, height: $height, failure: $failure, retry: retry,
+      disclosureChanged: disclosureChanged, layoutChanged: layoutChanged, view: view
+    )
+  }
+
+  static func dismantleNSView(_ view: WKWebView, coordinator: ConversationCoordinator) {
+    coordinator.cancel()
+    view.stopLoading()
+    view.navigationDelegate = nil
+    view.configuration.userContentController
+      .removeScriptMessageHandler(forName: "conversationHeight")
+    view.configuration.userContentController
+      .removeScriptMessageHandler(forName: "conversationDisclosure")
+  }
+}

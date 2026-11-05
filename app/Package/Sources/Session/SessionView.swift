@@ -10,48 +10,10 @@ public struct SessionView: View {
 
   public var body: some View {
     VStack(spacing: 0) {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 28) {
-          if model.sessionID == nil {
-            ContentUnavailableView(
-              "Open a learning session", systemImage: "text.book.closed",
-              description: Text(
-                "Use Development controls in the toolbar to create or open a faux session."
-              )
-            )
-          }
-          ForEach(model.entries) { entry in
-            switch entry.content {
-            case .text(let author, let markdown, let failed):
-              VStack(alignment: .leading, spacing: 6) {
-                Text(author == .learner ? "You" : "Tutor")
-                  .font(.subheadline.weight(.medium))
-                  .foregroundStyle(.secondary)
-                LessonContent(markdown: markdown)
-                if failed { Text("Interrupted reply").foregroundStyle(.secondary) }
-              }
-            case .question(let card):
-              QuestionCardView(card: card) { submission in
-                do { try await model.answer(card.id, draft: submission) } catch {
-                  model.error = String(describing: error)
-                }
-              }
-              .disabled(card.result == nil && !model.canAnswer)
-            case .handoff(let assessment):
-              AssessmentView(assessment: assessment)
-            case .interruptedTool(let text):
-              Text(text).foregroundStyle(.secondary)
-            }
-          }
-          if !model.progress.isEmpty { LessonContent(markdown: model.progress) }
-        }
-        .frame(maxWidth: 680, alignment: .leading)
-        .padding(.horizontal, 28)
-        .padding(.vertical, 32)
-        .frame(maxWidth: .infinity)
-      }
+      SessionReadingView(model: model)
+        .id(model.sessionID)
       composer
-        .frame(maxWidth: 680, alignment: .leading)
+        .frame(maxWidth: 980, alignment: .leading)
         .padding(.horizontal, 28)
         .padding(.top, 12)
         .padding(.bottom, 20)

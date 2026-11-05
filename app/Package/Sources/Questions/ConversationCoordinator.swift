@@ -1,0 +1,175 @@
+import SwiftUI
+import WebKit
+
+@MainActor
+final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+  private let generation = UUID().uuidString
+  private var revision = 0
+  private var measurement = -1
+  private var layoutChanged: ((ConversationLayout) -> Void)?
+  private var sections: [LessonSection] = []
+  private var ready = false
+  private var cancelled = false
+  private var retry = 0
+  private var height: Binding<CGFloat>?
+  private var failure: Binding<String?>?
+  private var disclosureChanged: ((String, Bool) -> Void)?
+  private var renderTask: Task<Void, Never>?
+
+  func update(
+    sections: [LessonSection], height: Binding<CGFloat>, failure: Binding<String?>,
+    retry: Int, disclosureChanged: @escaping (String, Bool) -> Void,
+    layoutChanged: @escaping (ConversationLayout) -> Void = { _ in }, view: WKWebView
+  ) {
+    self.layoutChanged = layoutChanged
+    self.height = height
+    self.failure = failure
+    self.disclosureChanged = disclosureChanged
+    let changed = self.sections != sections
+    let retryRequested = self.retry != retry
+    self.sections = sections
+    self.retry = retry
+    guard !cancelled, changed || retryRequested else { return }
+    revision += 1
+    if retryRequested && !ready {
+      view.loadFileURL(
+        LessonCoordinator.document,
+        allowingReadAccessTo: LessonCoordinator.directory
+      )
+    } else if ready {
+      render(view)
+    }
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    guard !cancelled else { return }
+    ready = true
+    measurement = -1
+    render(webView)
+  }
+
+  func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
+    -> WKNavigationActionPolicy
+  {
+    LessonCoordinator.allowsNavigation(
+      to: navigationAction.request.url,
+      type: navigationAction.navigationType
+    )
+      ? .allow : .cancel
+  }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    loadFailed()
+  }
+
+  func webView(
+    _ webView: WKWebView,
+    didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: Error
+  ) {
+    loadFailed()
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    loadFailed()
+  }
+
+  private func loadFailed() {
+    guard !cancelled else { return }
+    ready = false
+    failure?.wrappedValue = "Content could not be loaded. Retry its display."
+  }
+
+  func cancel() {
+    cancelled = true
+    renderTask?.cancel()
+    renderTask = nil
+    height = nil
+    failure = nil
+    disclosureChanged = nil
+    layoutChanged = nil
+  }
+
+  private func current(_ raw: Any?) -> [String: Any]? {
+    guard !cancelled, let value = raw as? [String: Any],
+          value["generation"] as? String == generation,
+          value["revision"] as? Int == revision else { return nil }
+    return value
+  }
+
+  private func acceptHeight(_ raw: Any?) {
+    guard let value = current(raw), value["contentApplied"] as? Bool == true,
+          let number = value["height"] as? Double, number.isFinite, number >= 0 else { return }
+    guard let serial = value["measurement"] as? Int, serial > measurement,
+          let rawAnchors = value["anchors"] as? [[String: Any]] else { return }
+    var anchors: [ConversationLayout.Anchor] = []
+    var ids = Set<String>()
+    for raw in rawAnchors {
+      guard let id = raw["id"] as? String, ids.insert(id).inserted,
+            let top = raw["top"] as? Double, top.isFinite,
+            let size = raw["height"] as? Double, size.isFinite, size > 0 else { return }
+      anchors.append(.init(id: id, top: top, height: size))
+    }
+    measurement = serial
+    // Notify before publishing the new native height: the reader still has the
+    // old layout and the latest user position, not a stale async viewport sample.
+    layoutChanged?(.init(height: number, anchors: anchors))
+    let measured = CGFloat(number.rounded(.up))
+    if height?.wrappedValue != measured { height?.wrappedValue = measured }
+  }
+
+  func userContentController(
+    _ userContentController: WKUserContentController,
+    didReceive message: WKScriptMessage
+  ) {
+    if message.name == "conversationHeight" {
+      acceptHeight(message.body)
+    } else if message.name == "conversationDisclosure", !cancelled,
+              let value = message.body as? [String: Any],
+              value["generation"] as? String == generation,
+              let displayedRevision = value["revision"] as? Int,
+              displayedRevision >= 0, displayedRevision <= revision,
+              let id = value["id"] as? String,
+              let expanded = value["expanded"] as? Bool,
+              sections
+                .contains(where: { $0.id == id && $0.blocks.contains { $0.kind == .disclosure } }) {
+      disclosureChanged?(id, expanded)
+    }
+  }
+
+  /// One in-flight render and one latest snapshot, not a queue of every text delta.
+  private func render(_ view: WKWebView) {
+    guard renderTask == nil, ready, !cancelled else { return }
+    renderTask = Task { [weak self] in
+      guard let self else { return }
+      defer { self.renderTask = nil }
+      while !Task.isCancelled && !self.cancelled && self.ready {
+        let requested = self.revision
+        do {
+          try Task.checkCancellation()
+          let payload = String(decoding: try JSONEncoder().encode(self.sections), as: UTF8.self)
+          let result = try await view.callAsyncJavaScript(
+            """
+            window.renderConversation(JSON.parse(payload), generation, revision);
+            await document.fonts.ready;
+            return window.measureConversation();
+            """,
+            arguments: ["payload": payload, "generation": self.generation, "revision": requested],
+            in: nil, contentWorld: .page
+          )
+          guard !Task.isCancelled, !self.cancelled else { return }
+          if requested == self.revision {
+            self.acceptHeight(result)
+            self.failure?.wrappedValue = nil
+          }
+        } catch {
+          guard !Task.isCancelled, !self.cancelled else { return }
+          if requested == self.revision {
+            self.failure?.wrappedValue = "Content could not be rendered. Retry its display."
+          }
+        }
+        if requested == self.revision { return }
+      }
+    }
+  }
+}

@@ -2,11 +2,183 @@
 
 ## Status and entry point
 
-Renderer decision (2026-11-05, owner): production moves to **one web view for the whole reading surface, with Mermaid, and native question controls below it**. Evidence and spike outcome: [single-webview-plan.md](single-webview-plan.md); comparison history: [renderer-spike-plan.md](renderer-spike-plan.md). The renderer pause is lifted. Replacing the renderer is separate work with its own production plan, still to be written and approved; this slice's exclusion of "renderer replacement" and new dependencies still applies to this slice. The spikes are explicitly barebones, with no unit tests or production integration.
+Renderer decision (2026-11-05, owner): production moves to **one web view for the whole reading surface, with Mermaid, and native question controls below it**. Evidence and spike outcome: [single-webview-plan.md](single-webview-plan.md); comparison history: [renderer-spike-plan.md](renderer-spike-plan.md). The renderer pause is lifted. The owner approved the bounded integration plan below, including a **980-point maximum reading-column width**. It authorizes implementation within that scope and supplies the explicit exception to the original slice's renderer/dependency exclusions. The spikes remain barebones evidence, not production implementations.
 
 Implementation resumed with explicit owner approval on 2026-11-04. The code pass and single read-only review are complete. The bounded correction restored explicit option accessibility labels; no behavioral changes were requested by review. Focused package tests, app builds and the full `just check` gate passed, including a fresh full-gate run after the final label correction. Hands-on visual acceptance is outstanding. The earlier documentation pause is over. This remains a faux presentation slice, not the real-provider milestone.
 
 Read `../PRODUCT.md` for product boundaries, `experience-map.md` for the approved interaction flow, and [the visual references](design/probe/README.md) for the three approved states. Read `spec.md` before changing code. This plan concerns the current `app/`, not `spike/app`.
+
+## Developer preview exception — approved
+
+The owner approved a bounded exception to the fixture-launch-mode exclusion:
+`just app-preview question` may prepare the existing faux choice question through
+normal session APIs and auto-open its saved session in the Debug app. It exists
+to bypass the development popover for background visual checks. No alternate
+renderer, shipping UI, backend semantics, new framework or AeroSpace configuration
+is authorized by this exception. The owner subsequently approved a long `scroll` variant with numbered passages, controlled reply appends through the ordinary composer, and a large saved Why disclosure for height-change checks. This does not establish visual acceptance.
+
+## Renderer integration — approved
+
+This section resumes the UI work interrupted by the renderer spike. The owner approved this implementation plan after reviewing the draft, with a **980-point maximum width**. Step 1 is implemented; the read-only review, bounded correction and post-correction full check gate passed. Hands-on acceptance remains outstanding. Bottom-following/anchoring and Mermaid remain later checkpoints; the minimum bounded-update and revision safeguards are included with the persistent page. Earlier exclusions and appearance guidance describe the original slice; the explicit scope below supersedes them for this integration.
+
+### Approved presentation decisions
+
+- One long-lived WKWebView holds conversation history, completed answers and the read-only “Your starting point” assessment.
+- The open question's prompt/details appear immediately above its native answer controls, below the conversation page, in the same native scrolling column. No pinned question panel, HTML form controls or native overlays on the page.
+- Reading surface, open-question block and aligned composer use a **980-point maximum width**, shrinking to available space in narrow windows. Retain existing horizontal padding and compact controls; the confidence slider does not stretch to 980 points. No separate prose/wide-block width scheme.
+- Keep preparation status in the composer, once, as today. Do not move “Writing a question…” into HTML.
+- Follow new content while the reader is already at the bottom. Scrolling up suspends following; returning to the bottom resumes it. Do not pull the reader away from earlier content.
+- Keep current toolbar, development controls, errors, recovery actions and system appearance. No width picker, scroll shadows, dedicated accessibility work or unrelated redesign.
+
+### Implementation scope and boundaries
+
+| Area | Proposed files and responsibility |
+|---|---|
+| Session presentation | `app/Package/Sources/Session/SessionView.swift`, `AssessmentView.swift`, and small presentation helpers: map existing entries/progress into document sections, extract the pending question, own the reading scroll behavior and 980-point layout |
+| Questions and saved results | `app/Package/Sources/Questions/QuestionCardView.swift`, `CardResultView.swift`, and small presentation helpers: preserve native inputs and produce complete read-only result content |
+| Renderer | `LessonContent.swift`, `LessonWebView.swift`, `LessonCoordinator.swift`, their resources and small helpers under Questions: persistent document lifecycle, stable section updates, measurements, disclosures, Mermaid and scroll forwarding |
+| Bundled assets | `scripts/app-resources.ts`, root package manifest/lockfile if needed: reproducibly pin and copy Mermaid 12.3.0 plus its licence using the existing asset pipeline; retain Marked 18.1.3 and KaTeX 0.19.1 |
+| Verification/documentation | Existing QuestionsTests/SessionTests, `app/README.md`, this section; narrowly extend existing check paths if new authored renderer assets need coverage |
+
+Keep package dependencies in their existing direction: Session may map its data into renderer presentation values, but Questions must not import Session or Connection. Do not change the backend, contract, teaching method, card state semantics, SessionModel command handling, persistence or reconciliation. If a required presentation value is unavailable without crossing those boundaries, report it before broadening scope.
+
+### Step 1: one persistent history document
+
+- Project existing SessionModel entries into ordered, stable-ID sections, using entry IDs rather than the spike's positional indices. Use a distinct identity for transient progress. Preserve authorship and interrupted-reply/tool markers.
+- Render submitted question prompts/details and every result field currently shown by CardResultView: selected answers, confidence, thinking, correctness, correct answers/explanation, recall answer/committed answer, ungraded text/Other, and skipped state. Do not fabricate grades or expose unrevealed answers.
+- Use HTML disclosures for “Why” and “Tutor's committed answer”. Preserve expansion through ordinary updates/reconnect for the same card, consistent with existing card state; any bridge is presentation-only, not a submission channel.
+- Render the assessment's existing strand names, assessment text and optional summary; do not change its schema or invent missing findings.
+- Keep the conversation page mounted across ordinary updates, answer completion and same-session reconnect. Clear obsolete content on session switch and reject old-session completions. Removing the entire reading surface on close may destroy its page.
+- Keep the open QuestionCard instance and its drafts. Move it into saved HTML only when the authoritative result arrives, not on Submit or HTTP acceptance.
+- The backend can save multiple sibling questions in one turn. Owner-approved clarification: show only the first unanswered question in saved order; after its authoritative answer/skip, show the next without a new tutor turn. Keep queued card identities/drafts and restored results; do not discard siblings. The existing backend decides when to resume, including its current Skip behavior. LearnHarness uses the same one-visible-question sequence (`src/core/native-messages.ts`, `src/server/chat-handler.ts`, `tests/chat-flow.test.ts` at `713377f`); its silent-dismissal policy is not adopted here.
+- Proposed rich-label implementation: retain small, non-lazy WebViews only for the current question's prompt/details and rich option labels/descriptions, using the existing Marked/KaTeX path without loading Mermaid. Combine adjacent fragments where straightforward. “One WebView” refers to conversation history, not a prohibition on these bounded current-question renderers. Verify native label clicks and sizing rather than assuming the spike proves them.
+
+Checkpoint: existing faux probe and restored history display all saved content, with one persistent history page and working native question controls. No per-row height cache or page pool.
+
+### Step 2: bounded updates and scroll continuity
+
+- Keep only the latest pending document snapshot while an update is in flight. Do not copy the spike's unbounded queue of full snapshots.
+- Tag render requests, completion and height messages with document/session generation and revision. Ignore stale results; cancelling a Swift Task alone does not cancel JavaScript already submitted.
+- Update changed sections in place, insert/remove by stable identity, and leave unchanged DOM intact. This preserves selection and disclosures where content did not change; do not promise selection preservation inside replaced text.
+- Keep the empty-shell guard, finite height validation, animation-frame-coalesced observer reports and duplicate-height suppression. Re-measure after asynchronous fonts and diagrams settle.
+- Track bottom-following intent from the native scroll position before content growth. While following, keep the end of the entire reading column visible, including native controls. Otherwise preserve the reading position, including when asynchronous content above it changes height. Choose the smallest supported native/DOM anchoring mechanism during implementation; no arbitrary restoration delay or custom scrolling framework.
+- Retain gesture-latched vertical scroll forwarding to the outer native scroll view. Horizontal scrolling belongs only to wide blocks, not to the root page.
+- Show render/load failures with readable content or an explicit error/retry path rather than a blank successful-looking surface. Retrying rendering must not submit a session command.
+
+Checkpoint: streaming/progress-to-saved transitions, rapid updates, reconnect, answer completion and session switching cannot display stale content or force a reader back to the bottom. Restoring long history does not create a page per entry.
+
+### Step 3: Mermaid and verified spike fixes
+
+- Bundle Mermaid locally with its licence; use `securityLevel: "strict"` and `startOnLoad: false`. “Strict” is a configuration choice, not a claim that it is Mermaid's strictest mode.
+- Render diagrams after text, with source-code fallback on failure. Protect asynchronous diagram completion against removed/replaced sections and session changes. Do not accumulate obsolete diagram renders during streaming.
+- Match system appearance, including same-window changes. Load Mermaid only for the conversation document, not every rich option label.
+- Preserve exact-document navigation, argument-based JavaScript calls, escaped raw HTML, inert links/images, KaTeX limits and local-only CSP. No CSP relaxation to make a diagram type work.
+- Carry over the spike's whole-word table cells, sideways-scrolling wide blocks, inline-dollar currency guard, blockquote marker and root horizontal-bounce suppression. Test the actual math tokenizer, not merely its regex; malformed math must remain readable.
+
+Checkpoint: diagrams and ordinary Markdown/math render under unchanged security boundaries in both appearances. A failing diagram remains readable.
+
+### Integration verification and completion
+
+Add focused regression coverage in existing suites for document projection/result completeness, stable identities and disclosure state, rapid/stale updates, generation-tagged sizing, pending-card preservation, and renderer security. Retain the exact-URL navigation regression. Add Mermaid success/fallback and currency/math cases to the real WebKit renderer tests where practical. No new UI-test target or capture framework.
+
+Run focused package tests/builds while implementing and `just check` before declaring code complete. Then use `just app` for owner-driven acceptance:
+
+- All existing question types, Other, I don't know, thinking, skip, submitted results and assessment; saved history after reopen.
+- 980-point layout and narrower windows; native radio/checkbox glyph and label clicks, selection/copy across history and tables.
+- New content follows only at the bottom; reading earlier content remains stable during streaming, question arrival and diagram/font resizing.
+- Light/dark and an appearance change while open; wide tables/code/math/diagrams scroll sideways without moving the whole page.
+- Reconnect, Continue, Abort and uncertain-command recovery remain available under their existing gates.
+
+Use one read-only review and one bounded correction pass for the integration. Further scope changes return to the owner. No automated GUI exercise or profiling unless separately authorized.
+
+The spike's 11.6-second trace covered only the app process and predates Mermaid; memory, WebKit frame timing and several individual interactions were unmeasured. Do not claim these as production guarantees or claim the production flash cured before hands-on verification.
+
+Done means the renderer is integrated, all saved content/command behavior is preserved, `just check` passes, and the owner accepts the real app in both appearances. The selected-lab/real-ChatGPT probe milestone, new start/context flows and later teaching remain separate.
+
+### Step 2 implementation evidence — code gate passed
+
+- Added a native reading-scroll presentation helper using public ScrollPosition,
+  scroll geometry and phase callbacks. Following applies to the whole reading column;
+  content growth alone does not revoke intent. Active gestures suppress corrections.
+- The existing page reports finite block/section anchor rectangles with stable DOM-node
+  identities and monotonically ordered measurements. The coordinator rejects stale
+  generation/revision/measurement reports and malformed geometry before publishing height.
+- Earlier reading uses an unchanged block anchor, falling back to a surviving section
+  for replaced content. It does not promise word-level anchoring inside rewritten text.
+  Native controls below the page are compensated for document-height changes.
+- Session switching recreates the reading state; same-session reconnect does not.
+  No change to backend/answer semantics, native gesture forwarding, appearance or width.
+- Policy and real-WebKit geometry regressions added. First package run hung on an
+  animation-frame wait in an offscreen test page; replaced that test wait with forced
+  layout measurement after a microtask. The corrected package run passed.
+- Full `just check` passed (exit 0, 67 seconds), including the app build and faux integration journeys. Log: `.scratch/tmp/step2-check.log`. Real scrolling acceptance remains outstanding. No foreground desktop exercise, AeroSpace manipulation or profiling performed.
+
+### Step 2 follow-policy correction and offscreen evidence
+
+- Owner approved real-app source research and an offscreen test in the existing
+  SessionTests target after the background semantic-scroll trial jumped to the end.
+  Textual IRC (not the Markdown library) supplied the behavioral reference:
+  movement versus layout, retained pre-growth intent, cancellation of stale requests.
+  Source pins and limits are in `.scratch/research/scroll-apps/findings.md`.
+- Added a never-shown NSWindow hosting the production SessionView and real WebView,
+  with an in-memory session feed. No desktop input, activation or AeroSpace changes.
+  An unattached host rendered but did not execute scrolling; window attachment is required.
+- Regression tests first reproduced three policy failures and the actual native
+  scroll-away/append jump. The correction no longer requires gesture flags for
+  navigation and tracks its own requested destinations separately.
+- Bottom geometry uses content height and visibleRect in the same coordinates.
+  Explicit offset requests convert to SwiftUI's inset-relative y. The titled hidden
+  host reproduced a 52-point inset mismatch; the earlier live window's mismatch was 40.
+- Concrete offset requests replace the persistent bottom edge. The policy owns follow
+  intent and releases completed/cancelled SwiftUI positions. Short inset content does
+  not generate unnecessary bottom requests.
+- Focused tests pass: bottom follow, detachment across working-indicator viewport
+  changes and append, return-to-bottom resumption, growth above an unchanged passage,
+  own acknowledgments, and navigation cancelling pending destinations.
+- Full `just check` passed (exit 0, 62 seconds), including the corrected tests,
+  app build and faux integration journeys. Log: `.scratch/tmp/scroll-fix-full-check.log`.
+  The owner subsequently accepted the final hands-on scrolling check (LGTM).
+  Exact compact-toolbar coordinate parity and all asynchronous reflow scenarios
+  remain outside the automated evidence.
+  No new UI-test framework or renderer architecture was introduced.
+
+### Step 3 implementation — code gate and owner visual check passed
+
+- Added pinned Mermaid 12.3.0 and its licence to the existing local asset pipeline.
+  The library loads only for Mermaid fences in the conversation, not rich question fragments.
+- Text applies immediately; one diagram renders at a time. Each completion checks
+  node attachment and appearance epoch. Pending work is found in the current DOM,
+  not retained as an unbounded queue of old snapshots.
+- Invalid diagrams keep their source. System appearance changes redraw diagrams
+  without rebuilding surrounding prose. Strict mode, inert links/images, local CSP,
+  exact-document navigation and argument-based JavaScript calls remain in place.
+- Ported the spike's currency guard, whole-word sideways tables and blockquote marker.
+  Root horizontal-bounce suppression was already present.
+- Real-WebKit tests cover success/fallback in both appearances, current-question
+  isolation, local loading, inert links, stale completion across replaced sections
+  and session changes, bounded pending work, and the actual math tokenizer.
+- The existing scroll preview now includes a Renderer checks section for owner
+  inspection without a new preview mode or provider.
+- Full `just check` passed (exit 0, 62 seconds), including the same-page appearance-change
+  test, app build and faux integration journeys. Log: `.scratch/tmp/step3-check.log`.
+  The owner subsequently accepted the requested visual check (LGTM): diagram and
+  source fallback, currency/math, sideways table scrolling, light/dark switching
+  and narrower-window presentation. The agent used no desktop interaction.
+
+### Step 1 implementation evidence
+
+- Production now uses a persistent, stable-section conversation page for history, saved results, progress and the assessment, plus the first unanswered native card below it. The reading surface and composer are capped at 980 points.
+- Queued sibling cards remain in SessionModel; presentation advances only after an authoritative result. No backend, grading, retry or Skip/resume behavior changed.
+- Rich current-question fragments retain their existing small WebViews, now with vertical gesture forwarding. No height cache, WebView pool or Mermaid asset is introduced at this checkpoint.
+- Focused tests and the initial full `just check` passed. The one read-only review found two issues: removing an answered card could cancel its own in-flight command/reconnect, and unrelated snapshots could overwrite a disclosure toggle.
+- The bounded correction keeps accepted submissions alive after card removal and preserves local disclosure choices across unrelated revisions. Regression tests exercise unresolved-versus-answered task cancellation, stale-height rejection, older displayed-revision disclosure events and interleaved DOM updates. The post-correction `just check` passed (exit 0), including the new regressions, app build and faux integration journeys. Log: `.scratch/tmp/conversation-step1-reviewed-check.log`. IDE snapshots reported missing-module/cross-file errors during indexing; the actual compiler and test gate passed.
+- No GUI inspection or profiling was performed. Step 2 bottom-following/anchoring and Step 3 Mermaid/polish remain pending; this checkpoint is not full slice completion.
+
+### Evidence and source boundaries
+
+Implementation references: `.scratch/spikes/renderer-comparison/single-webview/App/RenderedMarkdown.swift`, `App/ScrollForwardingWebView.swift`, and `Resources/{renderer.js,index.html,lesson.css}`; outcome: [single-webview-plan.md](single-webview-plan.md). Scratch code is local and uncommitted; use it as a reference, not a production-ready transplant.
+
+The history/states to preserve are implemented in `SessionModel.swift`, `SessionView.swift`, `QuestionCardView.swift`, `CardResultView.swift` and `AssessmentView.swift`. The spike did not implement actual question transitions, assessment, streaming or restoration. “Check your understanding” belongs to later teaching behavior and is not added by this renderer integration.
 
 ## Visible outcome
 

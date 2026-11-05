@@ -18,9 +18,58 @@ LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 
 Open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the lab slug from the saved snapshot, not the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question, asks a preference question, then saves the teacher handoff. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
 
+## Prepared question preview
+
+`just app-preview question` builds the Debug app and opens a throwaway choice session
+directly at the existing faux question, without using the development popover.
+The launcher submits Start through the session API, waits for the settled event
+(with a 15-second feed timeout), verifies a saved pending probe, then passes its ID
+in `LH_FAUX_PREVIEW_SESSION`. The app uses its normal open path; it does not send
+another message or overwrite the remembered session during preview startup.
+
+The auto-open branch is Debug-only and also requires the launcher's
+`LH_SWIFT_INTEGRATION=1`. Ordinary `just app` and `just app-integration` clear the
+preview ID. Preparation failure stops the backend without launching the app.
+Records use the same scratch-directory restrictions as the ordinary faux launcher.
+
+This is the real rendering surface, not a mock UI or a screenshot framework.
+It bypasses creation UI and does not prove physical label hit-testing.
+Initial launch may affect focus/window-manager placement; background validation
+must not move, resize or focus the window, inject keys, or change AeroSpace.
+Inspect exact-window screenshots and report unsupported background actions.
+
+### Long scrolling preview
+
+Run `just app-preview scroll` for 32 numbered passages and a saved probe with a
+large **Why** disclosure. A **Renderer checks** section at the end adds a sequence diagram, intentional diagram failure, wide table, currency/math and blockquote samples for light/dark and narrow-window inspection. It prepares and answers that probe through the ordinary
+session APIs; the app opens with no pending question and the composer available.
+
+From another terminal, run `just preview-append` to append eight more numbered
+passages without touching the app's composer. The helper uses the ordinary backend
+message endpoint. It prints a command UUID; if delivery is uncertain, reuse that ID
+with `just preview-append <uuid>` rather than generating a duplicate command.
+
+Only scroll mode creates `.scratch/tmp/scroll-preview-control.json`, exclusively
+with mode 0600. It contains the loopback port, preview session ID and private bearer
+token; do not display or commit it. The helper refuses symlinks, nonprivate files,
+invalid fields and redirects, and always targets 127.0.0.1. Normal launcher exit
+removes it. A crash can leave it behind: after confirming no scroll preview is
+running, remove that specific file before relaunching. A second scroll launcher
+refuses to overwrite it.
+
+You can also send a message manually through the composer.
+Nothing appends on a timer. Opening/closing Why changes document height without
+changing the saved answer. This supplies repeatable growth for scroll checks without
+new server endpoints or production controls.
+
+Background automation must still respect tool visibility checks. If the composer,
+scroll area or an offscreen disclosure cannot be operated semantically, report the
+blocked check rather than focus the app or inject input. The fixture does not itself
+prove real trackpad behavior or anchoring above an offscreen reading position.
+
 ## Probe reading surface
 
-The presentation uses a compact native toolbar and a centered reading column, with no enclosing question card. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. Answer and thinking fields retain their separate input behavior. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
+The presentation uses a compact native toolbar and a centered reading column capped at 980 points, shrinking with the window, with no enclosing question card. One persistent WebView holds history, saved answers and the assessment. Only the first unanswered question is shown natively below it; sibling questions advance after authoritative answers or skips, with the existing backend deciding when the tutor resumes. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. Answer and thinking fields retain their separate input behavior. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
 
 The app follows system appearance. Light/dark rendering, native/WebKit seams, radio labels with long Markdown, normal/narrow windows, and the development popover still need hands-on acceptance; successful tests/builds do not verify those visuals. See [the slice plan](../docs/probe-ui-slice.md).
 
@@ -43,13 +92,63 @@ The approved sketch gained `retryPending()`, derived readiness and command prope
 
 Unsent drafts and uncertain command IDs survive reconnects and session switches within a window. They are not persisted across app termination. Saved answers, reveals, and history come from the backend after restart.
 
+## Offscreen scroll integration tests
+
+`swift test --package-path app/Package --filter OffscreenReadingTests` hosts the
+production SessionView and real WebView with an in-memory session feed. It creates
+an NSWindow but never orders it onscreen, makes it key, or activates the app.
+It sends no desktop input and changes no window-manager settings.
+
+An unattached NSHostingView rendered content and emitted geometry but did not
+execute SwiftUI's bottom-scroll request. Attaching it to a never-shown window
+allowed that request and native clip-view movement to complete. Tests cover
+long-content rendering, append-at-bottom, scroll-away followed by viewport shrink
+and append, return-to-bottom resumption, and growth above an unchanged passage.
+The scroll-away regression failed before the correction and now passes.
+Readiness waits are predicate-driven with an eight-second deadline, not fixed
+restoration delays. Hidden-window cases are serialized and each host/feed is torn
+down after its test.
+
+The titled test window has a nonzero top inset. Bottom detection now compares
+content height with the visible rect in the same coordinates; point-scroll requests
+convert back to SwiftUI's inset-relative position. The tests exercise both directions
+of that conversion. The app's exact compact-toolbar configuration, trackpad gestures,
+momentum, appearance and all possible asynchronous reflows remain outside this fixture.
+
+## Scroll-follow diagnostic trace
+
+For the current scroll-away investigation only, quit the old preview and launch:
+
+```sh
+LH_SCROLL_TRACE=1 just app-preview scroll > .scratch/tmp/scroll-follow-trace.log 2>&1
+```
+
+The Debug app traces only when both `LH_SCROLL_TRACE=1` and
+`LH_SWIFT_INTEGRATION=1` (set by the faux launcher) are present.
+Lines prefixed `[reading-scroll]` record a reader-instance identifier, sequence,
+uptime, geometry, phase transitions, the bound SwiftUI edge/point and user flag,
+policy state, and app-issued destinations. Geometry lines also include raw content
+offset, insets, content/container sizes, bounds and visible rect so coordinate
+normalization can be checked independently. They contain no conversation text or
+credentials. Logging does not change the follow policy or issue extra scrolls.
+It is synchronous diagnostic logging, not a performance measurement.
+
+The original trace showed unflagged navigation leaving follow intent enabled and
+triggering an unwanted bottom request on viewport resize. The correction recognizes
+actual navigation independently of gesture flags, distinguishes requested-scroll
+acknowledgments, cancels superseded corrections, and uses one-shot offsets instead of
+a persistent SwiftUI bottom edge. Completed/cancelled positions are released.
+The offscreen fixture also exposed and guards against titlebar-inset errors in
+bottom detection and anchor corrections. Do not claim real trackpad behavior from
+the programmatic-scroll results.
+
 ## Local content renderer
 
-Native SwiftUI controls own selection and submission. WKWebView renders markdown and LaTeX only. Marked 18.1.3 and KaTeX 0.19.1 are exact development dependencies. `scripts/app-resources.ts` copies their browser files, fonts, and licenses into ignored SwiftPM resources. The copied resources occupy about 1.5 MB on this checkout.
+Native SwiftUI controls own selection and submission. WKWebView renders Markdown, LaTeX and conversation diagrams. Marked 18.1.3, KaTeX 0.19.1 and Mermaid 12.3.0 are exact development dependencies. `scripts/app-resources.ts` copies their browser files, fonts and licenses into ignored SwiftPM resources. Mermaid loads on demand only when conversation history contains a Mermaid fence, not for current-question fragments.
 
-Model text reaches JavaScript through `callAsyncJavaScript` arguments, not source interpolation. Raw HTML is escaped. Markdown links render as text and images render as alt text. CSP blocks network requests, frames, images, and form submission. Navigation is restricted to the bundled document. KaTeX runs with `trust: false`, bounded macro expansion, and bounded sizes. A ResizeObserver updates native row heights as content wraps.
+Model text reaches JavaScript through `callAsyncJavaScript` arguments, not source interpolation. Raw HTML is escaped. Markdown links render as text and images render as alt text. CSP blocks network requests, frames, images, and form submission. Navigation is restricted to the bundled document. KaTeX runs with `trust: false`, bounded macro expansion, and bounded sizes. The conversation renderer updates stable-ID sections without navigating; generation/revision-tagged, coalesced measurements size the document. Saved-answer disclosures retain their per-card state. Small WebViews remain only for current-question rich text. Vertical gestures forward to the native scrolling surface.
 
-The renderer supports inline dollar and parenthesis math, display dollar and bracket math, and ordinary markdown. Mermaid and interactive content are outside this tracer. External links and images are deliberately inactive.
+The renderer supports inline dollar and parenthesis math, display dollar and bracket math, and ordinary markdown. Bottom-following and block-level reading anchors are implemented using the native scroll view and document geometry; the owner accepted the final hands-on scrolling check after the follow-policy correction. New content follows only at the bottom; active gestures take precedence over automatic corrections. Unchanged DOM blocks anchor earlier reading, with a surviving section as fallback when text is replaced; this is not word-level preservation inside rewritten text. Mermaid uses `securityLevel: "strict"` and `startOnLoad: false` under the unchanged CSP. Rendering is sequential and scans only current DOM nodes; detached sections and old appearance completions are discarded. Invalid diagrams retain their source. Appearance changes redraw diagrams without replacing surrounding prose. Links/images remain inert, and no diagram event bindings are installed. Interactive lesson demos remain out of scope. External links and images are deliberately inactive.
 
 API evidence read for this implementation:
 

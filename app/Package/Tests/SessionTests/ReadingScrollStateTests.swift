@@ -1,0 +1,162 @@
+import Questions
+import Testing
+
+@testable import Session
+
+@MainActor
+struct ReadingScrollStateTests {
+  // Scenarios adapted from Textual IRC's TVCLogScrollerTests, not its DOM harness.
+  // Reference: blendbyte/Textual at 5e45d0dff48b2248d86580fec3e2a74fa54a6ca8,
+  // App/Tests/TVCLogScrollerTests.m. These test our native policy, not WebKit scrolling.
+  @Test func unflaggedNavigationSurvivesViewportShrinkAndAppend() {
+    let state = ReadingScrollState()
+    // Values from the live trace; bottom normalization is a separate investigation.
+    _ = state.observe(.init(offset: 6631, content: 7677, viewport: 1006))
+    _ = state.observe(.init(offset: 4641.5, content: 7677, viewport: 1006))
+    #expect(state.following == false)
+    #expect(state.observe(
+      .init(offset: 4641.5, content: 7677, viewport: 980)
+    ) == nil)
+    #expect(state.observe(
+      .init(offset: 4641.5, content: 9615, viewport: 980)
+    ) == nil)
+  }
+
+  @Test func unflaggedReturnToBottomResumesFollowing() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 400, content: 900, viewport: 500))
+    _ = state.observe(.init(offset: 100, content: 900, viewport: 500))
+    try #require(state.following == false)
+    _ = state.observe(.init(offset: 400, content: 900, viewport: 500))
+    #expect(state.following)
+    #expect(state.observe(
+      .init(offset: 400, content: 1000, viewport: 500)
+    ) == .bottom)
+  }
+
+  @Test func unflaggedNavigationSupersedesPendingAnchorCorrection() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 700, content: 1200, viewport: 500))
+    _ = state.documentChanged(.init(height: 1000, anchors: [
+      .init(id: "paragraph", top: 300, height: 300),
+    ]))
+    _ = state.observe(.init(offset: 400, content: 1200, viewport: 500))
+    try #require(state.documentChanged(.init(height: 1100, anchors: [
+      .init(id: "paragraph", top: 400, height: 300),
+    ])) == .offset(500))
+    // Reader moves UP before the requested downward correction is acknowledged.
+    #expect(state.observe(
+      .init(offset: 350, content: 1200, viewport: 500)
+    ) == nil)
+    #expect(state.observe(
+      .init(offset: 350, content: 1300, viewport: 500)
+    ) == nil)
+    #expect(state.following == false)
+  }
+
+  @Test func ownAnchorAcknowledgmentDoesNotResumeFollowing() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 700, content: 1200, viewport: 500))
+    _ = state.documentChanged(.init(height: 1000, anchors: [
+      .init(id: "paragraph", top: 300, height: 300),
+    ]))
+    _ = state.observe(.init(offset: 400, content: 1200, viewport: 500))
+    try #require(state.documentChanged(.init(height: 1100, anchors: [
+      .init(id: "paragraph", top: 400, height: 300),
+    ])) == .offset(500))
+    // Same-size callback is the completion of our own correction, not navigation.
+    #expect(state.observe(
+      .init(offset: 500, content: 1200, viewport: 500)
+    ) == nil)
+    #expect(state.following == false)
+    #expect(state.observe(
+      .init(offset: 500, content: 1300, viewport: 500)
+    ) == nil)
+    #expect(state.following == false)
+  }
+
+  @Test func shortInsetContentDoesNotQueueUnnecessaryBottomScrolls() {
+    let state = ReadingScrollState()
+    #expect(state.observe(.init(offset: -52, content: 64, viewport: 1020)) == nil)
+    #expect(state.observe(.init(offset: -52, content: 64, viewport: 1046)) == nil)
+    #expect(state.hasPendingDestination == false)
+    #expect(state.following)
+  }
+
+  @Test func bottomCompletionReleasesItsRequestButKeepsFollowIntent() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 400, content: 900, viewport: 500))
+    try #require(state.observe(.init(offset: 400, content: 1000, viewport: 500)) == .bottom)
+    #expect(state.hasPendingDestination)
+    #expect(state.observe(.init(offset: 500, content: 1000, viewport: 500)) == nil)
+    #expect(state.hasPendingDestination == false)
+    #expect(state.following)
+  }
+
+  @Test func navigationCancelsAnOutstandingBottomRequest() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 400, content: 900, viewport: 500))
+    try #require(state.observe(.init(offset: 400, content: 1000, viewport: 500)) == .bottom)
+    _ = state.observe(.init(offset: 200, content: 1000, viewport: 500))
+    #expect(state.following == false)
+    #expect(state.observe(.init(offset: 200, content: 1200, viewport: 500)) == nil)
+  }
+
+  @Test func growthFollowsButUserScrollSuspendsUntilBottom() {
+    let state = ReadingScrollState()
+    #expect(state
+      .observe(.init(offset: 0, content: 400, viewport: 500)) == nil)
+    #expect(state
+      .observe(.init(offset: 0, content: 900, viewport: 500)) == .bottom)
+    _ = state.observe(.init(offset: 400, content: 900, viewport: 500))
+    _ = state.interactionChanged(true, geometry: .init(offset: 400, content: 900, viewport: 500))
+    _ = state.observe(.init(offset: 100, content: 900, viewport: 500))
+    _ = state.interactionChanged(false, geometry: .init(offset: 100, content: 900, viewport: 500))
+    #expect(!state.following)
+    #expect(state
+      .observe(.init(offset: 100, content: 1200, viewport: 500)) == nil)
+    _ = state.observe(.init(offset: 700, content: 1200, viewport: 500))
+    #expect(state.following)
+    #expect(state
+      .observe(.init(offset: 700, content: 1300, viewport: 500)) == .bottom)
+  }
+
+  @Test func viewportChangesFollowOnlyWhenAlreadyFollowing() {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 400, content: 900, viewport: 500))
+    #expect(state
+      .observe(.init(offset: 400, content: 900, viewport: 300)) == .bottom)
+    _ = state.observe(.init(offset: 200, content: 900, viewport: 300))
+    #expect(state
+      .observe(.init(offset: 200, content: 900, viewport: 200)) == nil)
+  }
+
+  @Test func anchorCorrectionUsesLatestReaderPositionAndDoesNotDisableFollowing() {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 700, content: 1200, viewport: 500))
+    let before = ConversationLayout(height: 1000, anchors: [.init(id: "p", top: 300, height: 300)])
+    let after = ConversationLayout(height: 1100, anchors: [.init(id: "p", top: 400, height: 300)])
+    #expect(state.documentChanged(before) == nil)
+    _ = state.observe(.init(offset: 400, content: 1200, viewport: 500))
+    #expect(state.documentChanged(after) == .offset(500))
+    #expect(state.observe(
+      .init(offset: 500, content: 1300, viewport: 500)
+    ) == nil)
+    #expect(!state.following)
+    #expect(state.documentChanged(after) == nil)
+  }
+
+  @Test func gestureCancelsCorrectionAndSessionResetStartsFollowing() {
+    var state = ReadingScrollState()
+    _ = state.observe(.init(offset: 700, content: 1200, viewport: 500))
+    _ = state.documentChanged(.init(height: 1000, anchors: []))
+    _ = state.observe(.init(offset: 400, content: 1200, viewport: 500))
+    _ = state.interactionChanged(true, geometry: .init(offset: 400, content: 1200, viewport: 500))
+    #expect(state.documentChanged(.init(height: 1100, anchors: [])) == nil)
+    #expect(state
+      .observe(.init(offset: 380, content: 1300, viewport: 500)) == nil)
+    state = ReadingScrollState()
+    #expect(state.following)
+    #expect(state.documentChanged(.init(height: 5000, anchors: [])) == nil)
+  }
+}

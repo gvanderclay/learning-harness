@@ -93,6 +93,58 @@ struct SessionModelTests {
   private let id = SessionID(String(repeating: "a", count: 32))
   private let q = QuestionPresentation.recall(id: QuestionID("q"), text: "Recall", details: nil)
 
+  @Test func siblingQuestionsAdvanceOnlyAfterSavedResultsAndKeepDraftsOnReconnect() async throws {
+    let secondQuestion = QuestionPresentation.recall(
+      id: QuestionID("second"), text: "Second question", details: nil)
+    await backend.configure(.accept, history: [
+      .question(id: QuestionID("q"), content: q, answer: nil, reveal: nil),
+      .question(id: QuestionID("second"), content: secondQuestion, answer: nil, reveal: nil),
+    ])
+    let model = SessionModel(transport: backend.transport)
+    try await model.open(id)
+    let first = try #require(SessionReadingContent(entries: model.entries, progress: "").pending)
+    guard case .question(let second) = model.entries[1].content else {
+      Issue.record("Expected queued sibling")
+      return
+    }
+    first.draft.text = "First answer"
+    second.draft.text = "Queued draft"
+    #expect(first.id == CardID("q"))
+    #expect(SessionReadingContent(entries: model.entries, progress: "").sections.isEmpty)
+    first.markSubmitting()
+    #expect(SessionReadingContent(entries: model.entries, progress: "").pending === first)
+    first.submissionFailed("Not accepted")
+    #expect(SessionReadingContent(entries: model.entries, progress: "").pending === first)
+
+    try await model.answer(first.id, draft: first.submission())
+    let afterFirst = SessionReadingContent(entries: model.entries, progress: "")
+    #expect(afterFirst.pending === second)
+    #expect(afterFirst.sections.count == 1)
+    #expect(model.canSend == false)
+    try await model.open(id)
+    #expect(SessionReadingContent(entries: model.entries, progress: "").pending === second)
+    #expect(second.draft.text == "Queued draft")
+    try await model.answer(second.id, draft: .skip)
+    let complete = SessionReadingContent(entries: model.entries, progress: "")
+    #expect(complete.pending == nil)
+    #expect(complete.sections.count == 2)
+    #expect(model.canSend)
+    let commands = await backend.commands
+    #expect(commands.count == 2)
+    if case .answer(let question, _) = commands[0].1 {
+      #expect(question == QuestionID("q"))
+    } else {
+      Issue.record("Expected first answer command")
+    }
+    if case .answer(let question, .skip) = commands[1].1 {
+      #expect(question == QuestionID("second"))
+    } else {
+      Issue.record("Expected second skip command")
+    }
+    model.close()
+    await backend.waitClosed()
+  }
+
   @Test func exposesSnapshotLabAfterOpenAndReconnect() async throws {
     let model = SessionModel(transport: backend.transport)
     #expect(model.lab == nil)

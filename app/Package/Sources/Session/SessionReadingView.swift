@@ -1,0 +1,112 @@
+import Questions
+import SwiftUI
+
+struct SessionReadingView: View {
+  @Bindable var model: SessionModel
+  // Non-observable policy state: scrolling does not re-project the transcript every frame.
+  @State private var scroll = ReadingScrollState()
+  @State private var position = ScrollPosition()
+  @State private var topInset: CGFloat = 0
+  @State private var trace = ReadingScrollTrace()
+
+  var body: some View {
+    let reading = SessionReadingContent(entries: model.entries, progress: model.progress)
+    ScrollView {
+      VStack(alignment: .leading, spacing: 28) {
+        ConversationDocument(sections: reading.sections, layoutChanged: { layout in
+          traceState("document height=\(layout.height) anchors=\(layout.anchors.count)")
+          apply(scroll.documentChanged(layout))
+        }) { id, expanded in
+          SessionReadingContent.setDisclosure(id, expanded: expanded, entries: model.entries)
+        }
+        if let card = reading.pending {
+          QuestionCardView(card: card) { submission in
+            do { try await model.answer(card.id, draft: submission) } catch {
+              model.error = String(describing: error)
+            }
+          }
+          .id(card.id)
+          .disabled(!model.canAnswer)
+        }
+      }
+      .frame(maxWidth: 980, alignment: .leading)
+      .padding(.horizontal, 28)
+      .padding(.vertical, ReadingScrollState.readingPadding)
+      .frame(maxWidth: .infinity)
+    }
+    .scrollPosition($position)
+    .defaultScrollAnchor(.top, for: .alignment)
+    .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in
+      topInset = geometry.contentInsets.top
+      traceState(
+        "geometry incoming=\(measure(geometry)) rawOffset=\(geometry.contentOffset) "
+          + "rawInsets=\(geometry.contentInsets) rawContent=\(geometry.contentSize) "
+          + "rawContainer=\(geometry.containerSize) rawBounds=\(geometry.bounds) "
+          + "rawVisible=\(geometry.visibleRect)"
+      )
+      apply(scroll.observe(measure(geometry)))
+    }
+    .onScrollPhaseChange { _, phase, context in
+      traceState("phase=\(phase) incoming=\(measure(context.geometry))")
+      let active = phase == .tracking || phase == .interacting || phase == .decelerating
+      apply(scroll.interactionChanged(active, geometry: measure(context.geometry)))
+    }
+    .onChange(of: position) { _, _ in
+      traceState("position changed")
+    }
+    .overlay {
+      if model.sessionID == nil {
+        ContentUnavailableView(
+          "Open a learning session", systemImage: "text.book.closed",
+          description: Text(
+            "Use Development controls in the toolbar to create or open a faux session."
+          )
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .padding(.horizontal, 28)
+      }
+    }
+  }
+
+  private func measure(_ geometry: ScrollGeometry) -> ReadingScrollState.Geometry {
+    ReadingScrollGeometry.measure(geometry)
+  }
+
+  private func traceState(_ event: @autoclosure () -> String) {
+    trace.record(
+      "\(event()) following=\(scroll.following) interacting=\(scroll.interacting) "
+        + "geometry=\(String(describing: scroll.geometry)) "
+        + "user=\(position.isPositionedByUser) edge=\(String(describing: position.edge)) "
+        + "point=\(String(describing: position.point))"
+    )
+  }
+
+  private func apply(_ destination: ReadingScrollState.Destination?) {
+    traceState("decision=\(String(describing: destination))")
+    guard let destination else {
+      if !scroll.hasPendingDestination {
+        // Our policy owns following. Release SwiftUI's persistent edge/point after
+        // acknowledgment or cancellation, so it cannot independently chase growth.
+        position.isPositionedByUser = true
+      }
+      return
+    }
+    // The policy uses visible-rect coordinates; ScrollPosition.y is inset-relative.
+    // The offscreen anchor test verifies this conversion with a nonzero titlebar inset.
+    // No animated chase while streaming or while WebKit finishes layout.
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) {
+      switch destination {
+      case .bottom:
+        // A concrete destination is one-shot. A persistent .bottom edge can
+        // restore its old position during a later layout even after detaching.
+        if let geometry = scroll.geometry {
+          position.scrollTo(y: geometry.maximum + topInset)
+        }
+      case .offset(let y): position.scrollTo(y: y + topInset)
+      }
+    }
+    traceState("request applied")
+  }
+}
