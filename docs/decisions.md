@@ -72,7 +72,7 @@ Performance numbers below come from owner-driven runs on one machine (macOS 27.0
 - No GUI automation, timed profiling or desktop control without the owner's approval. Closing a window does not quit the app; quit with Command-Q before testing a rebuild.
 - Visual test tooling, if repeated visual regressions justify it later: Point-Free SnapshotTesting (1.19.7 inspected; its SwiftUI image strategy is iOS-only, so macOS needs AppKit hosting). Skip SwiftUI Introspect and ViewInspector (no API gap; cannot verify rendered composition). SwiftUI `ImageRenderer` does not capture `WKWebView`.
 
-**Open.** `spec.md` §11 says the starting point is written to the lab spec; the approved probe writes nothing to the course repo. Align the spec before the behaviour is built. Write `DESIGN.md` from the inspected native app, not from the mockups.
+**Open.** `spec.md` §11 says the starting point is written to the lab spec; the approved probe writes nothing to the course repo. Align the spec before the behaviour is built.
 
 ## 4. Backend version 1 decisions not stated in the spec (2026-11-03)
 
