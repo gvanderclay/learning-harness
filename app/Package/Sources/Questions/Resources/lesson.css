@@ -171,10 +171,12 @@ html {
 .lesson-response > .lesson-option + .lesson-option {
   margin-top: 6px;
 }
+/* Align to the first body line, not the full height of a wrapped option. */
 .option-mark {
+  display: grid;
+  place-items: center;
   align-self: start;
-  padding-top: 3px;
-  line-height: 1;
+  height: 1lh;
 }
 .option-mark svg,
 .answer-verdict svg {
@@ -190,7 +192,8 @@ html {
   color: var(--review-secondary);
 }
 .option-state {
-  align-self: center;
+  align-self: start;
+  line-height: 1.5rem;
 }
 .lesson-option.state-selected {
   border-color: CanvasText;

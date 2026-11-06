@@ -354,3 +354,10 @@ bracketing, grading or speculative assessment-quality patch is authorized.
 and existing history without modifying live records or repeating the probe.
 Run formatting/full checks for code; visual acceptance is still owner-assisted.
 Live inference, desktop control and course edits require separate owner input.
+
+**Owner review.** The owner accepted the broader completed-answer presentation
+(“that looks much better”; “for now I think it's good”), deferring unspecified
+future refinements. Their one requested follow-up is option-row alignment:
+center marks in the first text line and align wide-row captions to that line,
+not the whole wrapped row. Preserve the approved layout and narrow caption wrap.
+This is not a measured streaming-performance or complete manual-state verdict.

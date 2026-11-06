@@ -161,12 +161,27 @@ sessions; no migration, transcript rewrite or trial rerun is authorized here.
   Eight dedicated streaming-render tests passed. This is offline verification,
   not running-window acceptance or a live-response performance measurement.
 
-**Still required:** the owner checks the rebuilt window/history, appearance
-switching, narrow layout and real-response smoothness without repeating the
-probe. The assistant did not operate the desktop, request live inference or
-modify saved sessions/course content. Offline stability is not a measured
-frame-rate claim or a learning-quality verdict. Pass 2 still needs its explicit
+**Owner feedback after the repair:** “that looks much better” and “for now I
+think it's good.” The completed-answer design is accepted for now; unspecified
+future refinements are deferred. The owner requested one immediate follow-up:
+align the option mark/text/Selected row shown in their screenshot. That is a
+narrow layout fix, not a reopening of the broader design. This acceptance does
+not establish a measured live-response frame rate or coverage of every manual
+appearance/recovery case. The assistant did not operate the desktop, request
+live inference or modify saved sessions/course content. Offline stability is not
+a measured frame-rate claim or a learning-quality verdict. Pass 2 still needs its explicit
 folder-permission UX/tool implementation.
+
+### Option-row alignment follow-up
+
+The owner's accepted presentation is retained. A production-WebKit regression
+reproduced marks sitting 2 pt above the first text-line center; wide-row captions
+also centered against the entire wrapped row. Marks now center inside one body
+line-height box and captions align to that first line. Narrow captions still
+wrap below the option. Dot/check/cross and short/wrapped/description rows pass
+in both appearances at 480/980 pt, with disposable alignment captures inspected.
+The layout detector reports no findings for this change. `just fmt` and the full
+root `just check` passed after the alignment fix.
 
 ## Sources inspected
 

@@ -589,6 +589,72 @@ struct LessonContentTests {
     try png.write(to: directory.appendingPathComponent("\(dark ? "dark" : "light")-\(width).png"))
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
+  func optionMarksAndCaptionsAlignWithTheFirstLine(dark: Bool, width: Int) async throws {
+    let page = TestPage()
+    page.view.frame.size.width = CGFloat(width)
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let md: (String) -> LessonBlock = { .init(.markdown, $0) }
+    let section = LessonSection(id: "alignment", blocks: [.init(.review, "Question", children: [
+      .init(.response, "Your answer", children: [
+        .init(.option, "", children: [md("Accept this route")], state: .selected),
+        .init(.option, "", children: [
+          md(
+            "Coalesce concurrent cache misses so requests for one key share one database fetch, rather than sending duplicate work to the already saturated database."),
+          md("This description is separate from the option's first line.")
+        ], state: .selectedCorrect),
+        .init(.option, "", children: [md("Add more API instances")], state: .selectedIncorrect),
+        .init(.option, "", children: [md("Limit the duplicate work")], state: .correct),
+      ]),
+    ])])
+    let payload = String(decoding: try JSONEncoder().encode([section]), as: UTF8.self)
+    let result = try await page.view.callAsyncJavaScript(
+      """
+      window.renderConversation(JSON.parse(payload), 'alignment', 1);
+      await document.fonts.ready;
+      const rows = [...document.querySelectorAll('.lesson-option')];
+      const metrics = rows.map(row => {
+        const paragraph = row.querySelector('.option-content p');
+        const text = paragraph.getBoundingClientRect();
+        const line = parseFloat(getComputedStyle(paragraph).lineHeight);
+        const firstLine = text.top + line / 2;
+        const mark = row.querySelector('.option-mark svg').getBoundingClientRect();
+        const caption = row.querySelector('.option-state').getBoundingClientRect();
+        const narrow = innerWidth <= 540;
+        return {
+          markDelta: mark.top + mark.height / 2 - firstLine,
+          captionDelta: narrow ? 0 : caption.top + caption.height / 2 - firstLine,
+          captionBelow: !narrow || caption.top >= text.bottom,
+          wrapped: text.height > line + 1
+        };
+      });
+      return {metrics, height: window.measureConversation().height};
+      """, arguments: ["payload": payload], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    let metrics = try #require(values["metrics"] as? [[String: Any]])
+    #expect(metrics.count == 4)
+    for metric in metrics {
+      #expect(abs(metric["markDelta"] as? Double ?? .infinity) < 0.5)
+      #expect(abs(metric["captionDelta"] as? Double ?? .infinity) < 0.5)
+      #expect(metric["captionBelow"] as? Bool == true)
+    }
+    #expect(metrics[1]["wrapped"] as? Bool == true)
+    page.view.frame.size.height = try #require(values["height"] as? Double)
+    let snapshot = try await page.view.takeSnapshot(configuration: nil)
+    let tiff = try #require(snapshot.tiffRepresentation)
+    let bitmap = try #require(NSBitmapImageRep(data: tiff))
+    let png = try #require(bitmap.representation(using: .png, properties: [:]))
+    let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../.scratch/tmp/answer-review", isDirectory: true)
+      .standardizedFileURL
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try png
+      .write(to: directory
+        .appendingPathComponent("alignment-\(dark ? "dark" : "light")-\(width).png"))
+  }
+
   @Test func navigationAllowsOnlyTheExactBundledDocument() throws {
     let reconstructed = try #require(URL(string: LessonCoordinator.document.absoluteString))
     #expect(LessonCoordinator.allowsNavigation(to: reconstructed, type: .other))

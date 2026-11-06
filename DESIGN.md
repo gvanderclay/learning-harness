@@ -95,7 +95,9 @@ The owner found the existing history hard to recognize after submission and
 preferred the supplied LearnHarness sample. This is an approved change to the
 earlier blanket no-card/flat-answer direction. The embedded renderer is now
 implemented and inspected with synthetic production-WebKit captures in both
-appearances at 480/980 pt; native-window acceptance is still pending.
+appearances at 480/980 pt. The owner subsequently accepted the broader
+presentation (“for now I think it's good”), requesting only the option-row
+alignment follow-up. Further unspecified visual refinements are deferred.
 See [the repair plan](docs/learning-ui-repair-plan.md) and decisions §13.
 
 - Treat each completed question/answer as a recognizable group, with modest
@@ -225,6 +227,8 @@ tables use 1 pt rules. No shadows or full-window tint.
 - "Your answer" carries the saved verdict chip. Retain every option in backend
   order with 6 pt between rows. Mark selected-correct, selected-incorrect and
   correct-but-unselected separately. Do not make static rows look disabled.
+  Marks are centered in one body-line-height box at the top of the option;
+  wide-row captions align to that same first line, not the full wrapped row.
   On narrow pages, Selected/Correct answer captions move below the option text.
 - Confidence is a subordinate saved label. Both thinking channels stay visible
   with clear ownership: reading thoughts precede the answer; answer thoughts
