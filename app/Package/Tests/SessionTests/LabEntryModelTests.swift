@@ -31,6 +31,8 @@ actor EntryBackend {
   var labs: [LabCatalog.Lab] = [
     .init(id: "real-catalog-id", name: "A lab", goal: "Its real Goal.", sessions: [])
   ]
+  var learningSessions: [LabCatalog.SavedSession] = []
+  var learningCreates: [(LabCatalog.Mechanics, UUID)] = []
   var creates: [(String, LabCatalog.Mechanics, UUID)] = []
   var checks: [(CommandID, SessionAction)] = []
   var sends: [(CommandID, SessionAction)] = []
@@ -38,19 +40,32 @@ actor EntryBackend {
   var sessions: [UUID: SessionID] = [:]
   var actualTurns = 0
   var mechanics = LabCatalog.Mechanics.recall
-  func configure(_ fault: Fault = .none, labs: [LabCatalog.Lab]? = nil, scope: String? = nil) {
+  func configure(_ fault: Fault = .none, labs: [LabCatalog.Lab]? = nil, scope: String? = nil,
+                 learningSessions: [LabCatalog.SavedSession]? = nil) {
     self.fault = fault
     if let labs { self.labs = labs }
     if let scope { self.scope = scope }
+    if let learningSessions { self.learningSessions = learningSessions }
   }
   func changeMechanic() { mechanics = .choice }
   func catalog() throws -> LabCatalog {
     if fault == .catalog { throw ConnectionFailure.unauthorized }
-    return .init(storeID: scope, mechanics: mechanics, labs: labs)
+    return .init(storeID: scope, mechanics: mechanics, labs: labs,
+                 learningSessions: learningSessions)
   }
   func create(_ lab: String, _ mechanic: LabCatalog.Mechanics, _ create: UUID) throws -> SessionID {
     creates.append((lab, mechanic, create))
     let id = try SessionID.forCreation(lab: lab, createID: create)
+    sessions[create] = id
+    if fault == .createReceipt {
+      fault = .none
+      throw URLError(.networkConnectionLost)
+    }
+    return id
+  }
+  func createLearning(_ mechanic: LabCatalog.Mechanics, _ create: UUID) throws -> SessionID {
+    learningCreates.append((mechanic, create))
+    let id = try SessionID.forLearningCreation(createID: create)
     sessions[create] = id
     if fault == .createReceipt {
       fault = .none
@@ -79,7 +94,8 @@ actor EntryBackend {
     .init(catalog: { try await self.catalog() },
           create: { try await self.create($0, $1, $2) },
           accepted: { try await self.check($0, $1, $2) },
-          submit: { try await self.submit($0, $1, $2) })
+          submit: { try await self.submit($0, $1, $2) },
+          createLearning: { try await self.createLearning($0, $1) })
   }
 }
 

@@ -260,7 +260,7 @@ const turn = Type.Union([
   }),
   Type.Object({ id: turnId, kind: Type.Literal("interrupted") }),
 ]);
-export const fileSchema = Type.Object({
+const fileFields = {
   commands: Type.Array(
     Type.Object({
       fingerprint: Type.String(),
@@ -275,11 +275,27 @@ export const fileSchema = Type.Object({
   createId: Type.String({ minLength: 1 }),
   entries: Type.Array(entry),
   id: sessionId,
-  lab: Type.String({ minLength: 1 }),
   mechanics: literals(["choice", "recall"]),
   revision: Type.Integer({ minimum: 1 }),
   turn,
   updatedAt: Type.Number(),
-  version: Type.Literal(1),
-});
+};
+export const fileSchema = Type.Union([
+  Type.Object({
+    ...fileFields,
+    lab: Type.String({ minLength: 1 }),
+    version: Type.Literal(1),
+  }),
+  Type.Object(
+    {
+      ...fileFields,
+      id: Type.Unsafe<SessionId>(
+        Type.String({ pattern: "^learning_[0-9a-f]{32}$" })
+      ),
+      kind: Type.Literal("learning"),
+      version: Type.Literal(2),
+    },
+    { additionalProperties: false }
+  ),
+]);
 export const versioned = Type.Object({ version: Type.Unknown() });

@@ -10,7 +10,7 @@ import {
 import { fileProblems } from "./invariants.ts";
 import { fileSchema, versioned } from "./schema.ts";
 
-export interface SessionFileV1 {
+interface SessionFileFields {
   readonly commands: readonly {
     readonly receipt: CommandReceipt;
     readonly fingerprint: string;
@@ -19,16 +19,28 @@ export interface SessionFileV1 {
   readonly createId: string;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
-  readonly lab: string;
   readonly mechanics: Mechanics;
   readonly revision: number;
   readonly turn: TurnState;
   readonly updatedAt: number;
+}
+export interface SessionFileV1 extends SessionFileFields {
+  readonly lab: string;
   readonly version: 1;
 }
+export interface LearningSessionFile extends SessionFileFields {
+  readonly kind: "learning";
+  readonly lab?: never;
+  readonly version: 2;
+}
+export type SessionFile = SessionFileV1 | LearningSessionFile;
 
-export function decodeFile(value: unknown): SessionFileV1 {
-  if (Value.Check(versioned, value) && value.version !== 1) {
+export function decodeFile(value: unknown): SessionFile {
+  if (
+    Value.Check(versioned, value) &&
+    value.version !== 1 &&
+    value.version !== 2
+  ) {
     throw new RecordFileError(
       `Session record version ${JSON.stringify(value.version)} is not supported.`,
       undefined,

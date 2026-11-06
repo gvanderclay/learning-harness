@@ -5,6 +5,7 @@ import {
   AbortedSchema,
   CommandSchema,
   CreatedSchema,
+  CreateLearningSchema,
   CreateSchema,
   HealthSchema,
   LabsSchema,
@@ -225,6 +226,7 @@ function registerRoutes(
     async () => ({
       config: { mechanics, storeId: readySessions().storeId },
       labs: await readySessions().list(),
+      ...(await readySessions().listLearning()),
     })
   );
   routes.post(
@@ -238,6 +240,20 @@ function registerRoutes(
     },
     async (request, reply) => {
       const session = await readySessions().create(request.body);
+      return reply.code(201).send({ id: session.id });
+    }
+  );
+  routes.post(
+    "/v1/learning-sessions",
+    {
+      schema: {
+        body: ref(CreateLearningSchema),
+        operationId: "createLearningSession",
+        response: { ...failureResponses, 201: ref(CreatedSchema) },
+      },
+    },
+    async (request, reply) => {
+      const session = await readySessions().createLearning(request.body);
       return reply.code(201).send({ id: session.id });
     }
   );

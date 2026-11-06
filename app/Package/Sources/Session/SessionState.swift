@@ -2,6 +2,7 @@ import Connection
 
 struct SessionState {
   var lab: String?
+  var title: String?
   var history: [ConversationItem] = []
   var revision = 0
   var isRunning = false
@@ -19,6 +20,7 @@ struct SessionState {
     switch update {
     case .restored(let snapshot):
       lab = snapshot.lab
+      title = snapshot.title
       history = []
       for item in snapshot.history { upsert(item) }
       revision = snapshot.revision

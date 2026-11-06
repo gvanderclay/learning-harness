@@ -24,7 +24,7 @@ The first acceptance milestone is a useful real ChatGPT probe, judged through th
 
 - Lesson, questions, plan and discussion stay in the app. Coding and commands stay in the learner's external editor and terminal.
 - Preserve an easy way to resume existing learning. Starting something new begins with “What do you want to learn?”, not a mandatory lab picker. The tutor helps propose the route and suitable lab; the learner approves it.
-- The current app still implements the earlier lab-first probe tracer. Goal-first entry is confirmed product direction, not an implemented capability (`docs/decisions.md` §10). The bounded next slice is proposed in [`docs/goal-first-learning-plan.md`](docs/goal-first-learning-plan.md); it remains subject to approval.
+- The owner approved [`docs/goal-first-learning-plan.md`](docs/goal-first-learning-plan.md). Increment 1 adds goal-first entry and durable resume alongside legacy lab probes (`docs/decisions.md` §11); both still stop at assessment. Teacher continuation and optional lab attachment are later increments, not implemented capabilities of entry.
 - Course material lives in a separate repo. Its current location and deferred migration are recorded in `docs/course-repo-plan.md`; this work does not move it.
 - A session preserves the conversation across activities. The end-goal journey and screen grouping are in `docs/experience-map.md`.
 

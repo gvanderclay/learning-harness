@@ -54,6 +54,8 @@ test("authenticated catalog has only name, Goal and resume metadata, reads saved
         unavailableSessions: 0,
       },
     ],
+    learningSessions: [],
+    unavailableLearningSessions: 0,
   });
   assert.deepEqual(await readdir(join(f.labs, lab)), ["spec.md"]);
   const otherRoot = await fixture(t);

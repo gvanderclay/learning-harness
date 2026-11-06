@@ -136,7 +136,7 @@ export async function settled(sessions: Sessions, id: string): Promise<void> {
   }
 }
 
-const sessionIdPattern = /^[0-9a-f]{32}$/u;
+const sessionIdPattern = /^(?:learning_)?[0-9a-f]{32}$/u;
 
 function validSessionId(value: string): Parameters<Sessions["open"]>[0] {
   function isId(id: string): id is Parameters<Sessions["open"]>[0] {

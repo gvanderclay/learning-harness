@@ -32,7 +32,7 @@ const closed = /closed/u;
 const alreadyNamed = /already names a choice session/u;
 const noSpec = /no spec/u;
 const badLab = /not a lab name|does not exist|outside the labs directory/u;
-const futureVersion = /version 2 is not supported/u;
+const futureVersion = /version 3 is not supported/u;
 const notJson = /is not JSON/u;
 const malformed = /malformed/u;
 const duplicateEntry = /two entries have id lab-material/u;
@@ -246,7 +246,7 @@ describe("create and open", () => {
   ][] = [
     [
       "a future version",
-      (saved) => JSON.stringify({ ...saved, version: 2 }),
+      (saved) => JSON.stringify({ ...saved, version: 3 }),
       futureVersion,
     ],
     ["truncated JSON", () => '{"version":1,"entries":[', notJson],

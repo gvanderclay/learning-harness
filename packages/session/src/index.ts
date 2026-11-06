@@ -11,6 +11,7 @@ import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import type { LabsWire, StreamEvent } from "@learning-harness/contract";
 import type { ModelRuntime } from "@learning-harness/models";
 import {
+  loadLearningProbePrompt,
   loadProbePrompt,
   type ProbeTurn,
   phase,
@@ -651,6 +652,7 @@ export class Sessions {
   readonly #store: RecordStore;
   readonly #labsDirectory: string;
   readonly #prompt: string;
+  readonly #learningPrompt: string;
   readonly #models: ModelRuntime;
   readonly #live = new Map<SessionId, Session>();
   readonly #adopted = new Set<Session>();
@@ -662,12 +664,14 @@ export class Sessions {
     readonly storeId: string;
     readonly labsDirectory: string;
     readonly prompt: string;
+    readonly learningPrompt: string;
     readonly models: ModelRuntime;
   }) {
     this.#store = input.store;
     this.storeId = input.storeId;
     this.#labsDirectory = input.labsDirectory;
     this.#prompt = input.prompt;
+    this.#learningPrompt = input.learningPrompt;
     this.#models = input.models;
   }
 
@@ -676,13 +680,17 @@ export class Sessions {
     readonly promptsDirectory: string;
     readonly models: ModelRuntime;
   }): Promise<Sessions> {
-    const prompt = await loadProbePrompt(options.promptsDirectory);
+    const [prompt, learningPrompt] = await Promise.all([
+      loadProbePrompt(options.promptsDirectory),
+      loadLearningProbePrompt(options.promptsDirectory),
+    ]);
     const storeId = createHash("sha256")
       .update(await realpath(options.labsDirectory))
       .digest("hex");
     const store = await openStore(options.labsDirectory);
     return new Sessions({
       labsDirectory: options.labsDirectory,
+      learningPrompt,
       models: options.models,
       prompt,
       store,
@@ -701,6 +709,31 @@ export class Sessions {
     } catch (error) {
       throw sessionAccessError(error);
     }
+  }
+
+  async listLearning(): Promise<
+    Pick<LabsWire, "learningSessions" | "unavailableLearningSessions">
+  > {
+    this.#assertOpen();
+    try {
+      const listed = await this.#store.listLearning();
+      return { ...listed, learningSessions: [...listed.learningSessions] };
+    } catch (error) {
+      throw sessionAccessError(error);
+    }
+  }
+
+  async createLearning(input: {
+    readonly mechanics: Mechanics;
+    readonly createId: string;
+  }): Promise<Session> {
+    this.#assertOpen();
+    const record = await this.#store
+      .createLearning(input)
+      .catch((error: unknown) => {
+        throw sessionAccessError(error);
+      });
+    return this.#adopt(record);
   }
 
   async create(input: {
@@ -772,7 +805,8 @@ export class Sessions {
           this.#live.delete(id);
         }
       },
-      prompt: this.#prompt,
+      prompt:
+        record.view().lab === undefined ? this.#learningPrompt : this.#prompt,
       record,
       shutdown: this.#shutdown.signal,
     });

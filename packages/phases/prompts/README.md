@@ -41,3 +41,23 @@ Empty fragments are omitted. The separator is `"\n\n---\n\n"`.
 
 All other fragments remain verbatim. Static and faux tests check composition,
 provenance and request boundaries, not real tutor compliance.
+
+## Goal-first learning (increment 1)
+
+`learning-prober/10-probe-doctrine.md` copies
+`src/agent/prompts/prober/10-probe-doctrine.md` at upstream
+`713377f366771e3e4730e6acd1bc290e0ebc6d6e` (AGPL-3.0).
+The original source is pinned in
+`../test/fixtures/learnharness-goal-prober.txt`.
+Goal clarification, dependency reasoning, bracketing and evidence requirements
+remain verbatim. Only the assessment-only stopping point and absent
+file/PDF/research access are adapted. The upstream conditional persistent-map
+paragraph is retained: its tools are absent, so the prober just probes.
+
+`learning-shared/30-learner-files.md` describes conversation/excerpts only:
+no selected lab, automatic material, or host/course access. Learning composition
+uses that replacement and the goal prober with the existing base and six
+unchanged shared fragments; it does not refresh legacy prompt copies.
+The legacy loader and all legacy prompt files are unchanged. The existing
+assessment-only `probe_done` description/result and terminal gate are reused
+until increment 2; no teacher or lab association capability is armed.

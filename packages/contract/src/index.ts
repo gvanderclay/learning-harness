@@ -200,10 +200,11 @@ export const SnapshotSchema = named(
     {
       history: Type.Array(ref(HistoryItemSchema)),
       id: Id,
-      lab: Type.String(),
+      lab: Type.Optional(Type.String()),
       phase: Type.Union([Type.Literal("probe"), Type.Literal("plan")]),
       recovery: ref(RecoverySchema),
       revision: Type.Integer({ minimum: 0 }),
+      title: Type.Optional(Type.String()),
     },
     { $id: "Snapshot" }
   )
@@ -226,6 +227,15 @@ export const SavedSessionSchema = named(
     { $id: "SavedSession" }
   )
 );
+export const SavedLearningSessionSchema = named(
+  Type.Object(
+    {
+      ...SavedSessionSchema.properties,
+      title: Type.String(),
+    },
+    { $id: "SavedLearningSession" }
+  )
+);
 export const LabsSchema = named(
   Type.Object(
     {
@@ -242,6 +252,8 @@ export const LabsSchema = named(
           unavailableSessions: Type.Integer({ minimum: 0 }),
         })
       ),
+      learningSessions: Type.Array(ref(SavedLearningSessionSchema)),
+      unavailableLearningSessions: Type.Integer({ minimum: 0 }),
     },
     { $id: "Labs" }
   )
@@ -261,6 +273,17 @@ export const CreateSchema = named(
     { $id: "CreateSession", additionalProperties: false }
   )
 );
+export const CreateLearningSchema = named(
+  Type.Object(
+    {
+      createId: CommandId,
+      mechanics: MechanicsSchema,
+    },
+    { $id: "CreateLearningSession", additionalProperties: false }
+  )
+);
+export type CreateLearningWire = Static<typeof CreateLearningSchema>;
+
 export const CreatedSchema = named(
   Type.Object({ id: Id }, { $id: "CreatedSession" })
 );
@@ -451,7 +474,7 @@ export const AbortedSchema = named(
 );
 export const SessionParamsSchema = named(
   Type.Object(
-    { id: Type.String({ pattern: "^[0-9a-f]{32}$" }) },
+    { id: Type.String({ pattern: "^(?:learning_)?[0-9a-f]{32}$" }) },
     { $id: "SessionParams", additionalProperties: false }
   )
 );

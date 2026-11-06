@@ -4,6 +4,8 @@ public struct LabCatalog: Sendable {
   public let storeID: String
   public let mechanics: Mechanics
   public let labs: [Lab]
+  public let learningSessions: [SavedSession]
+  public let unavailableLearningSessions: Int
 
   public enum Mechanics: String, Codable, Sendable { case choice, recall }
 
@@ -47,24 +49,33 @@ public struct LabCatalog: Sendable {
     public let completed: Bool
     public let createdAt: Double
     public let updatedAt: Double
+    public let title: String?
+    public let revision: Int
     public init(
       id: SessionID,
       mechanics: Mechanics,
       completed: Bool,
       createdAt: Double,
-      updatedAt: Double
+      updatedAt: Double,
+      title: String? = nil,
+      revision: Int = 0
     ) {
       self.id = id
       self.mechanics = mechanics
       self.completed = completed
       self.createdAt = createdAt
       self.updatedAt = updatedAt
+      self.title = title
+      self.revision = revision
     }
   }
 
-  public init(storeID: String, mechanics: Mechanics, labs: [Lab]) {
+  public init(storeID: String, mechanics: Mechanics, labs: [Lab],
+              learningSessions: [SavedSession] = [], unavailableLearningSessions: Int = 0) {
     self.storeID = storeID
     self.mechanics = mechanics
     self.labs = labs
+    self.learningSessions = learningSessions
+    self.unavailableLearningSessions = unavailableLearningSessions
   }
 }

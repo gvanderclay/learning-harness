@@ -24,8 +24,10 @@ struct LabIntroductionView: View {
       .textSelection(.enabled)
       VStack(alignment: .leading, spacing: 12) {
         Text("What would you like from this lab?").fontWeight(.medium)
-        Text("Optional — a few words is enough. Leave this blank to start with the lab’s goal.")
-          .foregroundStyle(.secondary).font(.system(size: 14))
+        Text(
+          "Optional — a few words is enough. Leave this blank to send the saved legacy lab-start message."
+        )
+        .foregroundStyle(.secondary).font(.system(size: 14))
         TextField("Your goal for this lab", text: $model.openingWords, axis: .vertical)
           .textFieldStyle(.roundedBorder)
           .lineLimit(2...6)

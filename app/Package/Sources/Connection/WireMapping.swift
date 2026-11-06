@@ -110,7 +110,7 @@ enum WireMapping {
     return SessionSnapshot(
       id: SessionID(value.id), lab: value.lab, revision: value.revision,
       history: try value.history.map(item), phase: phase, continuation: nil,
-      recovery: try recovery(value.recovery)
+      recovery: try recovery(value.recovery), title: value.title
     )
   }
 

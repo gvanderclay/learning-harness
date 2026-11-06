@@ -1,6 +1,6 @@
 # Goal-first learning: one working path into a lab
 
-Status: **proposed for owner approval**. Planning only; no app, prompt, contract or course changes are implemented by this document.
+Status: **owner approved the bounded plan** (“I think so”, 2026-11-06). Increment 1 is implemented and verified offline; increments 2–4 are not yet implemented. Approval is for this scope, not for live requests or desktop control. Completion evidence is recorded with each increment.
 
 ## Outcome
 
@@ -17,17 +17,21 @@ This is one thin vertical slice, not a course platform. The reference is the own
 - Existing v1 `<lab>/sessions/*.json` remain in place and retain their probe-only contract, including unfinished probes. Do not rewrite their saved assessments/material/markers or automatically enroll them in teaching. Retain the existing read/repair behaviour; this is not a promise that repair never writes.
 - Discovery/resume covers both record kinds. Legacy IDs use existing per-lab lookup; new IDs locate the neutral directory directly. Neither discovery nor open/watch sends a tutor request. The tagged identity also prevents ambiguous ownership across old/new storage.
 
-This is the main new architecture choice proposed for approval. Alternatives rejected for this slice: silently assigning cache-stampede at creation; moving/renaming a live record after lab selection; splitting probe and teaching into separate histories; migrating all historical records just to add new learning.
+This is the approved new-session architecture choice. Alternatives rejected for this slice: silently assigning cache-stampede at creation; moving/renaming a live record after lab selection; splitting probe and teaching into separate histories; migrating all historical records just to add new learning.
 
 ## Build in four reviewable increments
 
 ### 1. Goal-first start and durable resume
+
+Implementation boundary: the no-lab, goal-derived prober/material instructions move into this increment as a prerequisite for an honest start. It still ends at the assessment until increment 2 adds the teacher. Legacy probe instructions stay unchanged; this does not change bracketing, grading or assessment doctrine.
 
 Reuse the existing native entry/start transaction, but make the normal new-learning action **“What do you want to learn?” → Send**. Nonblank learner-authored words are required; no lab goal or neutral lab-start message is substituted. Do not create or infer while the learner only browses/types. Keep Resume easy to reach and preserve access to existing probes.
 
 Add the new record/create/discovery contract, generated Swift mappings and neutral session presentation. Keep the bounded durable Start intent, exact create/command identities, acceptance checks, locking and cancellation protections. Version the remembered intent deliberately so an old pending lab start can still recover unchanged. An empty lab catalog must not prevent a goal-first session.
 
 **Proof:** faux/generated-client start from a goal with no spec; crash/lost-receipt recovery without duplication; resume both kinds; no inference on browse/open; no lab-dependent title or fake cached lab. Test new/legacy namespace routing, file ID/create-identity mismatches, and neutral-directory/sessions symlink escapes; tagged IDs do not replace containment/ownership checks. Keep the existing column, semantic appearance and native controls. Session titles/entry summaries may use the actual saved opening, not an extra model-generated title request.
+
+**Increment 1 evidence (2026-11-06):** `just tools-preflight`, `just fmt` and the parent's full `just check` passed, including 313 Node tests, the contract/import/type gates, Swift tests, the app build and actual generated-client/faux-server journeys for neutral and legacy records. New coverage includes empty-catalog start, both mechanics, exact opening/title/identity, accepted-command checks/replay, restart/repair, unavailable counts, canonical-path/temp-symlink refusal, v1 pending-start decoding (including decomposed Unicode), and cancelled/late acceptance. A read-only review found no additional P0/P1/P2 issue; the legacy character-bound regression found during development was corrected and tested. Native rendered entry/physical interaction and real-provider goal probing were not exercised. The existing renderer, scrolling and legacy prompt files are unchanged; no live requests or desktop control were performed.
 
 ### 2. Restore the assessment → teacher → plan → learning continuation
 

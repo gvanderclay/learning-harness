@@ -34,7 +34,7 @@ struct SessionWindow: View {
       if let model, showingDevelopmentSession || entry?.showingSession == true {
         SessionView(model: model)
       } else if let entry {
-        LabEntryView(model: entry)
+        LabEntryView(model: entry).disabled(createRequest != nil)
       } else {
         ContentUnavailableView(
           "Local learning session", systemImage: "text.book.closed",
@@ -47,11 +47,11 @@ struct SessionWindow: View {
     .frame(minWidth: 480, minHeight: 420)
     .background(Color(nsColor: .textBackgroundColor))
     .navigationTitle((showingDevelopmentSession || entry?.showingSession == true) ?
-      (model?.lab ?? "Learning Harness") : "Learning Harness")
+      (model?.title ?? "Learning") : "Learning")
     .toolbar {
       if showingDevelopmentSession || entry?.showingSession == true {
         ToolbarItem(placement: .navigation) {
-          Button("Labs", systemImage: "chevron.left", action: returnToEntry)
+          Button("Learning", systemImage: "chevron.left", action: returnToEntry)
             .disabled(!canSwitchDevelopmentSession)
         }
       }
@@ -75,11 +75,11 @@ struct SessionWindow: View {
   private var developmentControls: some View {
     Form {
       Section("Create a session") {
-        TextField("Lab", text: $lab)
-        Toggle("Free recall", isOn: $recall)
+        TextField("Lab", text: $lab).disabled(createRequest != nil)
+        Toggle("Free recall", isOn: $recall).disabled(createRequest != nil)
         Button(createRequest == nil ? "Create session" : "Retry creation", action: create)
       }
-      .disabled(!canSwitchDevelopmentSession)
+      .disabled(!canRunDevelopmentAction)
       Section("Open a saved session") {
         TextField("Session ID", text: $session)
         Button("Open session", action: open)
@@ -139,6 +139,10 @@ struct SessionWindow: View {
   }
 
   private var canSwitchDevelopmentSession: Bool {
+    canRunDevelopmentAction && createRequest == nil
+  }
+
+  private var canRunDevelopmentAction: Bool {
     !busy && connection != nil && entry?.canUseDevelopmentControls == true
   }
 
@@ -150,32 +154,40 @@ struct SessionWindow: View {
   }
 
   private func create() {
-    guard canSwitchDevelopmentSession, let connection, let model, let entry else { return }
+    guard canRunDevelopmentAction, let connection, let model, let entry else { return }
+    let retrying = createRequest != nil
     let request = createRequest ?? CreateRequest(lab: lab, recall: recall, id: createID)
     createRequest = request
     busy = true
     actionTask = Task {
+      var creationReturned = false
       defer { busy = false }
       do {
         try await entry.performDevelopmentAction {
           let id = try await connection.create(
             lab: request.lab, recall: request.recall, createID: request.id
           )
+          creationReturned = true
           try Task.checkCancellation()
-          createRequest = nil
-          createID = UUID()
           session = id.value
           try await model.open(id)
           try Task.checkCancellation()
           showingDevelopmentSession = true
+          createRequest = nil
+          createID = UUID()
           error = nil
         }
       } catch {
-        switch error {
-        case ConnectionFailure.invalid, ConnectionFailure.missing, ConnectionFailure.conflict:
-          createRequest = nil
-          createID = UUID()
-        default: break
+        // Only a definitive first-create rejection establishes non-acceptance.
+        // A retry rejection or a failed open cannot erase an earlier possible create.
+        if !retrying && !creationReturned {
+          switch error {
+          case ConnectionFailure.invalid, ConnectionFailure.unauthorized,
+               ConnectionFailure.missing, ConnectionFailure.conflict:
+            createRequest = nil
+            createID = UUID()
+          default: break
+          }
         }
         self.error = String(describing: error)
       }

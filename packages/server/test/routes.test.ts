@@ -415,7 +415,7 @@ test("teacher-ready is a durable boundary and commands return 409", async (t) =>
 
 test("corrupt and unsupported records stay typed 422 failures without rewriting their bytes", async (t) => {
   for await (const text of [
-    '{"version":2}',
+    '{"version":3}',
     "{broken",
     '{"version":1,"entries":[]}',
   ]) {
@@ -443,7 +443,7 @@ test("corrupt and unsupported records stay typed 422 failures without rewriting 
       assert.equal(response.statusCode, 422, response.body);
       assert.equal(
         response.json().code,
-        text.includes('"version":2') ? "unsupported-record" : "corrupt-record"
+        text.includes('"version":3') ? "unsupported-record" : "corrupt-record"
       );
       assert.ok(!response.body.includes(labs));
     }

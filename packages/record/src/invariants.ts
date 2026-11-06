@@ -3,7 +3,8 @@ import {
   type QuestionEntry,
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
-import type { SessionFileV1 } from "./file.ts";
+import type { SessionFile } from "./file.ts";
+import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
 import {
   answerDetailsSchema,
@@ -158,9 +159,16 @@ function handoffProblems(entries: readonly TranscriptEntry[]): string[] {
   ];
 }
 
-export function fileProblems(file: SessionFileV1): string[] {
+export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
+    ...(file.version === 2 &&
+    (file.id !== learningSessionIdFor(file.createId) ||
+      entries.some(
+        (entry) => entry.kind === "user" && entry.origin === "lab-material"
+      ))
+      ? ["learning identity or material does not match its neutral record"]
+      : []),
     ...duplicates(entries.map((entry) => entry.id)).map(
       (id) => `two entries have id ${id}`
     ),

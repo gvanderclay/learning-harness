@@ -48,9 +48,15 @@ public actor BackendConnection {
                   .init(id: SessionID(saved.id),
                         mechanics: saved.mechanics.value1 != nil ? .choice : .recall,
                         completed: saved.phase.value2 != nil, createdAt: saved.createdAt,
-                        updatedAt: saved.updatedAt)
+                        updatedAt: saved.updatedAt, revision: saved.revision)
                 }, unavailableSessions: lab.unavailableSessions)
-        }
+        },
+        learningSessions: wire.learningSessions.map { saved in
+          .init(id: SessionID(saved.id),
+                mechanics: saved.mechanics.value1 != nil ? .choice : .recall,
+                completed: saved.phase.value2 != nil, createdAt: saved.createdAt,
+                updatedAt: saved.updatedAt, title: saved.title, revision: saved.revision)
+        }, unavailableLearningSessions: wire.unavailableLearningSessions
       )
     case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
     case .unauthorized: throw ConnectionFailure.unauthorized
@@ -103,6 +109,27 @@ public actor BackendConnection {
       )
     )
     {
+    case .created(let response): return SessionID(try response.body.json.id)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .internalServerError(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  public func createLearning(recall: Bool, createID: UUID) async throws -> SessionID {
+    let mechanics: Components.Schemas.CreateLearningSession.mechanicsPayload =
+      recall ? .init(value2: .recall) : .init(value1: .choice)
+    switch try await client.createLearningSession(
+      .init(body: .json(.init(createId: createID.uuidString, mechanics: mechanics)))
+    ) {
     case .created(let response): return SessionID(try response.body.json.id)
     case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
     case .unauthorized: throw ConnectionFailure.unauthorized
@@ -257,8 +284,6 @@ public actor BackendConnection {
   }
 
   private func validate(_ session: SessionID) throws {
-    guard session.value.count == 32,
-          session.value.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
-    else { throw ConnectionFailure.invalid("Invalid session identifier.") }
+    guard session.isValid else { throw ConnectionFailure.invalid("Invalid session identifier.") }
   }
 }

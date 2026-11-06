@@ -1,5 +1,6 @@
 import { closeSync, constants, openSync } from "node:fs";
 import {
+  lstat,
   mkdir,
   open,
   readdir,
@@ -10,8 +11,8 @@ import {
   stat,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { createdFile, decodeFile, type SessionFileV1 } from "./file.ts";
-import { isSessionId, sessionIdFor } from "./ids.ts";
+import { createdFile, decodeFile, type SessionFile } from "./file.ts";
+import { isSessionId, learningSessionIdFor, sessionIdFor } from "./ids.ts";
 import {
   type CommandId,
   type CommitResult,
@@ -24,12 +25,15 @@ import {
   type RecordStore,
   type RecordView,
   type RepairReport,
+  type SavedLearningSessionSummary,
   type SavedSessionSummary,
   type SessionId,
   type StoredLab,
+  type StoredLearningSessions,
 } from "./index.ts";
 import { receiptFor, reduce } from "./reduce.ts";
 import { noRepair, repair } from "./repair.ts";
+import { learningTitle } from "./title.ts";
 import { toView } from "./transcript.ts";
 
 /** macOS open(2) flags Node does not export: take a flock with the open, fail instead of waiting. */
@@ -54,8 +58,8 @@ function contains(directory: string, path: string): boolean {
   );
 }
 
-function encodeReadable(file: SessionFileV1): {
-  readonly saved: SessionFileV1;
+function encodeReadable(file: SessionFile): {
+  readonly saved: SessionFile;
   readonly text: string;
 } {
   const text = `${JSON.stringify(file, null, 2)}\n`;
@@ -83,10 +87,21 @@ function withView(result: CommitResult, view: RecordView): CommitResult {
   return "view" in result ? { ...result, view } : result;
 }
 
-export async function atomicReplace(path: string, text: string): Promise<void> {
+export async function atomicReplace(
+  path: string,
+  text: string,
+  noFollow = false
+): Promise<void> {
   try {
     const temp = `${path}.${process.pid}.tmp`;
-    const file = await open(temp, "w");
+    const flags = noFollow
+      ? // biome-ignore lint/suspicious/noBitwiseOperators: open(2) flags are a bit set; never follow a neutral temp-file symlink.
+        constants.O_WRONLY |
+        constants.O_CREAT |
+        constants.O_TRUNC |
+        constants.O_NOFOLLOW
+      : "w";
+    const file = await open(temp, flags);
     try {
       await file.writeFile(text);
       await file.sync();
@@ -104,9 +119,9 @@ export async function atomicReplace(path: string, text: string): Promise<void> {
   }
 }
 
-async function save(path: string, file: SessionFileV1): Promise<SessionFileV1> {
+async function save(path: string, file: SessionFile): Promise<SessionFile> {
   const { saved, text } = encodeReadable(file);
-  await atomicReplace(path, text);
+  await atomicReplace(path, text, file.version === 2);
   return saved;
 }
 
@@ -130,7 +145,7 @@ async function removeStaleTemps(path: string): Promise<void> {
   await Promise.all(stale.map((name) => rm(join(dirname(path), name))));
 }
 
-async function readRecord(path: string): Promise<SessionFileV1 | undefined> {
+async function readRecord(path: string): Promise<SessionFile | undefined> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -152,11 +167,12 @@ async function readRecord(path: string): Promise<SessionFileV1 | undefined> {
 }
 
 function assertRecordIdentity(
-  file: SessionFileV1,
+  file: SessionFile,
   id: SessionId,
   lab: string
 ): void {
   if (
+    file.version !== 1 ||
     file.id !== id ||
     file.lab !== lab ||
     sessionIdFor(lab, file.createId) !== id
@@ -166,7 +182,10 @@ function assertRecordIdentity(
 }
 
 function assertSameCreation(
-  existing: Pick<SessionFileV1, "lab" | "mechanics">,
+  existing: {
+    readonly lab?: string;
+    readonly mechanics: SessionFile["mechanics"];
+  },
   input: Parameters<RecordStore["create"]>[0]
 ): void {
   if (existing.lab !== input.lab || existing.mechanics !== input.mechanics) {
@@ -179,15 +198,27 @@ function assertSameCreation(
 
 class Handle implements RecordHandle {
   readonly #path: string;
-  #file: SessionFileV1;
+  readonly #validatePath: (() => Promise<void>) | undefined;
+  #file: SessionFile;
   #view: RecordView;
   #refusal: unknown;
   #lane: Promise<unknown> = Promise.resolve();
 
-  constructor(path: string, file: SessionFileV1) {
+  constructor(
+    path: string,
+    file: SessionFile,
+    validatePath?: () => Promise<void>
+  ) {
     this.#path = path;
+    this.#validatePath = validatePath;
     this.#file = deepFreeze(file);
     this.#view = deepFreeze(toView(this.#file));
+  }
+
+  sameCreation(createId: string, mechanics: SessionFile["mechanics"]): boolean {
+    return (
+      this.#file.createId === createId && this.#file.mechanics === mechanics
+    );
   }
 
   get usable(): boolean {
@@ -227,7 +258,8 @@ class Handle implements RecordHandle {
     }
     const { saved, text } = encodeReadable(next);
     try {
-      await atomicReplace(this.#path, text);
+      await this.#validatePath?.();
+      await atomicReplace(this.#path, text, this.#file.version === 2);
     } catch (error) {
       this.#refusal = error;
       throw error;
@@ -252,6 +284,16 @@ class Store implements RecordStore {
 
   create(input: Parameters<RecordStore["create"]>[0]): Promise<RecordHandle> {
     return this.#serial(() => this.#create(input));
+  }
+
+  createLearning(
+    input: Parameters<RecordStore["createLearning"]>[0]
+  ): Promise<RecordHandle> {
+    return this.#serial(() => this.#createLearning(input));
+  }
+
+  listLearning(): Promise<StoredLearningSessions> {
+    return this.#serial(() => this.#listLearning());
   }
 
   open(id: SessionId): ReturnType<RecordStore["open"]> {
@@ -291,11 +333,17 @@ class Store implements RecordStore {
   async #adopt(
     id: SessionId,
     path: string,
-    file: SessionFileV1
+    file: SessionFile
   ): Promise<{ readonly handle: Handle; readonly report: RepairReport }> {
     const { next, report } = repair(file, Date.now());
     const saved = next === file ? file : await save(path, next);
-    const handle = new Handle(path, saved);
+    const handle = new Handle(
+      path,
+      saved,
+      file.version === 2
+        ? () => this.#validateLearningPath(path, id)
+        : undefined
+    );
     this.#handles.set(id, handle);
     return { handle, report };
   }
@@ -338,6 +386,233 @@ class Store implements RecordStore {
     return handle;
   }
 
+  async #learningChild(
+    parent: string,
+    name: string,
+    create: boolean
+  ): Promise<string | undefined> {
+    const candidate = join(parent, name);
+    let entry = await lstat(candidate).catch((error: unknown) => {
+      if (isErrno(error, "ENOENT")) {
+        return;
+      }
+      throw error;
+    });
+    if (!(entry || create)) {
+      return undefined;
+    }
+    if (!entry) {
+      await mkdir(candidate);
+      await syncDirectory(parent);
+      entry = await lstat(candidate);
+    }
+    if (
+      !entry.isDirectory() ||
+      entry.isSymbolicLink() ||
+      (await realpath(candidate)) !== candidate ||
+      !contains(this.#root, candidate)
+    ) {
+      throw new RecordAccessError(
+        "invalid-lab",
+        "The learning store must be a contained canonical directory."
+      );
+    }
+    return candidate;
+  }
+
+  /** Validate each canonical parent before reading or creating its child. */
+  async #learningDirectory(create: boolean): Promise<string | undefined> {
+    const directory = await this.#learningChild(
+      this.#root,
+      ".learning-harness",
+      create
+    );
+    return directory
+      ? this.#learningChild(directory, "sessions", create)
+      : undefined;
+  }
+
+  static async #learningPath(
+    directory: string,
+    id: SessionId
+  ): Promise<string> {
+    const path = join(directory, `${id}.json`);
+    const entry = await lstat(path).catch((error: unknown) => {
+      if (isErrno(error, "ENOENT")) {
+        return;
+      }
+      throw error;
+    });
+    if (
+      entry &&
+      (!entry.isFile() ||
+        entry.isSymbolicLink() ||
+        (await realpath(path)) !== path)
+    ) {
+      throw new RecordAccessError(
+        "invalid-lab",
+        "The learning record must be a canonical regular file."
+      );
+    }
+    return path;
+  }
+
+  static #learningIdentity(file: SessionFile, id: SessionId): void {
+    if (
+      file.version !== 2 ||
+      file.id !== id ||
+      learningSessionIdFor(file.createId) !== id
+    ) {
+      throw new RecordFileError("The learning record does not match its path.");
+    }
+  }
+
+  async #validateLearningPath(path: string, id: SessionId): Promise<void> {
+    const directory = await this.#learningDirectory(false);
+    if (
+      !directory ||
+      directory !== dirname(path) ||
+      (await Store.#learningPath(directory, id)) !== path
+    ) {
+      throw new RecordAccessError(
+        "invalid-lab",
+        "The learning record no longer has its canonical owner."
+      );
+    }
+  }
+
+  async #createLearning(
+    input: Parameters<RecordStore["createLearning"]>[0]
+  ): Promise<RecordHandle> {
+    if (!input.createId) {
+      throw new Error("createId must not be empty.");
+    }
+    const id = learningSessionIdFor(input.createId);
+    const directory = await this.#learningDirectory(true);
+    if (!directory) {
+      throw new Error("The learning directory was not created.");
+    }
+    const path = await Store.#learningPath(directory, id);
+    const live = this.#live(id);
+    if (live) {
+      if (!live.sameCreation(input.createId, input.mechanics)) {
+        throw new RecordAccessError(
+          "id-reused",
+          "The learning createId names a different creation request."
+        );
+      }
+      return live;
+    }
+    await removeStaleTemps(path);
+    const existing = await readRecord(path);
+    if (existing) {
+      Store.#learningIdentity(existing, id);
+      if (
+        existing.createId !== input.createId ||
+        existing.mechanics !== input.mechanics
+      ) {
+        throw new RecordAccessError(
+          "id-reused",
+          "The learning createId names a different creation request."
+        );
+      }
+      return (await this.#adopt(id, path, existing)).handle;
+    }
+    const now = Date.now();
+    const file: SessionFile = {
+      commands: [],
+      createdAt: now,
+      createId: input.createId,
+      entries: [],
+      id,
+      kind: "learning",
+      mechanics: input.mechanics,
+      revision: 1,
+      turn: { kind: "none" },
+      updatedAt: now,
+      version: 2,
+    };
+    const handle = new Handle(path, await save(path, file), () =>
+      this.#validateLearningPath(path, id)
+    );
+    this.#handles.set(id, handle);
+    return handle;
+  }
+
+  async #findLearning(
+    id: SessionId
+  ): Promise<{ path: string; file: SessionFile } | undefined> {
+    const directory = await this.#learningDirectory(false);
+    if (!directory) {
+      return undefined;
+    }
+    const path = await Store.#learningPath(directory, id);
+    const file = await readRecord(path);
+    if (!file) {
+      return undefined;
+    }
+    Store.#learningIdentity(file, id);
+    return { file, path };
+  }
+
+  async #listLearning(): Promise<StoredLearningSessions> {
+    const directory = await this.#learningDirectory(false);
+    if (!directory) {
+      return { learningSessions: [], unavailableLearningSessions: 0 };
+    }
+    const names = (await readdir(directory)).filter((name) =>
+      name.endsWith(".json")
+    );
+    const results = await Promise.all(
+      names.map(async (name) => {
+        const id = name.slice(0, -5);
+        if (!(isSessionId(id) && id.startsWith("learning_"))) {
+          return;
+        }
+        try {
+          const found = await this.#findLearning(id);
+          if (!found) {
+            return;
+          }
+          const { file } = found;
+          return {
+            createdAt: file.createdAt,
+            id,
+            mechanics: file.mechanics,
+            phase:
+              toView(file).phaseEvents.length > 0
+                ? ("plan" as const)
+                : ("probe" as const),
+            revision: file.revision,
+            title: learningTitle(file.entries),
+            updatedAt: file.updatedAt,
+          };
+        } catch (error) {
+          if (
+            error instanceof RecordFileError ||
+            error instanceof RecordAccessError ||
+            isErrno(error, "ENOENT")
+          ) {
+            return;
+          }
+          throw error;
+        }
+      })
+    );
+    const learningSessions = results
+      .filter((item): item is SavedLearningSessionSummary => item !== undefined)
+      .sort(
+        (a, b) =>
+          b.updatedAt - a.updatedAt ||
+          b.createdAt - a.createdAt ||
+          a.id.localeCompare(b.id)
+      );
+    return {
+      learningSessions,
+      unavailableLearningSessions: names.length - learningSessions.length,
+    };
+  }
+
   async #open(id: SessionId): ReturnType<RecordStore["open"]> {
     if (!isSessionId(id)) {
       return null;
@@ -346,7 +621,9 @@ class Store implements RecordStore {
     if (live) {
       return { record: live, repair: noRepair };
     }
-    const found = await this.#find(id);
+    const found = id.startsWith("learning_")
+      ? await this.#findLearning(id)
+      : await this.#find(id);
     if (!found) {
       return null;
     }
@@ -461,7 +738,7 @@ class Store implements RecordStore {
   async #locateRecord(
     lab: string,
     id: SessionId
-  ): Promise<{ path: string; file: SessionFileV1 } | undefined> {
+  ): Promise<{ path: string; file: SessionFile } | undefined> {
     const directory = await this.#sessionsDirectory(lab, false).catch(
       (error: unknown) => {
         if (error instanceof RecordAccessError || isErrno(error, "ENOENT")) {
@@ -484,7 +761,7 @@ class Store implements RecordStore {
 
   async #find(
     id: SessionId
-  ): Promise<{ path: string; file: SessionFileV1 } | undefined> {
+  ): Promise<{ path: string; file: SessionFile } | undefined> {
     let failure: RecordFileError | undefined;
     for (const lab of await this.#labs()) {
       try {
@@ -513,7 +790,7 @@ class Store implements RecordStore {
     name: string
   ): Promise<SavedSessionSummary | undefined> {
     const id = name.slice(0, -5);
-    if (!isSessionId(id)) {
+    if (!isSessionId(id) || id.startsWith("learning_")) {
       return undefined;
     }
     try {

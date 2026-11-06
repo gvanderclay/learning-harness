@@ -28,15 +28,18 @@ private actor RecoveryLatch {
 
 @MainActor
 struct LabEntryRecoveryGateTests {
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [0, 1, 2, 3])
   func developmentTransactionsCannotCompeteWithStartupRecovery(
-    suspendBeforeOpen: Bool, cancelRecovery: Bool
+    suspendBeforeOpen: Bool, variant: Int
   ) async throws {
     let backend = EntryBackend()
     let latch = RecoveryLatch()
-    let lab = "real-catalog-id"
+    let cancelRecovery = variant % 2 == 1
+    let learning = variant >= 2
+    let lab: String? = learning ? nil : "real-catalog-id"
     let createID = UUID()
-    let id = try SessionID.forCreation(lab: lab, createID: createID)
+    let id = try learning ? SessionID.forLearningCreation(createID: createID) :
+      SessionID.forCreation(lab: "real-catalog-id", createID: createID)
     let intent = LabEntryMemory.StartIntent(lab: lab, mechanics: .recall, text: "Saved opening",
                                             createID: createID, commandID: UUID(),
                                             session: id.value)
@@ -79,6 +82,7 @@ struct LabEntryRecoveryGateTests {
     await latch.release()
     await recovery.value
     #expect(await backend.creates.isEmpty)
+    #expect(await backend.learningCreates.isEmpty)
     #expect(await backend.sends.count == (suspendBeforeOpen ? 1 : (cancelRecovery ? 0 : 1)))
     if cancelRecovery {
       #expect(entry.showingSession == false)
@@ -98,6 +102,61 @@ struct LabEntryRecoveryGateTests {
       }
       #expect(opened.count == 2, "Normal development access returns after recovery.")
     }
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func lateCreateOrAcceptedSendAfterCancellationKeepsOriginalNeutralStart(
+    sendStage: Bool
+  ) async throws {
+    let backend = EntryBackend()
+    await backend.configure(labs: [])
+    let latch = RecoveryLatch()
+    var memory = LabEntryMemory()
+    let persistence = LabEntryPersistence(read: { _ in memory },
+                                          write: { _, next in memory = next })
+    var transport = backend.transport
+    transport.createLearning = { mechanics, create in
+      let id = try await backend.createLearning(mechanics, create)
+      if !sendStage { await latch.suspend() }
+      return id // Intentionally noncooperative after cancellation.
+    }
+    transport.submit = { id, command, action in
+      let accepted = try await backend.submit(id, command, action)
+      if sendStage { await latch.suspend() }
+      return accepted
+    }
+    var opened: [SessionID] = []
+    let entry = LabEntryModel(transport: transport, persistence: persistence,
+                              open: { opened.append($0) })
+    await entry.load()
+    entry.openingWords = "Original neutral goal\n  "
+    let starting = Task { await entry.start() }
+    await latch.waitUntilEntered()
+    let original = try #require(memory.pending)
+    starting.cancel()
+    await latch.release()
+    await starting.value
+    #expect(opened.isEmpty, "A late result must not publish a cancelled handoff.")
+    #expect(entry.showingSession == false)
+    #expect(entry.hasPendingStart)
+    #expect(entry.canUseDevelopmentControls == false)
+    #expect(memory.pending?.createID == original.createID)
+    #expect(memory.pending?.commandID == original.commandID)
+    #expect(memory.pending?.text == original.text)
+    #expect(await backend.sends.count == (sendStage ? 1 : 0))
+
+    let restored = LabEntryModel(transport: backend.transport, persistence: persistence,
+                                 open: { opened.append($0) })
+    await restored.load()
+    #expect(restored.showingSession)
+    #expect(memory.pending == nil)
+    #expect(opened == [try original.expectedSessionID()])
+    #expect(await backend.actualTurns == 1)
+    #expect(await backend.sends.count == 1)
+    #expect(await backend.sessions.count == 1)
+    #expect(await backend.learningCreates.allSatisfy { $0.1 == original.createID })
+    #expect(await backend.sends.first?.0 == CommandID(original.commandID))
+    #expect(await backend.sends.first?.1 == .message(original.text))
   }
 
   @Test(.timeLimit(.minutes(1)))

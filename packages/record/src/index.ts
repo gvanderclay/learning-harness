@@ -127,11 +127,12 @@ export type TurnState =
 export interface RecordView {
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
-  readonly lab: string;
+  readonly lab?: string;
   readonly mechanics: Mechanics;
   readonly phaseEvents: readonly ProbeConcluded[];
   readonly questions: readonly QuestionState[];
   readonly revision: number;
+  readonly title?: string;
   readonly turn: TurnState;
 }
 export interface CommandReceipt {
@@ -228,6 +229,13 @@ export interface SavedSessionSummary {
   readonly revision: number;
   readonly updatedAt: number;
 }
+export interface SavedLearningSessionSummary extends SavedSessionSummary {
+  readonly title: string;
+}
+export interface StoredLearningSessions {
+  readonly learningSessions: readonly SavedLearningSessionSummary[];
+  readonly unavailableLearningSessions: number;
+}
 export interface StoredLab {
   readonly id: string;
   readonly sessions: readonly SavedSessionSummary[];
@@ -243,7 +251,12 @@ export interface RecordStore {
     readonly createId: string;
     readonly initialMaterial: () => Promise<string>;
   }) => Promise<RecordHandle>;
+  createLearning: (input: {
+    readonly mechanics: Mechanics;
+    readonly createId: string;
+  }) => Promise<RecordHandle>;
   list: () => Promise<readonly StoredLab[]>;
+  listLearning: () => Promise<StoredLearningSessions>;
   open: (id: SessionId) => Promise<{
     readonly record: RecordHandle;
     readonly repair: RepairReport;

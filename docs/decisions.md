@@ -209,3 +209,39 @@ selected-spec context remain unchanged. A bounded implementation plan must
 resolve goal-first entry and when lab association occurs before code changes;
 do not silently invent a cross-lab session architecture. Renderer, native
 controls, recovery, saved answers and the accepted visual system are unaffected.
+
+## 11. Goal-first implementation boundary (owner approved 2026-11-06)
+
+**Decision.** Implement `goal-first-learning-plan.md` incrementally, starting with
+new goal-first entry and durable resume. New versioned learning records live in
+`.learning-harness/sessions/` under the configured labs-directory store lease,
+using a tagged identity independent of later lab choice. No fake lab, transcript
+move, historical-record migration or cross-lab scheduler. A later increment may
+associate at most one explicitly chosen lab with the same conversation.
+
+**Compatibility.** Existing per-lab v1 records, create identities, prompt path and
+probe-only ending retain their current contract, including unfinished probes.
+Neutral records begin without lab material. The start intent remains bounded,
+private and atomic, backward-decodes existing pending lab starts, and retains
+exact creation/command payloads for authoritative acceptance checks and recovery.
+Neither discovery nor open/watch runs the tutor.
+
+**Scope.** The owner answered “I think so” to the four-increment plan; the next
+action is increment 1 only. Goal-derived probing and truthful no-lab material
+instructions are prerequisites of that increment, not a speculative method fix.
+It stops at assessment until increment 2 adds the copied teacher/plan flow.
+Lab selection/association, curated course tools and the external measurement loop
+follow in increments 3–4. No live inference, GUI control, course edits, arbitrary
+filesystem access or renderer redesign is authorized. This supersedes §10's
+documentation-only restriction for the bounded approved implementation, not its
+product direction or preservation requirements.
+
+**Increment 1 evidence.** The parent's full `just check` passed after `just fmt`,
+including the generated-client/faux-server neutral and legacy journeys. Record
+coverage includes canonical ownership/namespace routing, directory/record/temp
+symlinks, discovery without repair, and crash/replay. Native tests cover both-kind
+resume, exact pending v1/v2 intent recovery, character bounds and cancelled/late
+acceptance. Read-only review found no additional P0/P1/P2 finding. No native
+rendered inspection, GUI control or real-provider goal-first request was run;
+offline tests/builds are not hands-on acceptance. Teaching and association remain
+unimplemented.

@@ -257,7 +257,9 @@ export function snapshot(view: SessionView): SnapshotWire {
   return {
     history: [...history(view.record)],
     id: view.record.id,
-    lab: view.record.lab,
+    ...(view.record.lab === undefined
+      ? { title: view.record.title ?? "New learning" }
+      : { lab: view.record.lab }),
     phase: phase(view.record).kind,
     recovery: recoveryWire(view),
     revision: view.record.revision,

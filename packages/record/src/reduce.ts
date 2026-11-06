@@ -8,7 +8,7 @@ import {
   isQuestionTool,
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
-import type { SessionFileV1 } from "./file.ts";
+import type { SessionFile } from "./file.ts";
 import { turnFor } from "./ids.ts";
 import type {
   AnswerDetails,
@@ -53,7 +53,7 @@ type InputOf<Kind extends DurableInput["kind"]> = Extract<
   { kind: Kind }
 >;
 interface Reduced {
-  readonly next: SessionFileV1;
+  readonly next: SessionFile;
   readonly result: CommitResult;
 }
 type Refusal = Extract<CommitResult, { kind: "conflict" | "unknown-question" }>;
@@ -82,7 +82,7 @@ function fingerprint(input: DurableInput): string {
 }
 
 export function receiptFor(
-  file: SessionFileV1,
+  file: SessionFile,
   id: CommandId,
   input: DurableInput
 ): CommandReceipt | "id-reused" | null {
@@ -104,32 +104,32 @@ function assertUniqueIds(entries: readonly TranscriptEntry[]): void {
 }
 
 function saved(
-  file: SessionFileV1,
-  patch: Partial<Pick<SessionFileV1, "commands" | "entries" | "turn">>,
+  file: SessionFile,
+  patch: Partial<Pick<SessionFile, "commands" | "entries" | "turn">>,
   now: number
-): SessionFileV1 {
+): SessionFile {
   if (patch.entries) {
     assertUniqueIds(patch.entries);
   }
   return { ...file, ...patch, revision: file.revision + 1, updatedAt: now };
 }
 
-function unchanged(file: SessionFileV1): Reduced {
+function unchanged(file: SessionFile): Reduced {
   return { next: file, result: { kind: "committed", view: toView(file) } };
 }
 
-function committed(next: SessionFileV1): Reduced {
+function committed(next: SessionFile): Reduced {
   return { next, result: { kind: "committed", view: toView(next) } };
 }
 
-function requireTurn(file: SessionFileV1, turn: TurnId): void {
+function requireTurn(file: SessionFile, turn: TurnId): void {
   if (file.turn.kind !== "unfinished" || file.turn.id !== turn) {
     throw new Error(`Turn ${turn} is not the record's unfinished turn.`);
   }
 }
 
 function planMessage(
-  file: SessionFileV1,
+  file: SessionFile,
   command: CommandId,
   input: InputOf<"message">,
   now: number
@@ -153,7 +153,7 @@ function planMessage(
 }
 
 function planAnswer(
-  file: SessionFileV1,
+  file: SessionFile,
   command: CommandId,
   input: InputOf<"answer">,
   now: number
@@ -199,7 +199,7 @@ function planAnswer(
 }
 
 function planContinue(
-  file: SessionFileV1,
+  file: SessionFile,
   command: CommandId,
   now: number
 ): Plan | Refusal {
@@ -226,10 +226,7 @@ function planContinue(
   return { entries, kind: "append", startsTurn: true };
 }
 
-function planInput(
-  file: SessionFileV1,
-  change: Change<"input">
-): Plan | Refusal {
+function planInput(file: SessionFile, change: Change<"input">): Plan | Refusal {
   const { command, input, now } = change;
   switch (input.kind) {
     case "message":
@@ -245,7 +242,7 @@ function planInput(
   }
 }
 
-function reduceInput(file: SessionFileV1, change: Change<"input">): Reduced {
+function reduceInput(file: SessionFile, change: Change<"input">): Reduced {
   const prior = receiptFor(file, change.command, change.input);
   if (prior === "id-reused") {
     return { next: file, result: { kind: "conflict", reason: "id-reused" } };
@@ -297,7 +294,7 @@ function reduceInput(file: SessionFileV1, change: Change<"input">): Reduced {
 }
 
 function appendAssistant(
-  file: SessionFileV1,
+  file: SessionFile,
   change: Change<"message-end">,
   message: AssistantMessage
 ): Reduced {
@@ -346,7 +343,7 @@ function isPlaceholder(message: ToolResultMessage): boolean {
 }
 
 function assertResultAllowed(
-  file: SessionFileV1,
+  file: SessionFile,
   { question, ref }: Call,
   message: ToolResultMessage
 ): void {
@@ -381,7 +378,7 @@ function assertResultAllowed(
 }
 
 function appendResult(
-  file: SessionFileV1,
+  file: SessionFile,
   change: Change<"message-end">,
   message: ToolResultMessage
 ): Reduced {
@@ -428,7 +425,7 @@ function appendResult(
 }
 
 function reduceMessage(
-  file: SessionFileV1,
+  file: SessionFile,
   change: Change<"message-end">
 ): Reduced {
   requireTurn(file, change.turn);
@@ -451,7 +448,7 @@ function reduceMessage(
   }
 }
 
-function reduceSettle(file: SessionFileV1, change: Change<"settle">): Reduced {
+function reduceSettle(file: SessionFile, change: Change<"settle">): Reduced {
   requireTurn(file, change.turn);
   const closed = closeDangling(file.entries, keepFinalQuestions, change.now);
   return committed(
@@ -466,7 +463,7 @@ function reduceSettle(file: SessionFileV1, change: Change<"settle">): Reduced {
   );
 }
 
-export function reduce(file: SessionFileV1, change: RecordChange): Reduced {
+export function reduce(file: SessionFile, change: RecordChange): Reduced {
   switch (change.kind) {
     case "input":
       return reduceInput(file, change);

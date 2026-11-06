@@ -1,5 +1,5 @@
 import type { QuestionId } from "@learning-harness/questions";
-import type { SessionFileV1 } from "./file.ts";
+import type { SessionFile } from "./file.ts";
 import type { RepairReport, TranscriptEntry, TurnState } from "./index.ts";
 import {
   closeDangling,
@@ -17,7 +17,7 @@ export const noRepair: RepairReport = {
 };
 
 function repose(
-  file: SessionFileV1,
+  file: SessionFile,
   now: number
 ): {
   readonly entries: readonly TranscriptEntry[];
@@ -60,9 +60,9 @@ function resolvedTurn(
 }
 
 export function repair(
-  file: SessionFileV1,
+  file: SessionFile,
   now: number
-): { readonly next: SessionFileV1; readonly report: RepairReport } {
+): { readonly next: SessionFile; readonly report: RepairReport } {
   const reposed = repose(file, now);
   const closed = closeDangling(reposed.entries, keepFinalQuestions, now);
   const entries = withHandoff(closed.entries, now);

@@ -112,6 +112,24 @@ export async function loadProbePrompt(directory: string): Promise<string> {
   return compose({ base, numberedPhase, numberedShared });
 }
 
+/** New learning retains the same base/doctrine appendix, replacing only bounded material access. */
+export async function loadLearningProbePrompt(
+  directory: string
+): Promise<string> {
+  const [base, numberedPhase, shared, material] = await Promise.all([
+    readFile(join(directory, "system-prompt.md"), "utf8"),
+    readFragments(join(directory, "learning-prober"), REQUIRED_PHASE),
+    readFragments(join(directory, "shared"), REQUIRED_SHARED),
+    readFile(join(directory, "learning-shared", "30-learner-files.md"), "utf8"),
+  ]);
+  const numberedShared = shared.map((fragment) =>
+    fragment.name === "30-learner-files.md"
+      ? { ...fragment, text: material }
+      : fragment
+  );
+  return compose({ base, numberedPhase, numberedShared });
+}
+
 export interface ProbeGate {
   readonly conclusion: ProbeConcluded | null;
   readonly pendingQuestions: number;

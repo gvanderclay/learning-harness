@@ -24,9 +24,12 @@ public final class LabEntryModel {
     entryStateKnown && memory != nil && !busy && !hasPendingStart
   }
   public var canStart: Bool {
-    catalog != nil && memory != nil && entryStateKnown && selected != nil && !busy
-      && selected.map { LabCatalog.isStartableLabID($0.id) } == true
-      && openingWords.count <= 4000
+    guard catalog != nil, memory != nil, entryStateKnown, !busy else { return false }
+    // Recovery always uses the saved request, even if the editable draft changes.
+    if hasPendingStart { return true }
+    guard openingWords.count <= 4000 else { return false }
+    if let selected { return LabCatalog.isStartableLabID(selected.id) }
+    return !openingWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   public init(connection: BackendConnection, session: SessionModel) {
@@ -77,7 +80,8 @@ public final class LabEntryModel {
         .isCancelled {
         self
           .error =
-          "Could not load labs or restore your start. \(failureReason(error)) Retry to reconnect." }
+          "Could not load learning or restore your start. \(failureReason(error)) Retry to reconnect."
+      }
     }
   }
 
@@ -114,7 +118,8 @@ public final class LabEntryModel {
 
   public func resume(_ saved: LabCatalog.SavedSession) async {
     guard entryStateKnown, !busy, !hasPendingStart, let catalog, var memory,
-          catalog.labs.contains(where: { $0.sessions.contains(where: { $0.id == saved.id }) })
+          (catalog.learningSessions.contains(where: { $0.id == saved.id }) ||
+            catalog.labs.contains(where: { $0.sessions.contains(where: { $0.id == saved.id }) }))
     else { return }
     busy = true
     error = nil
@@ -133,15 +138,16 @@ public final class LabEntryModel {
   }
 
   public func start() async {
-    guard canStart, let catalog, let selected, var memory else { return }
+    guard canStart, let catalog, var memory else { return }
     busy = true
     error = nil
     defer { busy = false }
     do {
       if memory.pending == nil {
-        let text = openingWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let text = selected != nil &&
+          openingWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
           ? "Start the probe for this lab." : openingWords
-        memory.pending = .init(lab: selected.id, mechanics: catalog.mechanics, text: text,
+        memory.pending = .init(lab: selected?.id, mechanics: catalog.mechanics, text: text,
                                createID: UUID(), commandID: UUID())
         // Persist both IDs and the exact payload BEFORE either network mutation.
         try save(memory, scope: catalog.storeID)
@@ -158,7 +164,8 @@ public final class LabEntryModel {
 
   private func finishStart() async throws {
     guard let catalog, var memory, var intent = memory.pending else { return }
-    guard catalog.labs.contains(where: { $0.id == intent.lab }) else {
+    try intent.validate()
+    if let lab = intent.lab, !catalog.labs.contains(where: { $0.id == lab }) {
       throw ConnectionFailure
         .invalid("The selected lab is no longer available. Your start is kept.")
     }
@@ -166,11 +173,13 @@ public final class LabEntryModel {
     let id: SessionID
     if let saved = intent.session {
       id = SessionID(saved)
+    } else if let lab = intent.lab {
+      id = try await transport.create(lab, intent.mechanics, intent.createID)
     } else {
-      id = try await transport.create(intent.lab, intent.mechanics, intent.createID)
+      id = try await transport.createLearning(intent.mechanics, intent.createID)
     }
     try Task.checkCancellation()
-    guard id == (try SessionID.forCreation(lab: intent.lab, createID: intent.createID)) else {
+    guard id == (try intent.expectedSessionID()) else {
       throw ConnectionFailure
         .invalid("The saved session does not match this start's creation identity. Your start is kept.")
     }
@@ -203,7 +212,7 @@ public final class LabEntryModel {
       let latest = try persistence.read(scope)
       guard latest.pending?.createID == memory?.pending?.createID else {
         throw ConnectionFailure
-          .conflict("Another window changed the pending start. Reload labs to restore it.")
+          .conflict("Another window changed the pending start. Reload learning to restore it.")
       }
       try persistence.write(scope, next)
       memory = next
@@ -259,11 +268,13 @@ public final class LabEntryModel {
 
   private func restoreCurrent() {
     guard let catalog else { return }
-    let candidates = catalog.labs.flatMap { lab in lab.sessions.map { (lab, $0) } }
+    let candidates: [(LabCatalog.Lab?, LabCatalog.SavedSession)] =
+      catalog.labs.flatMap { lab in lab.sessions.map { (lab, $0) } } +
+      catalog.learningSessions.map { (nil, $0) }
     let ordered = candidates.sorted {
       if $0.1.updatedAt != $1.1.updatedAt { return $0.1.updatedAt > $1.1.updatedAt }
       if $0.1.createdAt != $1.1.createdAt { return $0.1.createdAt > $1.1.createdAt }
-      if $0.0.id != $1.0.id { return $0.0.id < $1.0.id }
+      if $0.0?.id != $1.0?.id { return ($0.0?.id ?? "") < ($1.0?.id ?? "") }
       return $0.1.id.value < $1.1.id.value
     }
     let chosen = ordered.first { $0.1.id.value == memory?.current } ?? ordered.first

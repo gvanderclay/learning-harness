@@ -21,6 +21,25 @@ struct SessionStateTests {
     #expect(state.lab == "another-lab")
   }
 
+  @Test func neutralSnapshotReplacesLabAndSavedOpeningTitleWithoutChangingLifecycle() {
+    var state = SessionState()
+    state.apply(.restored(.init(
+      id: id, lab: "old-lab", revision: 0, history: [], phase: .probe, continuation: nil
+    )))
+    state.apply(.started(turn))
+    state.apply(.restored(.init(
+      id: SessionID("learning_" + id.value), revision: 1, history: [],
+      phase: .probe, continuation: nil, title: "Saved learner opening"
+    )))
+    #expect(state.lab == nil)
+    #expect(state.title == "Saved learner opening")
+    #expect(state.isRunning, "Snapshot must not replace lifecycle authority.")
+    state.apply(.restored(.init(
+      id: id, lab: "old-lab", revision: 2, history: [], phase: .probe, continuation: nil
+    )))
+    #expect(state.title == nil, "Legacy resume must not leak a neutral title.")
+  }
+
   @Test func snapshotsReplaceAndOnlyLifecycleSetsRunning() {
     var state = SessionState()
     state.apply(.started(turn))

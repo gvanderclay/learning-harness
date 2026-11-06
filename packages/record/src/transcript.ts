@@ -9,7 +9,7 @@ import {
   questionTools,
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
-import type { SessionFileV1 } from "./file.ts";
+import type { SessionFile } from "./file.ts";
 import type {
   ProbeConcluded,
   QuestionState,
@@ -23,6 +23,7 @@ import {
   QUESTION_INTERRUPTED_TEXT,
   TOOL_INTERRUPTED_TEXT,
 } from "./texts.ts";
+import { learningTitle } from "./title.ts";
 
 export type AssistantEntry = Extract<TranscriptEntry, { kind: "assistant" }>;
 export type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
@@ -323,11 +324,13 @@ export function keepFinalQuestions(
   return finalBatch && !batch.afterConclusion && call.question !== undefined;
 }
 
-export function toView(file: SessionFileV1): RecordView {
+export function toView(file: SessionFile): RecordView {
   return {
     entries: file.entries,
     id: file.id,
-    lab: file.lab,
+    ...(file.version === 1
+      ? { lab: file.lab }
+      : { title: learningTitle(file.entries) }),
     mechanics: file.mechanics,
     phaseEvents: conclusions(file.entries),
     questions: questionStates(file.entries),

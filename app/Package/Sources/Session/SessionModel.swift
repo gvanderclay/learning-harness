@@ -38,6 +38,7 @@ public final class SessionModel {
   }
 
   public var lab: String? { state.lab }
+  public var title: String { state.lab ?? state.title ?? "Learning" }
   public var isRunning: Bool { state.isRunning }
   public var continuation: TurnID? { state.continuation }
   public var teacherReady: Bool { state.teacherReady }

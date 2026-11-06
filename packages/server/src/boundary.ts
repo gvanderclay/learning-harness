@@ -3,7 +3,7 @@ import type { Command, Sessions } from "@learning-harness/session";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
-const sessionPattern = /^[0-9a-f]{32}$/u;
+const sessionPattern = /^(?:learning_)?[0-9a-f]{32}$/u;
 const occurrence = Type.Tuple([
   Type.String({ minLength: 1 }),
   Type.Integer({ minimum: 0 }),

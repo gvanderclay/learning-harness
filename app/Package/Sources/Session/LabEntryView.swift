@@ -22,46 +22,21 @@ public struct LabEntryView: View {
         if let lab = model.selected {
           LabIntroductionView(model: model, lab: lab, start: start)
         } else if let catalog = model.catalog {
-          if !model.choosing, let current = model.current, let lab = model.currentLab {
-            Text(lab.name).font(.system(size: 22, weight: .medium))
-            if !lab.goal.isEmpty { Text(lab.goal).textSelection(.enabled) }
-            Text(current
-              .completed ? "Your saved starting-point assessment is ready to read." :
-              "Return to your saved conversation.")
-              .foregroundStyle(.secondary)
-            HStack {
-              Button("Resume", action: resumeCurrent).buttonStyle(.borderedProminent)
-              Button("Choose another lab", action: model.chooseAnother)
-            }
-          } else {
-            Text("Choose a lab").font(.system(size: 22, weight: .medium))
-            if catalog.labs.isEmpty {
-              Text(
-                "No labs found. Add a lab folder with spec.md to the launcher's labs directory, then reload."
-              )
-              .foregroundStyle(.secondary)
-            }
-            ForEach(catalog.labs) { lab in
+          LearningIntroductionView(model: model, send: start)
+          if !model.hasPendingStart {
+            if let current = model.current {
               VStack(alignment: .leading, spacing: 12) {
-                Button { model.select(lab) } label: {
-                  Text(lab.name).font(.system(size: 16, weight: .medium))
-                }
-                if !lab.goal.isEmpty { Text(lab.goal).textSelection(.enabled) }
-                if let saved = lab.sessions.first {
-                  Button(saved.completed ? "Resume saved assessment" : "Resume saved probe") {
-                    resume(saved)
-                  }
-                }
-                if lab.unavailableSessions > 0 {
-                  Text(
-                    "\(lab.unavailableSessions) saved session(s) could not be listed. Existing files were left unchanged."
-                  )
-                  .font(.system(size: 14)).foregroundStyle(.secondary)
-                }
+                Text("Resume learning").font(.system(size: 22, weight: .medium))
+                Text(current.title ?? model.currentLab?.name ?? "Learning")
+                  .textSelection(.enabled)
+                Text(current.completed ? "Your saved starting-point assessment is ready to read." :
+                  "Return to your saved conversation.")
+                  .foregroundStyle(.secondary)
+                Button("Resume", action: resumeCurrent)
               }
             }
-            Button("Reload labs", action: reload)
-            if model.current != nil { Button("Back", action: model.back) }
+            SavedLearningView(catalog: catalog, resume: resume, select: model.select)
+            Button("Reload learning", action: reload)
           }
         }
       }

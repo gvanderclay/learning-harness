@@ -647,7 +647,6 @@
         "required": [
           "history",
           "id",
-          "lab",
           "phase",
           "recovery",
           "revision"
@@ -689,6 +688,9 @@
           "revision": {
             "type": "integer",
             "minimum": 0
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -752,11 +754,77 @@
           }
         }
       },
+      "SavedLearningSession": {
+        "type": "object",
+        "required": [
+          "createdAt",
+          "id",
+          "mechanics",
+          "phase",
+          "revision",
+          "updatedAt",
+          "title"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "mechanics": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "recall"
+                ]
+              }
+            ]
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "probe"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "plan"
+                ]
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Labs": {
         "type": "object",
         "required": [
           "config",
-          "labs"
+          "labs",
+          "learningSessions",
+          "unavailableLearningSessions"
         ],
         "properties": {
           "config": {
@@ -821,6 +889,16 @@
                 }
               }
             }
+          },
+          "learningSessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedLearningSession"
+            }
+          },
+          "unavailableLearningSessions": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -841,6 +919,37 @@
             "type": "string",
             "maxLength": 200,
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "mechanics": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "recall"
+                ]
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateLearningSession": {
+        "type": "object",
+        "required": [
+          "createId",
+          "mechanics"
+        ],
+        "properties": {
+          "createId": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
           },
           "mechanics": {
             "anyOf": [
@@ -1374,7 +1483,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[0-9a-f]{32}$"
+            "pattern": "^(?:learning_)?[0-9a-f]{32}$"
           }
         },
         "additionalProperties": false
@@ -1594,6 +1703,103 @@
         }
       }
     },
+    "/v1/learning-sessions": {
+      "post": {
+        "operationId": "createLearningSession",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLearningSession"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sessions/{id}": {
       "get": {
         "operationId": "openSession",
@@ -1601,7 +1807,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^[0-9a-f]{32}$"
+              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",
@@ -1709,7 +1915,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^[0-9a-f]{32}$"
+              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",
@@ -1817,7 +2023,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^[0-9a-f]{32}$"
+              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",
@@ -1923,7 +2129,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^[0-9a-f]{32}$"
+              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",
@@ -2021,7 +2227,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^[0-9a-f]{32}$"
+              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",

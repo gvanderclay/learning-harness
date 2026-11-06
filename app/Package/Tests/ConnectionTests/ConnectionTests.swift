@@ -38,7 +38,7 @@ struct ConnectionTests {
   @Test func generatedCatalogMapsGoalMechanicsSavedMetadataAndBearer() async throws {
     let scope = String(repeating: "c", count: 64)
     let transport = StubTransport(response: """
-    {"config":{"mechanics":"recall","storeId":"\(scope)"},"labs":[{"id":"from-catalog","name":"Real name","goal":"Real Goal","unavailableSessions":2,"sessions":[{"id":"\(id)","mechanics":"choice","phase":"plan","createdAt":10,"updatedAt":20,"revision":4}]}]}
+    {"config":{"mechanics":"recall","storeId":"\(scope)"},"learningSessions":[],"unavailableLearningSessions":0,"labs":[{"id":"from-catalog","name":"Real name","goal":"Real Goal","unavailableSessions":2,"sessions":[{"id":"\(id)","mechanics":"choice","phase":"plan","createdAt":10,"updatedAt":20,"revision":4}]}]}
     """)
     let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
                         transport: transport, middlewares: [BearerAuth(token: "secret")])
@@ -54,6 +54,72 @@ struct ConnectionTests {
     #expect(lab.sessions.first?.updatedAt == 20)
     #expect(await transport.requests.first?.headerFields[.authorization] == "Bearer secret")
     #expect(await transport.requests.first?.path == "/v1/labs")
+  }
+
+  @Test func learningIdentityHasExactTaggedDomainAndLegacyHashRemainsUnchanged() throws {
+    let createID = try #require(UUID(uuidString: "12345678-1234-4567-89AB-123456789ABC"))
+    #expect(try SessionID.forLearningCreation(createID: createID).value ==
+      "learning_47b14f888da87d77aca36b2368b8247f")
+    #expect(try SessionID.forLearningCreation(createID: createID) !=
+      SessionID.forCreation(lab: "learning", createID: createID))
+    #expect(SessionID(id).isValid)
+    #expect(SessionID("learning_" + id).isValid)
+    for invalid in ["", "learning_", "learning_" + id + "0", "learning_" + id.uppercased(),
+                    "other_" + id, "../" + id, String(repeating: "g", count: 32)] {
+      #expect(SessionID(invalid).isValid == false)
+    }
+  }
+
+  @Test(arguments: [true, false])
+  func generatedLearningCreateUsesDedicatedEndpointAndExactIdentity(recall: Bool) async throws {
+    let createID = UUID()
+    let expected = try SessionID.forLearningCreation(createID: createID)
+    let transport = StubTransport(status: .created, response: "{\"id\":\"\(expected.value)\"}")
+    let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
+                        transport: transport, middlewares: [BearerAuth(token: "secret")])
+    let created = try await BackendConnection(client: client)
+      .createLearning(recall: recall, createID: createID)
+    #expect(created == expected)
+    #expect(await transport.requests.count == 1)
+    #expect(await transport.requests.first?.path == "/v1/learning-sessions")
+    #expect(await transport.requests.first?.headerFields[.authorization] == "Bearer secret")
+    let body = try #require(await transport.bodies.first)
+    let encoded = try JSONDecoder().decode(Components.Schemas.CreateLearningSession.self,
+                                           from: Data(body.utf8))
+    #expect(encoded.createId == createID.uuidString)
+    #expect((encoded.mechanics.value2 != nil) == recall)
+    let object = try #require(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+    #expect(object["lab"] == nil)
+  }
+
+  @Test func generatedLearningCatalogAndLablessSnapshotMapSavedTitleWithoutInventingLab(
+  ) async throws {
+    let learningID = "learning_" + id
+    let scope = String(repeating: "c", count: 64)
+    let response = """
+    {"config":{"mechanics":"choice","storeId":"\(scope)"},"labs":[],"unavailableLearningSessions":2,"learningSessions":[{"id":"\(learningID)","mechanics":"recall","phase":"plan","createdAt":1,"updatedAt":2,"revision":3,"title":"My saved goal"}]}
+    """
+    let transport = StubTransport(response: response)
+    let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!, transport: transport)
+    let catalog = try await BackendConnection(client: client).catalog()
+    #expect(catalog.labs.isEmpty)
+    #expect(catalog.unavailableLearningSessions == 2)
+    let saved = try #require(catalog.learningSessions.first)
+    #expect(saved.id == SessionID(learningID))
+    #expect(saved.title == "My saved goal")
+    #expect(saved.completed)
+    #expect(saved.mechanics == .recall)
+    #expect(saved.revision == 3)
+    let snapshotJSON = """
+    {"id":"\(learningID)","title":"My saved goal","revision":3,"history":[],"phase":"probe","recovery":{"kind":"none"}}
+    """
+    let snapshotTransport = StubTransport(response: snapshotJSON)
+    let snapshotClient = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
+                                transport: snapshotTransport)
+    let snapshot = try await BackendConnection(client: snapshotClient).open(saved.id)
+    #expect(snapshot.lab == nil)
+    #expect(snapshot.title == saved.title)
+    #expect(await snapshotTransport.requests.first?.path == "/v1/sessions/\(learningID)")
   }
 
   @Test(arguments: [true, false])
