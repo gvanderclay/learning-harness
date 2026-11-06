@@ -14,7 +14,7 @@ struct SessionReadingContent {
       case .text(let author, let markdown, let failed):
         var blocks = [LessonBlock(.label, author == .learner ? "You" : "Tutor"),
                       .init(.markdown, markdown)]
-        if failed { blocks.append(.init(.label, "Interrupted reply")) }
+        if failed { blocks.append(.init(.label, "Incomplete reply")) }
         sections.append(.init(id: entry.id, blocks: blocks))
       case .question(let card):
         if let section = card.documentSection(id: entry.id) {

@@ -189,6 +189,8 @@ export const RecoverySchema = named(
     [
       Type.Object({ kind: Type.Literal("none") }),
       Type.Object({ kind: Type.Literal("continue-required"), turnId: Id }),
+      Type.Object({ kind: Type.Literal("reply-failed"), turnId: Id }),
+      Type.Object({ kind: Type.Literal("reply-aborted"), turnId: Id }),
     ],
     { $id: "Recovery" }
   )

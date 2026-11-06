@@ -149,3 +149,28 @@ the absence of injected provider/cache/Node/secret sentinels rather than
 claiming the OS cannot introduce a variable. No real app launch, live request
 or real course/credential access was performed for this step. Starting and
 resuming UI remains step 5.
+
+## 9. Explicit reply and uncertain-command recovery (probe-plan step 6)
+
+**Decision.** Reuse the record's settled failed/aborted outcome and the existing
+Continue acceptance gates, without a record migration or separate retry command.
+Snapshot and agent-end recovery now distinguish failed, aborted and interrupted
+replies. Provider failure offers Retry reply over saved conversation; crash and
+manual stop offer explicit Continue. Pending questions and the terminal assessment
+win over recovery. Reopen/watch never starts a turn.
+
+Uncertain submissions stay locked while a replacement snapshot and the existing
+authenticated exact-fingerprint command check establish acceptance. A positive
+check clears pending without POST. A negative check enables a separate explicit
+same-ID/payload retry, with another check before sending. Failed/unknown checks
+(including 409) stay locked; no discard or fresh-ID shortcut. Delayed original
+requests are still protected by the existing receipt/idempotency lane. Generation
+and cancellation guards keep late confirmations from changing another selection.
+
+**Scope/evidence.** No prompt, credential, record-store or provider retry-policy
+changes. Safe generic recovery text replaces arbitrary exception details on the
+touched stream paths. Offline deterministic fault tests and generated-client/faux
+integration cover the new states. Partial unsaved replies and ordinary unsent
+drafts/uncertain commands across process termination retain their approved limits.
+No native GUI or real-provider recovery was exercised; builds/model tests are not
+visual evidence.

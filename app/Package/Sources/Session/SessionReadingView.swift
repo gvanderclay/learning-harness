@@ -20,9 +20,16 @@ struct SessionReadingView: View {
           SessionReadingContent.setDisclosure(id, expanded: expanded, entries: model.entries)
         }
         if let card = reading.pending {
+          let session = model.sessionID
           QuestionCardView(card: card) { submission in
-            do { try await model.answer(card.id, draft: submission) } catch {
-              model.error = String(describing: error)
+            do {
+              try await model.answer(card, draft: submission)
+            } catch is CancellationError {
+            } catch {
+              guard !Task.isCancelled, model.sessionID == session else { return }
+              if model.error == nil {
+                model.error = "The answer could not be sent. Your draft is kept."
+              }
             }
           }
           .id(card.id)

@@ -34,6 +34,7 @@ await writeFile(
 );
 
 const testing = mode === "test";
+const recoveryFailures = new Set<string>();
 const response: FauxResponseFactory = async (
   context,
   options,
@@ -49,6 +50,33 @@ const response: FauxResponseFactory = async (
   }
   if (mode === "scroll") {
     return scrollResponse(context, options, state, model);
+  }
+  // Offline integration faults use explicit fixture input, never production launcher configuration.
+  const recoveryInput =
+    testing &&
+    context.messages.find(
+      (message) =>
+        message.role === "user" &&
+        typeof message.content === "string" &&
+        message.content.startsWith("RECOVERY FIXTURE ")
+    );
+  const recoveryKey = recoveryInput && JSON.stringify(recoveryInput);
+  const answered = context.messages.some(
+    (message) => message.role === "toolResult"
+  );
+  if (
+    recoveryKey &&
+    !recoveryFailures.has(recoveryKey) &&
+    (recoveryKey.includes("opening") || answered)
+  ) {
+    recoveryFailures.add(recoveryKey);
+    if (recoveryKey.includes("thrown")) {
+      throw new Error("PRIVATE faux provider failure sentinel");
+    }
+    return fauxAssistantMessage("Saved partial reply.", {
+      errorMessage: "PRIVATE faux provider failure sentinel",
+      stopReason: "error",
+    });
   }
   const results = context.messages.filter(
     (message) => message.role === "toolResult" && !message.isError

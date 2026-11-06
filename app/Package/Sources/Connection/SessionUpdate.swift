@@ -9,5 +9,6 @@ public enum SessionUpdate: Sendable {
   case question(QuestionPresentation)
   case teacherReady(marker: String, assessment: Assessment)
   case failed(message: String)
-  case ended(revision: Int, continuation: TurnID?)
+  case connectionInterrupted(message: String)
+  case ended(revision: Int, continuation: TurnID?, recovery: SessionRecovery = .none)
 }

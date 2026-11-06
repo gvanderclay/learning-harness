@@ -34,12 +34,23 @@ public final class SessionModel {
   private struct PendingCommand {
     let id: CommandID
     let action: SessionAction
+    var confirmedMissing = false
   }
 
   public var lab: String? { state.lab }
   public var isRunning: Bool { state.isRunning }
   public var continuation: TurnID? { state.continuation }
   public var teacherReady: Bool { state.teacherReady }
+  public var replyFailed: Bool { if case .failed = state.recovery { true } else { false } }
+  public var replyAborted: Bool { if case .aborted = state.recovery { true } else { false } }
+  public var pendingConfirmedMissing: Bool {
+    sessionID.flatMap { pending[$0]?.confirmedMissing } ?? false }
+  private var hasOpenQuestion: Bool {
+    entries.contains {
+      if case .question(let card) = $0.content { return card.result == nil }
+      return false
+    }
+  }
   public var progress: String { state.progress }
   public var writingQuestion: Bool { state.writingQuestion }
   public var isConnected: Bool { connected && state.initialized }
@@ -47,15 +58,15 @@ public final class SessionModel {
   public var isSubmitting: Bool { sessionID.map { sending.contains($0) } ?? false }
   public var canSend: Bool {
     isConnected && !isRunning && !teacherReady && !hasPendingCommand && !isSubmitting
-      && continuation == nil
-      && !entries.contains {
-        if case .question(let card) = $0.content { return card.result == nil }
-        return false
-      }
+      && continuation == nil && !replyFailed && !hasOpenQuestion
   }
   public var canContinue: Bool {
     isConnected && !isRunning && !teacherReady && continuation != nil && !hasPendingCommand
-      && !isSubmitting
+      && !isSubmitting && !hasOpenQuestion
+  }
+  public var canRetryReply: Bool {
+    isConnected && !isRunning && !teacherReady && replyFailed && !hasOpenQuestion
+      && !hasPendingCommand && !isSubmitting
   }
   public var canAnswer: Bool {
     isConnected && !isRunning && !teacherReady && !hasPendingCommand && !isSubmitting
@@ -72,9 +83,14 @@ public final class SessionModel {
   }
 
   public func open(_ session: SessionID) async throws {
+    try await open(session, request: UUID())
+  }
+
+  private func open(_ session: SessionID, request: UUID) async throws {
+    try Task.checkCancellation()
     close()
+    generation = request
     let changed = sessionID != session
-    let request = generation
     sessionID = session
     connected = false
     if changed {
@@ -132,12 +148,19 @@ public final class SessionModel {
   }
 
   public func answer(_ question: CardID, draft: CardSubmission) async throws {
-    guard canAnswer, let sessionID, let card = cards[sessionID]?[question], card.result == nil
+    guard canAnswer, let sessionID, let card = cards[sessionID]?[question], card.result == nil,
+          SessionReadingContent(entries: entries, progress: "").pending === card
     else {
       throw ConnectionFailure.conflict("This question is not ready for an answer.")
     }
-    card.markSubmitting()
     try await begin(.answer(QuestionID(question.value), CardMapping.input(draft)))
+  }
+
+  public func answer(_ card: QuestionCard, draft: CardSubmission) async throws {
+    guard let sessionID, cards[sessionID]?[card.id] === card else {
+      throw ConnectionFailure.conflict("This question is no longer active.")
+    }
+    try await answer(card.id, draft: draft)
   }
 
   public func continueInterrupted() async throws {
@@ -145,13 +168,44 @@ public final class SessionModel {
     try await begin(.continueInterrupted)
   }
 
+  public func retryReply() async throws {
+    guard canRetryReply else { throw ConnectionFailure.conflict("Retry reply is not available.") }
+    try await begin(.continueInterrupted)
+  }
+
+  /// A missing receipt enables a separate, explicit retry. A check never posts the command.
   public func retryPending() async throws {
     guard let sessionID, let command = pending[sessionID], !sending.contains(sessionID) else {
       return
     }
+    sending.insert(sessionID)
+    pending[sessionID]?.confirmedMissing = false
+    defer { sending.remove(sessionID) }
     try await open(sessionID)
-    guard self.sessionID == sessionID else { throw CancellationError() }
-    try await perform(command, session: sessionID)
+    let request = generation
+    guard self.sessionID == sessionID, !Task.isCancelled else { throw CancellationError() }
+    do {
+      let accepted = try await transport.commandAccepted(sessionID, command.id, command.action)
+      guard self.sessionID == sessionID, generation == request, !Task.isCancelled,
+            pending[sessionID]?.id == command.id else { throw CancellationError() }
+      if accepted {
+        acceptedCommand(command, session: sessionID)
+        // Acceptance is final even if this replacement feed fails.
+        await restoreAccepted(sessionID)
+      } else if command.confirmedMissing {
+        try await perform(command, session: sessionID)
+      } else {
+        pending[sessionID]?.confirmedMissing = true
+        error = "The command was not accepted. Retry the same command to send your saved input."
+      }
+    } catch {
+      guard self.sessionID == sessionID, generation == request,
+            !Task.isCancelled else { throw error }
+      // Errors, including an ID conflict, are not proof of non-acceptance.
+      pending[sessionID]?.confirmedMissing = false
+      self.error = "Acceptance could not be checked. Your input is kept; check again before retrying."
+      throw error
+    }
   }
 
   public func abort() async throws {
@@ -170,9 +224,12 @@ public final class SessionModel {
   }
 
   private func begin(_ action: SessionAction) async throws {
+    try Task.checkCancellation()
     guard let sessionID else { throw ConnectionFailure.missing }
     let command = PendingCommand(id: CommandID(UUID()), action: action)
     pending[sessionID] = command
+    if case .answer(let question, _) = action {
+      cards[sessionID]?[CardID(question.value)]?.markSubmitting() }
     try await perform(command, session: sessionID)
   }
 
@@ -182,19 +239,9 @@ public final class SessionModel {
     defer { sending.remove(session) }
     do {
       _ = try await transport.submit(session, command.id, command.action)
-      pending[session] = nil
-      if case .message(let text) = command.action {
-        if sessionID == session, draft == text { draft = "" }
-        if drafts[session] == text { drafts[session] = "" }
-      }
+      acceptedCommand(command, session: session)
       guard sessionID == session, generation == request, !Task.isCancelled else { return }
-      connected = false
-      do {
-        try await open(session)
-        error = nil
-      } catch {
-        self.error = "Command accepted. Reconnect to restore its saved result."
-      }
+      await restoreAccepted(session)
     } catch {
       let definite: Bool
       switch error {
@@ -203,33 +250,70 @@ public final class SessionModel {
         definite = true
       default: definite = false
       }
-      if definite { pending[session] = nil }
-      if case .answer(let id, _) = command.action {
-        cards[session]?[CardID(id.value)]?.submissionFailed(
+      if definite { pending[session] = nil } else { pending[session]?.confirmedMissing = false }
+      if case .answer(let id, _) = command.action, let card = cards[session]?[CardID(id.value)],
+         card.result == nil {
+        card.submissionFailed(
           definite
             ? "Answer was rejected. Your draft is kept."
-            : "Response lost. Reconnect, then retry the same answer."
+            : "Response uncertain. Check saved acceptance before retrying."
         )
       }
       guard sessionID == session, generation == request, !Task.isCancelled else { throw error }
       self.error =
         definite
           ? "Command rejected. Your input is kept."
-          : "Response uncertain. Retry checks the saved command without sending it twice."
-      try? await open(session)
+          : "Response uncertain. Check whether your saved command was accepted."
+      let reconnect = UUID()
+      try? await open(session, request: reconnect)
+      if definite, sessionID == session, generation == reconnect, !Task.isCancelled {
+        self.error = "Command rejected. Your input is kept."
+      }
       throw error
+    }
+  }
+
+  private func restoreAccepted(_ session: SessionID) async {
+    connected = false
+    let reconnect = UUID()
+    do {
+      try await open(session, request: reconnect)
+      guard generation == reconnect, !Task.isCancelled else { return }
+      error = replyFailed ? "The tutor could not finish the reply. Your saved input is kept." : nil
+    } catch {
+      guard generation == reconnect, !Task.isCancelled else { return }
+      self.error = "Command accepted. Reconnect to restore its saved result."
+    }
+  }
+
+  private func acceptedCommand(_ command: PendingCommand, session: SessionID) {
+    guard pending[session]?.id == command.id else { return }
+    pending[session] = nil
+    if case .message(let text) = command.action {
+      if sessionID == session, draft == text { draft = "" }
+      if drafts[session] == text { drafts[session] = "" }
     }
   }
 
   func apply(_ update: SessionUpdate) {
     state.apply(update)
-    if case .failed(let message) = update {
+    if case .failed = update {
+      error = "The tutor could not finish the reply. Your saved input is kept."
+    }
+    if case .connectionInterrupted(let message) = update {
       error = message
       connected = false
     }
     if case .restored = update { connected = true }
     if case .started = update { connected = true }
-    if case .ended = update { connected = true }
+    if case .ended = update {
+      connected = true
+      if replyFailed {
+        error = "The tutor could not finish the reply. Your saved input is kept."
+      } else if !hasPendingCommand {
+        error = nil
+      }
+    }
     guard let sessionID else { return }
     var existing = cards[sessionID] ?? [:]
     entries = state.history.map { item in

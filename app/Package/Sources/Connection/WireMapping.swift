@@ -90,10 +90,12 @@ enum WireMapping {
     }
   }
 
-  static func recovery(_ value: Components.Schemas.Recovery) throws -> TurnID? {
-    switch (value.value1, value.value2) {
-    case (.some, nil): return nil
-    case (nil, .some(let r)): return TurnID(r.turnId)
+  static func recovery(_ value: Components.Schemas.Recovery) throws -> SessionRecovery {
+    switch (value.value1, value.value2, value.value3, value.value4) {
+    case (.some, nil, nil, nil): return .none
+    case (nil, .some(let r), nil, nil): return .interrupted(TurnID(r.turnId))
+    case (nil, nil, .some(let r), nil): return .failed(TurnID(r.turnId))
+    case (nil, nil, nil, .some(let r)): return .aborted(TurnID(r.turnId))
     default: throw ConnectionFailure.invalidResponse
     }
   }
@@ -107,7 +109,8 @@ enum WireMapping {
     }
     return SessionSnapshot(
       id: SessionID(value.id), lab: value.lab, revision: value.revision,
-      history: try value.history.map(item), phase: phase, continuation: try recovery(value.recovery)
+      history: try value.history.map(item), phase: phase, continuation: nil,
+      recovery: try recovery(value.recovery)
     )
   }
 
@@ -116,7 +119,7 @@ enum WireMapping {
     case .snapshot(let e): return .restored(try snapshot(e.snapshot))
     case .agent_start(let e): return .started(TurnID(e.turnId))
     case .agent_end(let e):
-      return .ended(revision: e.revision, continuation: try recovery(e.recovery))
+      return .ended(revision: e.revision, continuation: nil, recovery: try recovery(e.recovery))
     case .error(let e): return .failed(message: e.message)
     case .message_end(let e): return .saved(revision: e.revision, item: try item(e.item))
     case .question(let e): return .question(try question(e.question))

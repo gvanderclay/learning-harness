@@ -109,7 +109,7 @@ test("abort settles the run as aborted, keeps the learner's input, and leaves Co
     kind: "settled",
     outcome: "aborted",
   });
-  assert.deepEqual(view.recovery, { kind: "none" });
+  assert.deepEqual(view.recovery, { kind: "reply-aborted", turn: "turn:m1" });
   assert.equal(view.record.entries.at(-1)?.kind, "assistant");
   assert.deepEqual(
     history(view.record).map(

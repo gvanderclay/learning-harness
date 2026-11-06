@@ -83,7 +83,7 @@ private actor TestBackend {
   nonisolated var transport: SessionTransport {
     SessionTransport(
       watch: { await self.watch($0) }, submit: { try await self.submit($0, $1, $2) },
-      abort: { _ in })
+      abort: { _ in }, commandAccepted: { _, id, _ in await self.accepted.contains(id) })
   }
 }
 
@@ -169,7 +169,7 @@ struct SessionModelTests {
     await backend.waitClosed()
   }
 
-  @Test func lostAcceptedResponseRetriesIdenticalCommandWithoutDuplicating() async throws {
+  @Test func lostAcceptedResponseChecksWithoutPostingAgain() async throws {
     await backend.configure(.loseResponse)
     let model = SessionModel(transport: backend.transport)
     try await model.open(id)
@@ -181,9 +181,7 @@ struct SessionModelTests {
     model.draft = "edited after loss"
     try await model.retryPending()
     let commands = await backend.commands
-    #expect(commands.count == 2)
-    #expect(commands[0].0 == commands[1].0)
-    #expect(commands[0].1 == commands[1].1)
+    #expect(commands.count == 1)
     #expect(model.entries.count == 1)
     #expect(model.draft == "edited after loss")
     #expect(model.hasPendingCommand == false)
@@ -271,7 +269,7 @@ struct SessionModelTests {
     #expect(model.hasPendingCommand)
     try await model.retryPending()
     let commands = await backend.commands
-    #expect(commands[0].0 == commands[1].0)
+    #expect(commands.count == 1)
     model.close()
     await backend.waitClosed()
   }

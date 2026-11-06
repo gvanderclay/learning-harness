@@ -115,8 +115,8 @@ returns `{accepted: boolean}`. It runs read-only in the same acceptance lane as
 submit, matches the saved payload fingerprint, returns 409 for ID reuse, and
 never replays input or continues an interrupted turn. Authentication and normal
 typed session/storage failures apply. This narrow reusable contract addition
-supplies evidence absent from snapshots; ordinary `SessionModel.retryPending()`
-is deliberately unchanged until probe-plan step 6. A false check is a point-in-time
+supplies evidence absent from snapshots and is reused by ordinary session recovery.
+A false check is a point-in-time
 observation; subsequent submissions must still reuse the same ID and exact payload
 to remain safe against an earlier in-flight request.
 
@@ -203,7 +203,37 @@ Session and recovery:
 - Opening or reconnecting never continues an interrupted turn. Abort does not delete an idle pending question.
 - Probe completion is terminal for now: history stays readable and no teacher turn runs.
 
-Product intent includes Retry reply and stricter handling of uncertain acceptance (`PRODUCT.md`); the current code does not implement all of it yet.
+### Reply and submission recovery (probe plan step 6)
+
+A saved provider failure offers **Retry reply**, using Continue over the saved
+conversation, not another learner message or answer. The snapshot and agent-end
+recovery states distinguish provider failure, a manually stopped reply, and a
+crash-interrupted turn. Resume/Reconnect only restore state. A crash offers explicit
+Continue; Abort offers Continue stopped reply, not Retry reply. Pending questions
+and the read-only assessment retain precedence. Completed messages and answers
+remain saved; partial streaming text without a message-end is not persisted.
+Recovery errors use safe app text rather than arbitrary provider exception details.
+
+After an uncertain submission, Send, answers and reply recovery stay locked.
+**Check saved command** reloads history and asks the authenticated command-check
+endpoint about the original ID and exact payload. Accepted commands are reconciled
+without another POST. Only a negative check exposes **Retry the same command**;
+that separate click checks again and resends the unchanged ID/payload if still
+missing. Check failures (including ID conflicts) remain locked. There is no discard
+or new-ID shortcut. A delayed original POST is protected by normal idempotency, and
+known acceptance never becomes a resubmission after a failed reconnect.
+
+No automatic model retry layer is added; the installed Pi/provider retry policy is
+unchanged. The existing single read-only stream reattachment is transport recovery,
+not a request to rerun the tutor. Ordinary uncertain commands and drafts remain
+window-memory only, except the durable initial Start intent above.
+
+Offline verification covers returned and thrown provider failures, reopen without
+a turn, exact-payload checks, delayed original acceptance, cancellation/session
+switches, question drafts and final answered-card reconciliation. The generated
+client also exercises failure/retry against the actual faux server. Native visual
+inspection and real-provider recovery remain unverified; no GUI or live credentials
+are used by these checks.
 
 ## Checks
 
@@ -220,7 +250,7 @@ Direct `swift test --package-path app/Package` works after `just app-resources`.
 
 `Questions` owns card presentation and per-window drafts. It preserves backend option order and never computes a grade or answer key. `Session` imports Connection and Questions, not API. Its reducer replaces history on snapshots and upserts stable IDs. Only lifecycle events establish whether a turn is running. The app target owns the window and connection setup.
 
-The approved sketch gained `retryPending()`, derived readiness and command properties, domain initializers, and the shared `LessonContent` view. There is no discard operation for an uncertain command. Retry reads a replacement snapshot before submitting the original command ID and payload. A rejected send adds no local history. Known acceptance followed by a failed reconnect is reported as accepted, not as a new command to send.
+The approved sketch gained `retryPending()`, derived readiness and command properties, domain initializers, and the shared `LessonContent` view. There is no discard operation for an uncertain command. Recovery reads a replacement snapshot and checks authoritative acceptance before enabling an explicit retry of the original command ID and payload. A rejected send adds no local history. Known acceptance followed by a failed reconnect is reported as accepted, not as a new command to send.
 
 Unsent drafts and uncertain command IDs survive reconnects and session switches within a window. They are not persisted across app termination, apart from the bounded initial Start intent described above. Saved answers, reveals, and history come from the backend after restart.
 

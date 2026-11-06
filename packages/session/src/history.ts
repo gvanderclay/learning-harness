@@ -250,7 +250,7 @@ export function history(view: RecordView): readonly HistoryItemWire[] {
 function recoveryWire(view: SessionView): RecoveryWire {
   return view.recovery.kind === "none"
     ? { kind: "none" }
-    : { kind: "continue-required", turnId: view.recovery.turn };
+    : { kind: view.recovery.kind, turnId: view.recovery.turn };
 }
 
 export function snapshot(view: SessionView): SnapshotWire {

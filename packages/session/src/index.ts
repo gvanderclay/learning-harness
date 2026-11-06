@@ -33,7 +33,7 @@ import {
   type SessionId,
   type TurnId,
 } from "@learning-harness/record";
-import { decide } from "./decide.ts";
+import { canContinue, decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
 
@@ -92,7 +92,10 @@ export interface SessionView {
   readonly record: RecordView;
   readonly recovery:
     | { readonly kind: "none" }
-    | { readonly kind: "continue-required"; readonly turn: TurnId };
+    | {
+        readonly kind: "continue-required" | "reply-failed" | "reply-aborted";
+        readonly turn: TurnId;
+      };
 }
 export interface SessionFeed {
   close: () => void;
@@ -178,10 +181,6 @@ function nextId(run: Run): string {
   return `${run.turn}:${run.saves}`;
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function settledEvents(view: RecordView): StreamEvent[] {
   const handoff = teacherHandoff(view);
   return [
@@ -239,11 +238,25 @@ export class Session {
     const record = this.#record.view();
     return {
       record,
-      recovery:
-        this.#activity.kind !== "running" && record.turn.kind === "interrupted"
-          ? { kind: "continue-required", turn: record.turn.id }
-          : { kind: "none" },
+      recovery: this.#recovery(record),
     };
+  }
+
+  #recovery(record: RecordView): SessionView["recovery"] {
+    if (this.#activity.kind === "running" || !canContinue(record)) {
+      return { kind: "none" };
+    }
+    if (record.turn.kind === "interrupted") {
+      return { kind: "continue-required", turn: record.turn.id };
+    }
+    if (record.turn.kind === "settled" && record.turn.outcome !== "complete") {
+      return {
+        kind:
+          record.turn.outcome === "failed" ? "reply-failed" : "reply-aborted",
+        turn: record.turn.id,
+      };
+    }
+    return { kind: "none" };
   }
 
   submit(command: Command): Promise<CommandOutcome> {
@@ -364,7 +377,7 @@ export class Session {
       return;
     }
     this.#publish({
-      message: messageOf(reason),
+      message: "Saved state is unavailable. Reconnect to restore history.",
       retryable: true,
       type: "error",
     });
@@ -463,7 +476,9 @@ export class Session {
     try {
       await agent.continue();
     } catch (error) {
-      run.failure ??= { error };
+      if (!run.stop.signal.aborted) {
+        run.failure ??= { error };
+      }
     }
     await this.#settle(run);
   }
@@ -617,7 +632,8 @@ export class Session {
     this.#publishHistory();
     if (run.failure) {
       this.#publish({
-        message: messageOf(run.failure.error),
+        message:
+          "The tutor could not finish the reply. Your saved input is kept.",
         retryable: false,
         type: "error",
       });

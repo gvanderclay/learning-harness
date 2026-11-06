@@ -74,6 +74,32 @@ struct ConnectionTests {
     #expect(decoded.action.value1?.text == " Exact opening\n")
   }
 
+  @Test(arguments: ["continue-required", "reply-failed", "reply-aborted"])
+  func generatedRecoveryMapsInSnapshotAndAgentEnd(kind: String) throws {
+    let wire = """
+    {"id":"\(id)","lab":"lab","revision":2,"history":[],"phase":"probe","recovery":{"kind":"\(kind)","turnId":"t"}}
+    """
+    let snapshot = try WireMapping.snapshot(JSONDecoder().decode(
+      Components.Schemas.Snapshot.self, from: Data(wire.utf8)))
+    let event = """
+    {"type":"agent_end","revision":2,"recovery":{"kind":"\(kind)","turnId":"t"}}
+    """
+    let update = try WireMapping.update(JSONDecoder().decode(
+      Components.Schemas.StreamEvent.self, from: Data(event.utf8)))
+    let expected: SessionRecovery
+    switch kind {
+    case "continue-required": expected = .interrupted(TurnID("t"))
+    case "reply-failed": expected = .failed(TurnID("t"))
+    default: expected = .aborted(TurnID("t"))
+    }
+    #expect(snapshot.recovery == expected)
+    guard case .ended(_, _, let recovery) = update else {
+      Issue.record("Expected lifecycle state")
+      return
+    }
+    #expect(recovery == expected)
+  }
+
   @Test func generatedCommandEncodingAndBearer() async throws {
     let command = CommandID(UUID())
     let transport = StubTransport(
@@ -108,6 +134,12 @@ struct ConnectionTests {
     let backend = BackendConnection(
       client: Client(serverURL: URL(string: "http://127.0.0.1:1")!, transport: transport))
     await #expect(throws: ConnectionFailure.self) { _ = try await backend.open(SessionID(id)) }
+    await #expect(throws: ConnectionFailure.self) {
+      _ = try await backend.commandAccepted(
+        SessionID(id),
+        id: .init(UUID()),
+        action: .message("Exact input"))
+    }
   }
 
   @Test func streamRequiresSnapshotAndReattachesOnlyOnce() async throws {

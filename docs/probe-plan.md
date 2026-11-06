@@ -35,9 +35,9 @@ The first milestone in `PRODUCT.md`. The owner approves this plan before any cod
    - **Start probe** creates the session and sends your opening words, the same way LearnHarness does. If the app dies between those two, the next launch finishes the start instead of creating a second session.
    - **Resume** opens the saved session and never starts a tutor turn by itself.
    - A finished assessment reopens as it was saved.
-6. **The recovery behaviour `PRODUCT.md` requires but the app doesn't do yet** (`app/README.md` admits this):
+6. **Recovery behaviour required by `PRODUCT.md`** (implemented and offline-tested; native/live recovery checks remain unverified):
    - **Retry reply** after a provider failure, keeping your input.
-   - No resubmitting until the app has confirmed the earlier submission wasn't accepted. Today `retryPending()` resubmits without checking.
+   - No resubmitting until the app has confirmed the earlier submission wasn't accepted. Implemented with a read-only check followed by a separate explicit exact-ID/payload retry; provider failure now offers Retry reply over saved input. Offline fault and generated-client/faux checks cover this; real-provider recovery and native visual inspection remain unverified.
 7. **The real run with you**, then a decision on what comes next.
 
 ## Calls already made (overrule any of these)

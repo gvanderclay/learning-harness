@@ -68,6 +68,43 @@ struct SessionCancellationTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
+  func acceptedReconnectSupersededByNewSessionCannotSetItsError() async throws {
+    let reconnectReached = AsyncStream<Void>.makeStream()
+    let suspended = AsyncThrowingStream<SessionUpdate, any Error>.makeStream()
+    let old = id
+    let next = SessionID(String(repeating: "b", count: 32))
+    let count = WatchCounter()
+    let transport = SessionTransport(
+      watch: { session in
+        let number = await count.increment()
+        if session == old, number == 2 {
+          reconnectReached.continuation.yield(())
+          return suspended.stream
+        }
+        let feed = AsyncThrowingStream<SessionUpdate, any Error>.makeStream()
+        feed.continuation.yield(.restored(.init(
+          id: session, revision: 0, history: [], phase: .probe, continuation: nil
+        )))
+        feed.continuation.yield(.ended(revision: 0, continuation: nil))
+        return feed.stream
+      }, submit: { _, command, _ in Acceptance(command: command, revision: 1) },
+      abort: { _ in }
+    )
+    let model = SessionModel(transport: transport)
+    defer { model.close() }
+    try await model.open(old)
+    let send = Task { try await model.send("Accepted in old session") }
+    for await _ in reconnectReached.stream { break }
+    try await model.open(next)
+    try await send.value
+    #expect(model.sessionID == next)
+    #expect(model.isConnected)
+    #expect(model.error == nil)
+    try await model.open(old)
+    #expect(model.hasPendingCommand == false)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func cancelledOpenDoesNotCancelTheNewSelection() async throws {
     let oldFeed = AsyncThrowingStream<SessionUpdate, any Error>.makeStream()
     let watched = AsyncStream<Void>.makeStream()

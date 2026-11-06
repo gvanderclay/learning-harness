@@ -50,11 +50,22 @@ public struct SessionView: View {
           .textSelection(.enabled)
       }
       if model.hasPendingCommand {
-        Button("Retry the same command") { run { try await model.retryPending() } }
-          .disabled(model.isSubmitting)
+        Button(model.pendingConfirmedMissing ? "Retry the same command" : "Check saved command") {
+          run { try await model.retryPending() }
+        }
+        .disabled(model.isSubmitting)
       }
-      if model.continuation != nil {
-        Button("Continue interrupted turn") { run { try await model.continueInterrupted() } }
+      if model.replyFailed && !model.teacherReady {
+        if model.error == nil {
+          Text("The tutor could not finish the reply. Your saved input is kept.")
+            .foregroundStyle(.secondary)
+        }
+        Button("Retry reply") { run { try await model.retryReply() } }
+          .disabled(!model.canRetryReply)
+      }
+      if model.continuation != nil && !model.teacherReady {
+        Button(model.replyAborted ? "Continue stopped reply" : "Continue interrupted turn") {
+          run { try await model.continueInterrupted() } }
           .disabled(!model.canContinue)
       }
       if model.writingQuestion {
@@ -106,9 +117,17 @@ public struct SessionView: View {
 
   private func run(_ action: @escaping @MainActor () async throws -> Void) {
     actionTask?.cancel()
+    let session = model.sessionID
     actionTask = Task {
-      do { try await action() } catch is CancellationError {} catch {
-        model.error = String(describing: error)
+      guard !Task.isCancelled, model.sessionID == session else { return }
+      do {
+        try await action()
+      } catch is CancellationError {
+      } catch {
+        guard !Task.isCancelled, model.sessionID == session else { return }
+        if model.error == nil {
+          model.error = "The action could not finish. Reconnect to check saved state."
+        }
       }
     }
   }

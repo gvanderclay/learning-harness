@@ -226,7 +226,8 @@ public actor BackendConnection {
           } catch {
             try Task.checkCancellation()
             guard attempt == 0 else { throw error }
-            continuation.yield(.failed(message: "Connection interrupted. Restoring history…"))
+            continuation
+              .yield(.connectionInterrupted(message: "Connection interrupted. Restoring history…"))
           }
         }
         continuation.finish()

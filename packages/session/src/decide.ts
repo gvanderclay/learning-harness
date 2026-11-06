@@ -37,6 +37,14 @@ function endsAtUnansweredInput(entries: readonly TranscriptEntry[]): boolean {
   return false;
 }
 
+export function canContinue(view: RecordView): boolean {
+  return (
+    view.phaseEvents.length === 0 &&
+    !view.questions.some((state) => state.kind === "pending") &&
+    (view.turn.kind === "interrupted" || endsAtUnansweredInput(view.entries))
+  );
+}
+
 function decideAction(view: RecordView, action: DurableInput): Decision {
   const pending = view.questions.filter((state) => state.kind === "pending");
   switch (action.kind) {
@@ -57,9 +65,7 @@ function decideAction(view: RecordView, action: DurableInput): Decision {
       return { kind: "accept", startsRun: pending.length === 1 };
     }
     case "continue":
-      return pending.length === 0 &&
-        (view.turn.kind === "interrupted" ||
-          endsAtUnansweredInput(view.entries))
+      return canContinue(view)
         ? { kind: "accept", startsRun: true }
         : { kind: "refuse", reason: "cannot-continue" };
     default: {

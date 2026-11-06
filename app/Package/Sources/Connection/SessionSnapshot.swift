@@ -6,17 +6,18 @@ public struct SessionSnapshot: Sendable {
   public let revision: Int
   public let history: [ConversationItem]
   public let phase: Phase
-  public let continuation: TurnID?
+  public let recovery: SessionRecovery
+  public var continuation: TurnID? { recovery.continuation }
   public init(
     id: SessionID, lab: String? = nil, revision: Int, history: [ConversationItem], phase: Phase,
-    continuation: TurnID?
+    continuation: TurnID?, recovery: SessionRecovery? = nil
   ) {
     self.id = id
     self.lab = lab
     self.revision = revision
     self.history = history
     self.phase = phase
-    self.continuation = continuation
+    self.recovery = recovery ?? continuation.map(SessionRecovery.interrupted) ?? .none
   }
   public enum Phase: Sendable { case probe, plan }
 }

@@ -599,6 +599,46 @@
                 "minLength": 1
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "turnId"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "reply-failed"
+                ]
+              },
+              "turnId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "turnId"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "reply-aborted"
+                ]
+              },
+              "turnId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              }
+            }
           }
         ]
       },

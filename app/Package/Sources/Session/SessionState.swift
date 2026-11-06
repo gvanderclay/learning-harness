@@ -5,7 +5,8 @@ struct SessionState {
   var history: [ConversationItem] = []
   var revision = 0
   var isRunning = false
-  var continuation: TurnID?
+  var recovery: SessionRecovery = .none
+  var continuation: TurnID? { recovery.continuation }
   var teacherReady = false
   var progress = ""
   var writingQuestion = false
@@ -21,7 +22,7 @@ struct SessionState {
       history = []
       for item in snapshot.history { upsert(item) }
       revision = snapshot.revision
-      continuation = snapshot.continuation
+      recovery = snapshot.recovery
       teacherReady = snapshot.phase == .plan
       progress = ""
       progressMessage = nil
@@ -30,14 +31,15 @@ struct SessionState {
     case .started(let id):
       isRunning = true
       turn = id
-      continuation = nil
+      recovery = .none
       initialized = true
       lifecycle += 1
-    case .ended(let revision, let continuation):
+    case .ended(let revision, let continuation, let recovery):
       isRunning = false
       turn = nil
       self.revision = max(self.revision, revision)
-      self.continuation = continuation
+      self.recovery = recovery == .none ? continuation
+        .map(SessionRecovery.interrupted) ?? .none : recovery
       progress = ""
       progressMessage = nil
       writingQuestion = false
@@ -64,9 +66,10 @@ struct SessionState {
       writingQuestion = false
     case .teacherReady(let marker, let assessment):
       teacherReady = true
-      continuation = nil
+      recovery = .none
       upsert(.handoff(id: marker, assessment: assessment))
-    case .failed:
+    case .failed: break
+    case .connectionInterrupted:
       initialized = false
     }
   }
