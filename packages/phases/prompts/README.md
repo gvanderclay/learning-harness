@@ -7,7 +7,7 @@ These copies retain that license. See `LICENSE` at the repository root.
 
 The upstream composed prompt remains verbatim in
 `../test/fixtures/learnharness-prober.txt`. Active fragments are unchanged
-except for the three adaptations below (`docs/spec.md` §11).
+except for the two adaptations below (`docs/spec.md` §11).
 
 The source files are:
 
@@ -32,10 +32,9 @@ Empty fragments are omitted. The separator is `"\n\n---\n\n"`.
 - `prober/10-probe-doctrine.md`: use supplied evidence, check the current aim
   against the selected lab before graded probing (clarify only when needed,
   propose trimming/refocusing when useful, learner decides), and stop at a
-  saved read-only assessment. Other labs, research, course edits and teaching
-  are deferred; strand reasoning and bracketing are unchanged.
-- `shared/25-confidence.md`: probe and record misses rather than directing
-  re-teaching during measurement. Confidence interpretation is unchanged.
+  saved read-only assessment, with no planning or teacher phase afterward.
+  Other labs, research and course edits are deferred; strand reasoning,
+  bracketing and ordinary within-probe corrective feedback are unchanged.
 - `shared/30-learner-files.md`: the whole selected spec plus conversation is
   available, not filesystem/search/execution/PDF/research/persistent-map
   tools. Ask for the necessary excerpt when material is missing.

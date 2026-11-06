@@ -11,12 +11,12 @@ const directory = fileURLToPath(new URL("../prompts/", import.meta.url));
 const unsupportedTools =
   /`(?:read|find|ls|grep|pdf|research|list_sessions|list_propositions)`/u;
 const unsupportedInstructions =
-  /never ask him to paste|locating and reading them is your job|hand off to the teaching phase|teaching phase takes over|teacher plans from it|re-teach around it/u;
+  /never ask him to paste|locating and reading them is your job|hand off to the teaching phase|teaching phase takes over|teacher plans from it|This session measures understanding; it does not teach/u;
 const readOnlyAssessment = /saved, read-only assessment/u;
 const probeOnlyStop =
   /probe-only session stops here, without planning or teaching/u;
 
-test("upstream provenance is untouched; only the three documented prompt fragments differ", async () => {
+test("upstream provenance is untouched; only the two documented prompt fragments differ", async () => {
   const original = await readFile(
     new URL("fixtures/learnharness-prober.txt", import.meta.url)
   );
@@ -28,29 +28,17 @@ test("upstream provenance is untouched; only the three documented prompt fragmen
   const active = (await loadProbePrompt(directory)).split("\n\n---\n\n");
   assert.equal(active.length, 9);
   assert.equal(upstream.length, 9);
-  // spec §11: doctrine, confidence repair wording, and material access only.
-  for (const index of [0, 2, 3, 4, 5, 8]) {
+  // spec §11: doctrine and material access only; confidence guidance stays upstream.
+  for (const index of [0, 2, 3, 4, 5, 6, 8]) {
     assert.equal(active[index], upstream[index], `unchanged fragment ${index}`);
   }
-  for (const index of [1, 6, 7]) {
+  for (const index of [1, 7]) {
     assert.notEqual(
       active[index],
       upstream[index],
       `adapted fragment ${index}`
     );
   }
-  assert.equal(
-    active[6],
-    upstream[6]
-      ?.replace(
-        "Name the crack, probe it gently, and re-teach around it.",
-        "Name the crack and probe its extent; record it in the assessment rather than re-teaching it here."
-      )
-      .replace(
-        "a shaky near-miss or an honest gap — a small correction usually suffices.",
-        "a shaky near-miss or an honest gap — probe around it to locate the edge."
-      )
-  );
   const strands = (text: string) =>
     text.slice(text.indexOf("## 3."), text.indexOf("## 5."));
   assert.ok(active[1] && upstream[1]);
