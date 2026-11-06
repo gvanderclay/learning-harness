@@ -5,6 +5,8 @@ import SwiftUI
 struct SessionWindow: View {
   @State private var model: SessionModel?
   @State private var connection: BackendConnection?
+  @State private var entry: LabEntryModel?
+  @State private var showingDevelopmentSession = false
   @State private var lab = "cache-stampede"
   @State private var session = ""
   @State private var recall = false
@@ -14,7 +16,6 @@ struct SessionWindow: View {
   @State private var createID = UUID()
   @State private var createRequest: CreateRequest?
   @State private var actionTask: Task<Void, Never>?
-  @SceneStorage("lastSession") private var lastSession = ""
 
   private struct CreateRequest {
     let lab: String
@@ -30,19 +31,30 @@ struct SessionWindow: View {
           .textSelection(.enabled)
           .padding()
       }
-      if let model {
+      if let model, showingDevelopmentSession || entry?.showingSession == true {
         SessionView(model: model)
+      } else if let entry {
+        LabEntryView(model: entry)
       } else {
         ContentUnavailableView(
           "Local learning session", systemImage: "text.book.closed",
-          description: Text("Connect to the faux backend with just app.")
+          description: Text(
+            "Launch with just app or just app-live to connect to the local backend."
+          )
         )
       }
     }
     .frame(minWidth: 480, minHeight: 420)
     .background(Color(nsColor: .textBackgroundColor))
-    .navigationTitle(model?.lab ?? "Learning Harness")
+    .navigationTitle((showingDevelopmentSession || entry?.showingSession == true) ?
+      (model?.lab ?? "Learning Harness") : "Learning Harness")
     .toolbar {
+      if showingDevelopmentSession || entry?.showingSession == true {
+        ToolbarItem(placement: .navigation) {
+          Button("Labs", systemImage: "chevron.left", action: returnToEntry)
+            .disabled(busy)
+        }
+      }
       ToolbarItem(placement: .automatic) {
         Button("Development controls", systemImage: "slider.horizontal.3") {
           showingDevelopmentControls.toggle()
@@ -90,30 +102,42 @@ struct SessionWindow: View {
           let url = URL(string: environment["LH_BASE_URL"] ?? ""),
           url.scheme == "http", url.host == "127.0.0.1"
     else {
-      error = "Launch with just app to connect to the local faux backend."
+      error = "Launch with just app or just app-live to connect to the local backend."
       return
     }
     let backend = BackendConnection(address: BackendAddress(url: url, bearer: token))
     do {
       try await backend.awaitReadiness()
       connection = backend
-      model = SessionModel(connection: backend)
-      session = lastSession
+      let sessionModel = SessionModel(connection: backend)
+      model = sessionModel
+      let entryModel = LabEntryModel(connection: backend, session: sessionModel)
+      entry = entryModel
       #if DEBUG
         if environment["LH_SWIFT_INTEGRATION"] == "1",
            let preview = environment["LH_FAUX_PREVIEW_SESSION"], !preview.isEmpty
         {
           session = preview
           do {
-            try await model?.open(SessionID(preview))
+            try await sessionModel.open(SessionID(preview))
+            showingDevelopmentSession = true
           } catch {
             self.error = "Could not open faux preview: \(error)"
           }
+          return
         }
       #endif
+      await entryModel.load()
     } catch {
       self.error = "Backend is not ready."
     }
+  }
+
+  private func returnToEntry() {
+    guard let entry else { return }
+    showingDevelopmentSession = false
+    model?.close()
+    actionTask = Task { await entry.showEntry() }
   }
 
   private func create() {
@@ -130,8 +154,8 @@ struct SessionWindow: View {
         createRequest = nil
         createID = UUID()
         session = id.value
-        lastSession = id.value
         try await model.open(id)
+        showingDevelopmentSession = true
         error = nil
       } catch {
         switch error {
@@ -153,7 +177,7 @@ struct SessionWindow: View {
       defer { busy = false }
       do {
         try await model.open(id)
-        lastSession = id.value
+        showingDevelopmentSession = true
         error = nil
       } catch { self.error = String(describing: error) }
     }

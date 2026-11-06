@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { realpath } from "node:fs/promises";
 import {
   Agent,
   type AgentEvent,
@@ -248,6 +249,22 @@ export class Session {
   submit(command: Command): Promise<CommandOutcome> {
     return this.#lane
       .run(() => this.#accept(command))
+      .catch((error: unknown) => {
+        throw sessionAccessError(error);
+      });
+  }
+
+  /** Read-only acceptance evidence, serialized after any earlier acceptance/save. */
+  commandStatus(
+    command: Command
+  ): Promise<CommandReceipt | "id-reused" | null> {
+    return this.#lane
+      .run(() => {
+        this.#assertOpen();
+        return Promise.resolve(
+          this.#record.receipt(command.id, command.action)
+        );
+      })
       .catch((error: unknown) => {
         throw sessionAccessError(error);
       });
@@ -614,6 +631,7 @@ export class Session {
 }
 
 export class Sessions {
+  readonly storeId: string;
   readonly #store: RecordStore;
   readonly #labsDirectory: string;
   readonly #prompt: string;
@@ -625,11 +643,13 @@ export class Sessions {
 
   private constructor(input: {
     readonly store: RecordStore;
+    readonly storeId: string;
     readonly labsDirectory: string;
     readonly prompt: string;
     readonly models: ModelRuntime;
   }) {
     this.#store = input.store;
+    this.storeId = input.storeId;
     this.#labsDirectory = input.labsDirectory;
     this.#prompt = input.prompt;
     this.#models = input.models;
@@ -641,12 +661,16 @@ export class Sessions {
     readonly models: ModelRuntime;
   }): Promise<Sessions> {
     const prompt = await loadProbePrompt(options.promptsDirectory);
+    const storeId = createHash("sha256")
+      .update(await realpath(options.labsDirectory))
+      .digest("hex");
     const store = await openStore(options.labsDirectory);
     return new Sessions({
       labsDirectory: options.labsDirectory,
       models: options.models,
       prompt,
       store,
+      storeId,
     });
   }
 

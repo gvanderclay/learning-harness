@@ -35,6 +35,45 @@ private actor StubTransport: ClientTransport {
 struct ConnectionTests {
   let id = String(repeating: "a", count: 32)
 
+  @Test func generatedCatalogMapsGoalMechanicsSavedMetadataAndBearer() async throws {
+    let scope = String(repeating: "c", count: 64)
+    let transport = StubTransport(response: """
+    {"config":{"mechanics":"recall","storeId":"\(scope)"},"labs":[{"id":"from-catalog","name":"Real name","goal":"Real Goal","unavailableSessions":2,"sessions":[{"id":"\(id)","mechanics":"choice","phase":"plan","createdAt":10,"updatedAt":20,"revision":4}]}]}
+    """)
+    let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
+                        transport: transport, middlewares: [BearerAuth(token: "secret")])
+    let catalog = try await BackendConnection(client: client).catalog()
+    #expect(catalog.storeID == scope)
+    #expect(catalog.mechanics == .recall)
+    let lab = try #require(catalog.labs.first)
+    #expect(lab.id == "from-catalog")
+    #expect(lab.goal == "Real Goal")
+    #expect(lab.unavailableSessions == 2)
+    #expect(lab.sessions.first?.mechanics == .choice)
+    #expect(lab.sessions.first?.completed == true)
+    #expect(lab.sessions.first?.updatedAt == 20)
+    #expect(await transport.requests.first?.headerFields[.authorization] == "Bearer secret")
+    #expect(await transport.requests.first?.path == "/v1/labs")
+  }
+
+  @Test(arguments: [true, false])
+  func generatedCheckIsReadOnlyExactPayloadAndAuthenticated(accepted: Bool) async throws {
+    let transport = StubTransport(response: "{\"accepted\":\(accepted)}")
+    let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
+                        transport: transport, middlewares: [BearerAuth(token: "secret")])
+    let command = CommandID(UUID())
+    let result = try await BackendConnection(client: client).commandAccepted(
+      SessionID(id), id: command, action: .message(" Exact opening\n"))
+    #expect(result == accepted)
+    #expect(await transport.requests.count == 1)
+    #expect(await transport.requests.first?.path == "/v1/sessions/\(id)/commands/check")
+    #expect(await transport.requests.first?.headerFields[.authorization] == "Bearer secret")
+    let body = try #require(await transport.bodies.first)
+    let decoded = try JSONDecoder().decode(Components.Schemas.Command.self, from: Data(body.utf8))
+    #expect(decoded.id == command.value.uuidString)
+    #expect(decoded.action.value1?.text == " Exact opening\n")
+  }
+
   @Test func generatedCommandEncodingAndBearer() async throws {
     let command = CommandID(UUID())
     let transport = StubTransport(

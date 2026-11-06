@@ -35,6 +35,61 @@ public actor BackendConnection {
     throw ConnectionFailure.unavailable("Backend is not ready.")
   }
 
+  public func catalog() async throws -> LabCatalog {
+    switch try await client.listLabs(.init()) {
+    case .ok(let response):
+      let wire = try response.body.json
+      return LabCatalog(
+        storeID: wire.config.storeId,
+        mechanics: wire.config.mechanics.value1 != nil ? .choice : .recall,
+        labs: wire.labs.map { lab in
+          .init(id: lab.id, name: lab.name, goal: lab.goal,
+                sessions: lab.sessions.map { saved in
+                  .init(id: SessionID(saved.id),
+                        mechanics: saved.mechanics.value1 != nil ? .choice : .recall,
+                        completed: saved.phase.value2 != nil, createdAt: saved.createdAt,
+                        updatedAt: saved.updatedAt)
+                }, unavailableSessions: lab.unavailableSessions)
+        }
+      )
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .internalServerError(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  /// Checks acceptance of the exact payload without replaying it or continuing a saved turn.
+  public func commandAccepted(_ session: SessionID, id: CommandID,
+                              action: SessionAction) async throws -> Bool {
+    try validate(session)
+    switch try await client.checkCommand(.init(path: .init(id: session.value),
+                                               body: .json(.init(
+                                                 action: WireMapping.action(action),
+                                                 id: id.value.uuidString
+                                               )))) {
+    case .ok(let response): return try response.body.json.accepted
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .internalServerError(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   public func create(lab: String, recall: Bool, createID: UUID) async throws -> SessionID {
     let mechanics: Components.Schemas.CreateSession.mechanicsPayload =
       recall ? .init(value2: .recall) : .init(value1: .choice)

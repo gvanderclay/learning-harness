@@ -222,7 +222,10 @@ function registerRoutes(
         response: { ...failureResponses, 200: ref(LabsSchema) },
       },
     },
-    async () => ({ config: { mechanics }, labs: await readySessions().list() })
+    async () => ({
+      config: { mechanics, storeId: readySessions().storeId },
+      labs: await readySessions().list(),
+    })
   );
   routes.post(
     "/v1/sessions",
@@ -293,6 +296,40 @@ function registerRoutes(
           ? "The question does not exist."
           : "The command conflicts with the session state.",
       });
+    }
+  );
+  // Checking the exact command is inert: unlike replaying POST /commands it cannot start a turn.
+  routes.post(
+    "/v1/sessions/:id/commands/check",
+    {
+      schema: {
+        body: ref(CommandSchema),
+        operationId: "checkCommand",
+        params: ref(SessionParamsSchema),
+        response: {
+          ...failureResponses,
+          200: Type.Object({ accepted: Type.Boolean() }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const command = commandFromWire(request.body);
+      if (!command) {
+        return reply.code(400).send({
+          code: "invalid",
+          message: "The command identifiers are invalid.",
+        });
+      }
+      const receipt = await (await sessionFor(request.params.id)).commandStatus(
+        command
+      );
+      if (receipt === "id-reused") {
+        return reply.code(409).send({
+          code: "id-reused",
+          message: "The command id names a different payload.",
+        });
+      }
+      return { accepted: receipt !== null };
     }
   );
   routes.post(
