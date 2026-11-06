@@ -5,6 +5,9 @@ public struct SessionID: Hashable, Sendable {
   public let value: String
   public init(_ value: String) { self.value = value }
 
+  /// New goal-first learning records carry the tagged namespace.
+  public var isLearning: Bool { value.hasPrefix("learning_") }
+
   public var isValid: Bool {
     let hex = value.hasPrefix("learning_") ? String(value.dropFirst(9)) : value
     return hex.utf8.count == 32 &&

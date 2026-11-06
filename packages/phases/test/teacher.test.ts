@@ -1,0 +1,247 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  canonicalMermaid,
+  loadLearningProbePrompt,
+  loadTeacherPrompt,
+  PLAN_INIT_DESCRIPTION,
+  PLAN_NODE_IDS_REMINDER,
+  planInitTool,
+  probeDoneTool,
+  teacherTurn,
+} from "../src/index.ts";
+
+const directory = join(import.meta.dirname, "../prompts");
+const SEPARATOR = "\n\n---\n\n";
+const RESEARCH_CLAUSE = "dispatch research to check it";
+const patterns = {
+  assessmentOnly: /without planning or teaching/u,
+  cacheMiss: /cache-miss/u,
+  cycle: /would create a cycle/u,
+  dispatchResearch: /dispatch research/u,
+  empty: /The plan is empty/u,
+  handoffArtifact: /becomes the handoff artifact the teacher plans from/u,
+  handoffOpening:
+    /^Conclude the probing phase and hand off to the teaching phase\./u,
+  header: /expected the header/u,
+  labList: /`lab_list`/u,
+  labRead: /`lab_read`/u,
+  labTools: /lab_list|lab_read/u,
+  nodeField: /"nodeId"/u,
+  noInitialLab: /No lab is selected/u,
+  noKnowledgeGraph: /no cross-session knowledge-graph tools/u,
+  noResearch: /you have no research tool/u,
+  notChosen: /does not choose it/u,
+  predictionField: /"predict"/u,
+  slug: /must be a lowercase slug/u,
+  staleSizeLimit: /5–15|one reasoning step per node/u,
+  unknownNode:
+    /nodeId "missing-node" matches no node in this session's plan map/u,
+};
+
+async function upstreamTeacher(): Promise<string[]> {
+  const source = await readFile(
+    new URL("fixtures/learnharness-teacher.txt", import.meta.url),
+    "utf8"
+  );
+  assert.equal(
+    createHash("sha256").update(source).digest("hex"),
+    "e05ad9d8842eafd39496437a8b3b8ae6821cf1ea83dd23c43bfd8f592e824298"
+  );
+  return source.split(SEPARATOR);
+}
+
+test("teacher prompt copies upstream 713377f teacher composition, omitting absent-capability fragments", async () => {
+  const upstream = await upstreamTeacher();
+  // base, 05, 10, 20, 28, 30, 40-jobs, 50-demos, 55-images, then seven shared fragments
+  assert.equal(upstream.length, 16);
+  const ours = (await loadTeacherPrompt(directory)).split(SEPARATOR);
+  assert.equal(ours.length, 13);
+  assert.equal(ours[0], upstream[0], "shared base");
+  for (const index of [1, 3, 4, 5]) {
+    assert.equal(ours[index], upstream[index], `teacher fragment ${index}`);
+  }
+  const planning = ours[2] ?? "";
+  const upstreamPlanning = upstream[2] ?? "";
+  assert.ok(upstreamPlanning.includes(RESEARCH_CLAUSE));
+  assert.doesNotMatch(planning, patterns.dispatchResearch);
+  assert.match(planning, patterns.noResearch);
+  const withoutLine = (text: string) =>
+    text
+      .split("\n")
+      .filter((line) => !line.startsWith("- Scope the field"))
+      .join("\n");
+  assert.equal(withoutLine(planning), withoutLine(upstreamPlanning));
+  for (const absent of [
+    "## Background research",
+    "## Interactive demos",
+    "show_image",
+  ]) {
+    assert.ok(upstream.join(SEPARATOR).includes(absent));
+    assert.ok(!ours.join(SEPARATOR).includes(absent), absent);
+  }
+  // Seven shared fragments: six verbatim; learner files replaced by a teacher variant that names
+  // the bounded course tools. The prober's variant names none.
+  const learning = (await loadLearningProbePrompt(directory)).split(SEPARATOR);
+  for (const index of [0, 1, 2, 3, 4, 6]) {
+    assert.equal(
+      ours[6 + index],
+      upstream[9 + index],
+      `shared fragment ${index}`
+    );
+    assert.equal(ours[6 + index], learning[2 + index]);
+  }
+  const material = ours[11] ?? "";
+  assert.notEqual(material, upstream[14]);
+  assert.match(material, patterns.labList);
+  assert.match(material, patterns.labRead);
+  assert.match(material, patterns.notChosen);
+  assert.match(material, patterns.noKnowledgeGraph);
+  assert.doesNotMatch(learning[7] ?? "", patterns.labTools);
+  assert.match(learning[7] ?? "", patterns.noInitialLab);
+});
+
+test("teacher registry: the mechanic's tagged question tool, ask_user_question and plan_init", () => {
+  for (const [mechanics, quizzing] of [
+    ["choice", "quiz"],
+    ["recall", "explain"],
+  ] as const) {
+    const turn = teacherTurn("teacher prompt", mechanics, () => ["a"]);
+    assert.equal(turn.kind, "teacher");
+    assert.equal(turn.systemPrompt, "teacher prompt");
+    assert.deepEqual(
+      turn.tools.map((tool) => tool.name),
+      [quizzing, "ask_user_question", "plan_init"]
+    );
+    const parameters = JSON.stringify(turn.tools[0]?.parameters);
+    assert.match(parameters, patterns.nodeField);
+    assert.match(parameters, patterns.predictionField);
+  }
+});
+
+test("teacher quiz execute rejects a tag outside the supplied map with upstream's correctable text", async () => {
+  const turn = teacherTurn("t", "choice", () => ["cache-miss"]);
+  const [quiz] = turn.tools;
+  assert.ok(quiz);
+  const input = {
+    correctAnswer: "many",
+    explanation: "Concurrent misses all reach the database.",
+    nodeId: "missing-node",
+    options: [
+      { label: "One", value: "one" },
+      { label: "Many", value: "many" },
+    ],
+    question: "How many readers hit the database?",
+    type: "check",
+  };
+  const refused = await quiz.execute("call", input);
+  assert.equal(refused.isError, true);
+  const [block] = refused.content;
+  assert.ok(block?.type === "text");
+  assert.match(block.text, patterns.unknownNode);
+  assert.match(block.text, patterns.cacheMiss);
+  const posed = await quiz.execute("call", { ...input, nodeId: "cache-miss" });
+  assert.notEqual(posed.isError, true);
+});
+
+test("plan_init saves a validated map and returns correctable errors for invalid graphs", async () => {
+  const tool = planInitTool();
+  assert.doesNotMatch(PLAN_INIT_DESCRIPTION, patterns.staleSizeLimit);
+  const ok = await tool.execute("p", {
+    mermaid:
+      'graph TD\n  misses[Cache misses] --> expiry["Expiry "storms""]\n  expiry --> fix[Single flight]',
+  });
+  assert.equal(ok.isError, undefined);
+  assert.deepEqual(ok.details, {
+    ok: true,
+    tree: {
+      edges: [
+        { from: "misses", to: "expiry" },
+        { from: "expiry", to: "fix" },
+      ],
+      nodes: [
+        { id: "misses", title: "Cache misses" },
+        { id: "expiry", title: 'Expiry "storms"' },
+        { id: "fix", title: "Single flight" },
+      ],
+      version: 1,
+    },
+  });
+  const [okBlock] = ok.content;
+  assert.ok(okBlock?.type === "text");
+  assert.deepEqual(JSON.parse(okBlock.text), {
+    nodeIds: ["misses", "expiry", "fix"],
+    ok: true,
+    reminder: PLAN_NODE_IDS_REMINDER,
+  });
+  assert.ok(ok.details.ok);
+  assert.equal(
+    canonicalMermaid(ok.details.tree),
+    'graph TD\n  n0["Cache misses"]\n  n1["Expiry #quot;storms#quot;"]\n  n2["Single flight"]\n  n0 --> n1\n  n1 --> n2'
+  );
+  // A slug that is a Mermaid keyword parses as a plan node; the render source aliases it.
+  const keyword = await tool.execute("p", {
+    mermaid: "graph TD\n  graph --> end",
+  });
+  assert.ok(keyword.details.ok);
+  assert.equal(
+    canonicalMermaid(keyword.details.tree),
+    'graph TD\n  n0["graph"]\n  n1["end"]\n  n0 --> n1'
+  );
+  await Promise.all(
+    (
+      [
+        ["graph TD\n  Bad.Id[Title]", patterns.slug],
+        ["graph TD\n  a --> b\n  b --> a", patterns.cycle],
+        ["", patterns.empty],
+        ["flowchart XY\n  a", patterns.header],
+      ] as const
+    ).map(async ([mermaid, problem]) => {
+      const refused = await tool.execute("p", { mermaid });
+      assert.equal(
+        refused.isError,
+        undefined,
+        "a refusal is a result the model retries on"
+      );
+      assert.equal(refused.details.ok, false);
+      assert.ok(!refused.details.ok);
+      assert.match(refused.details.error, problem);
+      const [block] = refused.content;
+      assert.ok(block?.type === "text");
+      assert.deepEqual(JSON.parse(block.text), refused.details);
+    })
+  );
+  // No artificial node bound: the method says as many nodes as the subject needs.
+  const many = Array.from(
+    { length: 40 },
+    (_, index) => `n${index} --> n${index + 1}`
+  );
+  const large = await tool.execute("p", {
+    mermaid: ["graph TD", ...many].join("\n"),
+  });
+  assert.ok(large.details.ok && large.details.tree.nodes.length === 41);
+});
+
+test("learning probe_done hands off with upstream's description and acknowledgment; legacy stays assessment-only", async () => {
+  const gate = () => ({
+    conclusion: null,
+    pendingQuestions: 0,
+    source: { assistantId: "a", ordinal: 0 },
+  });
+  const input = { assessment: { strands: [{ assessment: "a", strand: "s" }] } };
+  const teacher = probeDoneTool(gate, "teacher");
+  assert.match(teacher.description, patterns.handoffOpening);
+  assert.match(teacher.description, patterns.handoffArtifact);
+  const handed = await teacher.execute("x", input);
+  const [handedBlock] = handed.content;
+  assert.ok(handedBlock?.type === "text");
+  assert.equal(
+    handedBlock.text,
+    "Assessment recorded — it is shown to the learner now and the teacher plans from it. Say your closing sentence and end your turn; the teaching phase takes over from here."
+  );
+  const legacy = probeDoneTool(gate);
+  assert.match(legacy.description, patterns.assessmentOnly);
+});

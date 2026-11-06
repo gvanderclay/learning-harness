@@ -86,7 +86,24 @@ for (const mechanics of ["choice", "recall"] as const) {
         stopReason: "toolUse",
       }),
       fauxAssistantMessage("Your starting-point assessment is saved."),
-      fauxAssistantMessage("Teacher must not run in increment 1."),
+      (context) => {
+        const [system] = context.messages;
+        assert.ok(
+          system?.role === "system" && typeof system.content === "string"
+        );
+        assert.ok(system.content.includes("# The plan"));
+        assert.deepEqual(
+          (system.toolsAdded ?? []).map((tool) => tool.name),
+          [
+            mechanics === "choice" ? "quiz" : "explain",
+            "ask_user_question",
+            "plan_init",
+            "lab_list",
+            "lab_read",
+          ]
+        );
+        return fauxAssistantMessage("Here is how I would plan this.");
+      },
     ]);
     await rm(join(f.labs, lab), { recursive: true });
     const base = await listen(f.app);
@@ -230,27 +247,25 @@ for (const mechanics of ["choice", "recall"] as const) {
     await settled(resumed, id);
     assert.equal(
       f.core.state.callCount,
-      3,
-      "probe conclusion and closing only"
+      4,
+      "probe conclusion, closing, then one automatic teacher turn"
     );
     const final = (await (
       await request(nextBase, `/v1/sessions/${id}`)
     ).json()) as SnapshotWire;
-    assert.equal(
-      final.phase,
-      "plan",
-      "existing phase wire retained at temporary assessment stop"
-    );
+    assert.equal(final.phase, "plan");
+    assert.equal(final.continuation, "teacher");
+    assert.deepEqual(final.recovery, { kind: "none" });
     assert.ok(final.history.some((item) => item.kind === "handoff"));
     assert.equal(
       (
         await request(nextBase, `/v1/sessions/${id}/commands`, {
           action: { kind: "continue" },
-          id: "no-teacher",
+          id: "nothing-to-continue",
         })
       ).status,
       409
     );
-    assert.equal(f.core.getPendingResponseCount(), 1);
+    assert.equal(f.core.getPendingResponseCount(), 0);
   });
 }

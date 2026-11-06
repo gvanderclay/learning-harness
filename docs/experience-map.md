@@ -1,6 +1,6 @@
 # Approved end-goal experience map
 
-Status: owner-confirmed goal-first revision, 2026-11-05 (`decisions.md` §10). This supersedes the earlier lab-first new-session journey; the existing app still implements that tracer. This is a lightweight journey and screen map, not an implementation commitment or a claim of current capability. Product context and the first milestone's constraints live in `../PRODUCT.md`.
+Status: owner-confirmed goal-first revision, 2026-11-05 (`decisions.md` §10). This supersedes the earlier lab-first new-session journey. The bounded implementation and verification status is in `goal-first-learning-plan.md`; legacy lab probes retain the tracer's assessment-only ending. This is a lightweight journey and screen map, not an implementation commitment or a claim of current capability. Product context and the first milestone's constraints live in `../PRODUCT.md`.
 
 ## Journey
 
@@ -35,7 +35,7 @@ Open app
        Later: practice / drills
 ```
 
-This is the conceptual journey, not a new set of rigid phases. Goal clarification, probing and lab fit can inform each other; the exact point of associating a session with a lab remains to be designed. A learner may bring a specific lab, but need not select one to begin. Teach, build and measure form a learning loop, not rigid chapters. A result may call for an explanation or another code change before continuing.
+This is the conceptual journey, not a new set of rigid phases. Goal clarification, probing and lab fit can inform each other; the approved bounded slice associates at most one lab through an explicit native Use this lab action, never by parsing tutor prose (`decisions.md` §12). A learner may bring a specific lab, but need not select one to begin. Teach, build and measure form a learning loop, not rigid chapters. A result may call for an explanation or another code change before continuing.
 
 | Stage | Learner experience | Outcome |
 |---|---|---|
@@ -129,4 +129,4 @@ Light and dark appearance follow the system with no custom theme picker initiall
 
 The implemented first tracer is: selected lab → real ChatGPT probe → saved starting-point assessment. It is a validation slice, not the intended entry requirement for new learning.
 
-The owner has now confirmed goal-first product direction. This does not by itself authorize UI implementation, new tools, storage migration or a broader model trial. The next bounded implementation plan must connect that entry to the learning loop. The broader map gives the probe a place to grow without requiring all later capabilities at once. The probe interaction flow and three visual states above are approved. The first UI slice was built and accepted on 2026-11-05 (`decisions.md` §3). Later behavioural capabilities each need their own approval.
+Goal-first product direction alone did not authorize implementation. The owner subsequently approved `goal-first-learning-plan.md` and asked implementation to continue until owner input is needed (`decisions.md` §§11–12). That bounded slice connects entry, teacher continuation and optional lab use; it still authorizes no broader model trial, desktop control or course edits. The broader map gives the probe a place to grow without requiring all later capabilities at once. The probe interaction flow and three visual states above are approved. The first UI slice was built and accepted on 2026-11-05 (`decisions.md` §3). Later behavioural capabilities each need their own approval.

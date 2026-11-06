@@ -58,6 +58,34 @@ paragraph is retained: its tools are absent, so the prober just probes.
 no selected lab, automatic material, or host/course access. Learning composition
 uses that replacement and the goal prober with the existing base and six
 unchanged shared fragments; it does not refresh legacy prompt copies.
-The legacy loader and all legacy prompt files are unchanged. The existing
-assessment-only `probe_done` description/result and terminal gate are reused
-until increment 2; no teacher or lab association capability is armed.
+The legacy loader and all legacy prompt files are unchanged.
+
+## Goal-first learning (increment 2): the teacher
+
+Copied from upstream `713377f366771e3e4730e6acd1bc290e0ebc6d6e` (AGPL-3.0):
+`src/agent/prompts/teacher/{05-method,10-planning,20-teaching,28-predictions,30-question-principles}.md`.
+The upstream composed teacher prompt (`composeInstructions("teacher")`) is pinned
+in `../test/fixtures/learnharness-teacher.txt`. Teacher composition is the
+shared base, the sorted `teacher/` fragments, then the seven shared fragments
+with `teacher-shared/30-learner-files.md` in place of the learner-files one.
+
+Adaptations (reasons for `docs/spec.md` §11):
+
+- `40-jobs.md`, `50-demos.md`, `55-images.md` are not copied: their research,
+  pdf, demo, visual and show_image tools do not exist here.
+- `10-planning.md`: "dispatch research to check it" becomes settle the doubt or
+  flag it plainly (no research tool). Every other line is verbatim. The
+  "demo" mention in `20-teaching.md` is illustrative and kept verbatim.
+- `teacher-shared/30-learner-files.md`: the conversation, the bounded
+  `lab_list`/`lab_read` course tools, the explicit Use this lab choice, and no
+  other file/research/cross-session knowledge-graph tools (`plan_init` is the
+  session map). Its "Working in a chosen lab" section states the lab adaptation
+  from `docs/teaching-methodology.md` §§12–13.
+- `learning-prober/10-probe-doctrine.md` now matches upstream except its
+  grounding section (absent read/pdf/research): the temporary assessment-only
+  stop is removed, since the teacher follows.
+- `learning-shared/30-learner-files.md` (prober): no lab at the start; a lab the
+  learner chooses arrives as a message; no cross-session knowledge-graph tools.
+
+Learning `probe_done` uses upstream's description and acknowledgment; the
+legacy selected-lab probe keeps its assessment-only wording.

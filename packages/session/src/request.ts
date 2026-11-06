@@ -12,8 +12,9 @@ import {
   toToolDeclaration,
 } from "@earendil-works/pi-ai";
 import {
+  nodeIdsBefore,
+  type PhaseTurn,
   type ProbeGate,
-  type ProbeTurn,
   phase,
   projectHistory,
 } from "@learning-harness/phases";
@@ -70,7 +71,7 @@ export function readGate(view: RecordView, rawToolCallId: string): ProbeGate {
   }
   const current = phase(view);
   return {
-    conclusion: current.kind === "plan" ? current.conclusion : null,
+    conclusion: current.kind === "probe" ? null : current.conclusion,
     pendingQuestions: view.questions.filter((state) => state.kind === "pending")
       .length,
     source: { assistantId: batch.id, ordinal },
@@ -101,7 +102,16 @@ export function unsavedCardError(
   ) {
     return;
   }
-  const built = questionFromCall(call, source, 0);
+  // A teacher call is checked against the map saved before its own assistant message, the same
+  // prefix the record used when it declined to save the card.
+  const built = questionFromCall(
+    call,
+    source,
+    0,
+    call.name === "quiz" || call.name === "explain"
+      ? { nodeIds: nodeIdsBefore(view, batch.id) }
+      : undefined
+  );
   if (built.kind === "valid") {
     throw new Error(
       `Question ${built.entry.id} is valid but has no saved card.`
@@ -110,7 +120,7 @@ export function unsavedCardError(
   return `Invalid tool input for tool "${call.name}":\n${built.problems.map((problem) => `- ${problem}`).join("\n")}`;
 }
 
-export function agentMessages(plan: ProbeTurn, view: RecordView): Message[] {
+export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
   const system = createInitialSystemMessage(
     plan.systemPrompt,
     plan.tools.map(toToolDeclaration)
@@ -142,7 +152,7 @@ function unsavedPlaceholders(input: {
 }
 
 export function preparePersistedRequest(input: {
-  readonly plan: ProbeTurn;
+  readonly plan: PhaseTurn;
   readonly committed: RecordView;
   readonly current: PrepareRequestContext;
   readonly savedIds: WeakMap<AgentMessage, string>;

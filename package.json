@@ -6,6 +6,7 @@
     "@biomejs/biome": "2.6.4",
     "@earendil-works/pi-ai": "1.4.0",
     "@learning-harness/models": "workspace:*",
+    "@learning-harness/phases": "workspace:*",
     "@learning-harness/server": "workspace:*",
     "@learning-harness/session": "workspace:*",
     "@types/node": "^24.0.0",

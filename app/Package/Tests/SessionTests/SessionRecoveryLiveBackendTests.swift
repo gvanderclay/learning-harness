@@ -24,7 +24,7 @@ struct SessionRecoveryLiveBackendTests {
     var saved = try await settled(backend, id)
     if fault.hasPrefix("answer") {
       let question = try #require(saved.history.compactMap { item -> QuestionID? in
-        if case .question(let id, _, nil, nil) = item { return id }
+        if case .question(let id, _, nil, nil, _) = item { return id }
         return nil
       }.first)
       _ = try await backend.submit(id, id: .init(UUID()), action: .answer(question, .skip))
@@ -52,7 +52,7 @@ struct SessionRecoveryLiveBackendTests {
       return false
     }.count == 1)
     let savedAnswers = retried.history.filter {
-      if case .question(_, _, .skipped?, _) = $0 { return true }
+      if case .question(_, _, .skipped?, _, _) = $0 { return true }
       return false
     }
     #expect(savedAnswers.count == (fault.hasPrefix("answer") ? 1 : 0))

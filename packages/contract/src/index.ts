@@ -32,6 +32,17 @@ const QuestionCommon = {
   id: Id,
   text: Type.String(),
 };
+/** A teacher question's plan node and role. Predictions arrive open before teaching; checks
+ * arrive behind "Check your understanding" after it. The node may be absent from a later map. */
+const TeachingTag = named(
+  Type.Object(
+    {
+      nodeId: Type.String({ minLength: 1 }),
+      type: Type.Union([Type.Literal("predict"), Type.Literal("check")]),
+    },
+    { $id: "TeachingTag" }
+  )
+);
 const ProbeQuestion = named(
   Type.Object(
     {
@@ -39,13 +50,18 @@ const ProbeQuestion = named(
       kind: Type.Literal("probe"),
       multiSelect: Type.Boolean(),
       options: Type.Array(GradedOption),
+      tag: Type.Optional(ref(TeachingTag)),
     },
     { $id: "ProbeQuestion" }
   )
 );
 const RecallQuestion = named(
   Type.Object(
-    { ...QuestionCommon, kind: Type.Literal("recall") },
+    {
+      ...QuestionCommon,
+      kind: Type.Literal("recall"),
+      tag: Type.Optional(ref(TeachingTag)),
+    },
     { $id: "RecallQuestion" }
   )
 );
@@ -152,6 +168,41 @@ export const AssessmentSchema = named(
     { $id: "Assessment" }
   )
 );
+/** One saved plan_init map. Every version stays in history where it was saved. */
+export const PlanMapSchema = named(
+  Type.Object(
+    {
+      edges: Type.Array(
+        Type.Object({ from: Type.String(), to: Type.String() })
+      ),
+      id: Id,
+      kind: Type.Literal("plan"),
+      /** Canonical graph TD source generated from the validated nodes and edges. */
+      mermaid: Type.String(),
+      nodes: Type.Array(
+        Type.Object({ id: Type.String(), title: Type.String() })
+      ),
+      /** 1-based count of successful plan_init results in this record. */
+      version: Type.Integer({ minimum: 1 }),
+    },
+    { $id: "PlanMap" }
+  )
+);
+/** Course material actually supplied to the tutor, shown read-only. read: a lab_read result
+ * (reference only, no lab chosen). chosen: the spec saved when the learner chose Use this lab. */
+export const LabMaterialSchema = named(
+  Type.Object(
+    {
+      id: Id,
+      kind: Type.Literal("lab-material"),
+      lab: Type.String(),
+      source: Type.Union([Type.Literal("read"), Type.Literal("chosen")]),
+      /** read: the spec as returned. chosen: the exact saved message, spec included. */
+      text: Type.String(),
+    },
+    { $id: "LabMaterial" }
+  )
+);
 export const HistoryItemSchema = named(
   Type.Union(
     [
@@ -180,6 +231,8 @@ export const HistoryItemSchema = named(
         name: Type.String(),
         text: Type.String(),
       }),
+      ref(PlanMapSchema),
+      ref(LabMaterialSchema),
     ],
     { $id: "HistoryItem" }
   )
@@ -191,17 +244,44 @@ export const RecoverySchema = named(
       Type.Object({ kind: Type.Literal("continue-required"), turnId: Id }),
       Type.Object({ kind: Type.Literal("reply-failed"), turnId: Id }),
       Type.Object({ kind: Type.Literal("reply-aborted"), turnId: Id }),
+      /** The probe concluded but the teacher never started (stopped between settlement and the
+       * automatic handoff). Continue starts it. */
+      Type.Object({ conclusionId: Id, kind: Type.Literal("teacher-pending") }),
     ],
     { $id: "Recovery" }
+  )
+);
+const PhaseSchema = Type.Union([
+  Type.Literal("probe"),
+  Type.Literal("plan"),
+  Type.Literal("teach"),
+]);
+/** Present once a map is saved. position is the latest tagged teacher call's node in the current
+ * map (any outcome, as LearnHarness derives it); it marks where the lesson stands, never mastery. */
+const PlanPositionSchema = named(
+  Type.Object(
+    {
+      current: Id,
+      position: Type.Unsafe<string | null>({ type: ["null", "string"] }),
+      visited: Type.Array(Type.String()),
+    },
+    { $id: "PlanPosition" }
   )
 );
 export const SnapshotSchema = named(
   Type.Object(
     {
+      /** assessment-only: a legacy selected-lab probe ends at its assessment. teacher: new
+       * learning continues to planning and teaching after the probe. */
+      continuation: Type.Union([
+        Type.Literal("assessment-only"),
+        Type.Literal("teacher"),
+      ]),
       history: Type.Array(ref(HistoryItemSchema)),
       id: Id,
       lab: Type.Optional(Type.String()),
-      phase: Type.Union([Type.Literal("probe"), Type.Literal("plan")]),
+      phase: PhaseSchema,
+      plan: Type.Optional(ref(PlanPositionSchema)),
       recovery: ref(RecoverySchema),
       revision: Type.Integer({ minimum: 0 }),
       title: Type.Optional(Type.String()),
@@ -220,7 +300,7 @@ export const SavedSessionSchema = named(
       createdAt: Type.Number(),
       id: Id,
       mechanics: MechanicsSchema,
-      phase: Type.Union([Type.Literal("probe"), Type.Literal("plan")]),
+      phase: PhaseSchema,
       revision: Type.Integer({ minimum: 0 }),
       updatedAt: Type.Number(),
     },
@@ -310,6 +390,17 @@ export const CommandSchema = named(
           { kind: Type.Literal("continue") },
           { additionalProperties: false }
         ),
+        /** The learner's explicit Use this lab choice; at most one lab per learning session. */
+        Type.Object(
+          {
+            kind: Type.Literal("use-lab"),
+            lab: Type.String({
+              maxLength: 200,
+              pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+            }),
+          },
+          { additionalProperties: false }
+        ),
       ]),
       id: CommandId,
     },
@@ -338,6 +429,8 @@ export const ProblemSchema = named(
         Type.Literal("cannot-continue"),
         Type.Literal("id-reused"),
         Type.Literal("teacher-boundary"),
+        Type.Literal("lab-already-associated"),
+        Type.Literal("not-learning"),
         Type.Literal("store-unavailable"),
         Type.Literal("unsupported-record"),
         Type.Literal("corrupt-record"),
@@ -374,6 +467,9 @@ const AgentStartEvent = named(
 const AgentEndEvent = named(
   Type.Object(
     {
+      /** Authoritative after the run; a tagged call can move the phase without saving a card. */
+      phase: PhaseSchema,
+      plan: Type.Optional(ref(PlanPositionSchema)),
       recovery: ref(RecoverySchema),
       revision: Type.Integer(),
       type: Type.Literal("agent_end"),

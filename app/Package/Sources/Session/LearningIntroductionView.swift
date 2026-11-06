@@ -13,7 +13,7 @@ struct LearningIntroductionView: View {
       )
       .textSelection(.enabled)
       Text(
-        "This version ends with a saved, read-only starting-point assessment. Planning and teaching are not available yet. The tutor sees this conversation only; it has no file, execution or research tools."
+        "Your starting point is saved, then the tutor proposes a route as a map and waits for your approval or changes before teaching with predictions and checks. The tutor sees this conversation and can list your course's labs and read a lab's spec; reading one does not choose it, and any spec it was given stays visible in the conversation. It has no other file, execution or research tools."
       )
       .foregroundStyle(.secondary)
       .textSelection(.enabled)

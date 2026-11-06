@@ -30,7 +30,7 @@ struct StreamCancellationTests {
     }
     let id = String(repeating: "a", count: 32)
     let snapshot = """
-    data: {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","recovery":{"kind":"none"}}}
+    data: {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","continuation":"assessment-only","recovery":{"kind":"none"}}}
 
 
     """

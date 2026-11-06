@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
   AssistantMessage,
   ToolResultMessage,
@@ -20,6 +21,8 @@ import type {
   TranscriptEntry,
   TurnId,
 } from "./index.ts";
+import { associatedLabMaterial } from "./lab-material.ts";
+import { planFromMermaid } from "./plan.ts";
 import {
   placeholderSchema,
   probeRefusalSchema,
@@ -226,9 +229,89 @@ function planContinue(
   return { entries, kind: "append", startsTurn: true };
 }
 
-function planInput(file: SessionFile, change: Change<"input">): Plan | Refusal {
+/** A consumed internal ticket is not a learner receipt, but its turn identity stays owned. */
+export function internalTurnCollision(
+  file: SessionFile,
+  command: CommandId
+): boolean {
+  return (
+    file.version === 2 &&
+    file.teacherHandoff?.kind === "consumed" &&
+    file.teacherHandoff.turn === turnFor(command)
+  );
+}
+
+/** Record gates precede the contained spec loader in Handle, independently of session checks. */
+export function labUseRefusal(
+  file: SessionFile,
+  lab: string
+): Refusal | undefined {
+  if (file.version !== 2) {
+    return { kind: "conflict", reason: "not-learning" };
+  }
+  if (file.turn.kind === "unfinished") {
+    return { kind: "conflict", reason: "busy" };
+  }
+  if (hasPendingQuestion(file.entries)) {
+    return { kind: "conflict", reason: "pending-question" };
+  }
+  if (file.association && file.association.lab !== lab) {
+    return { kind: "conflict", reason: "lab-already-associated" };
+  }
+  return undefined;
+}
+
+function planUseLab(
+  file: SessionFile,
+  change: Change<"input">,
+  context?: { id: string; spec: string }
+): Plan | Refusal {
+  if (change.input.kind !== "use-lab") {
+    throw new Error("Expected use-lab input.");
+  }
+  const refusal = labUseRefusal(file, change.input.lab);
+  if (refusal) {
+    return refusal;
+  }
+  if (file.version !== 2) {
+    throw new Error("Expected learning record.");
+  }
+  if (file.association) {
+    return { entries: file.entries, kind: "append", startsTurn: false };
+  }
+  if (!context || context.id !== change.input.lab) {
+    throw new Error(
+      "A first lab association requires its contained spec snapshot."
+    );
+  }
+  return {
+    entries: [
+      ...file.entries,
+      {
+        id: `lab-material:${change.command}`,
+        kind: "user",
+        message: {
+          content: associatedLabMaterial(context.id, context.spec),
+          role: "user",
+          timestamp: change.now,
+        },
+        origin: "lab-material",
+      },
+    ],
+    kind: "append",
+    startsTurn: true,
+  };
+}
+
+function planInput(
+  file: SessionFile,
+  change: Change<"input">,
+  context?: { id: string; spec: string }
+): Plan | Refusal {
   const { command, input, now } = change;
   switch (input.kind) {
+    case "use-lab":
+      return planUseLab(file, change, context);
     case "message":
       return planMessage(file, command, input, now);
     case "answer":
@@ -242,7 +325,11 @@ function planInput(file: SessionFile, change: Change<"input">): Plan | Refusal {
   }
 }
 
-function reduceInput(file: SessionFile, change: Change<"input">): Reduced {
+function reduceInput(
+  file: SessionFile,
+  change: Change<"input">,
+  context?: { id: string; spec: string }
+): Reduced {
   const prior = receiptFor(file, change.command, change.input);
   if (prior === "id-reused") {
     return { next: file, result: { kind: "conflict", reason: "id-reused" } };
@@ -258,12 +345,21 @@ function reduceInput(file: SessionFile, change: Change<"input">): Reduced {
       },
     };
   }
+  if (internalTurnCollision(file, change.command)) {
+    return { next: file, result: { kind: "conflict", reason: "id-reused" } };
+  }
+  if (change.input.kind === "use-lab") {
+    const refusal = labUseRefusal(file, change.input.lab);
+    if (refusal) {
+      return { next: file, result: refusal };
+    }
+  }
   if (file.turn.kind === "unfinished") {
     throw new Error(
       `Turn ${file.turn.id} is unfinished; command ${change.command} must wait for it to settle.`
     );
   }
-  const plan = planInput(file, change);
+  const plan = planInput(file, change, context);
   if (plan.kind !== "append") {
     return { next: file, result: plan };
   }
@@ -273,8 +369,33 @@ function reduceInput(file: SessionFile, change: Change<"input">): Reduced {
     revision: file.revision + 1,
     turn,
   };
+  const inputFile =
+    file.version === 2 && file.teacherHandoff?.kind === "pending" && turn
+      ? {
+          ...file,
+          teacherHandoff: {
+            conclusionId: file.teacherHandoff.conclusionId,
+            kind: "consumed" as const,
+            turn,
+          },
+        }
+      : file;
+  const associatedFile =
+    inputFile.version === 2 &&
+    change.input.kind === "use-lab" &&
+    !inputFile.association &&
+    context
+      ? {
+          ...inputFile,
+          association: {
+            lab: context.id,
+            materialEntryId: `lab-material:${change.command}`,
+            spec: context.spec,
+          },
+        }
+      : inputFile;
   const next = saved(
-    file,
+    associatedFile,
     {
       commands: [
         ...file.commands,
@@ -322,6 +443,7 @@ function appendAssistant(
             askedAt: message.timestamp,
             assistantId: change.messageId,
             before: superseded.entries,
+            learning: file.version === 2,
             mechanics: file.mechanics,
             message,
           }),
@@ -404,6 +526,23 @@ function appendResult(
     );
   }
   assertResultAllowed(file, call, message);
+  if (
+    !message.isError &&
+    message.toolName === "plan_init" &&
+    !Value.Check(probeRefusalSchema, message.details)
+  ) {
+    if (file.version !== 2 || file.teacherHandoff?.kind !== "consumed") {
+      throw new Error("Only the durable teacher can save a plan.");
+    }
+    const { mermaid } = call.call.arguments;
+    const expected =
+      typeof mermaid === "string" ? planFromMermaid(mermaid) : null;
+    if (!(expected?.ok && isDeepStrictEqual(expected, message.details))) {
+      throw new Error(
+        "plan_init returned a tree other than its validated map."
+      );
+    }
+  }
   return committed(
     saved(
       file,
@@ -449,11 +588,53 @@ function reduceMessage(
 }
 
 function reduceSettle(file: SessionFile, change: Change<"settle">): Reduced {
+  // Abort can arrive while the final complete save is awaiting fsync. Only that
+  // still-current completed ticket may be amended; never rewrite an older turn.
+  if (
+    file.turn.kind === "settled" &&
+    file.turn.id === change.turn &&
+    file.turn.outcome === "complete" &&
+    change.outcome !== "complete"
+  ) {
+    const current =
+      file.version === 2 && file.teacherHandoff?.kind === "pending"
+        ? {
+            ...file,
+            teacherHandoff: { ...file.teacherHandoff, automatic: false },
+          }
+        : file;
+    return committed(
+      saved(
+        current,
+        { turn: { id: change.turn, kind: "settled", outcome: change.outcome } },
+        change.now
+      )
+    );
+  }
   requireTurn(file, change.turn);
-  const closed = closeDangling(file.entries, keepFinalQuestions, change.now);
+  const closed = closeDangling(
+    file.entries,
+    (call, batch, final) =>
+      keepFinalQuestions(call, batch, final, file.version === 2),
+    change.now
+  );
+  const [conclusion] = conclusions(closed.entries);
+  const nextFile =
+    file.version === 2 &&
+    conclusion &&
+    (!file.teacherHandoff || file.teacherHandoff.kind === "none")
+      ? {
+          ...file,
+          teacherHandoff: {
+            automatic: change.outcome === "complete",
+            conclusionId: conclusion.id,
+            kind: "pending" as const,
+          },
+        }
+      : file;
   return committed(
     saved(
-      file,
+      nextFile,
       {
         entries: withHandoff(closed.entries, change.now),
         turn: { id: change.turn, kind: "settled", outcome: change.outcome },
@@ -463,14 +644,74 @@ function reduceSettle(file: SessionFile, change: Change<"settle">): Reduced {
   );
 }
 
-export function reduce(file: SessionFile, change: RecordChange): Reduced {
+/** Called only by the still-running success path, never by open/watch. Consumption and
+ * its run ticket share one rename; a crash after that ticket requires explicit Continue. */
+function reduceTeacherHandoff(
+  file: SessionFile,
+  change: Change<"teacher-handoff">
+): Reduced {
+  if (
+    file.version !== 2 ||
+    file.teacherHandoff?.kind !== "pending" ||
+    !file.teacherHandoff.automatic ||
+    file.turn.kind !== "settled" ||
+    file.turn.outcome !== "complete" ||
+    hasPendingQuestion(file.entries)
+  ) {
+    return unchanged(file);
+  }
+  const base = `teacher-handoff:${file.teacherHandoff.conclusionId}`;
+  const used = new Set<TurnId>(
+    file.commands.flatMap((item) =>
+      item.receipt.turn ? [item.receipt.turn] : []
+    )
+  );
+  // Receipt IDs reserve the identity even when their command did not start a turn.
+  for (const item of file.commands) {
+    used.add(turnFor(item.receipt.id));
+  }
+  used.add(file.turn.id);
+  for (const entry of file.entries) {
+    if (entry.kind === "assistant" || entry.kind === "tool") {
+      used.add(entry.turn);
+    }
+  }
+  let command = base as CommandId;
+  let suffix = 0;
+  while (used.has(turnFor(command))) {
+    suffix += 1;
+    command = `${base}:${suffix}` as CommandId;
+  }
+  const turn = turnFor(command);
+  const next = saved(
+    {
+      ...file,
+      teacherHandoff: {
+        conclusionId: file.teacherHandoff.conclusionId,
+        kind: "consumed",
+        turn,
+      },
+    },
+    { turn: { command, id: turn, kind: "unfinished" } },
+    change.now
+  );
+  return committed(next);
+}
+
+export function reduce(
+  file: SessionFile,
+  change: RecordChange,
+  labContext?: { id: string; spec: string }
+): Reduced {
   switch (change.kind) {
     case "input":
-      return reduceInput(file, change);
+      return reduceInput(file, change, labContext);
     case "message-end":
       return reduceMessage(file, change);
     case "settle":
       return reduceSettle(file, change);
+    case "teacher-handoff":
+      return reduceTeacherHandoff(file, change);
     default: {
       const exhaustive: never = change;
       return exhaustive;

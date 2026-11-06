@@ -29,6 +29,23 @@ check documented edits separately; they do not depend on a sibling
 LearnHarness checkout. The tool fixture below still tests the unchanged
 schema and both refusal strings byte for byte.
 
+## Teacher prompt fixture
+
+`learnharness-teacher.txt` contains the exact bytes of LearnHarness's own
+`composeInstructions("teacher")` at commit
+713377f366771e3e4730e6acd1bc290e0ebc6d6e, with no prompt overrides, generated
+from this worktree with `.scratch/generate-teacher-fixture.ts`:
+
+```ts
+import { writeFile } from "node:fs/promises";
+import { composeInstructions } from "../../learnharness/src/agent/teacher-agent.ts";
+
+await writeFile("packages/phases/test/fixtures/learnharness-teacher.txt", composeInstructions("teacher"));
+```
+
+run as `mise exec -- ../learnharness/node_modules/.bin/tsx .scratch/generate-teacher-fixture.ts`
+(exit 0). `test/teacher.test.ts` pins its SHA-256 and compares fragments.
+
 ## Probe tool serialization fixture
 
 `learnharness-probe-tool.txt` captures the serialized schema and both refusal

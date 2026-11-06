@@ -44,6 +44,7 @@ export function commandFromWire(value: CommandWire): Command | undefined {
         : undefined;
     case "message":
     case "continue":
+    case "use-lab":
       return { action, id: value.id };
     default: {
       const exhaustive: never = action;

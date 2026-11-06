@@ -9,8 +9,9 @@ extension QuestionPresentation {
 extension ConversationItem {
   public var id: String {
     switch self {
-    case .text(let id, _, _, _), .handoff(let id, _), .interruptedTool(let id, _, _): id
-    case .question(let id, _, _, _): id.value
+    case .text(let id, _, _, _), .handoff(let id, _), .plan(let id, _),
+         .labMaterial(let id, _), .interruptedTool(let id, _, _): id
+    case .question(let id, _, _, _, _): id.value
     }
   }
 }

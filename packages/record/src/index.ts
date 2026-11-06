@@ -12,13 +12,35 @@ import type {
   QuestionEntry,
   QuestionId,
 } from "@learning-harness/questions";
+import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
+
+export type {
+  PlanEdge,
+  PlanNode,
+  PlanToolResult,
+  PlanTree,
+  SavedPlan,
+} from "./plan.ts";
+// biome-ignore lint/performance/noBarrelFile: record is a root-only public package boundary.
+export {
+  createTree,
+  PlanTreeError,
+  parseMermaidPlan,
+  planFromMermaid,
+  savedPlans,
+} from "./plan.ts";
+export { learningPhase } from "./transcript.ts";
 
 export class RecordAccessError extends Error {
   readonly reason: "missing-lab" | "invalid-lab" | "id-reused";
 
-  constructor(reason: RecordAccessError["reason"], message: string) {
-    super(message);
+  constructor(
+    reason: RecordAccessError["reason"],
+    message: string,
+    options?: ErrorOptions
+  ) {
+    super(message, options);
     this.reason = reason;
   }
 }
@@ -124,14 +146,30 @@ export type TurnState =
       readonly outcome: "complete" | "aborted" | "failed";
     }
   | { readonly kind: "interrupted"; readonly id: TurnId };
+export type TeacherHandoff =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "pending";
+      readonly conclusionId: string;
+      readonly automatic: boolean;
+    }
+  | {
+      readonly kind: "consumed";
+      readonly conclusionId: string;
+      readonly turn: TurnId;
+    };
 export interface RecordView {
+  readonly currentPlan: SavedPlan | null;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
+  readonly kind?: "learning";
   readonly lab?: string;
   readonly mechanics: Mechanics;
   readonly phaseEvents: readonly ProbeConcluded[];
+  readonly plans: readonly SavedPlan[];
   readonly questions: readonly QuestionState[];
   readonly revision: number;
+  readonly teacherHandoff: TeacherHandoff;
   readonly title?: string;
   readonly turn: TurnState;
 }
@@ -147,8 +185,10 @@ export type DurableInput =
       readonly question: QuestionId;
       readonly answer: AnswerInput;
     }
-  | { readonly kind: "continue" };
+  | { readonly kind: "continue" }
+  | { readonly kind: "use-lab"; readonly lab: string };
 export type RecordChange =
+  | { readonly kind: "teacher-handoff"; readonly now: number }
   | {
       readonly kind: "input";
       readonly command: CommandId;
@@ -181,7 +221,10 @@ export type CommitResult =
         | "id-reused"
         | "pending-question"
         | "already-answered"
-        | "cannot-continue";
+        | "cannot-continue"
+        | "busy"
+        | "lab-already-associated"
+        | "not-learning";
     }
   | { readonly kind: "unknown-question" };
 export interface RepairReport {
@@ -225,7 +268,7 @@ export interface SavedSessionSummary {
   readonly createdAt: number;
   readonly id: SessionId;
   readonly mechanics: Mechanics;
-  readonly phase: "probe" | "plan";
+  readonly phase: "probe" | "plan" | "teach";
   readonly revision: number;
   readonly updatedAt: number;
 }
@@ -261,6 +304,10 @@ export interface RecordStore {
     readonly record: RecordHandle;
     readonly repair: RepairReport;
   } | null>;
+  /** Narrow contained spec read; does not associate a lab or modify any record. */
+  readLab: (
+    lab: string
+  ) => Promise<{ readonly id: string; readonly spec: string }>;
 }
 /** Exclusive app-store lease; validates contained paths, refuses a second backend. */
 export function openStore(labsDirectory: string): Promise<RecordStore> {

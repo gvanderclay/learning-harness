@@ -19,6 +19,16 @@ model `gpt-6-luna`, multiple-choice questions.
 just app-live --labs "$HOME/workspace/legacy-labs" --model gpt-6-luna --mechanics recall
 ```
 
+For the next approved owner-run goal-first trial, select Sol explicitly (the
+launcher default stays Luna):
+
+```sh
+just app-live --model gpt-6.1-sol --mechanics choice
+```
+
+This is a manual trial command, not part of offline checks or permission for the
+assistant to start live inference or operate the desktop.
+
 Paths containing spaces are supported. `--mechanics` accepts `choice` or
 `recall`. `LH_CREDENTIALS_FILE`, when set, is resolved by the launcher and
 passed as explicit configuration; it is not inherited by the backend. Other
@@ -40,12 +50,36 @@ The exact nonblank opening is required and capped at 4,000 characters. Merely
 browsing or typing creates nothing. Resume remains available for the remembered
 session (otherwise the most recently saved, with deterministic ties), and the
 saved-learning/legacy-probe lists preserve access to earlier records. Browsing and
-Resume never send a tutor command. Finished assessments reopen read-only;
-interrupted turns keep the existing explicit Continue control.
+Resume never send a tutor command. Legacy assessments reopen read-only;
+new learning restores its saved plan/questions and explicit Continue/Retry when
+interrupted, without sending a tutor request on open.
 
-This is goal-first increment 1 only: the tutor clarifies/probes the learner's goal
-and stops at a saved assessment. Planning, teaching and optional lab attachment
-remain the following increments; entry does not promise they already work.
+New learning uses the copied goal-first flow: clarify/probe → saved starting
+point → proposed dependency map → conversational confirmation → predictions,
+teaching and checks. The fresh teacher starts only after the prober is durably
+settled. A restart never silently consumes a pending handoff; Continue/Retry
+restores it explicitly. Confirmation is ordinary conversation, not a separate
+approval transaction. The toolbar distinguishes Probe, Plan and Teach; plan-node
+position is not a mastery score.
+
+The current map and earlier versions remain readable in the existing learning
+column. Predictions arrive open; checks wait behind **Check your understanding**.
+Question keys stay backend-private until submission, and old answers/reveals
+survive a plan rewrite.
+
+A secondary lab chooser offers **Use this lab** when there is no pending question
+or running/uncertain command. The tutor can list curated lab goals and read a
+contained spec by ID, but reading or recommending never chooses it. Explicit
+choice saves at most one lab and its exact material snapshot in the same neutral
+record; later file changes do not replace that snapshot on resume. Declining a
+lab or having no suitable one does not block conceptual learning. No arbitrary
+filesystem, shell, research or course-edit tools are available.
+
+For a lab experiment, the learner records a prediction (outcome, confidence,
+because), runs in their external terminal and pastes observations/log excerpts
+back. The app neither runs lab commands nor edits the spec. Historical spec
+predictions/results are not fresh measurements; missing evidence must be requested.
+Implementation/test status is tracked in `docs/goal-first-learning-plan.md`.
 
 The secondary **Legacy lab probes** list retains the old selected-lab path.
 Selecting one shows its Goal paragraph and fixed app-written context/assessment
@@ -55,9 +89,11 @@ input sends the neutral fixed command “Start the probe for this lab.” There 
 introduction or invented goal/assessment. Opening input is capped at 4,000
 characters; the persisted envelope also has a 32 KiB bound.
 
-The live provider and native entry's visual composition have not been exercised
-by this slice. Offline checks use fake transport and the actual faux server,
-generated client and session model. No real course or credentials are used.
+The live provider, native entry, map, collapsed checks and lab chooser require
+owner-assisted hands-on acceptance. Offline checks use fake transport and the
+actual faux server, generated client and session model. They do not establish
+visual fidelity, assessment truth or learning usefulness. No real course or
+credentials are used by these tests.
 
 ## Faux record reuse
 
@@ -71,7 +107,7 @@ LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 Use learning entry and **Send** to try a goal-first faux session, or **Legacy lab
 probes → Start a legacy lab probe → Start probe** for the previous selected-lab
 fixture. The faux response is scripted around cache misses regardless of the
-opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the lab slug from the saved snapshot, not the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question, asks a preference question, then saves the teacher handoff. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the lab slug from the saved snapshot, not the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. A neutral learning session continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle; a legacy probe stays at assessment. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
 
 ## Durable initial Start (probe plan step 5)
 

@@ -13,6 +13,22 @@ Copied under the copy rule in `docs/spec.md` §2. Paths are in [LearnHarness](ht
 - `src/agent/teacher-agent.ts`: the question-only error check when stopping a mixed batch.
 - `tests/question-core.test.ts`, `tests/question-tools.test.ts` and `tests/tool-heal.test.ts`: the planet, slope, calculus punctuation, Whitehead debris and example fixtures, adapted to this package's API.
 
+## Goal-first teacher continuation (increment 2)
+
+Teacher schema pair (`quiz` / `explain`), required `type`/`nodeId` authoring
+order, mechanical descriptions and node lookup errors copy LearnHarness
+`src/core/question-core.ts` and `src/agent/tools.ts` at
+`713377f366771e3e4730e6acd1bc290e0ebc6d6e`. The required-pair source excerpt
+is retained in `test/fixtures/learnharness-teacher-schemas.txt`.
+Legacy probe declarations/descriptions remain unchanged.
+
+`questionTools(mechanics, {nodeIds})` arms the teacher names. Omit the context
+for legacy/prober names. `questionFromCall` accepts optional fourth argument
+`{nodeIds}` so record save-time validation and correctable execution errors
+share one check. Face kinds remain `probe`/`recall`, with `face.nodeId` and
+`face.type` tags, so authoritative grading/answer/reveal machinery is unchanged.
+The record owns which map prefix supplies those node ids.
+
 ## Adaptations
 
 - Question IDs encode the assistant message and call ordinal as a JSON tuple string, and shuffles are seeded from that ID rather than the provider's call ID (`docs/decisions.md` §4).

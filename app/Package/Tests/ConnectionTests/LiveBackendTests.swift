@@ -29,7 +29,7 @@ struct LiveBackendTests {
     let pending = try await settled(backend, id)
     let card = try #require(
       pending.history.compactMap { item -> QuestionPresentation? in
-        if case .question(_, let content, nil, nil) = item { return content }
+        if case .question(_, let content, nil, nil, _) = item { return content }
         return nil
       }.first
     )
@@ -57,17 +57,23 @@ struct LiveBackendTests {
     let answered = try await settled(backend, id)
     let saved = try #require(answered.history.first { $0.id == card.id.value })
     switch saved {
-    case .question(_, _, .probe(let values, false, 70, true, _)?, .probe(_, let explanation)?):
+    case .question(
+      _,
+      _,
+      .probe(let values, false, 70, true, _, _)?,
+      .probe(_, let explanation)?,
+      _
+    ):
       #expect(values == ["many"])
       #expect(explanation.contains("PRIVATE EXPLANATION"))
-    case .question(_, _, .recall(let text, _)?, .recall(let commitment)?):
+    case .question(_, _, .recall(let text, _, _)?, .recall(let commitment)?, _):
       #expect(text.contains("independently"))
       #expect(commitment.contains("PRIVATE COMMITMENT"))
     default: Issue.record("Expected the backend's saved answer and reveal.")
     }
     let ask = try #require(
       answered.history.compactMap { item -> QuestionPresentation? in
-        if case .question(_, let content, nil, nil) = item { return content }
+        if case .question(_, let content, nil, nil, _) = item { return content }
         return nil
       }.first
     )

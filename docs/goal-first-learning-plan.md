@@ -1,6 +1,6 @@
 # Goal-first learning: one working path into a lab
 
-Status: **owner approved the bounded plan** (“I think so”, 2026-11-06). Increment 1 is implemented and verified offline; increments 2–4 are not yet implemented. Approval is for this scope, not for live requests or desktop control. Completion evidence is recorded with each increment.
+Status: **owner approved the bounded plan** (“I think so”, 2026-11-06). Increments 1–3 are implemented; increment 4's scripted evidence-transfer path is implemented, with the real owner-run experiment and usefulness verdict still pending. Final combined verification is recorded below. The owner asked the assistant to keep working until owner input is needed, balancing Claude and OpenAI delegates. Approval is for this scope, not for live requests or desktop control. Completion evidence is recorded with each increment.
 
 ## Outcome
 
@@ -91,6 +91,64 @@ Pin new copied sources to upstream `713377f366771e3e4730e6acd1bc290e0ebc6d6e` wi
 The app still has no research/PDF/demo/visual/image workers or general learner-file tools. Omit capability-specific teacher fragments `40-jobs`, `50-demos`, `55-images` from this bounded registry and adapt references to absent capabilities, including research in planning, only as required; record each proposed deviation and reason in spec §11 **when implementation is approved**, not as an unreviewed method improvement. Preserve the unchanged voice/accuracy/thinking/question/confidence/formatting doctrine. This scope deliberately does not reproduce the roadmap-repo interaction yet; that needs an approved material-access/mount boundary, not permissive host reads.
 
 **Upstream inconsistency found, not silently fixed:** `tools/plan.ts` says “5–15 nodes”/“one reasoning step per node”; `teacher/10-planning.md` says no size ceiling/coarse landmarks spanning several steps. The parser enforces neither restriction. Do not turn the stale description into an app limit or silently rewrite the copied method. Resolve/document the wording choice before copying that tool description.
+
+## Implemented offline path (2026-11-06)
+
+- New learning continues over one transcript from the saved assessment into a
+  fresh teacher, a validated map, ordinary-message confirmation and both
+  prediction/check mechanics. Legacy probes remain terminal.
+- The map and earlier versions render in the existing Mermaid reading column.
+  Node position is derived from calls, not an understanding/completion score;
+  authoritative snapshot/settled metadata also covers invalid or aborted calls.
+  Checks and teaching decisions wait behind the reading gate, with optional
+  reading thoughts separate from answer thinking. Plan confirmation stays open.
+- Curated teacher reads expose lab metadata or one contained spec, with saved
+  read/chosen material inspectable. The native chooser uses the normal exact-ID
+  acceptance lane; idle goal conversations need no extra assessment prerequisite.
+  Busy/pending-question/recovery/uncertain states still block choice.
+- Explicit choice saves one association and the exact supplied snapshot atomically.
+  Same-command replay precedes reads, even after deletion; stable creation/path,
+  map/question history and legacy namespace routing are retained.
+- Scripted fixtures reach prediction → external instructions → pasted summary →
+  missing-log request → supplied excerpt → bounded discussion → applied transfer.
+  No real experiment or provider-quality claim follows from that fixture.
+
+Independent OpenAI core/runtime and Claude native source reviews were combined
+with root testing. Corrections included late Abort persistence on both handoff
+seams, raw-call phase consistency, truthful session-map capability wording,
+Mermaid keyword-safe aliases, direct generated Swift field mapping, and a
+faux-transcript registry mismatch exposed by the actual generated-client journey.
+The original blocked Claude workers were canceled, their saved work continued in
+source-only context forks, and the parent finished and checked their remaining work;
+cancellation itself was not counted as successful delegation.
+
+**Final verification (root, 2026-11-06):** `just fmt` and the complete `just check`
+passed: 368 Node tests (zero failures), import/type/contract-drift gates, Swift
+unit and offscreen tests, SwiftFormat lint, the macOS app build, and real
+generated-client/faux-server journeys. The latter exercise both teacher mechanics
+through map/approval/predict/teach/check, plus lab read/explicit choice/replay and
+resume alongside legacy probes. Native offscreen tests are not owner-desktop
+inspection; the owner trial below is still required. No live tutor request,
+real lab command, desktop operation or course-content edit was performed.
+
+## Owner input needed after offline implementation
+
+Do not spend quota or operate the desktop to finish the checks below without
+owner approval. The assistant can finish code, faux journeys, formatting,
+contract checks, builds and reviews first.
+
+- Owner-run acceptance: open the goal-first flow with Sol selected explicitly,
+  inspect the map/check/chooser in light/dark and a narrow window, and judge whether
+  the proposed route and first teaching step are useful. Saved new-learning
+  assessments should continue explicitly rather than requiring a repeated probe;
+  legacy lab probes retain their terminal contract.
+- Before real cache-stampede work, agree its missing Who writes section. For the
+  first investigation of the existing single-flight implementation, the proposed
+  split is: learner writes the prediction and observations and runs externally;
+  tutor explains/interprets; no code changes or agent file writes in that
+  experiment. This is a proposal for owner approval, not an edit to the course.
+- The real experiment and usefulness verdict remain unverified until the owner
+  undertakes that path. Scripted evidence-transfer checks cannot establish either.
 
 ## Completion and limits
 

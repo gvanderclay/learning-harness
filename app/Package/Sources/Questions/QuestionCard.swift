@@ -5,7 +5,10 @@ import Observation
 public final class QuestionCard: Identifiable {
   public let id: CardID
   public let content: CardContent
+  public let role: CardRole
   public private(set) var result: CardResult?
+  /// Window memory only: a reopened session shows an unanswered check collapsed again.
+  public private(set) var revealed = false
   public var draft = CardDraft()
   public private(set) var submissionPending = false
   public var error: String?
@@ -13,11 +16,17 @@ public final class QuestionCard: Identifiable {
   private(set) var otherSelected = false
   static let confidenceStops = [0, 30, 50, 70, 90, 100]
 
-  public init(id: CardID, content: CardContent, restored: CardResult?) {
+  public init(id: CardID, content: CardContent, restored: CardResult?, role: CardRole = .none) {
     self.id = id
     self.content = content
+    self.role = role
     self.result = restored
   }
+
+  /// An unanswered check starts collapsed so the learner can finish reading first.
+  public var needsReveal: Bool { role == .check && result == nil && !revealed }
+
+  public func reveal() { revealed = true }
 
   public var canSubmit: Bool {
     guard result == nil, !submissionPending else { return false }

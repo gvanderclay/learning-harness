@@ -4,6 +4,7 @@ import {
   type CommandReceipt,
   RecordFileError,
   type SessionId,
+  type TeacherHandoff,
   type TranscriptEntry,
   type TurnState,
 } from "./index.ts";
@@ -29,8 +30,13 @@ export interface SessionFileV1 extends SessionFileFields {
   readonly version: 1;
 }
 export interface LearningSessionFile extends SessionFileFields {
+  readonly association?: {
+    readonly lab: string;
+    readonly spec: string;
+    readonly materialEntryId: string;
+  };
   readonly kind: "learning";
-  readonly lab?: never;
+  readonly teacherHandoff?: TeacherHandoff;
   readonly version: 2;
 }
 export type SessionFile = SessionFileV1 | LearningSessionFile;

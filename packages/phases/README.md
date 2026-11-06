@@ -69,6 +69,34 @@ and stored user-role marker. It does not prove parity with LearnHarness's
 real teacher prompt, tools, or behavior. No production teacher turn runs.
 These adaptations and their reasons are recorded in `docs/spec.md` §11.
 
+## Goal-first learning (increments 2–3)
+
+New learning records (`view.kind === "learning"`) continue past the probe:
+
+- `phase` folds the record's `learningPhase` (LearnHarness `phaseAt3Lh`,
+  713377f): probe, then plan after the saved conclusion, then teach at the
+  first nodeId-tagged quiz/explain call of any outcome. Legacy records stop at
+  plan.
+- `loadTeacherPrompt` and `teacherTurn` copy `createTeacherTools`: the
+  mechanic's `quiz`/`explain` with required `type` and `nodeId`,
+  `ask_user_question` and `plan_init`. The session appends the bounded
+  `lab_list`/`lab_read` course tools. Upstream's filesystem, image and job
+  tools are omitted.
+- `plan_init` (`src/plan.ts`) uses the record's copied parser
+  (`planFromMermaid`) and upstream's result convention: success details carry
+  the tree, content the node ids and reminder; a refusal is a JSON
+  `{ok:false,error}` result the model retries on. Its description drops
+  upstream's "5–15 nodes … one reasoning step per node, compress": the copied
+  `10-planning.md` says there is no size ceiling and a node may take several
+  steps (teaching-methodology §7b), and upstream's parser enforces neither.
+- A question's `nodeId` is validated against the map saved before its own
+  assistant message (`planBefore`), so a later rewrite never invalidates
+  history. Upstream validates at execution against the live tree, so a
+  `[plan_init, quiz]` batch whose quiz needs the new map is accepted there and
+  gets a correctable error here.
+- `canonicalMermaid` renders the validated tree with positional aliases
+  (`n0`, `n1`, …), because valid slugs such as `end` are Mermaid keywords.
+
 ## Tests
 
 Run `mise exec -- node --test "packages/phases/test/*.test.ts"`.

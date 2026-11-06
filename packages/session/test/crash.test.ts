@@ -24,7 +24,7 @@ import {
 
 interface Expected {
   readonly pending: number;
-  readonly phase: "probe" | "plan";
+  readonly phase: "probe" | "plan" | "teach";
   readonly recovery: "none" | "continue-required";
 }
 

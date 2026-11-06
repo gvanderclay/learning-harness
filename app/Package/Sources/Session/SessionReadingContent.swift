@@ -1,3 +1,5 @@
+import Connection
+import Foundation
 import Questions
 
 /// A snapshot of presentation, not a second owner of cards or command state.
@@ -6,9 +8,13 @@ struct SessionReadingContent {
   let sections: [LessonSection]
   let pending: QuestionCard?
 
-  init(entries: [SessionModel.Entry], progress: String) {
+  init(
+    entries: [SessionModel.Entry], progress: String, position: LearningPosition = .none,
+    expandedDisclosures: Set<String> = []
+  ) {
     var sections: [LessonSection] = []
     var pending: QuestionCard?
+    let latestMap = entries.last { if case .plan = $0.content { true } else { false } }?.id
     for entry in entries {
       switch entry.content {
       case .text(let author, let markdown, let failed):
@@ -29,6 +35,13 @@ struct SessionReadingContent {
         }
         if let summary = assessment.summary { blocks.append(.init(.markdown, summary)) }
         sections.append(.init(id: entry.id, blocks: blocks))
+      case .plan(let map):
+        sections.append(Self.mapSection(
+          id: entry.id, map: map, latest: entry.id == latestMap, position: position,
+          expanded: expandedDisclosures.contains(entry.id)))
+      case .labMaterial(let material):
+        sections.append(Self.materialSection(
+          id: entry.id, material, expanded: expandedDisclosures.contains(entry.id)))
       case .interruptedTool(let text):
         sections.append(.init(id: entry.id, blocks: [.init(.label, text)]))
       }
@@ -38,6 +51,47 @@ struct SessionReadingContent {
       LessonSection(id: "saved:" + $0.id, blocks: $0.blocks, expanded: $0.expanded)
     } + (progress.isEmpty ? [] : [.init(id: "progress", blocks: [.init(.markdown, progress)])])
     self.pending = pending
+  }
+
+  /// The latest map is always readable and shows where the conversation sits on it.
+  /// Earlier versions stay in history behind a disclosure. Position is only where the
+  /// tagged questions are, never a measure of what was learned.
+  private static func mapSection(
+    id: String, map: LearningMap, latest: Bool, position: LearningPosition, expanded: Bool
+  ) -> LessonSection {
+    if latest {
+      var blocks = [
+        LessonBlock(.heading, "Learning map"),
+        .init(.markdown, LearningMapDiagram.fenced(map, current: position.current)),
+      ]
+      if let current = position.current,
+         let title = map.nodes.first(where: { $0.id == current })?.title {
+        blocks.append(.init(.label, "You are here: \(title)"))
+      }
+      return LessonSection(id: id, blocks: blocks)
+    }
+    return LessonSection(id: id, blocks: [
+      .init(.label, "Earlier map"),
+      .init(.disclosure, "Show earlier map", children: [
+        .init(.markdown, LearningMapDiagram.fenced(map))
+      ]),
+    ], expanded: expanded)
+  }
+
+  /// What the tutor was actually given, inspectable behind a disclosure. A spec that was only
+  /// read is reference material: it is not a lab choice and says so.
+  private static func materialSection(
+    id: String, _ material: LabMaterial, expanded: Bool
+  ) -> LessonSection {
+    let chosen = material.source == .chosen
+    return LessonSection(id: id, blocks: [
+      .init(.label, chosen
+        ? "You chose the lab: \(material.lab)"
+        :
+        "The tutor read the \(material.lab) lab spec for reference. This does not choose the lab."),
+      .init(.disclosure, chosen ? "Show what the tutor was given" : "Show the spec the tutor read",
+            children: [.init(.markdown, material.text)]),
+    ], expanded: expanded)
   }
 
   static func setDisclosure(_ id: String, expanded: Bool, entries: [SessionModel.Entry]) {

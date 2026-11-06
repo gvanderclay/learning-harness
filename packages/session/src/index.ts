@@ -13,11 +13,14 @@ import type { ModelRuntime } from "@learning-harness/models";
 import {
   loadLearningProbePrompt,
   loadProbePrompt,
-  type ProbeTurn,
+  loadTeacherPrompt,
+  nodeIdsBefore,
+  type PhaseTurn,
   phase,
   probeTurn,
   type TeacherHandoff,
   teacherHandoff,
+  teacherTurn,
 } from "@learning-harness/phases";
 import { isQuestionTool, type Mechanics } from "@learning-harness/questions";
 import {
@@ -34,6 +37,7 @@ import {
   type SessionId,
   type TurnId,
 } from "@learning-harness/record";
+import { type CourseReader, courseTools } from "./course.ts";
 import { canContinue, decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
@@ -87,7 +91,9 @@ export type CommandOutcome =
         | "unknown-question"
         | "cannot-continue"
         | "id-reused"
-        | "teacher-boundary";
+        | "teacher-boundary"
+        | "lab-already-associated"
+        | "not-learning";
     };
 export interface SessionView {
   readonly record: RecordView;
@@ -96,7 +102,16 @@ export interface SessionView {
     | {
         readonly kind: "continue-required" | "reply-failed" | "reply-aborted";
         readonly turn: TurnId;
-      };
+      }
+    | { readonly kind: "teacher-pending"; readonly conclusionId: string };
+}
+
+/** Prompts a session composes from. A legacy selected-lab probe has no teacher; a teacher reads
+ * the course only through the bounded reader. */
+export interface SessionPrompts {
+  readonly course?: CourseReader;
+  readonly probe: string;
+  readonly teacher?: string;
 }
 export interface SessionFeed {
   close: () => void;
@@ -116,6 +131,8 @@ const QUESTION_AFTER_CONCLUSION =
 type Outcome = Extract<RecordChange, { kind: "settle" }>["outcome"];
 
 interface Run {
+  /** Which agent this run built; set when the run starts. */
+  agent: PhaseTurn["kind"] | undefined;
   failure: { readonly error: unknown } | undefined;
   outcome: Outcome;
   readonly savedIds: WeakMap<AgentMessage, string>;
@@ -183,7 +200,8 @@ function nextId(run: Run): string {
 }
 
 function settledEvents(view: RecordView): StreamEvent[] {
-  const handoff = teacherHandoff(view);
+  // teacher_ready is the legacy tracer's terminal signal; new learning continues instead.
+  const handoff = view.kind === "learning" ? null : teacherHandoff(view);
   return [
     ...view.questions.flatMap((state): StreamEvent[] =>
       state.kind === "pending"
@@ -202,12 +220,18 @@ function settledEvents(view: RecordView): StreamEvent[] {
   ];
 }
 
+function executingNodeIds(view: RecordView): readonly string[] {
+  const batch = view.entries.findLast((entry) => entry.kind === "assistant");
+  return batch ? nodeIdsBefore(view, batch.id) : [];
+}
+
 /** Only runtime writer. Public callers never operate RecordHandle or Agent. */
 export class Session {
   readonly id: SessionId;
   readonly #record: RecordHandle;
-  readonly #prompt: string;
+  readonly #prompts: SessionPrompts;
   readonly #models: ModelRuntime;
+  readonly #shutdown: AbortSignal;
   readonly #onClosed: (session: Session) => void;
   readonly #lane = new Lane();
   readonly #subscribers = new Set<Subscriber>();
@@ -216,14 +240,15 @@ export class Session {
 
   constructor(input: {
     readonly record: RecordHandle;
-    readonly prompt: string;
+    readonly prompts: SessionPrompts;
     readonly models: ModelRuntime;
     readonly onClosed: (session: Session) => void;
     readonly shutdown: AbortSignal;
   }) {
     this.#record = input.record;
-    this.#prompt = input.prompt;
+    this.#prompts = input.prompts;
     this.#models = input.models;
+    this.#shutdown = input.shutdown;
     this.#onClosed = input.onClosed;
     this.id = input.record.view().id;
     for (const item of history(input.record.view())) {
@@ -255,6 +280,12 @@ export class Session {
         kind:
           record.turn.outcome === "failed" ? "reply-failed" : "reply-aborted",
         turn: record.turn.id,
+      };
+    }
+    if (record.teacherHandoff.kind === "pending") {
+      return {
+        conclusionId: record.teacherHandoff.conclusionId,
+        kind: "teacher-pending",
       };
     }
     return { kind: "none" };
@@ -450,6 +481,7 @@ export class Session {
 
   #start(turn: TurnId): void {
     const run: Run = {
+      agent: undefined,
       failure: undefined,
       outcome: "complete",
       savedIds: new WeakMap(),
@@ -463,12 +495,30 @@ export class Session {
     this.#activity = { done, kind: "running", run };
   }
 
-  async #run(run: Run): Promise<void> {
-    const plan = probeTurn(
-      this.#prompt,
-      this.#record.view().mechanics,
-      (rawToolCallId) => readGate(this.#record.view(), rawToolCallId)
+  /** A fresh agent per turn from the saved record: the prober until the saved conclusion, then
+   * for new learning a teacher with its own prompt and registry over the same transcript. */
+  #turnPlan(): PhaseTurn {
+    const view = this.#record.view();
+    const { course, teacher } = this.#prompts;
+    if (phase(view).kind !== "probe" && view.kind === "learning" && teacher) {
+      const turn = teacherTurn(teacher, view.mechanics, () =>
+        executingNodeIds(this.#record.view())
+      );
+      return course
+        ? { ...turn, tools: [...turn.tools, ...courseTools(course)] }
+        : turn;
+    }
+    return probeTurn(
+      this.#prompts.probe,
+      view.mechanics,
+      (rawToolCallId) => readGate(this.#record.view(), rawToolCallId),
+      view.kind === "learning" ? "teacher" : "assessment-only"
     );
+  }
+
+  async #run(run: Run): Promise<void> {
+    const plan = this.#turnPlan();
+    run.agent = plan.kind;
     const agent = this.#buildAgent(run, plan);
     run.stop.signal.addEventListener("abort", () => agent.abort(), {
       once: true,
@@ -484,7 +534,7 @@ export class Session {
     await this.#settle(run);
   }
 
-  #buildAgent(run: Run, plan: ProbeTurn): Agent {
+  #buildAgent(run: Run, plan: PhaseTurn): Agent {
     return new Agent({
       beforeToolCall: (context) =>
         Promise.resolve(this.#refuseQuestion(run, context)),
@@ -516,7 +566,9 @@ export class Session {
       return;
     }
     const view = this.#record.view();
-    if (phase(view).kind === "plan") {
+    // The running prober asks nothing after its own conclusion; only a fresh teacher run asks
+    // again, against its own registry.
+    if (phase(view).kind !== "probe" && run.agent !== "teacher") {
       return {
         block: true,
         reason: QUESTION_AFTER_CONCLUSION,
@@ -614,19 +666,96 @@ export class Session {
     this.#publishHistory();
   }
 
+  /**
+   * The automatic probe-to-teacher handoff: only here, right after the concluding run settled
+   * complete, inside the same live run, so it can neither repeat nor happen on reopen. The
+   * record consumes its automatic intent atomically; a stop before this point leaves
+   * teacher-pending for an explicit Continue.
+   */
+  async #handOff(run: Run): Promise<boolean> {
+    const settled = this.#record.view();
+    if (
+      run.failure ||
+      outcomeAfter(run) !== "complete" ||
+      this.#shutdown.aborted ||
+      settled.teacherHandoff.kind !== "pending" ||
+      !settled.teacherHandoff.automatic
+    ) {
+      return false;
+    }
+    let result: CommitResult;
+    try {
+      result = await this.#commit({ kind: "teacher-handoff", now: Date.now() });
+    } catch (error) {
+      this.#close(error);
+      return true;
+    }
+    let turn: TurnId | null = null;
+    if (result.kind === "accepted") {
+      turn = result.startTurn;
+    } else if (
+      result.kind === "committed" &&
+      result.view.turn.kind === "unfinished"
+    ) {
+      turn = result.view.turn.id;
+    }
+    if (!turn) {
+      return false;
+    }
+    if (run.stop.signal.aborted || this.#shutdown.aborted || this.#isClosed()) {
+      // A stop arrived while the handoff was being saved. Settle the consumed ticket without a
+      // request, so reopening offers Continue instead of a turn that silently never ran.
+      try {
+        await this.#commit({
+          kind: "settle",
+          now: Date.now(),
+          outcome: "aborted",
+          turn,
+        });
+      } catch (error) {
+        this.#close(error);
+        return true;
+      }
+      return this.#isClosed();
+    }
+    this.#publishHistory();
+    this.#start(turn);
+    return true;
+  }
+
+  /** Read through a method: awaits in between can close the session, which narrowing ignores. */
+  #isClosed(): boolean {
+    return this.#activity.kind === "closed";
+  }
+
   async #settle(run: Run): Promise<void> {
-    if (this.#activity.kind === "closed") {
+    if (this.#isClosed()) {
       return;
     }
+    const outcome = outcomeAfter(run);
     try {
       await this.#commit({
         kind: "settle",
         now: Date.now(),
-        outcome: outcomeAfter(run),
+        outcome,
         turn: run.turn,
       });
+      // An abort that arrived while the complete settlement was saving amends it, so the
+      // record (and its automatic handoff intent) matches what the learner asked for.
+      if (outcome === "complete" && outcomeAfter(run) !== "complete") {
+        await this.#commit({
+          kind: "settle",
+          now: Date.now(),
+          outcome: outcomeAfter(run),
+          turn: run.turn,
+        });
+      }
     } catch (error) {
       this.#close(error);
+      return;
+    }
+    // Either await may have let shutdown close the session; closed must stay closed.
+    if ((await this.#handOff(run)) || this.#isClosed()) {
       return;
     }
     this.#activity = { kind: "idle" };
@@ -653,6 +782,8 @@ export class Sessions {
   readonly #labsDirectory: string;
   readonly #prompt: string;
   readonly #learningPrompt: string;
+  readonly #teacherPrompt: string;
+  readonly #course: CourseReader;
   readonly #models: ModelRuntime;
   readonly #live = new Map<SessionId, Session>();
   readonly #adopted = new Set<Session>();
@@ -665,6 +796,7 @@ export class Sessions {
     readonly labsDirectory: string;
     readonly prompt: string;
     readonly learningPrompt: string;
+    readonly teacherPrompt: string;
     readonly models: ModelRuntime;
   }) {
     this.#store = input.store;
@@ -672,7 +804,14 @@ export class Sessions {
     this.#labsDirectory = input.labsDirectory;
     this.#prompt = input.prompt;
     this.#learningPrompt = input.learningPrompt;
+    this.#teacherPrompt = input.teacherPrompt;
     this.#models = input.models;
+    const { store } = input;
+    this.#course = {
+      list: async () =>
+        (await store.list()).map(({ id, spec }) => ({ id, spec })),
+      readLab: (lab) => store.readLab(lab),
+    };
   }
 
   static async start(options: {
@@ -680,9 +819,10 @@ export class Sessions {
     readonly promptsDirectory: string;
     readonly models: ModelRuntime;
   }): Promise<Sessions> {
-    const [prompt, learningPrompt] = await Promise.all([
+    const [prompt, learningPrompt, teacherPrompt] = await Promise.all([
       loadProbePrompt(options.promptsDirectory),
       loadLearningProbePrompt(options.promptsDirectory),
+      loadTeacherPrompt(options.promptsDirectory),
     ]);
     const storeId = createHash("sha256")
       .update(await realpath(options.labsDirectory))
@@ -695,6 +835,7 @@ export class Sessions {
       prompt,
       store,
       storeId,
+      teacherPrompt,
     });
   }
 
@@ -805,8 +946,14 @@ export class Sessions {
           this.#live.delete(id);
         }
       },
-      prompt:
-        record.view().lab === undefined ? this.#learningPrompt : this.#prompt,
+      prompts:
+        record.view().kind === "learning"
+          ? {
+              course: this.#course,
+              probe: this.#learningPrompt,
+              teacher: this.#teacherPrompt,
+            }
+          : { probe: this.#prompt },
       record,
       shutdown: this.#shutdown.signal,
     });

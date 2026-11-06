@@ -32,7 +32,7 @@ struct SessionWindow: View {
           .padding()
       }
       if let model, showingDevelopmentSession || entry?.showingSession == true {
-        SessionView(model: model)
+        SessionView(model: model, labs: entry?.catalog?.labs ?? [])
       } else if let entry {
         LabEntryView(model: entry).disabled(createRequest != nil)
       } else {

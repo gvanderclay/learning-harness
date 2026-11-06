@@ -17,6 +17,9 @@ importers:
       '@learning-harness/models':
         specifier: workspace:*
         version: link:packages/models
+      '@learning-harness/phases':
+        specifier: workspace:*
+        version: link:packages/phases
       '@learning-harness/server':
         specifier: workspace:*
         version: link:packages/server

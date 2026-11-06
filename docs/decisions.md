@@ -243,5 +243,68 @@ symlinks, discovery without repair, and crash/replay. Native tests cover both-ki
 resume, exact pending v1/v2 intent recovery, character bounds and cancelled/late
 acceptance. Read-only review found no additional P0/P1/P2 finding. No native
 rendered inspection, GUI control or real-provider goal-first request was run;
-offline tests/builds are not hands-on acceptance. Teaching and association remain
-unimplemented.
+offline tests/builds are not hands-on acceptance. At the close of increment 1,
+teaching and association remained unimplemented; §12 records the continuation.
+
+## 12. Goal-first teacher and optional lab continuation (2026-11-06)
+
+**Authorization.** After increment 1 the owner asked the assistant to keep working
+until owner input is needed, balancing Claude and OpenAI delegates. Continue the
+already-approved increments 2–4, not a new architecture/design investigation.
+Live provider use, desktop control and course-content edits still require owner
+input. The real cache-stampede trial also waits for agreement on its missing
+Who writes section; the assistant must not fill it unilaterally.
+
+**Teacher contract.** Two agents, one transcript. A successful durable probe
+conclusion followed by prober settlement creates the teacher handoff. Save its
+pending/consumed state before a fresh teacher run so a restart cannot auto-launch
+it twice. Only the ongoing successful flow consumes an automatic handoff;
+open/watch never infers. Interruption, Abort and provider failure restore explicit
+Continue/Retry. Legacy v1 probes keep their original prompts and terminal ending.
+
+The teacher owns both planning and teaching. Copy the five core teacher fragments
+from LearnHarness `713377f366771e3e4730e6acd1bc290e0ebc6d6e`, retaining provenance.
+Confirmation is conversational doctrine, not a transaction or mandatory
+assessment-review pause. Display teaching at the first tagged teacher question.
+Maps are validated session-local DAGs; `plan_init` rewrites the whole map without
+rewriting old questions or awarding mastery. Node tags mean position only.
+
+**Native boundary.** Reuse the central reading column and bundled Mermaid;
+preserve historical map versions and expose the latest map/position. Predictions
+open immediately; checks follow reading behind Check your understanding.
+Continue using authoritative backend grading and native submission/recovery.
+No renderer replacement, sidebar, floating graph window or broader visual polish.
+
+**Lab boundary.** Curated lab list/spec reads have no arbitrary path or execution
+capability. Reading/recommending a lab never associates it. The secondary native
+Use this lab action is a receipt-protected command, permitted only with no running
+turn or unresolved question. It atomically saves one lab association and exact
+material in the existing neutral record. Accepted replay precedes spec reads,
+even after that spec changes/disappears; IDs/path/history do not move, second-lab
+switching is refused, and no fit/decline leaves conceptual learning available.
+
+External tasks are explained before documentation. Predictions record outcome,
+confidence and because before the run; the learner uses their terminal/editor and
+returns with evidence. Historical spec predictions/results are not fresh observed
+performance. A latency summary cannot establish database-fetch coalescing:
+missing logs must be requested, not invented. A deterministic faux fixture checks
+this evidence-transfer path only; the owner judges usefulness in a real trial.
+
+**Copy deviations.** Recorded in spec §11: omit unavailable workers/capability
+fragments and research dispatch; correct the stale plan-tool size/step description
+to match the unchanged planning doctrine; validate teacher tags against the
+saved pre-message map because our card entry is committed before tool execution.
+Same-batch map creation plus a question about a new node returns a correctable
+error rather than creating a card without a saved map. No bracketing, confidence,
+grading or speculative assessment-grounding prompt patch is introduced.
+
+**Verification.** Offline evidence is recorded in `goal-first-learning-plan.md`.
+The generated-client/faux-server journeys cover both mechanics through planning,
+prediction, teaching and check, plus explicit lab reads/choice/replay and resume.
+Root-run tests cover Abort on both handoff save seams, crash/recovery, rewritten
+maps, unsafe specs, no-fit/decline and pasted evidence with a missing-log request.
+Builds/tests are not visual inspection, real-provider acceptance or a learning
+quality verdict. No real experiment, desktop control or course-content edit was
+performed. The original Claude workers' shell approval waits were canceled;
+source-only context forks and root execution completed their remaining work,
+rather than treating canceled delegations as successful results.

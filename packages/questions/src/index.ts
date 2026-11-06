@@ -9,7 +9,9 @@ import { Value } from "typebox/value";
 import {
   askInputSchema,
   explainInputBase,
+  explainInputObject,
   quizInputBase,
+  quizInputObject,
 } from "./authoring.ts";
 import { descriptions } from "./descriptions.ts";
 import {
@@ -20,7 +22,16 @@ import {
 import { shuffleOptions } from "./shuffle.ts";
 
 export type Mechanics = "choice" | "recall";
-export type QuestionToolName = "probe" | "recall" | "ask_user_question";
+export type QuestionToolName =
+  | "probe"
+  | "recall"
+  | "quiz"
+  | "explain"
+  | "ask_user_question";
+export interface TeachingTag {
+  readonly nodeId: string;
+  readonly type: "predict" | "check";
+}
 export type QuestionId = string & { readonly questionId: unique symbol };
 export interface CallRef {
   readonly assistantId: string;
@@ -35,26 +46,28 @@ export interface AskOption extends GradedOption {
   readonly description?: string;
 }
 
-export type QuestionFace =
-  | {
-      readonly kind: "probe";
-      readonly text: string;
-      readonly details?: string;
-      readonly options: readonly GradedOption[];
-      readonly multiSelect: boolean;
-    }
-  | {
-      readonly kind: "recall";
-      readonly text: string;
-      readonly details?: string;
-    }
-  | {
-      readonly kind: "ask";
-      readonly text: string;
-      readonly details?: string;
-      readonly options: readonly AskOption[];
-      readonly multiSelect: boolean;
-    };
+export type QuestionFace = Partial<TeachingTag> &
+  (
+    | {
+        readonly kind: "probe";
+        readonly text: string;
+        readonly details?: string;
+        readonly options: readonly GradedOption[];
+        readonly multiSelect: boolean;
+      }
+    | {
+        readonly kind: "recall";
+        readonly text: string;
+        readonly details?: string;
+      }
+    | {
+        readonly kind: "ask";
+        readonly text: string;
+        readonly details?: string;
+        readonly options: readonly AskOption[];
+        readonly multiSelect: boolean;
+      }
+  );
 
 export type AnswerKey =
   | {
@@ -133,7 +146,9 @@ export type Reveal =
 
 const schemas = {
   ask_user_question: askInputSchema,
+  explain: explainInputObject,
   probe: quizInputBase,
+  quiz: quizInputObject,
   recall: explainInputBase,
 };
 
@@ -207,11 +222,24 @@ function questionId(source: CallRef): QuestionId {
 export function questionFromCall(
   call: ToolCall,
   source: CallRef,
-  askedAt: number
+  askedAt: number,
+  context?: { readonly nodeIds: readonly string[] }
 ):
   | { readonly kind: "valid"; readonly entry: QuestionEntry }
   | { readonly kind: "invalid"; readonly problems: readonly string[] } {
-  return fromArguments(call.name, call.arguments, source, askedAt);
+  const built = fromArguments(call.name, call.arguments, source, askedAt);
+  if (
+    built.kind === "valid" &&
+    (call.name === "quiz" || call.name === "explain") &&
+    context &&
+    !context.nodeIds.includes(built.entry.face.nodeId ?? "")
+  ) {
+    return {
+      kind: "invalid",
+      problems: [nodeIdProblem(built.entry.face.nodeId ?? "", context.nodeIds)],
+    };
+  }
+  return built;
 }
 
 function probeInputProblems(
@@ -268,8 +296,26 @@ function fromArguments(
     };
   }
   const args = prepare(name, rawArguments);
+  if (!Value.Check(schemas[name], args)) {
+    return {
+      kind: "invalid",
+      problems: Value.Errors(schemas[name], args).map((error) => error.message),
+    };
+  }
+  const tag =
+    (name === "quiz" || name === "explain") &&
+    Value.Check(
+      quizInputObject.properties.nodeId,
+      Reflect.get(args as object, "nodeId")
+    )
+      ? {
+          nodeId: Reflect.get(args as object, "nodeId") as string,
+          type: Reflect.get(args as object, "type") as TeachingTag["type"],
+        }
+      : {};
   const base = { askedAt, id: questionId(source), source: { ...source } };
   switch (name) {
+    case "quiz":
     case "probe": {
       if (!Value.Check(quizInputBase, args)) {
         return {
@@ -295,6 +341,7 @@ function fromArguments(
           ...base,
           face: {
             kind: "probe",
+            ...tag,
             ...faceText(args),
             multiSelect: args.multiSelect === true,
             options: shuffleOptions(options, base.id),
@@ -304,6 +351,7 @@ function fromArguments(
         kind: "valid",
       };
     }
+    case "explain":
     case "recall": {
       if (!Value.Check(explainInputBase, args)) {
         return {
@@ -326,6 +374,7 @@ function fromArguments(
           ...base,
           face: {
             kind: "recall",
+            ...tag,
             ...faceText(args),
           },
           key: { committedAnswer: args.correctAnswer, kind: "recall" },
@@ -477,6 +526,19 @@ export function compactForModel(learnerAnswer: LearnerAnswer): string {
   return JSON.stringify(out);
 }
 
+/** From LearnHarness tools.ts nodeIdProblem at 713377f; lookup injected to avoid a record dependency. */
+export function nodeIdProblem(
+  nodeId: string,
+  known: readonly string[]
+): string {
+  return (
+    `nodeId "${nodeId}" matches no node in this session's plan map. ` +
+    (known.length > 0
+      ? `Copy one of your plan_init slugs exactly (${known.slice(0, 5).join(", ")}${known.length > 5 ? ", …" : ""}).`
+      : "No plan map exists yet — call plan_init before posing quizzes.")
+  );
+}
+
 export interface QuestionPlaceholder {
   readonly kind: "question-placeholder";
 }
@@ -495,10 +557,14 @@ export function placeholder(): AgentToolResult<QuestionPlaceholder> {
 }
 
 export function questionTools(
-  mechanics: Mechanics
+  mechanics: Mechanics,
+  teacher?: { readonly nodeIds: () => readonly string[] }
 ): readonly AgentTool<TSchema, QuestionPlaceholder>[] {
+  const graded = teacher
+    ? ({ choice: "quiz", recall: "explain" } as const)
+    : ({ choice: "probe", recall: "recall" } as const);
   const names: readonly QuestionToolName[] = [
-    mechanics === "choice" ? "probe" : "recall",
+    graded[mechanics],
     "ask_user_question",
   ];
   return names.map((name) => ({
@@ -510,11 +576,19 @@ export function questionTools(
         { assistantId: toolCallId, ordinal: 0 },
         0
       );
-      if (result.kind === "invalid") {
+      const problems = result.kind === "invalid" ? [...result.problems] : [];
+      if (result.kind === "valid" && (name === "quiz" || name === "explain")) {
+        const { nodeId } = result.entry.face;
+        const known = teacher?.nodeIds() ?? [];
+        if (!(nodeId && known.includes(nodeId))) {
+          problems.push(nodeIdProblem(nodeId ?? "", known));
+        }
+      }
+      if (problems.length > 0) {
         return Promise.resolve({
           content: [
             {
-              text: `Invalid tool input for tool "${name}":\n${result.problems.map((problem) => `- ${problem}`).join("\n")}`,
+              text: `Invalid tool input for tool "${name}":\n${problems.map((problem) => `- ${problem}`).join("\n")}`,
               type: "text",
             },
           ],

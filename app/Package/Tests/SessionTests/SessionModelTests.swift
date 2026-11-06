@@ -62,12 +62,13 @@ private actor TestBackend {
         history.append(.text(id: id.value.uuidString, author: .learner, text: text, failed: false))
       case .answer(let q, _):
         history = history.map {
-          if case .question(let existing, let content, _, _) = $0, existing == q {
+          if case .question(let existing, let content, _, _, _) = $0, existing == q {
             return .question(id: q, content: content, answer: .skipped, reveal: nil)
           }
           return $0
         }
       case .continueInterrupted: continuation = nil
+      case .useLab: break
       }
       for sink in feeds.values {
         for item in history { sink.yield(.saved(revision: revision, item: item)) }

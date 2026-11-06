@@ -10,14 +10,17 @@ struct SessionReadingView: View {
   @State private var trace = ReadingScrollTrace()
 
   var body: some View {
-    let reading = SessionReadingContent(entries: model.entries, progress: model.progress)
+    let reading = SessionReadingContent(
+      entries: model.entries, progress: model.progress, position: model.learningPosition,
+      expandedDisclosures: model.expandedDisclosures
+    )
     ScrollView {
       VStack(alignment: .leading, spacing: 28) {
         ConversationDocument(sections: reading.sections, layoutChanged: { layout in
           traceState("document height=\(layout.height) anchors=\(layout.anchors.count)")
           apply(scroll.documentChanged(layout))
         }) { id, expanded in
-          SessionReadingContent.setDisclosure(id, expanded: expanded, entries: model.entries)
+          model.setDisclosure(id, expanded: expanded)
         }
         if let card = reading.pending {
           let session = model.sessionID

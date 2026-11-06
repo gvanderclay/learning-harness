@@ -17,6 +17,7 @@ import type {
   TranscriptEntry,
   TurnId,
 } from "./index.ts";
+import { savedPlans } from "./plan.ts";
 import { answerDetailsSchema, probeSuccessSchema } from "./schema.ts";
 import {
   HANDOFF_TEXT,
@@ -39,6 +40,7 @@ export interface Call {
 
 export interface Batch {
   readonly afterConclusion: boolean;
+  readonly afterHandoff: boolean;
   readonly assistant: AssistantEntry;
   readonly calls: readonly Call[];
   readonly end: number;
@@ -64,8 +66,10 @@ export function sameRef(left: CallRef, right: CallRef): boolean {
 export function batches(entries: readonly TranscriptEntry[]): Batch[] {
   const found: Batch[] = [];
   let afterConclusion = false;
+  let afterHandoff = false;
   for (const [index, entry] of entries.entries()) {
     afterConclusion ||= conclusionIn(entry) !== undefined;
+    afterHandoff ||= entry.kind === "probe-handoff";
     if (entry.kind !== "assistant" || !runsTools(entry.message)) {
       continue;
     }
@@ -81,7 +85,7 @@ export function batches(entries: readonly TranscriptEntry[]): Batch[] {
       ref: { assistantId: entry.id, ordinal },
       result: results.find((result) => result.source.ordinal === ordinal),
     }));
-    found.push({ afterConclusion, assistant: entry, calls, end });
+    found.push({ afterConclusion, afterHandoff, assistant: entry, calls, end });
   }
   return found;
 }
@@ -92,16 +96,31 @@ export function questionsIn(input: {
   readonly before: readonly TranscriptEntry[];
   readonly mechanics: Mechanics;
   readonly message: AssistantMessage;
+  readonly learning?: boolean;
 }): QuestionEntry[] {
   if (
     !runsTools(input.message) ||
     input.message.stopReason === "length" ||
-    conclusions(input.before).length > 0
+    (conclusions(input.before).length > 0 && !input.learning)
   ) {
     return [];
   }
+  const teaching =
+    input.learning &&
+    input.before.some((entry) => entry.kind === "probe-handoff");
+  // The running prober cannot pose after its own conclusion, even in a learning record.
+  if (conclusions(input.before).length > 0 && !teaching) {
+    return [];
+  }
+  const nodeIds =
+    savedPlans(input.before)
+      .at(-1)
+      ?.tree.nodes.map((node) => node.id) ?? [];
   const offered = new Set(
-    questionTools(input.mechanics).map((tool) => tool.name)
+    questionTools(
+      input.mechanics,
+      teaching ? { nodeIds: () => nodeIds } : undefined
+    ).map((tool) => tool.name)
   );
   return toolCalls(input.message).flatMap((call, ordinal) => {
     if (!offered.has(call.name)) {
@@ -110,9 +129,13 @@ export function questionsIn(input: {
     const built = questionFromCall(
       call,
       { assistantId: input.assistantId, ordinal },
-      input.askedAt
+      input.askedAt,
+      { nodeIds }
     );
-    return built.kind === "valid" ? [built.entry] : [];
+    return built.kind === "valid" &&
+      (!built.entry.face.nodeId || nodeIds.includes(built.entry.face.nodeId))
+      ? [built.entry]
+      : [];
   });
 }
 
@@ -319,18 +342,58 @@ export function closeDangling(
 export function keepFinalQuestions(
   call: Call,
   batch: Batch,
-  finalBatch: boolean
+  finalBatch: boolean,
+  learning = false
 ): boolean {
-  return finalBatch && !batch.afterConclusion && call.question !== undefined;
+  return (
+    finalBatch &&
+    (!batch.afterConclusion || (learning && batch.afterHandoff)) &&
+    call.question !== undefined
+  );
+}
+
+/** LearnHarness src/core/phases.ts phaseAt3Lh at 713377f: raw tagged CALLS,
+ * including failed/retried calls, mark teaching after the durable conclusion. */
+export function learningPhase(
+  entries: readonly TranscriptEntry[]
+): "probe" | "plan" | "teach" {
+  let phase: "probe" | "plan" | "teach" = "probe";
+  for (const entry of entries) {
+    if (phase === "probe" && conclusionIn(entry)) {
+      phase = "plan";
+    } else if (
+      phase === "plan" &&
+      entry.kind === "assistant" &&
+      toolCalls(entry.message).some(
+        (call) =>
+          (call.name === "quiz" || call.name === "explain") &&
+          typeof call.arguments.nodeId === "string" &&
+          call.arguments.nodeId.length > 0
+      )
+    ) {
+      phase = "teach";
+    }
+  }
+  return phase;
 }
 
 export function toView(file: SessionFile): RecordView {
   return {
     entries: file.entries,
+    ...(file.version === 2 ? { kind: "learning" as const } : {}),
+    currentPlan: savedPlans(file.entries).at(-1) ?? null,
     id: file.id,
+    plans: savedPlans(file.entries),
+    teacherHandoff:
+      file.version === 2
+        ? (file.teacherHandoff ?? { kind: "none" })
+        : { kind: "none" },
     ...(file.version === 1
       ? { lab: file.lab }
-      : { title: learningTitle(file.entries) }),
+      : {
+          title: learningTitle(file.entries),
+          ...(file.association ? { lab: file.association.lab } : {}),
+        }),
     mechanics: file.mechanics,
     phaseEvents: conclusions(file.entries),
     questions: questionStates(file.entries),

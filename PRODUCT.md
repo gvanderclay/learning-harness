@@ -24,7 +24,7 @@ The first acceptance milestone is a useful real ChatGPT probe, judged through th
 
 - Lesson, questions, plan and discussion stay in the app. Coding and commands stay in the learner's external editor and terminal.
 - Preserve an easy way to resume existing learning. Starting something new begins with “What do you want to learn?”, not a mandatory lab picker. The tutor helps propose the route and suitable lab; the learner approves it.
-- The owner approved [`docs/goal-first-learning-plan.md`](docs/goal-first-learning-plan.md). Increment 1 adds goal-first entry and durable resume alongside legacy lab probes (`docs/decisions.md` §11); both still stop at assessment. Teacher continuation and optional lab attachment are later increments, not implemented capabilities of entry.
+- The owner approved [`docs/goal-first-learning-plan.md`](docs/goal-first-learning-plan.md) and asked the assistant to continue until owner input is needed. New learning starts without a lab, continues from assessment into a proposed plan and teaching, and may explicitly attach one suitable existing lab without changing conversation or identity (`docs/decisions.md` §§11–12). Legacy lab probes retain their original assessment-only ending. The plan records implementation and offline-test status; hands-on acceptance remains separate.
 - Course material lives in a separate repo. Its current location and deferred migration are recorded in `docs/course-repo-plan.md`; this work does not move it.
 - A session preserves the conversation across activities. The end-goal journey and screen grouping are in `docs/experience-map.md`.
 
@@ -32,7 +32,7 @@ The first acceptance milestone is a useful real ChatGPT probe, judged through th
 
 ### First real-probe milestone
 
-This section records the existing selected-lab tracer and its limits. Its lab-first entry is superseded as product direction, not silently replaced in code. The next implementation plan must reconcile goal-first entry with the existing lab-scoped session contract.
+This section records the historical selected-lab tracer and its limits. Its lab-first entry is superseded for new learning by the approved goal-first slice. These assessment-only limits still apply to legacy v1 records, not to new learning's teacher continuation.
 
 - Use the existing implementation in `app/` for the trial before deciding what to replace.
 - Supply the selected lab spec automatically. The tutor's context is that spec plus the conversation; no file tools, execution or research initially. Prompts must describe these limits honestly.
@@ -45,7 +45,7 @@ This section records the existing selected-lab tracer and its limits. Its lab-fi
 
 ### Later capabilities and open decisions
 
-Planning, teaching, code assistance, research and measured-results discussion follow incrementally after the probe trial. Review, practice and drills are later destinations; their detailed interactions are not commitments yet.
+The approved goal-first slice adds planning, teaching, optional bounded lab selection and pasted measured-results discussion. Code assistance with execution/writes and research remain later capabilities; this slice adds no arbitrary file access or shell tools. Review, practice and drills are later destinations; their detailed interactions are not commitments yet.
 
 The probe interaction choices and Notes-grounded visual foundation are approved in `docs/experience-map.md`. The owner viewed and approved the unanswered-question, submitted-answer and completed-assessment mockups in macOS Preview. These establish layout direction, not exact native control styling. The presentation slice was built and accepted on 2026-11-05 (`docs/decisions.md` §3). Session/record simplification is deferred until after a useful real probe; existing complexity has not been proved unnecessary.
 

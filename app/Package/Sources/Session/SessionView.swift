@@ -5,8 +5,14 @@ import SwiftUI
 public struct SessionView: View {
   @Bindable private var model: SessionModel
   @State private var actionTask: Task<Void, Never>?
+  @State private var showingLabs = false
+  private let labs: [LabCatalog.Lab]
 
-  public init(model: SessionModel) { self.model = model }
+  /// `labs` are the course catalog entries the learner may explicitly choose from.
+  public init(model: SessionModel, labs: [LabCatalog.Lab] = []) {
+    self.model = model
+    self.labs = labs
+  }
 
   public var body: some View {
     VStack(spacing: 0) {
@@ -22,8 +28,26 @@ public struct SessionView: View {
     .background(Color(nsColor: .textBackgroundColor))
     .toolbar {
       ToolbarItem(placement: .automatic) {
-        Text(model.teacherReady ? "Probe complete" : "Probe")
+        Text(phaseLabel)
           .foregroundStyle(.secondary)
+          .help(model.positionTitle.map { "You are here: \($0)" } ?? phaseLabel)
+      }
+      if model.mode == .teacher {
+        ToolbarItem(placement: .automatic) {
+          if let lab = model.associatedLab {
+            Text("Lab: \(lab)").foregroundStyle(.secondary)
+              .help("This session uses the \(lab) lab")
+          } else {
+            Button("Use a lab", systemImage: "books.vertical") { showingLabs.toggle() }
+              .help("Choose a lab for this session")
+              .popover(isPresented: $showingLabs) {
+                LabChooserView(labs: labs, block: model.labChoiceBlock) { lab in
+                  showingLabs = false
+                  run { try await model.useLab(lab) }
+                }
+              }
+          }
+        }
       }
       ToolbarItemGroup(placement: .primaryAction) {
         Button("Reconnect", systemImage: "arrow.clockwise") {
@@ -55,7 +79,7 @@ public struct SessionView: View {
         }
         .disabled(model.isSubmitting)
       }
-      if model.replyFailed && !model.teacherReady {
+      if model.replyFailed && !model.assessmentOnly {
         if model.error == nil {
           Text("The tutor could not finish the reply. Your saved input is kept.")
             .foregroundStyle(.secondary)
@@ -63,9 +87,8 @@ public struct SessionView: View {
         Button("Retry reply") { run { try await model.retryReply() } }
           .disabled(!model.canRetryReply)
       }
-      if model.continuation != nil && !model.teacherReady {
-        Button(model.replyAborted ? "Continue stopped reply" : "Continue interrupted turn") {
-          run { try await model.continueInterrupted() } }
+      if model.recovery.allowsContinue && !model.assessmentOnly {
+        Button(continueTitle) { run { try await model.continueInterrupted() } }
           .disabled(!model.canContinue)
       }
       if model.writingQuestion {
@@ -104,13 +127,33 @@ public struct SessionView: View {
     run { try await model.send(model.draft) }
   }
 
+  /// Legacy probes keep their two labels. Learning sessions show the three saved phases.
+  private var phaseLabel: String {
+    if model.mode == .assessmentOnly { return model.teacherReady ? "Probe complete" : "Probe" }
+    switch model.phase {
+    case .probe: return "Probe"
+    case .plan: return "Plan"
+    case .teach: return "Teach"
+    }
+  }
+
+  private var continueTitle: String {
+    if model.teacherPending { return "Continue to planning" }
+    return model.replyAborted ? "Continue stopped reply" : "Continue interrupted turn"
+  }
+
   private var composerPrompt: String {
-    if model.teacherReady { return "Probe complete — your starting point is saved." }
-    if model.entries.contains(where: {
-      if case .question(let card) = $0.content { return card.result == nil }
-      return false
-    }) {
-      return "Answer or skip to continue the conversation."
+    if model.assessmentOnly { return "Probe complete — your starting point is saved." }
+    if let card = model.entries.compactMap({ entry -> QuestionCard? in
+      if case .question(let card) = entry.content, card.result == nil { return card }
+      return nil
+    }).first {
+      return card.needsReveal
+        ? "Open the check to continue the conversation."
+        : "Answer or skip to continue the conversation."
+    }
+    if model.phase == .plan && model.mode == .teacher && model.hasMap {
+      return "Approve the route or ask for changes"
     }
     return "Message the tutor"
   }

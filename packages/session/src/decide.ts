@@ -37,10 +37,17 @@ function endsAtUnansweredInput(entries: readonly TranscriptEntry[]): boolean {
   return false;
 }
 
+/** The legacy selected-lab tracer ends at its assessment; new learning continues to the teacher. */
+function pastTeacherBoundary(view: RecordView): boolean {
+  return view.kind !== "learning" && view.phaseEvents.length > 0;
+}
+
 export function canContinue(view: RecordView): boolean {
   return (
-    view.phaseEvents.length === 0 &&
-    !view.questions.some((state) => state.kind === "pending") &&
+    !(
+      pastTeacherBoundary(view) ||
+      view.questions.some((state) => state.kind === "pending")
+    ) &&
     (view.turn.kind === "interrupted" || endsAtUnansweredInput(view.entries))
   );
 }
@@ -68,6 +75,19 @@ function decideAction(view: RecordView, action: DurableInput): Decision {
       return canContinue(view)
         ? { kind: "accept", startsRun: true }
         : { kind: "refuse", reason: "cannot-continue" };
+    case "use-lab":
+      // Same gates as the record's own, checked again there before it reads the spec.
+      if (view.kind !== "learning") {
+        return { kind: "refuse", reason: "not-learning" };
+      }
+      if (pending.length > 0) {
+        return { kind: "refuse", reason: "pending-question" };
+      }
+      if (view.lab !== undefined && view.lab !== action.lab) {
+        return { kind: "refuse", reason: "lab-already-associated" };
+      }
+      // Choosing the already-chosen lab again saves nothing new and starts no turn.
+      return { kind: "accept", startsRun: view.lab === undefined };
     default: {
       const exhaustive: never = action;
       return exhaustive;
@@ -93,7 +113,7 @@ export function decide(
   if (active) {
     return { kind: "refuse", reason: "busy" };
   }
-  if (view.phaseEvents.length > 0) {
+  if (pastTeacherBoundary(view)) {
     return { kind: "refuse", reason: "teacher-boundary" };
   }
   return decideAction(view, command.action);

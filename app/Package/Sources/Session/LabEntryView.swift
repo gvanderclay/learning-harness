@@ -29,8 +29,10 @@ public struct LabEntryView: View {
                 Text("Resume learning").font(.system(size: 22, weight: .medium))
                 Text(current.title ?? model.currentLab?.name ?? "Learning")
                   .textSelection(.enabled)
-                Text(current.completed ? "Your saved starting-point assessment is ready to read." :
-                  "Return to your saved conversation.")
+                // Only a legacy probe ends at its assessment; learning continues with the tutor.
+                Text(current.completed && !current.id.isLearning
+                  ? "Your saved starting-point assessment is ready to read."
+                  : "Return to your saved conversation.")
                   .foregroundStyle(.secondary)
                 Button("Resume", action: resumeCurrent)
               }

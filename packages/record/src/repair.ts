@@ -4,6 +4,7 @@ import type { RepairReport, TranscriptEntry, TurnState } from "./index.ts";
 import {
   closeDangling,
   concludedIn,
+  conclusions,
   hasPendingQuestion,
   keepFinalQuestions,
   questionsIn,
@@ -32,6 +33,7 @@ function repose(
     askedAt: now,
     assistantId: last.id,
     before: file.entries.slice(0, -1),
+    learning: file.version === 2,
     mechanics: file.mechanics,
     message: last.message,
   }).filter((question) => !known.has(question.source.ordinal));
@@ -64,15 +66,40 @@ export function repair(
   now: number
 ): { readonly next: SessionFile; readonly report: RepairReport } {
   const reposed = repose(file, now);
-  const closed = closeDangling(reposed.entries, keepFinalQuestions, now);
+  const closed = closeDangling(
+    reposed.entries,
+    (call, batch, final) =>
+      keepFinalQuestions(call, batch, final, file.version === 2),
+    now
+  );
   const entries = withHandoff(closed.entries, now);
   const turn = resolvedTurn(file.turn, entries);
-  if (entries === file.entries && turn === file.turn) {
+  const [conclusion] = conclusions(entries);
+  let handoff = file.version === 2 ? file.teacherHandoff : undefined;
+  if (
+    file.version === 2 &&
+    conclusion &&
+    (!handoff || handoff.kind === "none")
+  ) {
+    handoff = {
+      automatic: false,
+      conclusionId: conclusion.id,
+      kind: "pending",
+    };
+  } else if (handoff?.kind === "pending" && handoff.automatic) {
+    handoff = { ...handoff, automatic: false };
+  }
+  if (
+    entries === file.entries &&
+    turn === file.turn &&
+    (file.version !== 2 || handoff === file.teacherHandoff)
+  ) {
     return { next: file, report: noRepair };
   }
   return {
     next: {
       ...file,
+      ...(file.version === 2 && handoff ? { teacherHandoff: handoff } : {}),
       entries,
       revision: file.revision + 1,
       turn,

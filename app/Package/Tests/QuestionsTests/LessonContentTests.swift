@@ -84,6 +84,45 @@ struct LessonContentTests {
     #expect((values["height"] as? Double ?? 0) > 0)
   }
 
+  /// Mirrors the source the Session target generates for a learning map (a test in
+  /// SessionTests pins the same string), so a Mermaid change that rejects its class
+  /// definition or entity escapes fails here rather than only in the running app.
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func learningMapSourceRendersWithCurrentNodeEmphasis(dark: Bool) async throws {
+    let page = TestPage()
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const source = [
+        'graph TD',
+        '  n0["Load"]',
+        '  n1["Reserved #quot;word#quot; #lt;b#gt; C#35;"]',
+        '  n0 --> n1',
+        '  classDef current stroke-width:4px,font-weight:bold',
+        '  class n1 current'
+      ].join('\n');
+      window.renderConversation([{id: 'map', expanded: false, blocks: [
+        {kind: 'markdown', text: '```mermaid\n' + source + '\n```', children: []}
+      ]}], 'g', 1);
+      await window.renderConversationDiagrams();
+      const figure = document.querySelector('.diagram');
+      const current = figure.querySelectorAll('.current');
+      return {
+        rendered: figure.dataset.diagramState === 'rendered' && !!figure.querySelector('svg'),
+        emphasised: current.length === 1,
+        label: figure.textContent.includes('Reserved "word" <b> C#'),
+        nodes: figure.querySelectorAll('.node').length
+      };
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    for flag in ["rendered", "emphasised", "label"] {
+      #expect(values[flag] as? Bool == true, "\(flag)")
+    }
+    #expect(values["nodes"] as? Int == 2)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func diagramRedrawsOnSamePageAppearanceChange() async throws {
     let page = TestPage()

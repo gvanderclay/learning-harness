@@ -12,6 +12,35 @@
       }
     },
     "schemas": {
+      "TeachingTag": {
+        "type": "object",
+        "required": [
+          "nodeId",
+          "type"
+        ],
+        "properties": {
+          "nodeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "predict"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              }
+            ]
+          }
+        }
+      },
       "ProbeQuestion": {
         "type": "object",
         "required": [
@@ -59,6 +88,9 @@
                 }
               }
             }
+          },
+          "tag": {
+            "$ref": "#/components/schemas/TeachingTag"
           }
         }
       },
@@ -86,6 +118,9 @@
             "enum": [
               "recall"
             ]
+          },
+          "tag": {
+            "$ref": "#/components/schemas/TeachingTag"
           }
         }
       },
@@ -433,6 +468,118 @@
           }
         }
       },
+      "PlanMap": {
+        "type": "object",
+        "required": [
+          "edges",
+          "id",
+          "kind",
+          "mermaid",
+          "nodes",
+          "version"
+        ],
+        "properties": {
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "plan"
+            ]
+          },
+          "mermaid": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "LabMaterial": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "lab",
+          "source",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "lab-material"
+            ]
+          },
+          "lab": {
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "read"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "chosen"
+                ]
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "HistoryItem": {
         "anyOf": [
           {
@@ -561,6 +708,12 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "$ref": "#/components/schemas/PlanMap"
+          },
+          {
+            "$ref": "#/components/schemas/LabMaterial"
           }
         ]
       },
@@ -639,12 +792,60 @@
                 "minLength": 1
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "conclusionId",
+              "kind"
+            ],
+            "properties": {
+              "conclusionId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "teacher-pending"
+                ]
+              }
+            }
           }
         ]
+      },
+      "PlanPosition": {
+        "type": "object",
+        "required": [
+          "current",
+          "position",
+          "visited"
+        ],
+        "properties": {
+          "current": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "position": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "visited": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "Snapshot": {
         "type": "object",
         "required": [
+          "continuation",
           "history",
           "id",
           "phase",
@@ -652,6 +853,22 @@
           "revision"
         ],
         "properties": {
+          "continuation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "assessment-only"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "teacher"
+                ]
+              }
+            ]
+          },
           "history": {
             "type": "array",
             "items": {
@@ -679,8 +896,17 @@
                 "enum": [
                   "plan"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "teach"
+                ]
               }
             ]
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanPosition"
           },
           "recovery": {
             "$ref": "#/components/schemas/Recovery"
@@ -742,6 +968,12 @@
                 "enum": [
                   "plan"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "teach"
+                ]
               }
             ]
           },
@@ -802,6 +1034,12 @@
                 "type": "string",
                 "enum": [
                   "plan"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "teach"
                 ]
               }
             ]
@@ -1051,6 +1289,27 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "lab"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "use-lab"
+                    ]
+                  },
+                  "lab": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                  }
+                },
+                "additionalProperties": false
               }
             ]
           },
@@ -1143,6 +1402,18 @@
                 "type": "string",
                 "enum": [
                   "teacher-boundary"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "lab-already-associated"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "not-learning"
                 ]
               },
               {
@@ -1245,11 +1516,37 @@
       "AgentEndEvent": {
         "type": "object",
         "required": [
+          "phase",
           "recovery",
           "revision",
           "type"
         ],
         "properties": {
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "probe"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "plan"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "teach"
+                ]
+              }
+            ]
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanPosition"
+          },
           "recovery": {
             "$ref": "#/components/schemas/Recovery"
           },

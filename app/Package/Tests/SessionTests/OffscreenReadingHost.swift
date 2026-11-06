@@ -41,7 +41,10 @@ final class OffscreenReadingHost {
     )
   }
 
-  func open(history: [ConversationItem]? = nil) async throws {
+  func open(
+    history: [ConversationItem]? = nil, phase: SessionSnapshot.Phase = .probe,
+    mode: SessionMode = .assessmentOnly
+  ) async throws {
     let id = SessionID(String(repeating: "a", count: 32))
     sink.yield(.restored(.init(
       id: id, lab: "offscreen-scroll", revision: 0,
@@ -51,7 +54,7 @@ final class OffscreenReadingHost {
         text: Self.passages,
         failed: false
       )],
-      phase: .probe, continuation: nil
+      phase: phase, continuation: nil, mode: mode
     )))
     sink.yield(.ended(revision: 0, continuation: nil))
     try await model.open(id)

@@ -8,32 +8,52 @@ import {
   questionStopper,
   questionTools,
 } from "@learning-harness/questions";
-import type {
-  ProbeAssessment,
-  ProbeConcluded,
-  ProbeRefusalDetails,
-  ProbeSuccessDetails,
-  RecordView,
+import {
+  learningPhase,
+  type ProbeAssessment,
+  type ProbeConcluded,
+  type ProbeRefusalDetails,
+  type ProbeSuccessDetails,
+  type RecordView,
 } from "@learning-harness/record";
 import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
+import { planBefore, planInitTool } from "./plan.ts";
+
+// biome-ignore lint/performance/noBarrelFile: phases is a root-only public package boundary.
+export {
+  canonicalMermaid,
+  PLAN_INIT_DESCRIPTION,
+  PLAN_NODE_IDS_REMINDER,
+  type PlanInitDetails,
+  type PlanPosition,
+  planBefore,
+  planInitTool,
+  planPosition,
+} from "./plan.ts";
 
 export type SlicePhase =
   | { readonly kind: "probe" }
   | {
-      readonly kind: "plan";
+      readonly kind: "plan" | "teach";
       readonly agent: "teacher";
       readonly conclusion: ProbeConcluded;
     };
 
+/**
+ * LearnHarness `src/core/phases.ts` phaseAt3Lh at 713377f: probe until the saved conclusion,
+ * plan until the first nodeId-tagged quiz/explain CALL after it (any outcome), then teach.
+ * The fold is the record's, so snapshots and discovery agree. Legacy selected-lab records stop
+ * at plan: they have no teacher.
+ */
 export function phase(view: RecordView): SlicePhase {
-  return view.phaseEvents.reduce<SlicePhase>(
-    (current, conclusion) =>
-      current.kind === "probe"
-        ? { agent: "teacher", conclusion, kind: "plan" }
-        : current,
-    { kind: "probe" }
-  );
+  const [conclusion] = view.phaseEvents;
+  if (!conclusion) {
+    return { kind: "probe" };
+  }
+  const teaching =
+    view.kind === "learning" && learningPhase(view.entries) === "teach";
+  return { agent: "teacher", conclusion, kind: teaching ? "teach" : "plan" };
 }
 
 export interface PromptParts {
@@ -116,17 +136,48 @@ export async function loadProbePrompt(directory: string): Promise<string> {
 export async function loadLearningProbePrompt(
   directory: string
 ): Promise<string> {
-  const [base, numberedPhase, shared, material] = await Promise.all([
+  const [base, numberedPhase, numberedShared] = await Promise.all([
     readFile(join(directory, "system-prompt.md"), "utf8"),
     readFragments(join(directory, "learning-prober"), REQUIRED_PHASE),
-    readFragments(join(directory, "shared"), REQUIRED_SHARED),
-    readFile(join(directory, "learning-shared", "30-learner-files.md"), "utf8"),
+    learningShared(directory, "learning-shared"),
   ]);
-  const numberedShared = shared.map((fragment) =>
+  return compose({ base, numberedPhase, numberedShared });
+}
+
+const REQUIRED_TEACHER = [
+  "05-method.md",
+  "10-planning.md",
+  "20-teaching.md",
+  "28-predictions.md",
+  "30-question-principles.md",
+];
+
+/** Learning material instructions replace only the shared learner-files fragment. The prober and
+ * the teacher get separate replacements because only the teacher has course tools. */
+async function learningShared(
+  directory: string,
+  variant: "learning-shared" | "teacher-shared"
+): Promise<PromptParts["numberedShared"]> {
+  const [shared, material] = await Promise.all([
+    readFragments(join(directory, "shared"), REQUIRED_SHARED),
+    readFile(join(directory, variant, "30-learner-files.md"), "utf8"),
+  ]);
+  return shared.map((fragment) =>
     fragment.name === "30-learner-files.md"
       ? { ...fragment, text: material }
       : fragment
   );
+}
+
+/** LearnHarness composeInstructions("teacher") order at 713377f: base, sorted teacher
+ * fragments, sorted shared appendix. Capability fragments 40-jobs, 50-demos and 55-images are
+ * not copied: their tools do not exist here. */
+export async function loadTeacherPrompt(directory: string): Promise<string> {
+  const [base, numberedPhase, numberedShared] = await Promise.all([
+    readFile(join(directory, "system-prompt.md"), "utf8"),
+    readFragments(join(directory, "teacher"), REQUIRED_TEACHER),
+    learningShared(directory, "teacher-shared"),
+  ]);
   return compose({ base, numberedPhase, numberedShared });
 }
 
@@ -209,21 +260,44 @@ export function conclude(
   };
 }
 
-const PROBE_DONE_ACK_TEXT =
-  "Assessment recorded — it is saved and shown read-only to the learner. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.";
+/** What the probe hands on to: the legacy selected-lab tracer stops at the assessment; new
+ * learning continues to the teacher. */
+export type ProbeContinuation = "assessment-only" | "teacher";
+
+const PROBE_DONE_ACK_TEXT: Record<ProbeContinuation, string> = {
+  "assessment-only":
+    "Assessment recorded — it is saved and shown read-only to the learner. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
+  /** LearnHarness src/core/contracts/probe.ts PROBE_DONE_ACK_TEXT at 713377f, verbatim. */
+  teacher:
+    "Assessment recorded — it is shown to the learner now and the teacher plans from it. Say your closing sentence and end your turn; the teaching phase takes over from here.",
+};
+
+const PROBE_DONE_DESCRIPTION: Record<ProbeContinuation, string> = {
+  "assessment-only":
+    "Conclude the probing phase with a saved, read-only assessment. Call this ONCE, when the probe is " +
+    "complete: every strand the lesson depends on is bracketed (a floor he reliably gets right AND a " +
+    "ceiling where it runs out), and his learning goal is concrete. The input IS the learner assessment — " +
+    "one strand per dependency the lesson will rest on, with your read of where his edge sits on it " +
+    "(floor, ceiling, misconceptions, what to build from). It is saved and shown read-only to the learner " +
+    "as the stopping point for this probe-only session, without planning or teaching. Refused while a question is still open, and after " +
+    "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.",
+  /** LearnHarness src/agent/tools/probe.ts description at 713377f, verbatim. */
+  teacher:
+    "Conclude the probing phase and hand off to the teaching phase. Call this ONCE, when the probe is " +
+    "complete: every strand the lesson depends on is bracketed (a floor he reliably gets right AND a " +
+    "ceiling where it runs out), and his learning goal is concrete. The input IS the learner assessment — " +
+    "one strand per dependency the lesson will rest on, with your read of where his edge sits on it " +
+    "(floor, ceiling, misconceptions, what to build from). It streams to the learner live and becomes " +
+    "the handoff artifact the teacher plans from. Refused while a question is still open, and after " +
+    "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.",
+};
 
 export function probeDoneTool(
-  readGate: (rawToolCallId: string) => ProbeGate
+  readGate: (rawToolCallId: string) => ProbeGate,
+  continuation: ProbeContinuation = "assessment-only"
 ): AgentTool<TSchema, ProbeSuccessDetails | ProbeRefusalDetails> {
   return {
-    description:
-      "Conclude the probing phase with a saved, read-only assessment. Call this ONCE, when the probe is " +
-      "complete: every strand the lesson depends on is bracketed (a floor he reliably gets right AND a " +
-      "ceiling where it runs out), and his learning goal is concrete. The input IS the learner assessment — " +
-      "one strand per dependency the lesson will rest on, with your read of where his edge sits on it " +
-      "(floor, ceiling, misconceptions, what to build from). It is saved and shown read-only to the learner " +
-      "as the stopping point for this probe-only session, without planning or teaching. Refused while a question is still open, and after " +
-      "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.",
+    description: PROBE_DONE_DESCRIPTION[continuation],
     execute: (toolCallId, input: unknown) => {
       if (!Value.Check(probeDoneInputSchema, input)) {
         const error = `Invalid tool input for tool "probe_done":\n${Value.Errors(
@@ -242,7 +316,9 @@ export function probeDoneTool(
       return Promise.resolve({
         content: [
           {
-            text: details.ok ? PROBE_DONE_ACK_TEXT : JSON.stringify(details),
+            text: details.ok
+              ? PROBE_DONE_ACK_TEXT[continuation]
+              : JSON.stringify(details),
             type: "text",
           },
         ],
@@ -256,24 +332,54 @@ export function probeDoneTool(
   };
 }
 
-export interface ProbeTurn {
+export interface PhaseTurn {
   readonly finishTurn: FinishTurn;
-  readonly kind: "probe";
+  readonly kind: "probe" | "teacher";
   readonly systemPrompt: string;
   readonly tools: readonly AgentTool<TSchema>[];
 }
+/** Kept for existing callers; a probe turn is one kind of phase turn. */
+export type ProbeTurn = PhaseTurn;
 
 export function probeTurn(
   prompt: string,
   mechanics: Mechanics,
-  readGate: (id: string) => ProbeGate
-): ProbeTurn {
+  readGate: (id: string) => ProbeGate,
+  continuation: ProbeContinuation = "assessment-only"
+): PhaseTurn {
   return {
     finishTurn: questionStopper(),
     kind: "probe",
     systemPrompt: prompt,
-    tools: [...questionTools(mechanics), probeDoneTool(readGate)],
+    tools: [...questionTools(mechanics), probeDoneTool(readGate, continuation)],
   };
+}
+
+/**
+ * A fresh teacher over the same transcript (LearnHarness createTeacherTools at 713377f):
+ * the mechanic's quiz or explain with a validated nodeId, ask_user_question and plan_init.
+ * Upstream's read/ls/find/grep/show_image and job tools are omitted: none exist here.
+ * `nodeIds` reads the map active for the executing batch.
+ */
+export function teacherTurn(
+  prompt: string,
+  mechanics: Mechanics,
+  nodeIds: () => readonly string[]
+): PhaseTurn {
+  return {
+    finishTurn: questionStopper(),
+    kind: "teacher",
+    systemPrompt: prompt,
+    tools: [...questionTools(mechanics, { nodeIds }), planInitTool()],
+  };
+}
+
+/** Node ids of the map saved before the given assistant message. */
+export function nodeIdsBefore(
+  view: RecordView,
+  assistantId: string
+): readonly string[] {
+  return planBefore(view, assistantId)?.tree.nodes.map((node) => node.id) ?? [];
 }
 
 export function projectHistory(view: RecordView): readonly Message[] {
@@ -301,13 +407,13 @@ export interface TeacherHandoff {
   readonly conclusion: ProbeConcluded;
   readonly markerId: string;
   readonly messages: readonly Message[];
-  readonly phase: "plan";
+  readonly phase: "plan" | "teach";
   readonly target: "teacher";
 }
 
 export function teacherHandoff(view: RecordView): TeacherHandoff | null {
   const current = phase(view);
-  if (current.kind !== "plan" || view.turn.kind === "unfinished") {
+  if (current.kind === "probe" || view.turn.kind === "unfinished") {
     return null;
   }
   const marker = view.entries.find(
@@ -322,7 +428,7 @@ export function teacherHandoff(view: RecordView): TeacherHandoff | null {
     conclusion: current.conclusion,
     markerId: marker.id,
     messages: projectHistory(view),
-    phase: "plan",
+    phase: current.kind,
     target: "teacher",
   };
 }

@@ -47,14 +47,14 @@ public actor BackendConnection {
                 sessions: lab.sessions.map { saved in
                   .init(id: SessionID(saved.id),
                         mechanics: saved.mechanics.value1 != nil ? .choice : .recall,
-                        completed: saved.phase.value2 != nil, createdAt: saved.createdAt,
+                        completed: saved.phase.value1 == nil, createdAt: saved.createdAt,
                         updatedAt: saved.updatedAt, revision: saved.revision)
                 }, unavailableSessions: lab.unavailableSessions)
         },
         learningSessions: wire.learningSessions.map { saved in
           .init(id: SessionID(saved.id),
                 mechanics: saved.mechanics.value1 != nil ? .choice : .recall,
-                completed: saved.phase.value2 != nil, createdAt: saved.createdAt,
+                completed: saved.phase.value1 == nil, createdAt: saved.createdAt,
                 updatedAt: saved.updatedAt, title: saved.title, revision: saved.revision)
         }, unavailableLearningSessions: wire.unavailableLearningSessions
       )

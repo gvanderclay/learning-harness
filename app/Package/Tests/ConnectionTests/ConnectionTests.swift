@@ -111,7 +111,7 @@ struct ConnectionTests {
     #expect(saved.mechanics == .recall)
     #expect(saved.revision == 3)
     let snapshotJSON = """
-    {"id":"\(learningID)","title":"My saved goal","revision":3,"history":[],"phase":"probe","recovery":{"kind":"none"}}
+    {"id":"\(learningID)","title":"My saved goal","revision":3,"history":[],"phase":"probe","continuation":"teacher","recovery":{"kind":"none"}}
     """
     let snapshotTransport = StubTransport(response: snapshotJSON)
     let snapshotClient = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
@@ -143,12 +143,12 @@ struct ConnectionTests {
   @Test(arguments: ["continue-required", "reply-failed", "reply-aborted"])
   func generatedRecoveryMapsInSnapshotAndAgentEnd(kind: String) throws {
     let wire = """
-    {"id":"\(id)","lab":"lab","revision":2,"history":[],"phase":"probe","recovery":{"kind":"\(kind)","turnId":"t"}}
+    {"id":"\(id)","lab":"lab","revision":2,"history":[],"phase":"probe","continuation":"assessment-only","recovery":{"kind":"\(kind)","turnId":"t"}}
     """
     let snapshot = try WireMapping.snapshot(JSONDecoder().decode(
       Components.Schemas.Snapshot.self, from: Data(wire.utf8)))
     let event = """
-    {"type":"agent_end","revision":2,"recovery":{"kind":"\(kind)","turnId":"t"}}
+    {"type":"agent_end","revision":2,"phase":"probe","recovery":{"kind":"\(kind)","turnId":"t"}}
     """
     let update = try WireMapping.update(JSONDecoder().decode(
       Components.Schemas.StreamEvent.self, from: Data(event.utf8)))
@@ -159,7 +159,7 @@ struct ConnectionTests {
     default: expected = .aborted(TurnID("t"))
     }
     #expect(snapshot.recovery == expected)
-    guard case .ended(_, _, let recovery) = update else {
+    guard case .ended(_, _, let recovery, _, _) = update else {
       Issue.record("Expected lifecycle state")
       return
     }
@@ -210,10 +210,10 @@ struct ConnectionTests {
 
   @Test func streamRequiresSnapshotAndReattachesOnlyOnce() async throws {
     let snapshot = """
-    {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","recovery":{"kind":"none"}}}
+    {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","continuation":"assessment-only","recovery":{"kind":"none"}}}
     """
     let frames =
-      ": keep-alive\n\nevent: snapshot\ndata: \(snapshot)\n\nevent: agent_end\ndata: {\"type\":\"agent_end\",\"revision\":0,\"recovery\":{\"kind\":\"none\"}}\n\n"
+      ": keep-alive\n\nevent: snapshot\ndata: \(snapshot)\n\nevent: agent_end\ndata: {\"type\":\"agent_end\",\"revision\":0,\"phase\":\"probe\",\"recovery\":{\"kind\":\"none\"}}\n\n"
     let transport = StubTransport(contentType: "text/event-stream", response: frames)
     let backend = BackendConnection(
       client: Client(serverURL: URL(string: "http://127.0.0.1:1")!, transport: transport))
@@ -254,7 +254,7 @@ struct ConnectionTests {
   @Test func everyGeneratedStreamCaseMaps() throws {
     let events = [
       #"{"type":"agent_start","turnId":"t"}"#,
-      #"{"type":"agent_end","revision":1,"recovery":{"kind":"continue-required","turnId":"t"}}"#,
+      #"{"type":"agent_end","revision":1,"phase":"probe","recovery":{"kind":"continue-required","turnId":"t"}}"#,
       #"{"type":"error","message":"failed","retryable":true}"#,
       #"{"type":"message_end","revision":1,"item":{"kind":"text","id":"m","author":"tutor","text":"hello","failed":false}}"#,
       #"{"type":"question","question":{"kind":"recall","id":"q","text":"recall"}}"#,
@@ -274,7 +274,7 @@ struct ConnectionTests {
     let json =
       #"{"kind":"question","id":"q","question":{"kind":"probe","id":"q","text":"Q","multiSelect":false,"options":[{"label":"A","value":"a"}]},"answer":{"kind":"probe","answeredAt":0,"values":["a"],"dontKnow":false,"confidence":70,"correct":true,"thinking":"why"},"reveal":{"kind":"probe","correctValues":["a"],"explanation":"key"}}"#
     let wire = try JSONDecoder().decode(Components.Schemas.HistoryItem.self, from: Data(json.utf8))
-    guard case .question(_, _, let answer, let reveal) = try WireMapping.item(wire) else {
+    guard case .question(_, _, let answer, let reveal, _) = try WireMapping.item(wire) else {
       Issue.record("Expected question")
       return
     }

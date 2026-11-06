@@ -1,11 +1,15 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   isQuestionTool,
   type QuestionEntry,
+  questionFromCall,
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
 import type { SessionFile } from "./file.ts";
 import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
+import { associatedLabMaterial } from "./lab-material.ts";
+import { planFromMermaid, savedPlans } from "./plan.ts";
 import {
   answerDetailsSchema,
   probeRefusalSchema,
@@ -26,7 +30,9 @@ import {
 
 const faceKinds: Record<string, QuestionEntry["face"]["kind"]> = {
   ask_user_question: "ask",
+  explain: "recall",
   probe: "probe",
+  quiz: "probe",
   recall: "recall",
 };
 
@@ -34,7 +40,11 @@ function duplicates(values: readonly string[]): string[] {
   return values.filter((value, index) => values.indexOf(value) !== index);
 }
 
-function questionProblems(entry: AssistantEntry): string[] {
+function questionProblems(
+  entry: AssistantEntry,
+  before: readonly TranscriptEntry[],
+  learning: boolean
+): string[] {
   const calls = toolCalls(entry.message);
   if (
     entry.questions.length > 0 &&
@@ -57,6 +67,32 @@ function questionProblems(entry: AssistantEntry): string[] {
       question.face.kind !== question.key.kind
     ) {
       problems.push(`question ${question.id} does not match its call`);
+    }
+    if (call && (call.name === "quiz" || call.name === "explain")) {
+      const nodeIds =
+        savedPlans(before)
+          .at(-1)
+          ?.tree.nodes.map((node) => node.id) ?? [];
+      const built = questionFromCall(call, question.source, question.askedAt, {
+        nodeIds,
+      });
+      if (
+        !(learning && before.some((item) => item.kind === "probe-handoff")) ||
+        built.kind !== "valid" ||
+        built.entry.face.nodeId !== question.face.nodeId ||
+        built.entry.face.type !== question.face.type
+      ) {
+        problems.push(
+          `teacher question ${question.id} has no valid save-time plan tag`
+        );
+      }
+    } else if (
+      question.face.nodeId !== undefined ||
+      question.face.type !== undefined
+    ) {
+      problems.push(
+        `non-teacher question ${question.id} carries a teaching tag`
+      );
     }
   }
   return problems;
@@ -159,14 +195,104 @@ function handoffProblems(entries: readonly TranscriptEntry[]): string[] {
   ];
 }
 
+function teachingProblems(file: SessionFile): string[] {
+  const problems: string[] = [];
+  if (
+    file.version === 2 &&
+    file.teacherHandoff &&
+    file.teacherHandoff.kind !== "none"
+  ) {
+    const handoff = file.teacherHandoff;
+    if (
+      !(
+        conclusions(file.entries).some(
+          (event) => event.id === handoff.conclusionId
+        ) &&
+        file.entries.some(
+          (entry) =>
+            entry.kind === "probe-handoff" &&
+            entry.conclusionId === handoff.conclusionId
+        )
+      )
+    ) {
+      problems.push("teacher handoff has no durable conclusion/marker");
+    }
+  }
+  for (const entry of file.entries) {
+    if (
+      entry.kind !== "tool" ||
+      entry.message.toolName !== "plan_init" ||
+      entry.message.isError ||
+      Value.Check(probeRefusalSchema, entry.message.details)
+    ) {
+      continue;
+    }
+    const assistant = file.entries.find(
+      (item) => item.id === entry.source.assistantId
+    );
+    const call =
+      assistant?.kind === "assistant"
+        ? toolCalls(assistant.message)[entry.source.ordinal]
+        : undefined;
+    const expected =
+      typeof call?.arguments.mermaid === "string"
+        ? planFromMermaid(call.arguments.mermaid)
+        : null;
+    if (
+      file.version !== 2 ||
+      file.teacherHandoff?.kind !== "consumed" ||
+      !expected?.ok ||
+      !isDeepStrictEqual(expected, entry.message.details)
+    ) {
+      problems.push(`plan result ${entry.id} is not its validated teacher map`);
+    }
+  }
+  return problems;
+}
+
+function associationProblems(file: SessionFile): string[] {
+  if (file.version !== 2) {
+    return [];
+  }
+  const material = file.entries.filter(
+    (candidate) =>
+      candidate.kind === "user" && candidate.origin === "lab-material"
+  );
+  const { association } = file;
+  if (!association) {
+    return material.length ? ["material without association"] : [];
+  }
+  const [entry] = material;
+  if (
+    material.length !== 1 ||
+    entry?.kind !== "user" ||
+    entry.id !== association.materialEntryId ||
+    entry.message.content !==
+      associatedLabMaterial(association.lab, association.spec)
+  ) {
+    return ["association does not match exact material"];
+  }
+  const prefix = "lab-material:";
+  const command = entry.id.startsWith(prefix)
+    ? entry.id.slice(prefix.length)
+    : null;
+  const receipt = file.commands.find((item) => item.receipt.id === command);
+  if (
+    !receipt ||
+    receipt.fingerprint !==
+      JSON.stringify({ kind: "use-lab", lab: association.lab })
+  ) {
+    return ["association has no exact accepted command"];
+  }
+  return [];
+}
+
 export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
     ...(file.version === 2 &&
     (file.id !== learningSessionIdFor(file.createId) ||
-      entries.some(
-        (entry) => entry.kind === "user" && entry.origin === "lab-material"
-      ))
+      associationProblems(file).length > 0)
       ? ["learning identity or material does not match its neutral record"]
       : []),
     ...duplicates(entries.map((entry) => entry.id)).map(
@@ -174,7 +300,11 @@ export function fileProblems(file: SessionFile): string[] {
     ),
     ...entries.flatMap((entry, index) => {
       if (entry.kind === "assistant") {
-        return questionProblems(entry);
+        return questionProblems(
+          entry,
+          entries.slice(0, index),
+          file.version === 2
+        );
       }
       const problem =
         entry.kind === "tool" ? toolProblem(entries, index, entry) : undefined;
@@ -182,6 +312,7 @@ export function fileProblems(file: SessionFile): string[] {
     }),
     ...batches(entries).flatMap(batchProblems),
     ...handoffProblems(entries),
+    ...teachingProblems(file),
     ...duplicates(file.commands.map((command) => command.receipt.id)).map(
       (id) => `command ${id} has two receipts`
     ),

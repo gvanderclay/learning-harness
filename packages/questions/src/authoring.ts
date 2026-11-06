@@ -81,6 +81,39 @@ export const explainInputBase = Type.Object({
   ),
 });
 
+// Teacher schema copied from LearnHarness src/core/question-core.ts at
+// 713377f366771e3e4730e6acd1bc290e0ebc6d6e (AGPL-3.0).
+const predictCheckType = Type.Union(
+  [Type.Literal("predict"), Type.Literal("check")],
+  {
+    description:
+      "REQUIRED — the question's role in the teaching cycle, as a bare word (no quotes): predict = posed BEFORE " +
+      "you teach the step (its own turn; the learner answers, then your teaching resolves it — arrives open, never " +
+      "collapsed); check = posed AFTER the step's teaching is complete (arrives collapsed behind the Check your " +
+      "understanding reveal). ONE question per turn either way.",
+  }
+);
+
+export const quizInputObject = Type.Object({
+  type: predictCheckType,
+  nodeId: Type.String({
+    description:
+      "REQUIRED plan-tree node id this question is about — must EXACTLY match one of this session's " +
+      "plan_init node slugs (validated at call time; a mismatched id is rejected back to you). " +
+      "The lesson's position on the map derives from these tags (the node the latest tagged question is about is " +
+      "where the map stands; earlier ones count as visited). A node takes as many questions as it deserves: stay on " +
+      "one node for as many turns as the understanding needs — one reasoning step at a time, never rush forward. " +
+      "For off-map checks use ask_user_question.",
+  }),
+  ...quizInputBase.properties,
+});
+
+export const explainInputObject = Type.Object({
+  type: predictCheckType,
+  nodeId: quizInputObject.properties.nodeId,
+  ...explainInputBase.properties,
+});
+
 export const askInputSchema = Type.Object({
   question: Type.String({
     description:

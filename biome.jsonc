@@ -13,6 +13,30 @@
   },
   "overrides": [
     {
+      // Keep the pinned LearnHarness plan parser algorithm recognizable; provenance tests cover its source.
+      "includes": ["packages/record/src/mermaid-plan.ts"],
+      "linter": {
+        "rules": {
+          "complexity": { "noExcessiveCognitiveComplexity": "off" },
+          "style": {
+            "noNonNullAssertion": "off",
+            "useNamedCaptureGroup": "off"
+          },
+          "performance": { "useTopLevelRegex": "off" }
+        }
+      }
+    },
+    {
+      // The copied DAG validator proves these entries exist before indexing them.
+      "includes": ["packages/record/src/plan-tree.ts"],
+      "linter": {
+        "rules": {
+          "style": { "noNonNullAssertion": "off" },
+          "suspicious": { "noUnnecessaryConditions": "off" }
+        }
+      }
+    },
+    {
       "includes": ["packages/questions/src/shuffle.ts"],
       "linter": { "rules": { "suspicious": { "noBitwiseOperators": "off" } } }
     },

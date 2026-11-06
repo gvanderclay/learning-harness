@@ -24,6 +24,27 @@ enum WireMapping {
     }
   }
 
+  /// A teacher question's plan node and role. Only graded and recall questions carry one.
+  static func tag(_ value: Components.Schemas.Question) throws -> TeachingTag? {
+    let wire: Components.Schemas.TeachingTag
+    switch (value.value1, value.value2, value.value3) {
+    case (.some(let q), nil, nil):
+      guard let tag = q.tag else { return nil }
+      wire = tag
+    case (nil, .some(let q), nil):
+      guard let tag = q.tag else { return nil }
+      wire = tag
+    case (nil, nil, .some): return nil
+    default: throw ConnectionFailure.invalidResponse
+    }
+    guard !wire.nodeId.isEmpty else { throw ConnectionFailure.invalidResponse }
+    switch (wire._type.value1, wire._type.value2) {
+    case (.some, nil): return TeachingTag(nodeID: wire.nodeId, kind: .predict)
+    case (nil, .some): return TeachingTag(nodeID: wire.nodeId, kind: .check)
+    default: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   static func answer(_ value: Components.Schemas.Answer) throws -> AnswerPresentation {
     switch (value.value1, value.value2, value.value3, value.value4) {
     case (.some, nil, nil, nil): return .skipped
@@ -33,11 +54,15 @@ enum WireMapping {
       }
       return .probe(
         values: a.values, dontKnow: a.dontKnow, confidence: a.confidence.map { Int($0) },
-        correct: a.correct, thinking: a.thinking
+        correct: a.correct, thinking: a.thinking, readingThinking: a.thinkingWhileReading
       )
-    case (nil, nil, .some(let a), nil): return .recall(text: a.text, thinking: a.thinking)
+    case (nil, nil, .some(let a), nil):
+      return .recall(text: a.text, thinking: a.thinking, readingThinking: a.thinkingWhileReading)
     case (nil, nil, nil, .some(let a)):
-      return .ask(values: a.values, text: a.text, other: a.other, thinking: a.thinking)
+      return .ask(
+        values: a.values, text: a.text, other: a.other, thinking: a.thinking,
+        readingThinking: a.thinkingWhileReading
+      )
     default: throw ConnectionFailure.invalidResponse
     }
   }
@@ -60,8 +85,10 @@ enum WireMapping {
   }
 
   static func item(_ value: Components.Schemas.HistoryItem) throws -> ConversationItem {
-    switch (value.value1, value.value2, value.value3, value.value4) {
-    case (.some(let t), nil, nil, nil):
+    switch (
+      value.value1, value.value2, value.value3, value.value4, value.value5, value.value6
+    ) {
+    case (.some(let t), nil, nil, nil, nil, nil):
       let author: ConversationItem.Author
       switch (t.author.value1, t.author.value2) {
       case (.some, nil): author = .learner
@@ -69,8 +96,9 @@ enum WireMapping {
       default: throw ConnectionFailure.invalidResponse
       }
       return .text(id: t.id, author: author, text: t.text, failed: t.failed)
-    case (nil, .some(let q), nil, nil):
+    case (nil, .some(let q), nil, nil, nil, nil):
       let content = try question(q.question)
+      let tag = try Self.tag(q.question)
       guard content.id.value == q.id else { throw ConnectionFailure.invalidResponse }
       let answer = try q.answer.map(Self.answer)
       let reveal = try q.reveal.map(Self.reveal)
@@ -81,36 +109,71 @@ enum WireMapping {
         break
       default: throw ConnectionFailure.invalidResponse
       }
-      return .question(id: QuestionID(q.id), content: content, answer: answer, reveal: reveal)
-    case (nil, nil, .some(let h), nil):
+      return .question(
+        id: QuestionID(q.id), content: content, answer: answer, reveal: reveal, tag: tag
+      )
+    case (nil, nil, .some(let h), nil, nil, nil):
       return .handoff(id: h.id, assessment: assessment(h.assessment))
-    case (nil, nil, nil, .some(let t)):
+    case (nil, nil, nil, .some(let t), nil, nil):
       return .interruptedTool(id: t.id, name: t.name, text: t.text)
+    case (nil, nil, nil, nil, .some(let p), nil):
+      return .plan(id: p.id, map: LearningMap(
+        version: p.version,
+        nodes: p.nodes.map { .init(id: $0.id, title: $0.title) },
+        edges: p.edges.map { .init(from: $0.from, to: $0.to) }
+      ))
+    case (nil, nil, nil, nil, nil, .some(let m)):
+      let source: LabMaterial.Source
+      switch (m.source.value1, m.source.value2) {
+      case (.some, nil): source = .read
+      case (nil, .some): source = .chosen
+      default: throw ConnectionFailure.invalidResponse
+      }
+      return .labMaterial(
+        id: m.id, material: LabMaterial(lab: m.lab, source: source, text: m.text)
+      )
     default: throw ConnectionFailure.invalidResponse
     }
   }
 
+  /// Authoritative location on the current map, not a mastery verdict.
+  static func standing(_ value: Components.Schemas.PlanPosition) throws -> PlanStanding {
+    guard !value.current.isEmpty else { throw ConnectionFailure.invalidResponse }
+    return PlanStanding(
+      mapID: value.current, position: value.position, visited: value.visited
+    )
+  }
+
   static func recovery(_ value: Components.Schemas.Recovery) throws -> SessionRecovery {
-    switch (value.value1, value.value2, value.value3, value.value4) {
-    case (.some, nil, nil, nil): return .none
-    case (nil, .some(let r), nil, nil): return .interrupted(TurnID(r.turnId))
-    case (nil, nil, .some(let r), nil): return .failed(TurnID(r.turnId))
-    case (nil, nil, nil, .some(let r)): return .aborted(TurnID(r.turnId))
+    switch (value.value1, value.value2, value.value3, value.value4, value.value5) {
+    case (.some, nil, nil, nil, nil): return .none
+    case (nil, .some(let r), nil, nil, nil): return .interrupted(TurnID(r.turnId))
+    case (nil, nil, .some(let r), nil, nil): return .failed(TurnID(r.turnId))
+    case (nil, nil, nil, .some(let r), nil): return .aborted(TurnID(r.turnId))
+    case (nil, nil, nil, nil, .some): return .teacherPending
     default: throw ConnectionFailure.invalidResponse
     }
   }
 
   static func snapshot(_ value: Components.Schemas.Snapshot) throws -> SessionSnapshot {
     let phase: SessionSnapshot.Phase
-    switch (value.phase.value1, value.phase.value2) {
-    case (.some, nil): phase = .probe
-    case (nil, .some): phase = .plan
+    switch (value.phase.value1, value.phase.value2, value.phase.value3) {
+    case (.some, nil, nil): phase = .probe
+    case (nil, .some, nil): phase = .plan
+    case (nil, nil, .some): phase = .teach
+    default: throw ConnectionFailure.invalidResponse
+    }
+    let mode: SessionMode
+    switch (value.continuation.value1, value.continuation.value2) {
+    case (.some, nil): mode = .assessmentOnly
+    case (nil, .some): mode = .teacher
     default: throw ConnectionFailure.invalidResponse
     }
     return SessionSnapshot(
       id: SessionID(value.id), lab: value.lab, revision: value.revision,
       history: try value.history.map(item), phase: phase, continuation: nil,
-      recovery: try recovery(value.recovery), title: value.title
+      recovery: try recovery(value.recovery), title: value.title, mode: mode,
+      standing: try value.plan.map { try standing($0) }
     )
   }
 
@@ -119,10 +182,20 @@ enum WireMapping {
     case .snapshot(let e): return .restored(try snapshot(e.snapshot))
     case .agent_start(let e): return .started(TurnID(e.turnId))
     case .agent_end(let e):
-      return .ended(revision: e.revision, continuation: nil, recovery: try recovery(e.recovery))
+      let phase: SessionSnapshot.Phase
+      switch (e.phase.value1, e.phase.value2, e.phase.value3) {
+      case (.some, nil, nil): phase = .probe
+      case (nil, .some, nil): phase = .plan
+      case (nil, nil, .some): phase = .teach
+      default: throw ConnectionFailure.invalidResponse
+      }
+      return .ended(
+        revision: e.revision, continuation: nil, recovery: try recovery(e.recovery),
+        phase: phase, standing: try e.plan.map { try standing($0) }
+      )
     case .error(let e): return .failed(message: e.message)
     case .message_end(let e): return .saved(revision: e.revision, item: try item(e.item))
-    case .question(let e): return .question(try question(e.question))
+    case .question(let e): return .question(try question(e.question), tag: try tag(e.question))
     case .teacher_ready(let e):
       return .teacherReady(marker: e.markerId, assessment: assessment(e.assessment))
     case .text_delta(let e):
@@ -153,6 +226,7 @@ enum WireMapping {
       }
       return .init(value2: .init(answer: answer, kind: .answer, question: question.value))
     case .continueInterrupted: return .init(value3: .init(kind: ._continue))
+    case .useLab(let lab): return .init(value4: .init(kind: .use_hyphen_lab, lab: lab))
     }
   }
 }

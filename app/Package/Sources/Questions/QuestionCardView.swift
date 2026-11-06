@@ -15,7 +15,50 @@ public struct QuestionCardView: View {
   }
 
   public var body: some View {
+    if card.role == .check, card.result == nil {
+      // Upstream keeps the reading-thinking field mounted above the check, collapsed or open.
+      VStack(alignment: .leading, spacing: 16) {
+        readingThinking
+        if card.needsReveal { checkInvitation } else { question }
+      }
+    } else {
+      question
+    }
+  }
+
+  /// A quiet field for thoughts while reading the teaching. It rides the check's answer as
+  /// its own saved channel, never merged into "Your thinking".
+  private var readingThinking: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text("Thinking while reading").foregroundStyle(.secondary)
+      TextField(
+        "Whatever comes to mind as you read", text: $card.draft.thinkingWhileReading,
+        axis: .vertical
+      )
+      .lineLimit(1...6)
+      .textFieldStyle(.roundedBorder)
+      .disabled(card.submissionPending)
+    }
+  }
+
+  /// Collapsed check: no question text, so reading the teaching comes first.
+  private var checkInvitation: some View {
+    Button { card.reveal() } label: {
+      HStack(spacing: 8) {
+        Text("Check your understanding").font(.body.weight(.medium))
+        Spacer(minLength: 12)
+        Text("Open").foregroundStyle(.secondary)
+        Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityHint("Shows the question")
+  }
+
+  private var question: some View {
     VStack(alignment: .leading, spacing: 16) {
+      if let label = card.role.label { Text(label).foregroundStyle(.secondary) }
       LessonContent(markdown: card.content.text)
       if let details = card.content.details { LessonContent(markdown: details) }
       if let result = card.result {

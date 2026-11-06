@@ -45,7 +45,7 @@ struct LabEntryLiveBackendTests {
       return false
     }.count == 1)
     let first = try #require(pending.history.compactMap { item -> QuestionID? in
-      if case .question(let id, _, nil, nil) = item { return id }
+      if case .question(let id, _, nil, nil, _) = item { return id }
       return nil
     }.first)
     // The launched catalog config chooses the mechanic; this faux launcher chooses choice.
@@ -54,7 +54,7 @@ struct LabEntryLiveBackendTests {
     _ = try await backend.submit(id, id: .init(UUID()), action: .answer(first, .skip))
     let next = try await settled(backend, id)
     let ask = try #require(next.history.compactMap { item -> QuestionID? in
-      if case .question(let id, _, nil, nil) = item { return id }
+      if case .question(let id, _, nil, nil, _) = item { return id }
       return nil
     }.first)
     _ = try await backend.submit(id, id: .init(UUID()), action: .answer(ask, .skip))

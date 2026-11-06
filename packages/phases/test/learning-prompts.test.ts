@@ -9,13 +9,13 @@ import {
   probeTurn,
 } from "../src/index.ts";
 
-const assessmentOnly = /without planning or teaching/u;
 const pasteExcerpt = /ask him to paste/u;
+const assessmentOnly = /without planning or teaching/u;
 const selectedLabInstructions =
   /check lab fit|selected lab's|read.*inspect it directly/u;
 const noLab = /No lab is selected/u;
 const noCapabilities =
-  /no filesystem, search, execution, PDF, research, or persistent-map tools/u;
+  /no filesystem, search, execution, PDF or research tools, and no cross-session knowledge-graph tools/u;
 const directory = join(import.meta.dirname, "../prompts");
 
 test("goal prober copies pinned upstream goal/strand reasoning and preserves all seven unchanged legacy fragments", async () => {
@@ -37,20 +37,27 @@ test("goal prober copies pinned upstream goal/strand reasoning and preserves all
   }
   const [, doctrine] = learning;
   assert.ok(doctrine);
-  const reasoning = (text: string) =>
-    text.slice(text.indexOf("## 1."), text.indexOf("## 5."));
-  assert.equal(reasoning(doctrine), reasoning(source));
-  assert.match(doctrine, assessmentOnly);
+  // Increment 2 restores upstream's whole doctrine, conclusion included; only the grounding
+  // section (absent read/pdf/research tools) stays adapted.
+  const beforeGrounding = (text: string) =>
+    text.slice(0, text.indexOf("## Grounding"));
+  assert.equal(beforeGrounding(doctrine), beforeGrounding(source.trim()));
+  assert.doesNotMatch(doctrine, assessmentOnly);
   assert.match(doctrine, pasteExcerpt);
   assert.doesNotMatch(doctrine, selectedLabInstructions);
   assert.match(learning[7] ?? "", noLab);
   assert.match(learning[7] ?? "", noCapabilities);
   for (const mechanics of ["choice", "recall"] as const) {
-    const plan = probeTurn(learning.join("\n\n---\n\n"), mechanics, () => ({
-      conclusion: null,
-      pendingQuestions: 0,
-      source: { assistantId: "a", ordinal: 0 },
-    }));
+    const plan = probeTurn(
+      learning.join("\n\n---\n\n"),
+      mechanics,
+      () => ({
+        conclusion: null,
+        pendingQuestions: 0,
+        source: { assistantId: "a", ordinal: 0 },
+      }),
+      "teacher"
+    );
     assert.deepEqual(
       plan.tools.map((tool) => tool.name),
       [

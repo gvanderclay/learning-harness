@@ -14,6 +14,7 @@ import { Sessions } from "@learning-harness/session";
 
 import { fauxLaunchMode, prepareQuestionPreview } from "./faux-preview.ts";
 import { prepareScrollPreview, scrollResponse } from "./faux-scroll.ts";
+import { teachingResponse } from "./faux-teaching.ts";
 import { previewControlPath, writePreviewControl } from "./preview-append.ts";
 
 const mode = fauxLaunchMode(process.argv.slice(2));
@@ -77,6 +78,11 @@ const response: FauxResponseFactory = async (
       errorMessage: "PRIVATE faux provider failure sentinel",
       stopReason: "error",
     });
+  }
+  // The teacher inherits the probe_done result, so select by the registry it was given.
+  const teaching = teachingResponse(context);
+  if (teaching) {
+    return teaching;
   }
   const results = context.messages.filter(
     (message) => message.role === "toolResult" && !message.isError

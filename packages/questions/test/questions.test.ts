@@ -98,18 +98,17 @@ describe("question authoring", () => {
     ]);
   });
 
-  it("recognizes only this slice's question tools", () => {
-    for (const name of ["probe", "recall", "ask_user_question"]) {
-      assert.equal(isQuestionTool(name), true);
-    }
+  it("recognizes the probe and teacher question tools", () => {
     for (const name of [
+      "probe",
+      "recall",
       "quiz",
       "explain",
-      "probe_done",
-      "toString",
-      "__proto__",
-      "",
+      "ask_user_question",
     ]) {
+      assert.equal(isQuestionTool(name), true);
+    }
+    for (const name of ["probe_done", "toString", "__proto__", ""]) {
       assert.equal(isQuestionTool(name), false);
     }
     assert.ok(invalid({}, "unknown").length > 0);

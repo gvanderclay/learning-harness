@@ -31,10 +31,15 @@ import {
   type StoredLab,
   type StoredLearningSessions,
 } from "./index.ts";
-import { receiptFor, reduce } from "./reduce.ts";
+import {
+  internalTurnCollision,
+  labUseRefusal,
+  receiptFor,
+  reduce,
+} from "./reduce.ts";
 import { noRepair, repair } from "./repair.ts";
 import { learningTitle } from "./title.ts";
-import { toView } from "./transcript.ts";
+import { learningPhase, toView } from "./transcript.ts";
 
 /** macOS open(2) flags Node does not export: take a flock with the open, fail instead of waiting. */
 const O_EXLOCK = 0x20;
@@ -199,6 +204,9 @@ function assertSameCreation(
 class Handle implements RecordHandle {
   readonly #path: string;
   readonly #validatePath: (() => Promise<void>) | undefined;
+  readonly #readLab:
+    | ((lab: string) => Promise<{ id: string; spec: string }>)
+    | undefined;
   #file: SessionFile;
   #view: RecordView;
   #refusal: unknown;
@@ -207,10 +215,12 @@ class Handle implements RecordHandle {
   constructor(
     path: string,
     file: SessionFile,
-    validatePath?: () => Promise<void>
+    validatePath?: () => Promise<void>,
+    readLab?: (lab: string) => Promise<{ id: string; spec: string }>
   ) {
     this.#path = path;
     this.#validatePath = validatePath;
+    this.#readLab = readLab;
     this.#file = deepFreeze(file);
     this.#view = deepFreeze(toView(this.#file));
   }
@@ -252,7 +262,23 @@ class Handle implements RecordHandle {
     if (this.#refusal !== undefined) {
       throw this.#refusal;
     }
-    const { next, result } = reduce(this.#file, change);
+    let labContext: { id: string; spec: string } | undefined;
+    if (
+      change.kind === "input" &&
+      change.input.kind === "use-lab" &&
+      receiptFor(this.#file, change.command, change.input) === null &&
+      !internalTurnCollision(this.#file, change.command) &&
+      !labUseRefusal(this.#file, change.input.lab) &&
+      this.#file.version === 2 &&
+      !this.#file.association
+    ) {
+      if (!this.#readLab) {
+        throw new Error("No contained lab reader is available.");
+      }
+      // Direct loader: using Store.#serial here would deadlock close(), which awaits this handle.
+      labContext = await this.#readLab(change.input.lab);
+    }
+    const { next, result } = reduce(this.#file, change, labContext);
     if (next === this.#file) {
       return withView(result, this.#view);
     }
@@ -268,6 +294,13 @@ class Handle implements RecordHandle {
     this.#view = deepFreeze(toView(this.#file));
     return withView(result, this.#view);
   }
+}
+
+function summaryPhase(file: SessionFile): "probe" | "plan" | "teach" {
+  if (file.version === 2) {
+    return learningPhase(file.entries);
+  }
+  return toView(file).phaseEvents.length > 0 ? "plan" : "probe";
 }
 
 class Store implements RecordStore {
@@ -302,6 +335,10 @@ class Store implements RecordStore {
 
   list(): Promise<readonly StoredLab[]> {
     return this.#serial(() => this.#list());
+  }
+
+  readLab(lab: string): ReturnType<RecordStore["readLab"]> {
+    return this.#serial(() => this.#readLab(lab));
   }
 
   close(): Promise<void> {
@@ -342,7 +379,8 @@ class Store implements RecordStore {
       saved,
       file.version === 2
         ? () => this.#validateLearningPath(path, id)
-        : undefined
+        : undefined,
+      (lab) => this.#readLab(lab)
     );
     this.#handles.set(id, handle);
     return { handle, report };
@@ -532,8 +570,11 @@ class Store implements RecordStore {
       updatedAt: now,
       version: 2,
     };
-    const handle = new Handle(path, await save(path, file), () =>
-      this.#validateLearningPath(path, id)
+    const handle = new Handle(
+      path,
+      await save(path, file),
+      () => this.#validateLearningPath(path, id),
+      (lab) => this.#readLab(lab)
     );
     this.#handles.set(id, handle);
     return handle;
@@ -579,10 +620,7 @@ class Store implements RecordStore {
             createdAt: file.createdAt,
             id,
             mechanics: file.mechanics,
-            phase:
-              toView(file).phaseEvents.length > 0
-                ? ("plan" as const)
-                : ("probe" as const),
+            phase: summaryPhase(file),
             revision: file.revision,
             title: learningTitle(file.entries),
             updatedAt: file.updatedAt,
@@ -642,6 +680,13 @@ class Store implements RecordStore {
     }
     const labDirectory = join(this.#root, lab);
     const found = await stat(labDirectory).catch((error: unknown) => {
+      if (isErrno(error, "ELOOP")) {
+        throw new RecordAccessError(
+          "invalid-lab",
+          "The lab directory contains a symlink loop.",
+          { cause: error }
+        );
+      }
       if (isErrno(error, "ENOENT")) {
         return;
       }
@@ -816,14 +861,31 @@ class Store implements RecordStore {
     }
   }
 
+  async #readLab(id: string): ReturnType<RecordStore["readLab"]> {
+    const directory = await this.#labDirectory(id);
+    const specPath = await Store.#recordPath(directory, "spec.md");
+    if (!specPath) {
+      throw new RecordAccessError(
+        "missing-lab",
+        `Lab ${id} has no contained regular spec.`
+      );
+    }
+    try {
+      return { id, spec: await readFile(specPath, "utf8") };
+    } catch (error) {
+      if (isErrno(error, "ENOENT")) {
+        // biome-ignore lint/style/useErrorCause: RecordAccessError forwards its third argument to Error options.
+        throw new RecordAccessError("missing-lab", `Lab ${id} has no spec.`, {
+          cause: error,
+        });
+      }
+      throw error;
+    }
+  }
+
   async #listedLab(id: string): Promise<StoredLab | undefined> {
     try {
-      const labDirectory = await this.#labDirectory(id);
-      const specPath = await Store.#recordPath(labDirectory, "spec.md");
-      if (!specPath) {
-        return undefined;
-      }
-      const spec = await readFile(specPath, "utf8");
+      const { spec } = await this.#readLab(id);
       const directory = await this.#sessionsDirectory(id, false);
       const names = directory
         ? (await readdir(directory)).filter((name) => name.endsWith(".json"))

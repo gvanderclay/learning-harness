@@ -104,13 +104,16 @@ function view(input: {
   readonly concluded?: boolean;
 }): RecordView {
   return {
+    currentPlan: null,
     entries: input.entries ?? [user, assistant("a1")],
     id: sessionId,
     lab: "cache-stampede",
     mechanics: "choice",
     phaseEvents: input.concluded ? [conclusion] : [],
+    plans: [],
     questions: input.questions ?? [],
     revision: 3,
+    teacherHandoff: { kind: "none" },
     turn: input.turn ?? { id: turn, kind: "settled", outcome: "complete" },
   };
 }

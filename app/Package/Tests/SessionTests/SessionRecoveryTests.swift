@@ -62,7 +62,7 @@ actor RecoveryBackend {
       ))
     case .answer(let id, let input):
       history = history.map {
-        if case .question(let question, let content, _, _) = $0, id == question {
+        if case .question(let question, let content, _, _, _) = $0, id == question {
           if case .submit(_, _, let text, _, _, let thinking, _) = input,
              case .recall = content {
             return .question(
@@ -77,6 +77,7 @@ actor RecoveryBackend {
         return $0
       }
     case .continueInterrupted: recovery = .none
+    case .useLab: break
     }
   }
   func landOriginal() throws {

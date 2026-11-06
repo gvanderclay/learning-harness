@@ -4,9 +4,11 @@ public enum ConversationItem: Sendable, Equatable {
   case text(id: String, author: Author, text: String, failed: Bool)
   case question(
     id: QuestionID, content: QuestionPresentation, answer: AnswerPresentation?,
-    reveal: RevealPresentation?
+    reveal: RevealPresentation?, tag: TeachingTag? = nil
   )
   case handoff(id: String, assessment: Assessment)
+  case plan(id: String, map: LearningMap)
+  case labMaterial(id: String, material: LabMaterial)
   case interruptedTool(id: String, name: String, text: String)
   public enum Author: Sendable { case learner, tutor }
 }

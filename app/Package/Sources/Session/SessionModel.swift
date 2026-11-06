@@ -12,6 +12,8 @@ public final class SessionModel {
       case text(author: ConversationItem.Author, markdown: String, failed: Bool)
       case question(QuestionCard)
       case handoff(Assessment)
+      case plan(LearningMap)
+      case labMaterial(LabMaterial)
       case interruptedTool(String)
     }
   }
@@ -30,6 +32,8 @@ public final class SessionModel {
   private var drafts: [SessionID: String] = [:]
   private var pending: [SessionID: PendingCommand] = [:]
   private var sending: Set<SessionID> = []
+  /// Earlier maps and lab specs the reader has opened. Window memory only, like drafts.
+  private var openedDisclosures: [SessionID: Set<String>] = [:]
 
   private struct PendingCommand {
     let id: CommandID
@@ -38,10 +42,41 @@ public final class SessionModel {
   }
 
   public var lab: String? { state.lab }
-  public var title: String { state.lab ?? state.title ?? "Learning" }
+  /// A learning session keeps its saved goal as title even after a lab is chosen.
+  public var title: String { state.title ?? state.lab ?? "Learning" }
+  /// The lab explicitly chosen within a learning session. Legacy probes are not associations.
+  public var associatedLab: String? { state.mode == .teacher ? state.lab : nil }
   public var isRunning: Bool { state.isRunning }
   public var continuation: TurnID? { state.continuation }
-  public var teacherReady: Bool { state.teacherReady }
+  /// The probe has concluded and its assessment is saved.
+  public var teacherReady: Bool { state.probeConcluded }
+  /// Legacy selected-lab probes end at the assessment; nothing more is sent or enabled.
+  public var assessmentOnly: Bool { state.assessmentOnly }
+  public var phase: SessionSnapshot.Phase { state.phase }
+  public var mode: SessionMode { state.mode }
+  public var recovery: SessionRecovery { state.recovery }
+  /// Title of the node the latest tagged question is about, on the latest map.
+  public var positionTitle: String? {
+    guard let map = state.currentMap, let id = state.position.current else { return nil }
+    return map.nodes.first { $0.id == id }?.title
+  }
+  public var hasMap: Bool { state.currentMap != nil }
+  var learningPosition: LearningPosition { state.position }
+  var expandedDisclosures: Set<String> { sessionID.flatMap { openedDisclosures[$0] } ?? [] }
+
+  /// Why a lab cannot be chosen right now, or nil. Choosing sends one explicit command through
+  /// the same acceptance lane as every other command, so every refusal here also blocks it.
+  public var labChoiceBlock: String? {
+    if state.mode != .teacher { return "Only goal-first learning can use a lab." }
+    if associatedLab != nil { return "This session already uses a lab." }
+    if !isConnected { return "Reconnect to continue." }
+    if hasPendingCommand || isSubmitting { return "Check your saved command first." }
+    if isRunning { return "Wait for the tutor to finish." }
+    if hasOpenQuestion { return "Answer or skip the open question first." }
+    if state.recovery != .none { return "Continue or retry the interrupted reply first." }
+    return nil
+  }
+  public var canUseLab: Bool { labChoiceBlock == nil }
   public var replyFailed: Bool { if case .failed = state.recovery { true } else { false } }
   public var replyAborted: Bool { if case .aborted = state.recovery { true } else { false } }
   public var pendingConfirmedMissing: Bool {
@@ -57,21 +92,25 @@ public final class SessionModel {
   public var isConnected: Bool { connected && state.initialized }
   public var hasPendingCommand: Bool { sessionID.map { pending[$0] != nil } ?? false }
   public var isSubmitting: Bool { sessionID.map { sending.contains($0) } ?? false }
+  /// Learning sessions keep the composer after the probe (planning and teaching); legacy
+  /// selected-lab probes stay assessment-only.
   public var canSend: Bool {
-    isConnected && !isRunning && !teacherReady && !hasPendingCommand && !isSubmitting
-      && continuation == nil && !replyFailed && !hasOpenQuestion
+    isConnected && !isRunning && !assessmentOnly && !hasPendingCommand && !isSubmitting
+      && !state.recovery.allowsContinue && !replyFailed && !hasOpenQuestion
   }
   public var canContinue: Bool {
-    isConnected && !isRunning && !teacherReady && continuation != nil && !hasPendingCommand
-      && !isSubmitting && !hasOpenQuestion
+    isConnected && !isRunning && !assessmentOnly && state.recovery.allowsContinue
+      && !hasPendingCommand && !isSubmitting && !hasOpenQuestion
   }
   public var canRetryReply: Bool {
-    isConnected && !isRunning && !teacherReady && replyFailed && !hasOpenQuestion
+    isConnected && !isRunning && !assessmentOnly && replyFailed && !hasOpenQuestion
       && !hasPendingCommand && !isSubmitting
   }
   public var canAnswer: Bool {
-    isConnected && !isRunning && !teacherReady && !hasPendingCommand && !isSubmitting
+    isConnected && !isRunning && !assessmentOnly && !hasPendingCommand && !isSubmitting
   }
+  /// A saved conclusion whose teacher never started; only an explicit Continue starts it.
+  public var teacherPending: Bool { state.recovery == .teacherPending }
 
   public init(connection: BackendConnection) {
     transport = SessionTransport(connection: connection)
@@ -164,6 +203,14 @@ public final class SessionModel {
     try await answer(card.id, draft: draft)
   }
 
+  /// The learner's explicit choice. Never inferred from a recommendation, a read spec or prose.
+  public func useLab(_ lab: String) async throws {
+    guard canUseLab, LabCatalog.isStartableLabID(lab) else {
+      throw ConnectionFailure.conflict("Choosing this lab is not available.")
+    }
+    try await begin(.useLab(lab))
+  }
+
   public func continueInterrupted() async throws {
     guard canContinue else { throw ConnectionFailure.conflict("Continue is not available.") }
     try await begin(.continueInterrupted)
@@ -206,6 +253,20 @@ public final class SessionModel {
       pending[sessionID]?.confirmedMissing = false
       self.error = "Acceptance could not be checked. Your input is kept; check again before retrying."
       throw error
+    }
+  }
+
+  /// A disclosure toggled in the page: an answered question's reveal, an earlier map or a spec.
+  func setDisclosure(_ id: String, expanded: Bool) {
+    guard let sessionID, let entry = entries.first(where: { "saved:" + $0.id == id }) else {
+      return
+    }
+    switch entry.content {
+    case .plan, .labMaterial:
+      if expanded { openedDisclosures[sessionID, default: []].insert(entry.id) }
+      else { openedDisclosures[sessionID]?.remove(entry.id) }
+    default:
+      SessionReadingContent.setDisclosure(id, expanded: expanded, entries: entries)
     }
   }
 
@@ -265,15 +326,21 @@ public final class SessionModel {
       guard sessionID == session, generation == request, !Task.isCancelled else { throw error }
       self.error =
         definite
-          ? "Command rejected. Your input is kept."
+          ? rejectionText(command.action)
           : "Response uncertain. Check whether your saved command was accepted."
       let reconnect = UUID()
       try? await open(session, request: reconnect)
       if definite, sessionID == session, generation == reconnect, !Task.isCancelled {
-        self.error = "Command rejected. Your input is kept."
+        self.error = rejectionText(command.action)
       }
       throw error
     }
+  }
+
+  /// A definite refusal leaves the saved conversation untouched, including any lab choice.
+  private func rejectionText(_ action: SessionAction) -> String {
+    if case .useLab = action { return "The lab was not chosen. Nothing was changed." }
+    return "Command rejected. Your input is kept."
   }
 
   private func restoreAccepted(_ session: SessionID) async {
@@ -319,25 +386,39 @@ public final class SessionModel {
     }
     guard let sessionID else { return }
     var existing = cards[sessionID] ?? [:]
+    var teachingSeen = false
     entries = state.history.map { item in
       let content: Entry.Content
       switch item {
       case .text(_, let author, let text, let failed):
         content = .text(author: author, markdown: text, failed: failed)
-      case .question(let id, let presentation, let answer, let reveal):
+      case .question(let id, let presentation, let answer, let reveal, let tag):
         let cardID = CardID(id.value)
         let cardContent = CardMapping.content(presentation)
         let result = CardMapping.result(answer, reveal: reveal)
+        if tag != nil { teachingSeen = true }
+        var role = CardMapping.role(tag)
+        // Teacher decisions follow the reading too. Keep plan confirmation open; after
+        // teaching begins only predictions have an open arrival (copied teacher/20-teaching).
+        if case .ask = presentation, state.mode == .teacher,
+           teachingSeen || (state.phase == .teach && result == nil) {
+          role = .check
+        } else if tag == nil, let previous = existing[cardID], previous.role == .check {
+          role = .check
+        }
         let card: QuestionCard
-        if let previous = existing[cardID], previous.content == cardContent {
+        if let previous = existing[cardID], previous.content == cardContent,
+           previous.role == role {
           previous.restore(result)
           card = previous
         } else {
-          card = QuestionCard(id: cardID, content: cardContent, restored: result)
+          card = QuestionCard(id: cardID, content: cardContent, restored: result, role: role)
           existing[cardID] = card
         }
         content = .question(card)
       case .handoff(_, let assessment): content = .handoff(assessment)
+      case .plan(_, let map): content = .plan(map)
+      case .labMaterial(_, let material): content = .labMaterial(material)
       case .interruptedTool(_, let name, let text): content = .interruptedTool("\(name): \(text)")
       }
       return Entry(id: item.id, content: content)
