@@ -174,3 +174,38 @@ integration cover the new states. Partial unsaved replies and ordinary unsent
 drafts/uncertain commands across process termination retain their approved limits.
 No native GUI or real-provider recovery was exercised; builds/model tests are not
 visual evidence.
+
+## 10. Goal-first new learning; labs serve the goal (owner confirmed 2026-11-05)
+
+**Decision.** A new learning session starts from “What do you want to learn?”,
+not a mandatory lab selection. The tutor clarifies the desired understanding,
+probes current understanding and proposes a learning route, including a suitable
+lab when useful. The learner approves the route before teaching. Goal,
+understanding and lab fit can inform one another; this is not a requirement to
+finish a broad probe before considering any lab. Existing learning must remain
+resumable, and a learner may bring a specific lab without making that the only
+entry path.
+
+**Reason and supersession.** The owner confirmed the goal-first direction after
+asking why the app starts with a lab choice. The earlier approved experience map
+explicitly recorded lab-first entry and the probe implementation followed it.
+That earlier selected-lab tracer is now superseded as the permanent new-session
+journey; it remains useful implementation and validation evidence. Do not turn
+“validate the first slice on cache-stampede” into “every learner must select a
+lab before the tutor can help.” This records the revised intent, not a claim to
+have reconstructed why the earlier design conversation took that direction.
+
+**Reference.** LearnHarness's `components/new-session.tsx` starts from the
+learner's words (“What do you want to learn?”); its prober doctrine makes the
+goal concrete and probes the relevant dependencies. Its
+`src/agent/prompts/teacher/10-planning.md` presents a route and requires plan
+confirmation before teaching. These files were read in full. LearnHarness does
+not recommend our labs; integrating lab fit into that route is our adaptation.
+
+**Boundary.** Documentation/product direction only. No new entry UI, prompts,
+tools, course editing, background research, storage changes or live model trial
+is authorized by this record. The current lab-scoped API, session records and
+selected-spec context remain unchanged. A bounded implementation plan must
+resolve goal-first entry and when lab association occurs before code changes;
+do not silently invent a cross-lab session architecture. Renderer, native
+controls, recovery, saved answers and the accepted visual system are unaffected.

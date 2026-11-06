@@ -4,6 +4,8 @@ The first milestone in `PRODUCT.md`. The owner approved this plan before impleme
 
 **Status:** implementation steps 1–6 are merged and pass `just check`. The owner completed an initial real probe before the entry/recovery changes. That run proved operational completion, not tutor quality: its assessment contains an invented finding (`probe-trial-review.md`). The new entry/recovery screens still need hands-on verification; UI polish remains deferred.
 
+**Product-direction correction:** the owner subsequently confirmed goal-first new learning (`decisions.md` §10). The lab-first entry below records this implemented tracer, not the intended permanent journey. Do not extend it as a mandatory product entry or rewrite the existing implementation by assumption; see `experience-map.md` for the revised direction.
+
 ## What you'll be able to do at the end
 
 1. Run one command. It starts the backend with real ChatGPT and opens the app.

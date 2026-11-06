@@ -16,20 +16,23 @@ The owner learning software concepts through hands-on labs, initially preparing 
 
 ## Product Purpose
 
-A learning companion that connects understanding, building and measurement. The tutor probes current understanding, proposes a plan, teaches through predictions and checks, and helps the learner reason about work and measured results.
+A learning companion that connects understanding, building and measurement. A new session starts from what the learner wants to learn, not a required lab choice. The tutor clarifies the goal and current understanding, proposes a learning route with a suitable lab when useful, and asks for approval before teaching. Labs serve the learning goal; they do not define the entry point. Teaching uses predictions and checks and connects understanding to work and measured results.
 
 The first acceptance milestone is a useful real ChatGPT probe, judged through the owner's hands-on use before adding subsequent capabilities. Successful transport or a scripted demo is not proof of useful learning.
 
 ## Operating Context
 
 - Lesson, questions, plan and discussion stay in the app. Coding and commands stay in the learner's external editor and terminal.
-- Opening the app prioritizes resuming the current lab; choosing another lab is secondary.
+- Preserve an easy way to resume existing learning. Starting something new begins with “What do you want to learn?”, not a mandatory lab picker. The tutor helps propose the route and suitable lab; the learner approves it.
+- The current app still implements the earlier lab-first probe tracer. Goal-first entry is confirmed product direction, not an implemented capability (`docs/decisions.md` §10).
 - Course material lives in a separate repo. Its current location and deferred migration are recorded in `docs/course-repo-plan.md`; this work does not move it.
 - A session preserves the conversation across activities. The end-goal journey and screen grouping are in `docs/experience-map.md`.
 
 ## Capabilities and Constraints
 
 ### First real-probe milestone
+
+This section records the existing selected-lab tracer and its limits. Its lab-first entry is superseded as product direction, not silently replaced in code. The next implementation plan must reconcile goal-first entry with the existing lab-scoped session contract.
 
 - Use the existing implementation in `app/` for the trial before deciding what to replace.
 - Supply the selected lab spec automatically. The tutor's context is that spec plus the conversation; no file tools, execution or research initially. Prompts must describe these limits honestly.

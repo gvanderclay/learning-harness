@@ -4,7 +4,7 @@ Status: written 2026-10-30 from a design session. The version 1 backend (`packag
 
 ## 1. Purpose
 
-A macOS app that runs hands-on learning labs with an agent tutor. The first use is preparing for senior and staff system-design interviews; the course can move to other goals later, so nothing in the app is interview-specific.
+A macOS learning companion with an agent tutor and hands-on labs. New learning starts from the learner's goal; the tutor helps establish current understanding and proposes a route, including a suitable lab when useful. The learner does not have to choose a lab to begin. The first use is preparing for senior and staff system-design interviews; the course can move to other goals later, so nothing in the app is interview-specific.
 
 The app holds the machinery: agent loop, tools, phases, prompts, UI. The course (specs, notes, the learner's lab code, session records) lives in a separate course repo that the app reads and writes (§5).
 
@@ -23,15 +23,19 @@ This repo will hold its own `teaching-methodology.md`, started from theirs, with
 
 ## 3. Scope
 
-**Version 1:** one lab session, end to end, on an existing lab spec: goal check → probe → plan → teach (with predict/check and confidence) → build steps → measured runs and their checks. Plus one background job type: research. It is built in milestones, each judged in hands-on use before the next is added. The first is the real probe (`PRODUCT.md`): the selected lab spec is supplied, the tutor probes, and the session ends at a saved, read-only starting-point assessment.
+**Version 1 lab tracer:** one lab session, end to end, on an existing lab spec: goal check → probe → plan → teach (with predict/check and confidence) → build steps → measured runs and their checks. This selected-lab slice does not define the permanent new-session entry; goal-first product direction is recorded in §4. Plus one background job type: research. It is built in milestones, each judged in hands-on use before the next is added. The first is the real probe (`PRODUCT.md`): the selected lab spec is supplied, the tutor probes, and the session ends at a saved, read-only starting-point assessment.
 
 **Later, in rough order:** debrief; live practice (below); drill (spaced, blind-graded review); spec writing for new labs; course catalog and re-check across labs; Claude subscription through the Claude Code CLI; knowledge graph; dictation; interactive demos.
 
 **Live practice** follows LearnHarness's `src/agent/prompts/practice/`: a separate session at the end of each lab, covering that lab with problems from earlier labs mixed in, so the target idea isn't fresh when a problem arrives. Problems are recall, discrimination (pick the right tool between near-twin situations) or composition; hints go one rung at a time; the agent judges answers live and retests every miss before the session ends. Before a problem is posed, a separate agent that sees only what the learner would know, without the model solution, tries to solve it (§11).
 
-## 4. The lab session
+## 4. The learning journey and lab session
 
-One session works on one lab. Phases run in this order; each has its own system prompt and tool set (§6.2).
+**Product direction (owner confirmed 2026-11-05; `decisions.md` §10):** start new learning from the learner's goal, clarify and probe current understanding, then propose a route with a suitable lab when useful. The learner approves the plan before teaching. Goal, probe and lab fit can inform one another; no mandatory lab selection at entry.
+
+**Current implementation boundary:** one saved session works on one selected lab, and the first tracer ends at assessment. The lab-scoped APIs, storage, context loader and prompts below describe that existing boundary, not an implemented goal-first start. How a goal-first session becomes associated with a lab needs a bounded implementation plan; this product decision does not prescribe a migration or cross-lab record model.
+
+Within an agreed lab, phases run in this order; each has its own system prompt and tool set (§6.2).
 
 ### 4.1 Goal check
 
@@ -236,6 +240,7 @@ Tooling, kept for version 1 like §6.7:
 |---|---|
 | Lab phases: build steps, measured runs, "who writes" marks | LearnHarness teaches concepts in conversation; labs build and measure things |
 | Goal check covers the whole course and can propose other labs | Learner's choice: the course should evolve, nothing set in stone |
+| Goal-first new-session entry, with a suitable lab proposed as part of the learning route rather than a mandatory first selection (product direction, not yet implemented) | Owner confirmation, `decisions.md` §10. Follows LearnHarness's learner-authored goal entry; recommending a hands-on lab is our course adaptation. The selected cache-stampede tracer must not become a permanent entry requirement |
 | The first milestone ends the probe at a saved, read-only assessment, with no planning or teacher turn | `PRODUCT.md`: judge a useful real probe before adding capabilities. LearnHarness continues into planning automatically; this returns when planning is added |
 | Run predictions with confidence % and a "because" | LearnHarness predictions are questions about the next idea, not measured outcomes; no direct counterpart |
 | Learner runs lab commands in their own terminal | Learner's choice: keep the learner's and the agent's contexts separate |

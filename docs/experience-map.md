@@ -1,19 +1,22 @@
 # Approved end-goal experience map
 
-Status: approved by the owner in the planning conversation. This is a lightweight journey and screen map, not an implementation commitment or a claim of current capability. Product context and the first milestone's constraints live in `../PRODUCT.md`.
+Status: owner-confirmed goal-first revision, 2026-11-05 (`decisions.md` §10). This supersedes the earlier lab-first new-session journey; the existing app still implements that tracer. This is a lightweight journey and screen map, not an implementation commitment or a claim of current capability. Product context and the first milestone's constraints live in `../PRODUCT.md`.
 
 ## Journey
 
 ```text
 Open app
-  ├─ Resume current lab — primary
-  └─ Choose another lab — secondary; first-use entry
+  ├─ Resume existing learning
+  └─ Start from “What do you want to learn?”
                │
-        Confirm lab and goal
+       Clarify learning goal
                ↓
-             Probe
+     Probe current understanding
                ↓
       Review starting point
+               ↓
+  Propose a learning route, including
+       a suitable lab when useful
                ↓
          Approve plan
                ↓
@@ -32,15 +35,15 @@ Open app
        Later: practice / drills
 ```
 
-Teach, build and measure form a learning loop, not rigid chapters. A result may call for an explanation or another code change before continuing.
+This is the conceptual journey, not a new set of rigid phases. Goal clarification, probing and lab fit can inform each other; the exact point of associating a session with a lab remains to be designed. A learner may bring a specific lab, but need not select one to begin. Teach, build and measure form a learning loop, not rigid chapters. A result may call for an explanation or another code change before continuing.
 
 | Stage | Learner experience | Outcome |
 |---|---|---|
-| Resume or choose | Return to the current lab and saved place, or choose another lab. | Recognizable lab, goal and next action. |
-| Confirm goal | Establish what the lab should help the learner understand; eventually discuss whether its scope still fits the broader goal. | Agreed target; no course changes without approval. |
+| Resume or start | Return to saved learning, or state what you want to learn. | Continuity or a learner-authored starting aim; no required lab choice. |
+| Clarify goal | Establish the desired understanding and investigate current understanding. The tutor helps assess a suitable route and lab rather than requiring the learner to solve that logistics first. | Agreed target; proposed route and lab fit, with no course changes without approval. |
 | Probe | Answer one question at a time within the conversation. Answer or skip a pending question before ordinary discussion. | Saved questions and answers informing an assessment. |
 | Review starting point | Review strengths, gaps, misconceptions and a suggested starting point. | Saved conclusion, not a silent transition into teaching. |
-| Approve plan — later | Review the proposed route and why topics were included or skipped; approve or discuss changes. | Agreed plan available for orientation without dominating the lesson. |
+| Approve plan — later | Review the proposed route, any recommended lab, and why topics were included or skipped; approve or discuss changes. | Agreed plan available for orientation without dominating the lesson. |
 | Teach — later | Predict, work through one reasoning step, check understanding and repair misses. | Evidence of understanding and a next step. |
 | Build — later | Understand the task, who writes what and what to bring back; work in the editor and return for discussion. | Work connected to the idea being learned. |
 | Measure — later | Record a prediction, confidence and reasoning; run externally; explain the result and apply the idea to a new case. | Measurements connected to reasoning. |
@@ -50,13 +53,13 @@ Practice and drills are future destinations only. Their entry points and interna
 
 ## Two main surfaces
 
-### Lab entry / chooser
+### Learning entry
 
-Prioritize the current lab and Resume. Choosing another lab is secondary. Give enough context to recognize the lab and the saved place without expanding this into a course dashboard.
+Make saved learning easy to resume. A new session starts from the learner's goal; choosing a lab is not a mandatory first action. Do not turn this into a course dashboard or assume the learner already knows which activity will help. Exact controls and layout are not yet designed.
 
-### Lab session
+### Learning session
 
-A readable central column holds conversation and question cards together, with a quiet composer and secondary session controls. Lab identity, current activity and next action remain understandable.
+A readable central column holds conversation and question cards together, with a quiet composer and secondary session controls. The learning goal, current activity and next action remain understandable; lab identity becomes relevant when a lab is chosen.
 
 Assessment, plan approval and eventual review are meaningful moments within the same session, not separate phase screens. Earlier completed messages, questions and submitted answers remain available as the session advances.
 
@@ -82,9 +85,9 @@ Distinguish learner-supplied information from files or results the tutor actuall
 
 Normal return, interrupted replies, uncertain submissions and provider failures belong within the session, not separate destinations. Their preservation and recovery requirements are recorded in `../PRODUCT.md`.
 
-## Approved probe interaction flow
+## Existing lab-scoped probe interaction flow
 
-Confirmed by the owner after the interaction interview:
+Historical approval for the implemented tracer, not the goal-first entry specification. Preserve its answer, confidence, recovery and reading-surface behavior unless explicitly revised; the new-session introduction/start controls need a later bounded design. Previously confirmed after the interaction interview:
 
 1. **Start:** show a short introduction with the lab goal, what the tutor can see and what the probe will produce; begin on explicit **Start probe**. This applies to new sessions, not resume.
 2. **Reference:** expose the supplied spec through an on-demand **Lab context** control, not a permanently visible reference pane.
@@ -124,6 +127,6 @@ Light and dark appearance follow the system with no custom theme picker initiall
 
 ## First milestone and approval boundary
 
-Selected lab → real ChatGPT probe → saved starting-point assessment.
+The implemented first tracer is: selected lab → real ChatGPT probe → saved starting-point assessment. It is a validation slice, not the intended entry requirement for new learning.
 
-The broader map gives the probe a place to grow without requiring planning, teaching or later capabilities now. The probe interaction flow and three visual states above are approved. The first UI slice was built and accepted on 2026-11-05 (`decisions.md` §3). Later behavioural capabilities each need their own approval.
+The owner has now confirmed goal-first product direction. This does not by itself authorize UI implementation, new tools, storage migration or a broader model trial. The next bounded implementation plan must connect that entry to the learning loop. The broader map gives the probe a place to grow without requiring all later capabilities at once. The probe interaction flow and three visual states above are approved. The first UI slice was built and accepted on 2026-11-05 (`decisions.md` §3). Later behavioural capabilities each need their own approval.
