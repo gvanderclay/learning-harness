@@ -2,6 +2,10 @@
 
 Status: **owner approved the bounded plan** (“I think so”, 2026-11-06). Increments 1–3 are implemented; increment 4's scripted evidence-transfer path is implemented, with the real owner-run experiment and usefulness verdict still pending. Final combined verification is recorded below. The owner asked the assistant to keep working until owner input is needed, balancing Claude and OpenAI delegates. Approval is for this scope, not for live requests or desktop control. Completion evidence is recorded with each increment.
 
+## Approved follow-up after the owner trial
+
+The owner approved `learning-ui-repair-plan.md` (2026-11-06): repair completed-answer recognition and streaming/Mermaid first, then add bounded read-only learner-reference folders. That follow-up deliberately revises the flat completed-answer design and narrowly extends this slice's local-source non-goal. It does not retroactively make the original implementation visually accepted, validate assessments/teaching, or authorize a new live trial. The implementation/evidence below remains the historical record for the initial slice.
+
 ## Outcome
 
 Start with a real goal, clarify and probe it, review a proposed route, approve or revise it, and learn through predictions and checks. When an existing lab serves that route, choose it within the same conversation, undertake one existing task in the external terminal/editor, and discuss measured evidence.

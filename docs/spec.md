@@ -146,6 +146,8 @@ The first probe milestone arms only the selected grading tool, `ask_user_questio
 
 The approved goal-first slice adds only teacher `lab_list` (IDs/title/Goal) and `lab_read` (a contained spec by lab ID), plus the learner's native Use this lab command. A spec read is saved as read-only material, not learner evidence or association. Explicit choice saves the association and exact snapshot atomically without moving the neutral record. The prober has no course-read tools, but can use a spec supplied by a native choice. These bounded operations do not expose arbitrary host paths or execution.
 
+**Approved follow-up, not yet implemented:** `decisions.md` §13 and `learning-ui-repair-plan.md` authorize recognizable completed-answer review and stable streaming, followed by read-only learner-allowed local reference folders. This narrowly extends the lab-only reading boundary for new learning; it does not add web fetching, unrestricted host access, automatic ingestion, writes or execution. Local reference reading is separate from the future Podman build/command tools below. Legacy probes retain their original contract. Exact copied tool semantics/capability adaptations must be checked and recorded in §11 during implementation; this authorization is not a claim of current tool availability.
+
 For the later phases that need them, the agent's command and file tools run inside a Podman container with the course repo mounted read-write and network on. Nothing else from the host is mounted. There are no per-file permission rules; add them only when a real problem shows up.
 
 Tool sets per phase follow LearnHarness, plus the file and command tools in phases that build. The learner's lab commands run on the host, in the learner's terminal, not through the agent.

@@ -68,16 +68,42 @@ Values here come from the code the owner accepted in light and dark
 appearance on 2026-11-05 (`docs/decisions.md` §3). Pixel units are points:
 CSS pixels in the embedded lesson page equal native points.
 
-Rejected looks: chat bubbles, a card around each question, a tint across the
-whole window, a required sidebar, and the earlier blue, purple and sage
-palettes.
+Rejected looks: chat bubbles, a card around each native unanswered question,
+a tint across the whole window, a required sidebar, and the earlier blue,
+purple and sage palettes. Completed exchanges have an approved exception below.
 
 **Key Characteristics:**
 - System colours only, following the system appearance, apart from the code
   surface and rules.
 - One 980 pt column for history, the open question and the composer.
-- Flat: no shadows, no cards, no fades.
+- Flat lesson prose: no shadows or fades. Completed exchanges may use the
+  explicit grouping/boundary exception below.
 - Native AppKit/SwiftUI controls, unrestyled.
+
+## Approved completed-answer repair (2026-11-06; not yet implemented)
+
+The owner found the existing history hard to recognize after submission and
+preferred the supplied LearnHarness sample. This is an approved change to the
+earlier blanket no-card/flat-answer direction, not proof that the current render
+already satisfies it. See [the repair plan](docs/learning-ui-repair-plan.md) and
+decisions §13.
+
+- Treat each completed question/answer as a recognizable group, with modest
+  boundaries permitted. Keep lesson prose and native unanswered controls quiet.
+- Show the retained alternatives, selection and authoritative correctness
+  together. A text/mark verdict must work without color; any status color must
+  also work in both system appearances.
+- Make answer and thinking ownership legible rather than disabled-looking.
+  Confidence remains subordinate; explanations remain behind Why.
+- Preserve ungraded/Other, skipped, recall and both thinking-channel semantics.
+  No fabricated grade, key reveal on skip or premature pending-answer disclosure.
+- Keep the current native shell, reading width, typography scale and recovery
+  behavior. This does not authorize copying the entire dark web UI or introducing
+  a sidebar, chat bubbles, shadows or a second renderer.
+
+The descriptions/tokens below document the accepted pre-repair implementation.
+This exception governs the next completed-answer pass; update exact component
+guidance from its inspected render rather than claiming pixel fidelity now.
 
 ## Colors
 
@@ -145,11 +171,13 @@ and the 28 pt side gutter. There is no second, narrower width for prose.
 
 ## Elevation & Depth
 
-Flat. No shadows, materials, cards or overflow fades. Separation comes from
-spacing, the quiet label colour and the toolbar the system draws.
+Ordinary lesson prose stays flat: no shadows, materials or overflow fades.
+Completed exchanges have the approved grouping/boundary exception above.
+Elsewhere, separation comes from spacing, the quiet label colour and the toolbar.
 
-**The Flat Page Rule.** If something needs separating, add space or a quiet
-label before any border or fill.
+**The Flat Page Rule.** For ordinary lesson prose, add space or a quiet label
+before any border or fill. Completed exchanges use the approved grouping
+exception above; do not keep their ownership/result cues faint merely for flatness.
 
 ## Shapes
 
@@ -204,7 +232,8 @@ a 3 pt left rule with 12 pt indent; tables use 1 pt rules.
   compactly.
 
 ### Don't:
-- **Don't** use chat bubbles, question cards, shadows or full-window tints.
+- **Don't** use chat bubbles, enclosing cards around native unanswered questions,
+  shadows or full-window tints. Completed exchanges have the approved exception above.
 - **Don't** force light or dark appearance.
 - **Don't** add a second content width or let the page scroll sideways.
 - **Don't** add scroll fades or overflow shadows.

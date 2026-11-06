@@ -27,6 +27,7 @@ The first acceptance milestone is a useful real ChatGPT probe, judged through th
 - The owner approved [`docs/goal-first-learning-plan.md`](docs/goal-first-learning-plan.md) and asked the assistant to continue until owner input is needed. New learning starts without a lab, continues from assessment into a proposed plan and teaching, and may explicitly attach one suitable existing lab without changing conversation or identity (`docs/decisions.md` §§11–12). Legacy lab probes retain their original assessment-only ending. The plan records implementation and offline-test status; hands-on acceptance remains separate.
 - Course material lives in a separate repo. Its current location and deferred migration are recorded in `docs/course-repo-plan.md`; this work does not move it.
 - A session preserves the conversation across activities. The end-goal journey and screen grouping are in `docs/experience-map.md`.
+- The owner approved the next [UI/stability repair and bounded reference-access slice](docs/learning-ui-repair-plan.md) after the real goal-first trial. Repair completed-answer recognition and streamed Markdown/Mermaid first; then add read-only learner-allowed local reference folders. This is approved work, not implemented capability or acceptance of the current UI. Existing sessions stay intact.
 
 ## Capabilities and Constraints
 
@@ -45,7 +46,7 @@ This section records the historical selected-lab tracer and its limits. Its lab-
 
 ### Later capabilities and open decisions
 
-The approved goal-first slice adds planning, teaching, optional bounded lab selection and pasted measured-results discussion. Code assistance with execution/writes and research remain later capabilities; this slice adds no arbitrary file access or shell tools. Review, practice and drills are later destinations; their detailed interactions are not commitments yet.
+The approved goal-first slice adds planning, teaching, optional bounded lab selection and pasted measured-results discussion. Code assistance with execution/writes and research remain later capabilities; that slice adds no arbitrary file access or shell tools. The separately approved follow-up permits bounded read-only local reference folders, not unrestricted host access or web fetching; see the repair plan for its implementation/acceptance boundary. Review, practice and drills are later destinations; their detailed interactions are not commitments yet.
 
 The probe interaction choices and Notes-grounded visual foundation are approved in `docs/experience-map.md`. The owner viewed and approved the unanswered-question, submitted-answer and completed-assessment mockups in macOS Preview. These establish layout direction, not exact native control styling. The presentation slice was built and accepted on 2026-11-05 (`docs/decisions.md` §3). Session/record simplification is deferred until after a useful real probe; existing complexity has not been proved unnecessary.
 
@@ -61,6 +62,7 @@ The teaching method remains governed by `docs/spec.md` §2 and `docs/teaching-me
 - `docs/teaching-methodology.md`: the teaching theory and lab adaptations, not independent evidence of learning outcomes.
 - The owner completed a real cache-stampede probe with `gpt-6-luna`. The UI was mostly functional; polish is deferred. Transcript review found an invented assessment claim and incomplete bracketing, so tutor-quality acceptance is not established (`docs/probe-trial-review.md`).
 - The owner subsequently used LearnHarness from a real interview-preparation goal through probe, approved plan and teaching, without selecting a lab. Feedback on the plan/first teaching step was tentatively positive (“I think it did”). A later explicit roadmap-file request led to selective reads, a proposed revision, approval and continued teaching. This is a working flow reference, not proof of assessment accuracy or our lab handoff (`docs/learnharness-goal-walkthrough.md`).
+- In the 2026-11-06 owner trial, the broader goal reached probing and plan revision. The owner reported poor answer-review recognition, streaming/Mermaid flicker and missing roadmap access, then clarified that saved answers/results/thinking are present but hard to distinguish. Their LearnHarness screenshot is the completed-answer reference. This is friction evidence, not a completed-course or learning-quality verdict; follow-up scope is in `docs/learning-ui-repair-plan.md`.
 
 ## Product Principles
 

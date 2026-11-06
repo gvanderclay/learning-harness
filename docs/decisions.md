@@ -308,3 +308,47 @@ quality verdict. No real experiment, desktop control or course-content edit was
 performed. The original Claude workers' shell approval waits were canceled;
 source-only context forks and root execution completed their remaining work,
 rather than treating canceled delegations as successful results.
+
+## 13. Owner trial: answer review, streaming and reference access (2026-11-06)
+
+**Authorization.** The owner approved a repair pass for completed-answer review
+and streaming/Mermaid stability, followed by bounded learner-reference access.
+Implementation/checks are next; approval does not claim those fixes already exist.
+The bounded plan and verification criteria are in
+[learning-ui-repair-plan.md](learning-ui-repair-plan.md).
+
+**Evidence correction.** Submitted answers, grades and supplied thinking are
+present in the inspected record and production history projection. The owner
+clarified that they are hard to distinguish, not missing. Their screenshots
+establish recognition/hierarchy friction and a preference for LearnHarness's
+completed-exchange structure. Preserve this as UI evidence, not a storage bug.
+The inspected broad session was still at planning; no completed-course or
+learning-quality verdict follows from its probe and map.
+
+**Design change.** Supersede §3's blanket no-question-card constraint for
+*completed exchanges only*: allow recognizable grouping/boundaries, retained
+alternatives, selection/correctness together, legible ownership/thinking and
+subordinate confidence/Why. Copy the upstream answer-review structure, adapted
+to system light/dark and native context; do not imitate the entire dark web app.
+Keep the central reading column, native open-question controls, persistent
+WKWebView, scroll-follow policy and submission/recovery contracts.
+Exact styling is to be checked in the repaired render, not declared from a mockup.
+
+**Streaming change.** Preserve unchanged content/SVGs during deltas and
+streaming-to-saved finalization. Incomplete/pending diagrams must not flash raw
+source as their loading state. Keep real failure feedback and unchanged security.
+Static review found section-wide replacement and asynchronous source-to-SVG
+replacement; general long-response repaint cost is not yet measured.
+
+**Reference boundary.** The next pass permits read-only, learner-allowed local
+folders, initially the existing roadmap clone, with bounded, contained reads and
+inspectable saved results. This narrowly extends §12's lab-only access; no
+automatic grant/ingestion, arbitrary host access, web fetching, PDF/image workers,
+writes, shell, RAG or cross-session knowledge system. Legacy probes stay intact.
+Only truthful new-learning capability wording may change; no teaching-method,
+bracketing, grading or speculative assessment-quality patch is authorized.
+
+**Acceptance.** Repair before another owner learning trial. Reuse offline fixtures
+and existing history without modifying live records or repeating the probe.
+Run formatting/full checks for code; visual acceptance is still owner-assisted.
+Live inference, desktop control and course edits require separate owner input.
