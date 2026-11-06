@@ -66,10 +66,22 @@ Q6's miss is a useful reason to investigate pool scope, not proof of a durable m
 1. Show correct/incorrect without expanding **Why**; the explanation can remain expandable.
 2. A later overall polish pass; no specific visual redesign has been chosen.
 
+## Answer-path investigation
+
+A separate read-only Sol investigation found no demonstrated answer-mapping or serialization bug causing the false outage finding. The main agent then executed an offline reconstruction using the current production `agentMessages()` and installed Pi `convertResponsesMessages()`, with the saved history prefix immediately before assessment generation.
+
+**Passed:** the provider input retains the selected “Latency is generally higher…” label and `correct: true`, paired to the correct call. Original tool-call options remain ordered `a,b,c`; the displayed options were `b,c,a`. The result's `index: 3` denotes the displayed option, not the original argument position. The original session bytes were checked unchanged.
+
+Source paths: `packages/questions/src/index.ts` (`answer`, `compactForModel`), `packages/record/src/reduce.ts` (`planAnswer`), `packages/phases/src/index.ts` (`projectHistory`), `packages/session/src/request.ts` (`agentMessages`), and installed Pi `dist/api/openai-responses-shared.js`. Reproduction script (local, untracked): `.scratch/review/check-probe-projection.mjs`.
+
+**Remaining ambiguity:** the compact result includes a display index and label but not the stable option value. No explicit display-index explanation was found by the independent reviewer in the active instructions. This might confuse a model, but the label and grade are correct, and misreading index 3 alone does not explain inventing selections of both wrong options. The reviewer also found this index-plus-label format in the local LearnHarness source; it is not evidence of a new mapping regression.
+
+This verifies the current pure conversion path, not a captured historical HTTP request. No credentials, authentication calls, streaming or network requests were used. The false claim first appears in model-authored assessment arguments; its exact cause remains unproved. No mapping or prompt patch was made.
+
 ## Next work and limits
 
 Continue the already-approved entry/resume and recovery steps; these do not imply the tutor-quality milestone has passed. Preserve this session unchanged as evidence.
 
-Investigate the concrete answer/assessment contradiction before changing prompts or grading. Do not patch one transcript with a hard-coded rule or infer that a stronger model automatically fixes it. Any later model comparison or revised tutor behavior needs a bounded evaluation, not another full probe imposed on the owner.
+The bounded answer-path investigation above found no demonstrated serialization fault. Do not patch one transcript with a hard-coded rule or infer that a stronger model automatically fixes it. Any later model comparison or revised tutor behavior needs a bounded evaluation, not another full probe imposed on the owner.
 
 A transcript review cannot establish what the owner actually knows or whether the experience felt useful.
