@@ -3,8 +3,14 @@
 Status: owner-approved follow-up, 2026-11-06. The owner accepted the proposed
 UI/stability repair followed by bounded reference access (“Sure”), then asked
 that the decisions be written down before implementation. Pass 1 is implemented
-with offline verification and embedded-render inspection; native-window acceptance
-remains pending. Pass 2 is unimplemented. See decisions §13.
+with offline verification and embedded-render inspection. The owner accepted the
+broader presentation and requested the completed alignment follow-up; detailed
+manual-state coverage and measured streaming performance remain unverified.
+Pass 2 is unimplemented. See decisions §13.
+
+Latest continuation: [teaching/check-flow handoff](handoffs/2026-11-06-teaching-check-flow.md)
+records the owner's next confusion, verified upstream behavior, and corrected
+proposals. The exact next flow change is not yet approved.
 
 ## Evidence and corrections
 
