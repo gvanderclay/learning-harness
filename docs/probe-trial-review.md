@@ -85,3 +85,5 @@ The already-approved entry/resume and recovery steps are now merged and offline-
 The bounded answer-path investigation above found no demonstrated serialization fault. Do not patch one transcript with a hard-coded rule or infer that a stronger model automatically fixes it. Any later model comparison or revised tutor behavior needs a bounded evaluation, not another full probe imposed on the owner.
 
 A transcript review cannot establish what the owner actually knows or whether the experience felt useful.
+
+The owner subsequently authorized a four-request Luna/Sol assessment-only comparison. None repeated the invented outage finding; Sol's two outputs were more careful, but all four retained evidence overclaims. See `probe-assessment-comparison.md` for the protocol, blind findings and limits. No production prompt, default model or original session was changed.
