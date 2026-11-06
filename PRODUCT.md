@@ -56,7 +56,7 @@ The teaching method remains governed by `docs/spec.md` §2 and `docs/teaching-me
 - `docs/spike-results.md`: completed spike evidence, including provider/transport experiments and their limits. It does not establish superior learning or cache preservation from a phase-prompt strategy.
 - `docs/spec.md`: architecture and intended teaching behavior.
 - `docs/teaching-methodology.md`: the teaching theory and lab adaptations, not independent evidence of learning outcomes.
-- No real version-1 learning session has run yet.
+- The owner completed a real cache-stampede probe with `gpt-6-luna`. The UI was mostly functional; polish is deferred. Transcript review found an invented assessment claim and incomplete bracketing, so tutor-quality acceptance is not established (`docs/probe-trial-review.md`).
 
 ## Product Principles
 

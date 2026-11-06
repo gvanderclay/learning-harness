@@ -68,6 +68,17 @@ The first milestone in `PRODUCT.md`. The owner approves this plan before any cod
 - The assessment matches what you actually know.
 - Your own overall judgement.
 
+## First real trial
+
+The owner completed a cache-stampede probe using the existing development controls. The app was mostly functional; tutor usefulness remains undecided. Transcript review found one invented assessment claim and incomplete bracketing; see `probe-trial-review.md`. This operational run does not close the milestone or replace the remaining entry/resume and recovery work.
+
+## Feedback for a later design pass
+
+Owner-reported during the real probe trial; capture only, not implementation scope:
+
+1. **Make answer correctness visible without expanding “Why”.** The owner cannot tell at a glance whether an answer was right or wrong. Show the outcome outside the explanation disclosure; the explanation can remain expandable. Exact presentation is deferred to the design pass.
+2. **Overall UI polish remains deferred.** The owner found the completed probe mostly functional, but wants a later polish pass; no further visual changes have been specified.
+
 ## Unverified until the real run
 
 - Whether the tutor follows the prompts reliably with real ChatGPT.
