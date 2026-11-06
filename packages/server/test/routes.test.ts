@@ -57,6 +57,7 @@ test("every non-health route requires the exact launch bearer token before parsi
     { method: "POST", url: "/v1/sessions" },
     { method: "GET", url: `/v1/sessions/${missingId}` },
     { method: "POST", url: `/v1/sessions/${missingId}/commands` },
+    { method: "POST", url: `/v1/sessions/${missingId}/commands/check` },
     { method: "POST", url: `/v1/sessions/${missingId}/abort` },
     { method: "GET", url: `/v1/sessions/${missingId}/events` },
   ] as const;

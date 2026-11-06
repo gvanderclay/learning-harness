@@ -32,13 +32,23 @@ App exit, launch failure, SIGINT and SIGTERM stop the backend and release its
 store lease. A stuck child gets a bounded shutdown followed by SIGKILL.
 Quit the app (Command-Q), rather than only closing its window.
 
-This command **does not create a session or start a tutor**. The authenticated
-`GET /v1/labs` endpoint supplies the later starting/resuming UI with lab names,
-Goal paragraphs, saved session IDs/metadata and the selected mechanic. This
-step changes no Swift UI: the existing development controls remain, and the
-approved lab chooser/Start probe/Resume flow is still probe-plan step 5.
-The live app and provider behavior have not been exercised in this step;
-offline tests use a fake app executable and faux model runtime.
+The launcher **does not create a session or start a tutor**. The app opens on
+lab entry, using authenticated `GET /v1/labs`. Resume is primary for the current
+saved session (otherwise the most recently saved, with deterministic ties);
+Choose another lab is secondary. First use shows the plain lab list. Browsing
+and Resume never send a tutor command. Finished assessments reopen read-only;
+interrupted turns keep the existing explicit Continue control.
+
+Selecting a lab shows its Goal paragraph and fixed app-written context/assessment
+introduction. Start probe creates only on click, using the catalog's selected
+mechanic. Nonblank opening words are sent exactly as typed. Blank/whitespace-only
+input sends the neutral fixed command “Start the probe for this lab.” There is no model-generated
+introduction or invented goal/assessment. Opening input is capped at 4,000
+characters; the persisted envelope also has a 32 KiB bound.
+
+The live provider and native entry's visual composition have not been exercised
+by this slice. Offline checks use fake transport and the actual faux server,
+generated client and session model. No real course or credentials are used.
 
 ## Faux record reuse
 
@@ -49,7 +59,71 @@ mkdir -p .scratch/tmp/manual-labs
 LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 ```
 
-Open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the lab slug from the saved snapshot, not the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question, asks a preference question, then saves the teacher handoff. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+Use the ordinary lab entry and **Start probe** to try the faux session. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the lab slug from the saved snapshot, not the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question, asks a preference question, then saves the teacher handoff. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+
+## Durable initial Start (probe plan step 5)
+
+Before any create/send request, the app atomically saves one bounded Start intent
+(create UUID, command UUID, lab ID, mechanic, exact opening text, then the returned
+session ID). It lives in
+`~/Library/Application Support/LearningHarness/entry/<storeId>.json`, alongside a
+single current-session ID, not a second history/draft store. Files are private
+inside a mode-0700 directory. Atomic replacement is process-crash recovery, not a
+power-loss durability claim.
+
+Catalog `config.storeId` is SHA-256 of the canonical labs-directory path. This is
+the minimal backend metadata needed because launch ports/tokens change, lab
+slugs may overlap and the app must not recover a live Start into a faux course.
+It exposes no raw course path. Moving the course changes its scope; replacing
+content at the same canonical root intentionally keeps that scope. Symlink aliases
+of the same root share it. Resume validates the remembered ID against the catalog.
+The former unscoped SceneStorage ID is not migrated. Preview startup inspects
+entry state without recovering a Start or changing remembered state. A pending or
+unknown Start blocks preview auto-open just as it blocks development open-by-ID.
+
+An unfinished Start is the **only** automatic send-on-launch exception. Recovery
+reuses the original create ID and command ID/payload. It checks authoritative
+acceptance before sending a missing opening. A lost receipt, failed status check
+or failed open keeps the intent and offers Retry; no fresh-ID substitute or
+discard is provided. A deleted/unavailable lab blocks recovery until available
+again rather than abandoning an uncertain command. Other windows cannot overwrite
+an intent changed since their last load. The launcher supports one app/backend
+process; cross-process entry-file coordination is not provided.
+
+Development create/open is gated by the same entry state in both native enablement
+and the programmatic transaction. Active recovery, any unfinished Start, unreadable
+entry state, or a possibly-replaced failed write blocks switching sessions. The
+transaction re-reads durable state and holds the entry gate through create/open;
+copying the current session ID remains available. Cancellation cannot publish a
+late session handoff or clear an unfinished intent.
+
+Before any recovered opening is checked or submitted, its session ID must match
+the creation identity. `SessionID.forCreation` mirrors
+`packages/record/src/ids.ts`: the first 32 lowercase hex characters of SHA-256 of
+the compact JSON array `[lab, createId]`, using the UUID string actually sent by
+the generated client. Real faux-server integration checks parity. A mismatched
+stored session is preserved and refused, not sent into; a saved-but-missing
+session is not recreated.
+
+New starts validate the CreateSession ASCII lab-name pattern and 200-character
+limit before persisting an intent. Catalog folders outside these constraints
+remain visible with an unavailable-start explanation; selecting another valid
+lab still works and saved-session resume is unchanged.
+
+`POST /v1/sessions/{id}/commands/check` accepts the existing Command body and
+returns `{accepted: boolean}`. It runs read-only in the same acceptance lane as
+submit, matches the saved payload fingerprint, returns 409 for ID reuse, and
+never replays input or continues an interrupted turn. Authentication and normal
+typed session/storage failures apply. This narrow reusable contract addition
+supplies evidence absent from snapshots; ordinary `SessionModel.retryPending()`
+is deliberately unchanged until probe-plan step 6. A false check is a point-in-time
+observation; subsequent submissions must still reuse the same ID and exact payload
+to remain safe against an earlier in-flight request.
+
+No tutor prompt, grading, ordinary drafts, saved history or course files change.
+Use **Labs** in the session toolbar to return to entry; it disconnects the view,
+not the tutor run. Development create/open-by-ID/copy-ID, Reconnect/Abort,
+uncertain-command controls and faux previews remain available.
 
 ## Prepared question preview
 
@@ -148,7 +222,7 @@ Direct `swift test --package-path app/Package` works after `just app-resources`.
 
 The approved sketch gained `retryPending()`, derived readiness and command properties, domain initializers, and the shared `LessonContent` view. There is no discard operation for an uncertain command. Retry reads a replacement snapshot before submitting the original command ID and payload. A rejected send adds no local history. Known acceptance followed by a failed reconnect is reported as accepted, not as a new command to send.
 
-Unsent drafts and uncertain command IDs survive reconnects and session switches within a window. They are not persisted across app termination. Saved answers, reveals, and history come from the backend after restart.
+Unsent drafts and uncertain command IDs survive reconnects and session switches within a window. They are not persisted across app termination, apart from the bounded initial Start intent described above. Saved answers, reveals, and history come from the backend after restart.
 
 ## Offscreen scroll integration tests
 

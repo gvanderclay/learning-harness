@@ -30,6 +30,7 @@ import {
   token,
 } from "./support.ts";
 
+const storeIdPattern = /^[a-f0-9]{64}$/u;
 const privateText = /PRIVATE|correctAnswer|explanation|entries|spec\.md/u;
 
 test("authenticated catalog has only name, Goal and resume metadata, reads saved IDs after restart without repair or tutor runs", async (t) => {
@@ -43,7 +44,7 @@ test("authenticated catalog has only name, Goal and resume metadata, reads saved
   const empty = await f.app.inject({ headers, url: "/v1/labs" });
   assert.equal(empty.statusCode, 200);
   assert.deepEqual(empty.json<LabsWire>(), {
-    config: { mechanics: "choice" },
+    config: { mechanics: "choice", storeId: f.sessions.storeId },
     labs: [
       {
         goal: "Explain fan-out.",
@@ -55,6 +56,8 @@ test("authenticated catalog has only name, Goal and resume metadata, reads saved
     ],
   });
   assert.deepEqual(await readdir(join(f.labs, lab)), ["spec.md"]);
+  const otherRoot = await fixture(t);
+  assert.notEqual(otherRoot.sessions.storeId, f.sessions.storeId);
   const first = await create(f.app, "first");
   await command(f.app, first, "start", {
     kind: "message",
@@ -90,6 +93,9 @@ test("authenticated catalog has only name, Goal and resume metadata, reads saved
   assert.ok(!privateText.test(listing.body), listing.body);
   const catalog = listing.json<LabsWire>();
   assert.equal(catalog.config.mechanics, "recall");
+  assert.equal(catalog.config.storeId, f.sessions.storeId);
+  assert.match(catalog.config.storeId, storeIdPattern);
+  assert.ok(!listing.body.includes(f.labs));
   assert.equal(catalog.labs[0]?.sessions[0]?.id, first);
   assert.equal(catalog.labs[0]?.sessions[0]?.mechanics, "choice");
   assert.equal(catalog.labs[0]?.sessions[0]?.phase, "probe");

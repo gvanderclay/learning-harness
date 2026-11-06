@@ -227,7 +227,10 @@ export const SavedSessionSchema = named(
 export const LabsSchema = named(
   Type.Object(
     {
-      config: Type.Object({ mechanics: MechanicsSchema }),
+      config: Type.Object({
+        mechanics: MechanicsSchema,
+        storeId: Type.String({ pattern: "^[a-f0-9]{64}$" }),
+      }),
       labs: Type.Array(
         Type.Object({
           goal: Type.String(),
