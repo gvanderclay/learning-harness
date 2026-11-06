@@ -132,9 +132,13 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
               let id = value["id"] as? String,
               let expanded = value["expanded"] as? Bool,
               sections
-                .contains(where: { $0.id == id && $0.blocks.contains { $0.kind == .disclosure } }) {
+                .contains(where: { $0.id == id && Self.hasDisclosure($0.blocks) }) {
       disclosureChanged?(id, expanded)
     }
+  }
+
+  private static func hasDisclosure(_ blocks: [LessonBlock]) -> Bool {
+    blocks.contains { $0.kind == .disclosure || hasDisclosure($0.children) }
   }
 
   /// One in-flight render and one latest snapshot, not a queue of every text delta.

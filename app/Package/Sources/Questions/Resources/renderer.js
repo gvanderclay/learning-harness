@@ -36,6 +36,30 @@ const math = (name, level, pattern, start) => ({
     }
   },
 });
+// A closed fence ends with a fence line of the opening character, at least as long.
+const trailingNewline = /\n$/u;
+const fenceOpening = /^ {0,3}(?<fence>`{3,}|~{3,})/u;
+// Match Marked 18.1.3's closing suffix (lib/marked.esm.js): spaces, not tabs.
+const fenceClosing = /^ {0,3}(?<fence>`{3,}|~{3,}) *$/u;
+const firstWord = /^\S*/u;
+const fenceClosed = (raw) => {
+  const lines = raw.replace(trailingNewline, "").split("\n");
+  const open = fenceOpening.exec(lines[0])?.groups.fence;
+  const close = fenceClosing.exec(lines.at(-1))?.groups.fence;
+  return (
+    lines.length > 1 &&
+    !!open &&
+    !!close &&
+    close[0] === open[0] &&
+    close.length >= open.length
+  );
+};
+const isMermaid = (token) =>
+  token.type === "code" &&
+  token.codeBlockStyle !== "indented" &&
+  firstWord.exec(token.lang ?? "")[0] === "mermaid";
+// Set only while conversation Markdown is parsed; fragments keep plain code.
+let conversationMarkdown = null;
 const parser = new window.marked.Marked({
   extensions: [
     math(
@@ -59,6 +83,15 @@ const parser = new window.marked.Marked({
     math("inlineBracket", "inline", /^\\\((?<math>[\s\S]+?)\\\)/u, /\\\(/u),
   ],
   renderer: {
+    code(token) {
+      if (!(conversationMarkdown && isMermaid(token))) {
+        return false;
+      }
+      return window.lessonDiagrams.figureMarkup(
+        token.text,
+        conversationMarkdown.streaming && !fenceClosed(token.raw)
+      );
+    },
     html: ({ text }) => escapeHTML(text),
     image: ({ text }) => escapeHTML(text),
     link({ tokens }) {
@@ -133,45 +166,320 @@ window.measureConversation = () => {
   };
 };
 
-const blockElement = (block, section) => {
-  if (block.kind === "disclosure") {
-    const details = document.createElement("details");
-    const summary = document.createElement("summary");
-    summary.textContent = block.text;
-    details.append(summary);
-    for (const child of block.children) {
-      details.append(blockElement(child, section));
+const svgNamespace = "http://www.w3.org/2000/svg";
+const iconShapes = {
+  check: [["path", { d: "M3.5 8.5 6.5 11.5 12.5 4.5" }]],
+  cross: [["path", { d: "M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" }]],
+  dot: [["circle", { cx: "8", cy: "8", fill: "currentColor", r: "3" }]],
+};
+// Authored inert icons: one stroke weight, decorative only.
+const icon = (name) => {
+  const svg = document.createElementNS(svgNamespace, "svg");
+  for (const [attribute, value] of Object.entries({
+    "aria-hidden": "true",
+    class: `lesson-icon icon-${name}`,
+    fill: "none",
+    focusable: "false",
+    height: "1em",
+    stroke: "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "stroke-width": "2",
+    viewBox: "0 0 16 16",
+    width: "1em",
+  })) {
+    svg.setAttribute(attribute, value);
+  }
+  for (const [tag, attributes] of iconShapes[name]) {
+    const shape = document.createElementNS(svgNamespace, tag);
+    for (const [attribute, value] of Object.entries(attributes)) {
+      shape.setAttribute(attribute, value);
     }
-    details.addEventListener("toggle", () => {
-      // Programmatic restoration is not a new user choice.
-      if (
-        !(details.isConnected && conversation) ||
-        details.open === (details.dataset.nativeExpanded === "true")
-      ) {
-        return;
-      }
-      window.webkit?.messageHandlers?.conversationDisclosure?.postMessage({
-        expanded: details.open,
-        generation: conversation.generation,
-        id: section.dataset.sectionId,
-        revision: conversation.revision,
-      });
-    });
-    return details;
+    svg.append(shape);
   }
-  const tag = { heading: "h2", subheading: "h3" }[block.kind] ?? "div";
+  return svg;
+};
+const textElement = (tag, className, text) => {
   const element = document.createElement(tag);
-  element.className = `lesson-${block.kind}`;
-  if (block.kind === "markdown") {
-    element.innerHTML = parser.parse(block.text, { async: false });
-  } else {
-    element.textContent = block.text;
+  if (className) {
+    element.className = className;
   }
+  element.textContent = text;
   return element;
+};
+// Static strings only: verdicts and option states never come from model text.
+const verdicts = {
+  correct: ["check", "Correct"],
+  dontKnow: [null, "I don't know"],
+  incorrect: ["cross", "Not correct"],
+};
+const optionMarks = {
+  correct: "check",
+  selected: "dot",
+  selectedCorrect: "check",
+  selectedIncorrect: "cross",
+};
+const optionCaptions = {
+  correct: "Correct answer",
+  selected: "Selected",
+  selectedCorrect: "Selected",
+  selectedIncorrect: "Selected",
+};
+
+// Rendered Markdown keeps one DOM run per top-level Marked token, so a growing
+// reply re-creates only the tokens that changed. Diagram fences get a stable slot.
+const markdownStates = new WeakMap();
+const findDiagram = (entries, start) => {
+  for (let index = start; index < entries.length; index += 1) {
+    if (entries[index].diagram) {
+      return index;
+    }
+  }
+  return -1;
+};
+const findKey = (entries, start, key) => {
+  for (let index = start; index < entries.length; index += 1) {
+    if (entries[index].key === key) {
+      return index;
+    }
+  }
+  return -1;
+};
+const hasIncompleteNestedFence = (token, streaming) => {
+  if (!(streaming && ["blockquote", "list"].includes(token.type))) {
+    return false;
+  }
+  let incomplete = false;
+  parser.walkTokens([token], (child) => {
+    if (isMermaid(child) && !fenceClosed(child.raw)) {
+      incomplete = true;
+    }
+  });
+  return incomplete;
+};
+const renderMarkdown = (element, text, streaming) => {
+  conversationMarkdown = { streaming };
+  try {
+    const tokens = parser.lexer(text);
+    const links = JSON.stringify(tokens.links);
+    let state = markdownStates.get(element);
+    if (state?.links !== links) {
+      // Reference definitions affect every token's output.
+      state = { entries: [], links };
+      markdownStates.set(element, state);
+    }
+    const previous = state.entries;
+    const entries = [];
+    let cursor = 0;
+    for (const token of tokens) {
+      if (
+        streaming &&
+        token.type === "code" &&
+        token.codeBlockStyle !== "indented" &&
+        !token.raw.includes("\n")
+      ) {
+        // The fence's language is not known until its opening line ends.
+        continue;
+      }
+      if (isMermaid(token)) {
+        const incomplete = streaming && !fenceClosed(token.raw);
+        const found = findDiagram(previous, cursor);
+        if (found >= 0) {
+          cursor = found + 1;
+          window.lessonDiagrams.updateSlot(
+            previous[found].nodes[0],
+            token.text,
+            incomplete
+          );
+          entries.push(previous[found]);
+        } else {
+          entries.push({
+            diagram: true,
+            nodes: [window.lessonDiagrams.createSlot(token.text, incomplete)],
+          });
+        }
+        continue;
+      }
+      // Raw nested containers do not change when a stream settles. Reparse
+      // only those with unfinished fences so their pending records finalize;
+      // completed prose and SVGs still retain their nodes.
+      const key = JSON.stringify([
+        token.type,
+        token.raw,
+        hasIncompleteNestedFence(token, streaming),
+      ]);
+      const found = findKey(previous, cursor, key);
+      if (found >= 0) {
+        cursor = found + 1;
+        entries.push(previous[found]);
+        continue;
+      }
+      const single = [token];
+      single.links = tokens.links;
+      const template = document.createElement("template");
+      template.innerHTML = parser.parser(single);
+      entries.push({ key, nodes: [...template.content.childNodes] });
+    }
+    state.entries = entries;
+    place(
+      element,
+      null,
+      entries.flatMap((entry) => entry.nodes)
+    );
+  } finally {
+    conversationMarkdown = null;
+  }
+};
+
+// Puts nodes after an optional fixed prefix without moving nodes already in
+// place, which would disrupt selection, then removes whatever is left.
+const place = (host, after, nodes) => {
+  let position = after ? after.nextSibling : host.firstChild;
+  for (const node of nodes) {
+    if (node === position) {
+      position = node.nextSibling;
+    } else {
+      host.insertBefore(node, position);
+    }
+  }
+  while (position) {
+    const next = position.nextSibling;
+    position.remove();
+    position = next;
+  }
+};
+
+const disclosureShell = (block, context) => {
+  const details = document.createElement("details");
+  const summary = textElement("summary", null, block.text);
+  details.append(summary);
+  const { section } = context;
+  details.addEventListener("toggle", () => {
+    // Programmatic restoration is not a new user choice.
+    if (
+      !(details.isConnected && conversation) ||
+      details.open === (details.dataset.nativeExpanded === "true")
+    ) {
+      return;
+    }
+    window.webkit?.messageHandlers?.conversationDisclosure?.postMessage({
+      expanded: details.open,
+      generation: conversation.generation,
+      id: section.dataset.sectionId,
+      revision: conversation.revision,
+    });
+  });
+  return { after: summary, host: details, node: details };
+};
+const labelledShell = (className, labelClass) => (block) => {
+  const node = document.createElement("div");
+  node.className = className;
+  const label = textElement("div", labelClass, block.text);
+  node.append(label);
+  return { after: label, host: node, node };
+};
+const responseShell = (block) => {
+  const node = document.createElement("div");
+  node.className = "lesson-response";
+  const heading = document.createElement("div");
+  heading.className = "response-heading";
+  heading.append(textElement("h3", null, "Your answer"));
+  const verdict = Object.hasOwn(verdicts, block.state ?? "")
+    ? verdicts[block.state]
+    : null;
+  if (verdict) {
+    const chip = document.createElement("span");
+    chip.className = `answer-verdict state-${block.state}`;
+    if (verdict[0]) {
+      chip.append(icon(verdict[0]));
+    }
+    chip.append(textElement("span", null, verdict[1]));
+    heading.append(chip);
+  }
+  node.append(heading);
+  return { after: heading, host: node, node };
+};
+const optionShell = (block) => {
+  const state = Object.hasOwn(optionCaptions, block.state ?? "")
+    ? block.state
+    : "neutral";
+  const node = document.createElement("div");
+  node.className = `lesson-option state-${state}`;
+  const mark = document.createElement("span");
+  mark.className = "option-mark";
+  mark.setAttribute("aria-hidden", "true");
+  if (optionMarks[state]) {
+    mark.append(icon(optionMarks[state]));
+  }
+  const body = document.createElement("div");
+  body.className = "option-content";
+  node.append(mark, body);
+  if (optionCaptions[state]) {
+    node.append(textElement("span", "option-state", optionCaptions[state]));
+  }
+  return { after: null, host: body, node };
+};
+const leafShell = (block) => {
+  const tag = { heading: "h2", subheading: "h3" }[block.kind] ?? "div";
+  const node = textElement(tag, `lesson-${block.kind}`, block.text);
+  return { after: null, host: null, node };
+};
+const shells = {
+  disclosure: disclosureShell,
+  markdown: () => {
+    const node = document.createElement("div");
+    node.className = "lesson-markdown";
+    return { after: null, host: null, node };
+  },
+  option: optionShell,
+  response: responseShell,
+  review: labelledShell("lesson-review", "review-kind"),
+  thinking: labelledShell("lesson-thinking", "thinking-label"),
+};
+
+// Blocks are matched by position. A block whose own shell (kind, text, state)
+// is unchanged keeps its element; only changed descendants are rebuilt.
+const blockStates = new WeakMap();
+const childBlocks = new WeakMap();
+const updateBlock = (node, block, context) => {
+  const signature = JSON.stringify([block, context.streaming]);
+  let state = node && blockStates.get(node);
+  if (state?.signature === signature) {
+    return node;
+  }
+  const shell = JSON.stringify([block.kind, block.text, block.state ?? null]);
+  const markdown = block.kind === "markdown";
+  if (!state || (state.shell !== shell && !(markdown && state.markdown))) {
+    state = {
+      ...(Object.hasOwn(shells, block.kind) ? shells[block.kind] : leafShell)(
+        block,
+        context
+      ),
+      markdown,
+      shell,
+    };
+    blockStates.set(state.node, state);
+  }
+  state.signature = signature;
+  if (markdown) {
+    renderMarkdown(state.node, block.text, context.streaming);
+  } else if (state.host) {
+    renderBlocks(state.host, state.after, block.children ?? [], context);
+  }
+  return state.node;
+};
+const renderBlocks = (host, after, blocks, context) => {
+  const previous = childBlocks.get(host) ?? [];
+  const nodes = blocks.map((block, index) =>
+    updateBlock(previous[index], block, context)
+  );
+  childBlocks.set(host, nodes);
+  place(host, after, nodes);
 };
 
 // Section IDs are data, never interpolated into HTML or selector strings.
 const sectionNodes = new Map();
+const sectionSources = new WeakMap();
 window.renderConversation = (sections, generation, revision) => {
   if (
     conversation?.generation === generation &&
@@ -195,12 +503,15 @@ window.renderConversation = (sections, generation, revision) => {
       node.dataset.sectionId = section.id;
       sectionNodes.set(section.id, node);
     }
-    const source = JSON.stringify(section.blocks);
-    if (node.dataset.source !== source) {
-      node.replaceChildren(
-        ...section.blocks.map((block) => blockElement(block, node))
-      );
-      node.dataset.source = source;
+    // An unclosed diagram fence is still being written only while streaming.
+    // Native marks the in-flight reply (saved:<message>) with streaming: true;
+    // finalizing changes only that flag, so completed nodes are reused. The
+    // "progress" ID is an isolated fallback for snapshots without the flag.
+    const streaming = section.streaming === true || section.id === "progress";
+    const source = JSON.stringify([section.blocks, streaming]);
+    if (sectionSources.get(node) !== source) {
+      renderBlocks(node, null, section.blocks, { section: node, streaming });
+      sectionSources.set(node, source);
     }
     for (const details of node.querySelectorAll("details")) {
       const expanded = String(section.expanded);

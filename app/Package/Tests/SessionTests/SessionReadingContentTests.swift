@@ -27,7 +27,7 @@ struct SessionReadingContentTests {
       .init(.heading, "Your starting point"), .init(.subheading, "Strand"),
       .init(.markdown, "Evidence"), .init(.markdown, "Summary"),
     ])
-    #expect(reading.sections[4].blocks == [.init(.markdown, "Partial")])
+    #expect(reading.sections[4].blocks == [.init(.label, "Tutor"), .init(.markdown, "Partial")])
   }
 
   @Test func disclosureChangesOnlyItsSavedCard() {

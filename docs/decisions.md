@@ -313,7 +313,9 @@ rather than treating canceled delegations as successful results.
 
 **Authorization.** The owner approved a repair pass for completed-answer review
 and streaming/Mermaid stability, followed by bounded learner-reference access.
-Implementation/checks are next; approval does not claim those fixes already exist.
+The first UI/streaming pass is now implemented; its verification and remaining
+native acceptance are recorded in the repair plan. Reference access is still
+unimplemented.
 The bounded plan and verification criteria are in
 [learning-ui-repair-plan.md](learning-ui-repair-plan.md).
 

@@ -19,7 +19,7 @@ struct SessionState {
   private var standing: (value: PlanStanding, taggedCards: Int)?
   private var concluded = false
   private var turn: TurnID?
-  private var progressMessage: String?
+  private(set) var progressMessage: String?
 
   /// The saved phase, advanced by tagged questions and authoritative settled phase metadata.
   var phase: SessionSnapshot.Phase {

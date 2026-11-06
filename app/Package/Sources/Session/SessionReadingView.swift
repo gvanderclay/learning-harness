@@ -11,7 +11,8 @@ struct SessionReadingView: View {
 
   var body: some View {
     let reading = SessionReadingContent(
-      entries: model.entries, progress: model.progress, position: model.learningPosition,
+      entries: model.entries, progress: model.progress, progressMessage: model.progressMessage,
+      position: model.learningPosition,
       expandedDisclosures: model.expandedDisclosures
     )
     ScrollView {

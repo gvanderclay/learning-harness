@@ -5,26 +5,40 @@ public struct LessonSection: Codable, Equatable, Sendable, Identifiable {
   public let id: String
   public let blocks: [LessonBlock]
   public var expanded: Bool
+  public let streaming: Bool
 
-  public init(id: String, blocks: [LessonBlock], expanded: Bool = false) {
+  public init(
+    id: String, blocks: [LessonBlock], expanded: Bool = false, streaming: Bool = false
+  ) {
     self.id = id
     self.blocks = blocks
     self.expanded = expanded
+    self.streaming = streaming
   }
 }
 
 public struct LessonBlock: Codable, Equatable, Sendable {
   public enum Kind: String, Codable, Sendable {
     case markdown, label, heading, subheading, disclosure
+    case review, response, option, thinking
+  }
+
+  /// Display state derived only from an authoritative saved result, never a draft.
+  public enum State: String, Codable, Sendable {
+    case correct, incorrect, dontKnow, selected, selectedCorrect, selectedIncorrect
   }
 
   public let kind: Kind
   public let text: String
   public let children: [LessonBlock]
+  public let state: State?
 
-  public init(_ kind: Kind, _ text: String, children: [LessonBlock] = []) {
+  public init(
+    _ kind: Kind, _ text: String, children: [LessonBlock] = [], state: State? = nil
+  ) {
     self.kind = kind
     self.text = text
     self.children = children
+    self.state = state
   }
 }

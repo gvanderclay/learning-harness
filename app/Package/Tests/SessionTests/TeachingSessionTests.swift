@@ -284,7 +284,8 @@ struct TeachingModelTests {
     let reading = SessionReadingContent(
       entries: model.entries, progress: "", position: model.learningPosition)
     let section = try #require(reading.sections.first { $0.id == "saved:c1" })
-    #expect(section.blocks.first == .init(.label, "Check"))
+    #expect(section.blocks.first?.kind == .review)
+    #expect(section.blocks.first?.text == "Check")
   }
 
   @Test func readingShowsLatestMapWithPositionAndKeepsEarlierVersionsDisclosed() async throws {

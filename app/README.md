@@ -238,6 +238,33 @@ The presentation uses a compact native toolbar and a centered reading column cap
 
 The app follows system appearance. The owner accepted light and dark rendering, appearance switching and narrow windows on 2026-11-05; layout constraints and reasons are in `docs/decisions.md` §3.
 
+### Completed-answer review and streaming repair
+
+The follow-up in `docs/learning-ui-repair-plan.md` groups completed exchanges
+without changing native open-question controls, grading or records. The learner's
+selection and saved correctness are marked together, alternatives stay visible,
+confidence is subordinate, and both thinking channels have legible labels.
+Ungraded and recall answers receive no client grade; Other is a selected row.
+Why/committed-answer disclosures remain closed by default and survive snapshots.
+
+The existing WebKit renderer reuses unchanged Markdown blocks and diagram slots.
+Incomplete streamed Mermaid fences wait without displaying source; changed
+diagrams keep the old SVG until replacement is ready. Actual parse failure shows
+an explanation and source. A bounded appearance/source cache rebases SVG IDs and
+local references per insertion. Streamed tutor prose keeps its message section
+identity and Tutor label on save. No teaching prompt/tool or record format changes.
+
+`LessonContentTests.completedReviewsKeepChoicesVerdictsAndThinkingReadable`
+renders synthetic saved cards using the production WebKit/CSS in light/dark at
+480/980 pt, checks layout/contrast and writes disposable captures to
+`.scratch/tmp/answer-review/`. These are not pixel goldens, real-session captures
+or native-window acceptance. `StreamingRenderingTests` exercises long deltas,
+incomplete fences, finalization, caching, selection/anchor preservation and stale
+source/theme/section results. Existing offscreen native-scroll tests still apply.
+The owner should check the repaired history/window without repeating the probe;
+no running-app/trackpad or real-provider verdict follows from the offline tests.
+Reference-folder access remains a separate, unimplemented pass.
+
 ### Behaviour to preserve
 
 Keep these when changing the UI; each is existing, tested or owner-approved behaviour.
@@ -259,7 +286,7 @@ Session and recovery:
 - Keep creation and open errors, Retry creation, open by ID, the copyable session ID, Reconnect, Abort while running, explicit Continue and uncertain-command recovery reachable.
 - Retries resend the original command ID and exact payload after reloading saved state; there is no discard or new-ID substitute and no automatic retry layer. Known acceptance followed by a failed reconnect stays accepted; a definite rejection keeps the input and adds no history.
 - Opening or reconnecting never continues an interrupted turn. Abort does not delete an idle pending question.
-- Probe completion is terminal for now: history stays readable and no teacher turn runs.
+- Legacy lab-probe completion is terminal; goal-first learning continues through the durable teacher handoff described above. Opening history never starts a tutor request.
 
 ### Reply and submission recovery (probe plan step 6)
 
@@ -388,4 +415,7 @@ Builds, package tests and WebKit DOM tests are not visual evidence. After a UI c
 4. Native/web seams, secondary, error and disabled text.
 5. Saved history after reopening the same session; Reconnect, Abort, uncertain-command and Continue controls when their states occur. Do not report a recovery scenario as exercised if it was only checked statically.
 
-Live-provider, sign-in, bundled backend startup, and teacher execution remain unverified and out of scope.
+This UI repair performs no sign-in, live inference or bundled-backend startup trial.
+Earlier owner-run goal-first probe/planning evidence is recorded in
+`docs/learning-ui-repair-plan.md`; automated teacher execution uses only the faux
+provider. Native-window acceptance and learning-quality judgments remain separate.

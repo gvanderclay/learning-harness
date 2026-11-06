@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import Questions
@@ -13,6 +14,13 @@ struct QuestionCardDocumentTests {
     multiSelect: true
   )
 
+  private func review(_ card: QuestionCard) throws -> LessonBlock {
+    let section = try #require(card.documentSection(id: "saved:q"))
+    let review = try #require(section.blocks.first)
+    #expect(review.kind == .review)
+    return review
+  }
+
   @Test func pendingAndSubmittingCardsNeverBecomeSavedHistory() {
     let card = QuestionCard(id: CardID("q"), content: content, restored: nil)
     card.toggle("a")
@@ -23,7 +31,7 @@ struct QuestionCardDocumentTests {
     #expect(card.documentSection(id: "q") == nil)
   }
 
-  @Test func gradedResultKeepsAllFieldsAndDisclosureState() throws {
+  @Test func gradedResultKeepsAllFieldsAndDisclosureStateInOneReview() throws {
     let card = QuestionCard(id: CardID("q"), content: content, restored: .probe(
       selected: ["b"], dontKnow: false, correct: false, correctValues: ["a"],
       explanation: "Because", confidence: 70, thinking: "My reasoning"
@@ -31,54 +39,115 @@ struct QuestionCardDocumentTests {
     card.explanationExpanded = true
     let section = try #require(card.documentSection(id: "saved:q"))
     #expect(section.expanded)
-    #expect(section.blocks == [
+    #expect(section.blocks == [.init(.review, "Probe", children: [
       .init(.markdown, "Question **stem**"), .init(.markdown, "Details"),
-      .init(.subheading, "Not correct"), .init(.label, "Your answer"), .init(.markdown, "Beta"),
-      .init(.label, "Confidence 70%"), .init(.label, "Your thinking"),
-      .init(.markdown, "My reasoning"),
+      .init(.response, "Your answer", children: [
+        .init(.option, "", children: [.init(.markdown, "Alpha")], state: .correct),
+        .init(.option, "", children: [.init(.markdown, "Beta")], state: .selectedIncorrect),
+        .init(.label, "Confidence 70%"),
+        .init(.thinking, "Your thinking", children: [.init(.markdown, "My reasoning")]),
+      ], state: .incorrect),
       .init(.disclosure, "Why", children: [
-        .init(.subheading, "Correct answer"), .init(.markdown, "Alpha"), .init(
-          .markdown,
-          "Because"
-        ),
+        .init(.subheading, "Correct answer"), .init(.markdown, "Alpha"),
+        .init(.markdown, "Because"),
       ]),
+    ])])
+  }
+
+  @Test func selectedCorrectAndMissedCorrectOptionsRemainDistinct() throws {
+    let card = QuestionCard(id: CardID("q"), content: content, restored: .probe(
+      selected: ["a"], dontKnow: false, correct: false, correctValues: ["a", "b"],
+      explanation: "Both are needed", confidence: 90, thinking: nil
+    ))
+    let response = try #require(try review(card).children.first { $0.kind == .response })
+    #expect(response.state == .incorrect, "overall correctness comes from the saved result")
+    #expect(response.children.filter { $0.kind == .option }.map(\.state)
+      == [.selectedCorrect, .correct])
+    card.restore(.probe(
+      selected: ["a", "b"], dontKnow: false, correct: true, correctValues: ["a", "b"],
+      explanation: "Both are needed", confidence: 100, thinking: nil
+    ))
+    let correct = try #require(try review(card).children.first { $0.kind == .response })
+    #expect(correct.state == .correct)
+    #expect(correct.children.filter { $0.kind == .option }.map(\.state)
+      == [.selectedCorrect, .selectedCorrect])
+  }
+
+  @Test func recallRetainsCommittedAnswerWithoutAClientGrade() throws {
+    let card = QuestionCard(id: CardID("q"),
+                            content: .recall(text: "Explain", details: nil),
+                            restored: .recall(
+                              answer: "Recall",
+                              committed: "Committed",
+                              thinking: "Thought"
+                            ))
+    let block = try review(card)
+    #expect(block.text == "Recall")
+    #expect(block.children == [
+      .init(.markdown, "Explain"),
+      .init(.response, "Your answer", children: [
+        .init(.markdown, "Recall"),
+        .init(.thinking, "Your thinking", children: [.init(.markdown, "Thought")]),
+      ]),
+      .init(.disclosure, "Tutor's committed answer",
+            children: [.init(.markdown, "Committed")]),
     ])
   }
 
-  @Test func recallAndUngradedAndSkipKeepSavedInformation() throws {
-    let card = QuestionCard(id: CardID("q"), content: content, restored: .recall(
-      answer: "Recall", committed: "Committed", thinking: "Thought"
+  @Test func ungradedOptionsDescriptionsOtherAndHistoricalValuesStayUngraded() throws {
+    let card = QuestionCard(id: CardID("q"), content: .ask(
+      text: "Choose", details: "Details",
+      options: [
+        .init(value: "a", markdown: "Alpha", description: "Alpha context"),
+        .init(value: "b", markdown: "Beta", description: nil)
+      ], multiSelect: true
+    ), restored: .ask(
+      selected: ["b", "unknown"], text: "Free text", other: "My own option", thinking: "Why"
     ))
-    let recall = try #require(card.documentSection(id: "q"))
-    #expect(recall.blocks.suffix(4) == [
-      .init(.markdown, "Recall"), .init(.label, "Your thinking"), .init(.markdown, "Thought"),
-      .init(.disclosure, "Tutor's committed answer", children: [.init(.markdown, "Committed")]),
+    let block = try review(card)
+    #expect(block.text == "Question")
+    let response = try #require(block.children.first { $0.kind == .response })
+    #expect(response.state == nil)
+    #expect(response.children == [
+      .init(.option, "", children: [
+        .init(.markdown, "Alpha"), .init(.markdown, "Alpha context")
+      ]),
+      .init(.option, "", children: [.init(.markdown, "Beta")], state: .selected),
+      .init(.option, "", children: [.init(.markdown, "unknown")], state: .selected),
+      .init(.markdown, "Free text"),
+      .init(.option, "", children: [.init(.markdown, "My own option")], state: .selected),
+      .init(.thinking, "Your thinking", children: [.init(.markdown, "Why")]),
     ])
-    card.restore(.ask(
-      selected: ["a", "unknown"],
-      text: "Free text",
-      other: "Other",
-      thinking: "Why"
-    ))
-    let ask = try #require(card.documentSection(id: "q"))
-    #expect(ask.blocks.map(\.text) == [
-      "Question **stem**", "Details", "Your answer", "Alpha", "unknown", "Free text", "Other",
-      "Your thinking",
-      "Why",
-    ])
-    card.restore(.skipped)
-    let skipped = try #require(card.documentSection(id: "q"))
-    #expect(skipped.blocks == [
-      .init(.markdown, "Question **stem**"), .init(.markdown, "Details"), .init(.label, "Skipped"),
+    #expect(block.children.contains { $0.kind == .disclosure } == false)
+  }
+
+  @Test func skipKeepsTheQuestionButRevealsNoKeyOrGrade() throws {
+    let card = QuestionCard(id: CardID("q"), content: content, restored: .skipped)
+    #expect(try review(card).children == [
+      .init(.markdown, "Question **stem**"), .init(.markdown, "Details"), .init(.label, "Skipped")
     ])
   }
 
-  @Test func dontKnowOmitsAbsentConfidence() throws {
+  @Test func dontKnowHasItsOwnSelectedRowAndNoConfidence() throws {
     let card = QuestionCard(id: CardID("q"), content: content, restored: .probe(
       selected: [], dontKnow: true, correct: false, correctValues: ["a"],
       explanation: "Why", confidence: nil, thinking: nil
     ))
-    let section = try #require(card.documentSection(id: "q"))
-    #expect(section.blocks.map(\.text) == ["Question **stem**", "Details", "I don't know", "Why"])
+    let response = try #require(try review(card).children.first { $0.kind == .response })
+    #expect(response.state == .dontKnow)
+    #expect(response.children.last == .init(
+      .option, "", children: [.init(.markdown, "I don't know")], state: .selected
+    ))
+    #expect(response.children.contains { $0.kind == .label } == false)
+  }
+
+  @Test func presentationRoundTripsWithoutChangingStateOrDisclosure() throws {
+    let card = QuestionCard(id: CardID("q"), content: content, restored: .probe(
+      selected: ["b"], dontKnow: false, correct: false, correctValues: ["a"],
+      explanation: "Because", confidence: 70, thinking: "My reasoning"
+    ))
+    let section = try #require(card.documentSection(id: "saved:q"))
+    let decoded = try JSONDecoder().decode(LessonSection.self, from: JSONEncoder().encode(section))
+    #expect(decoded == section)
   }
 }

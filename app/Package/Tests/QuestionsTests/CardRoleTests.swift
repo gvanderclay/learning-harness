@@ -43,24 +43,27 @@ struct CardRoleTests {
     let result = CardResult.recall(
       answer: "A", committed: "Key", thinking: "after", readingThinking: "before"
     )
-    let blocks = card(.check, restored: result).documentSection(id: "q")?.blocks ?? []
-    let labels = blocks.filter { $0.kind == .label }.map(\.text)
-    #expect(labels == ["Check", "Your thinking while reading", "Your thinking"])
-    #expect(blocks.contains(.init(.markdown, "before")))
+    let review = card(.check, restored: result).documentSection(id: "q")?.blocks.first
+    #expect(review?.text == "Check")
+    let reading = review?.children.first { $0.kind == .thinking }
+    #expect(reading == .init(.thinking, "Your thinking while reading",
+                             children: [.init(.markdown, "before")]))
+    let response = review?.children.first { $0.kind == .response }
+    #expect(response?.children.last == .init(.thinking, "Your thinking",
+                                             children: [.init(.markdown, "after")]))
     let without = card(.check, restored: .recall(answer: "A", committed: "Key", thinking: nil))
-    let withoutTexts = without.documentSection(id: "q")?.blocks.map { $0.text } ?? []
-    let hasReading = withoutTexts.contains("Your thinking while reading")
-    #expect(!hasReading)
+    #expect(without.documentSection(id: "q")?.blocks.first?.children
+      .contains { $0.kind == .thinking } == false)
   }
 
   @Test func answeredTeacherQuestionsLabelTheirRoleAndLeaveProbeCardsUnchanged() {
     let result = CardResult.recall(answer: "A", committed: "Key", thinking: nil)
-    #expect(card(.predict, restored: result).documentSection(id: "q")?.blocks.first
-      == .init(.label, "Prediction"))
-    #expect(card(.check, restored: result).documentSection(id: "q")?.blocks.first
-      == .init(.label, "Check"))
-    #expect(card(.none, restored: result).documentSection(id: "q")?.blocks.first
-      == .init(.markdown, "Q"))
+    #expect(card(.predict, restored: result).documentSection(id: "q")?.blocks.first?.text
+      == "Prediction")
+    #expect(card(.check, restored: result).documentSection(id: "q")?.blocks.first?.text
+      == "Check")
+    #expect(card(.none, restored: result).documentSection(id: "q")?.blocks.first?.text
+      == "Recall")
     #expect(card(.check).documentSection(id: "q") == nil, "unanswered cards stay native")
   }
 }

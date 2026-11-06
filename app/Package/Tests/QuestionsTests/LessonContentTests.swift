@@ -61,7 +61,8 @@ struct LessonContentTests {
         section('bad', '```mermaid\nnot a diagram\n```'),
         section('links', '```mermaid\nflowchart LR\n A --> B\n click A "https://example.invalid"\n```')
       ], 'g', 1);
-      const originalBadSource = document.querySelectorAll('.diagram code')[1].textContent;
+      // Loading source is deliberately hidden; compare the failure with its authored input.
+      const originalBadSource = 'not a diagram';
       await window.renderConversationDiagrams();
       const nodes = document.querySelectorAll('.diagram');
       return {
@@ -369,11 +370,10 @@ struct LessonContentTests {
     var expanded = false
     func update(_ text: String) {
       coordinator.update(
-        sections: [.init(id: "a", blocks: [.init(.markdown, text),
-                                           .init(
-                                             .disclosure,
-                                             "Why",
-                                             children: [.init(.markdown, "Explanation")])])],
+        sections: [.init(id: "a", blocks: [.init(.review, "Probe", children: [
+          .init(.markdown, text),
+          .init(.disclosure, "Why", children: [.init(.markdown, "Explanation")]),
+        ])])],
         height: Binding(get: { height }, set: { height = $0 }),
         failure: Binding(get: { failure }, set: { failure = $0 }), retry: 0,
         disclosureChanged: { _, value in expanded = value }, view: view)
@@ -456,6 +456,137 @@ struct LessonContentTests {
     #expect(values["top"] as? Double == 0)
     #expect(values["bottom"] as? Double == 0)
     page.view.stopLoading()
+  }
+
+  /// Synthetic records rendered with the production WebKit/CSS, not a native-window
+  /// capture or pixel golden. Captures aid the bounded visual review under .scratch.
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
+  func completedReviewsKeepChoicesVerdictsAndThinkingReadable(dark: Bool, width: Int) async throws {
+    let page = TestPage()
+    page.view.frame.size.width = CGFloat(width)
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let options: [CardOption] = [
+      .init(
+        value: "shared",
+        markdown: "Coalesce concurrent misses so requests for one key share one database fetch.",
+        description: nil),
+      .init(
+        value: "ttl",
+        markdown: "Increase the time-to-live for every cache entry.",
+        description: nil),
+      .init(
+        value: "api",
+        markdown: "Add more stateless API instances behind the load balancer.",
+        description: nil),
+    ]
+    let cards = [
+      QuestionCard(id: CardID("correct"), content: .probe(
+        text: "A popular cache entry expires. Thousands of requests miss at once. Which measure directly limits duplicate database lookups?",
+        details: "Assume the database is already close to saturation.", options: options,
+        multiSelect: false), restored: .probe(
+        selected: ["shared"], dontKnow: false, correct: true, correctValues: ["shared"],
+        explanation: "One in-flight fetch serves the concurrent misses for that key.",
+        confidence: 90, thinking: "The requests need the same value. They can wait on one fetch.")),
+      QuestionCard(id: CardID("wrong"), content: .probe(
+        text: "The database is saturated after a hot-key expiry. Which change reduces the burst of duplicate work?",
+        details: nil, options: options, multiSelect: false), restored: .probe(
+        selected: ["api"], dontKnow: false, correct: false, correctValues: ["shared"],
+        explanation: "More API instances do not reduce duplicate reads of the same value.",
+        confidence: 70, thinking: "I thought more API capacity would absorb the burst.",
+        readingThinking: "I need to distinguish API capacity from database work."), role: .check),
+      QuestionCard(id: CardID("ask"),
+                   content: .ask(
+                     text: "Where would you like to go next?", details: nil,
+                     options: [
+                       .init(value: "example", markdown: "Work through one end-to-end example",
+                             description: "Connect the cache to the request path.")
+                     ],
+                     multiSelect: false),
+                   restored: .ask(
+                     selected: [
+                     ],
+                     text: nil,
+                     other: "Review failure recovery first.",
+                     thinking: "I want to know what happens when the cache is unavailable.")),
+      QuestionCard(id: CardID("recall"), content: .recall(
+        text: "Explain why adding API capacity does not remove duplicate database reads.",
+        details: nil), restored: .recall(
+        answer: "Every cache miss still asks the database for the same value.",
+        committed: "Capacity at the API tier is distinct from work done at the database.",
+        thinking: nil), role: .predict),
+    ]
+    let sections = try cards.map { try #require($0.documentSection(id: $0.id.value)) }
+    let payload = String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
+    let result = try await page.view.callAsyncJavaScript(
+      """
+      window.renderConversation(JSON.parse(payload), 'review-fixture', 1);
+      await document.fonts.ready;
+      const reviews = [...document.querySelectorAll('.lesson-review')];
+      const first = reviews[0], wrong = reviews[1], ask = reviews[2], recall = reviews[3];
+      const bounds = document.querySelector('#content').getBoundingClientRect();
+      const fits = [...document.querySelectorAll('.lesson-review, .lesson-option, .option-content')]
+        .every(node => node.getBoundingClientRect().left >= 0 &&
+          node.getBoundingClientRect().right <= innerWidth + 1);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext('2d');
+      const rgb = color => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const luminance = color => rgb(color).map(c => {
+        const v = c / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const contrast = node => {
+        let background = node;
+        while (background.parentElement &&
+          getComputedStyle(background).backgroundColor === 'rgba(0, 0, 0, 0)') {
+          background = background.parentElement;
+        }
+        const a = luminance(getComputedStyle(node).color);
+        const b = luminance(getComputedStyle(background).backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      };
+      return {
+        count: reviews.length, fits, height: Math.ceil(bounds.height),
+        alternatives: first.querySelectorAll('.lesson-option').length === 3,
+        selected: first.querySelector('.state-selectedCorrect .option-state')?.textContent === 'Selected',
+        correct: first.querySelector('.answer-verdict')?.textContent.trim() === 'Correct',
+        incorrect: wrong.querySelector('.answer-verdict')?.textContent.trim() === 'Not correct',
+        missed: !!wrong.querySelector('.lesson-option.state-correct'),
+        thinking: wrong.querySelectorAll('.thinking-label').length === 2,
+        ungraded: !ask.querySelector('.answer-verdict') && !recall.querySelector('.answer-verdict'),
+        otherSelected: ask.querySelector('.state-selected .option-content')?.textContent.includes('Review failure'),
+        tucked: [...document.querySelectorAll('details')].every(d => !d.open),
+        contrast: Math.min(...[...document.querySelectorAll(
+          '.review-kind, .thinking-label, .option-state:not(:empty), .answer-verdict, .lesson-response > .lesson-label'
+        )].map(contrast)),
+        inert: !document.querySelector('.lesson-option button, .lesson-option input, #content a[href]')
+      };
+      """, arguments: ["payload": payload], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    for flag in ["fits", "alternatives", "selected", "correct", "incorrect", "missed",
+                 "thinking", "ungraded", "otherSelected", "tucked", "inert"] {
+      #expect(values[flag] as? Bool == true, "\(flag), width \(width), dark \(dark)")
+    }
+    #expect(values["count"] as? Int == 4)
+    #expect((values["contrast"] as? Double ?? 0) >= 4.5)
+    let height = try #require(values["height"] as? Double)
+    page.view.frame.size.height = height
+    let snapshot = try await page.view.takeSnapshot(configuration: nil)
+    let tiff = try #require(snapshot.tiffRepresentation)
+    let bitmap = try #require(NSBitmapImageRep(data: tiff))
+    let png = try #require(bitmap.representation(using: .png, properties: [:]))
+    let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../.scratch/tmp/answer-review", isDirectory: true)
+      .standardizedFileURL
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try png.write(to: directory.appendingPathComponent("\(dark ? "dark" : "light")-\(width).png"))
   }
 
   @Test func navigationAllowsOnlyTheExactBundledDocument() throws {

@@ -2,8 +2,9 @@
 
 Status: owner-approved follow-up, 2026-11-06. The owner accepted the proposed
 UI/stability repair followed by bounded reference access (“Sure”), then asked
-that the decisions be written down before implementation. This document records
-scope and evidence, not completed fixes. See decisions §13.
+that the decisions be written down before implementation. Pass 1 is implemented
+with offline verification and embedded-render inspection; native-window acceptance
+remains pending. Pass 2 is unimplemented. See decisions §13.
 
 ## Evidence and corrections
 
@@ -117,6 +118,55 @@ deviations in spec §11. Do not transplant broad upstream home-directory access.
 Live tutor requests, desktop control, course-content edits and the real lab
 experiment remain separate owner-approved actions. Preserve the current saved
 sessions; no migration, transcript rewrite or trial rerun is authorized here.
+
+## Pass 1 implementation and evidence (2026-11-06)
+
+- `QuestionCardDocument.swift` builds one completed-review group, retaining all
+  option rows in backend order, saved correctness/selection, confidence, Other,
+  both thinking channels and the original Why/committed-answer defaults.
+  `LessonBlock` adds presentation-only nested groups/states; no wire schema,
+  record, grading, question tool or prompt changed. The native disclosure bridge
+  now recognizes the nested disclosures.
+- `renderer.js` reuses block shells and unchanged top-level Marked tokens.
+  `diagrams.js` retains diagram slots, waits on incomplete fences, preserves an
+  old SVG while replacement settles, and bounds its theme/source cache to 24
+  entries. Every cached insertion rebases all local SVG IDs/references.
+- Streaming prose uses the authoritative message's `saved:<id>` and Tutor label
+  before/after saving; a separate streaming flag finalizes incomplete content.
+  Progress/question-writing updates no longer reproject every saved entry/card.
+  Submission, recovery, active-question and scroll-follow policy are unchanged.
+- Extended existing tests; no new framework, UI-test target or dependency.
+  Production WebKit fixtures at 480/980 pt in light/dark check grouping, choice
+  states, ungraded semantics, overflow and text contrast >=4.5. Disposable PNGs
+  under `.scratch/tmp/answer-review/` were visually inspected in both appearances
+  and sizes. These are synthetic embedded-render captures, not native app-window
+  captures or the owner's real session.
+- Long-stream tests assert no Mermaid loading-source flash, stable completed
+  prose/SVG/anchors/selection, same-identity finalization, appearance caching,
+  duplicate SVG-ID isolation and in-flight stale-result rejection. Independent
+  read-only renderer review found nested unclosed fences not finalizing and a
+  closing-tab mismatch with installed Marked 18.1.3. Both are corrected and
+  covered by additional WebKit regressions.
+- Balanced OpenAI/Claude source work and reviews informed the repair. The Claude
+  answer-review report found no blocker but was partial, not a full-file review;
+  it also disclosed four read-only shell searches despite its no-shell task.
+  It made no writes. Parent inspection and executed tests, not that report's
+  unverified runtime claims, supply the verification evidence.
+- Mechanical Impeccable detection reported only the existing neutral 3 pt
+  blockquote rule as a side-tab warning. That is neither a new colored answer-card
+  accent nor in scope to remove; no detector exclusions or hook changes were made.
+- `just fmt` and final root `just check` passed, including both review regressions:
+  backend tests/type/import/contract gates, Swift unit and WebKit/offscreen tests,
+  SwiftFormat lint, macOS app build and generated-client/faux-server journeys.
+  Eight dedicated streaming-render tests passed. This is offline verification,
+  not running-window acceptance or a live-response performance measurement.
+
+**Still required:** the owner checks the rebuilt window/history, appearance
+switching, narrow layout and real-response smoothness without repeating the
+probe. The assistant did not operate the desktop, request live inference or
+modify saved sessions/course content. Offline stability is not a measured
+frame-rate claim or a learning-quality verdict. Pass 2 still needs its explicit
+folder-permission UX/tool implementation.
 
 ## Sources inspected
 

@@ -1,6 +1,10 @@
 :root {
   --code-background: #f2f2f2;
   --table-border: #b8b8b8;
+  --review-rule: color-mix(in srgb, CanvasText 24%, Canvas);
+  --review-secondary: #565656;
+  --answer-correct: #216e3a;
+  --answer-incorrect: #ad292f;
   font:
     1rem system-ui,
     sans-serif;
@@ -13,12 +17,21 @@
   :root {
     --code-background: #292929;
     --table-border: #707070;
+    --review-secondary: #c0c0c0;
+    --answer-correct: #8dda9b;
+    --answer-incorrect: #ff9b96;
   }
 }
 body {
   padding: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+:where(.conversation > section, .lesson-review, .lesson-response) > * + * {
+  margin-top: 12px;
+}
+:where(.option-content) > * + * {
+  margin-top: 4px;
 }
 p:first-child {
   margin-top: 0;
@@ -47,6 +60,15 @@ blockquote {
   margin: 0;
   overflow-x: auto;
 }
+.diagram:not([hidden])[aria-busy="true"] {
+  min-height: 48px;
+}
+.diagram-status {
+  display: block;
+  padding: 12px 0;
+  font-size: 0.875rem;
+  color: var(--review-secondary);
+}
 td,
 th {
   padding: 4px;
@@ -74,9 +96,6 @@ html {
 .conversation > section:last-child {
   margin-bottom: 0;
 }
-.conversation > section > * + * {
-  margin-top: 12px;
-}
 .lesson-label {
   font-size: 0.875rem;
   color: GrayText;
@@ -93,4 +112,129 @@ html {
 }
 .conversation details > :not(summary) {
   margin-top: 8px;
+}
+
+/* Saved answers are reviewable records, not disabled native controls. */
+.lesson-review {
+  padding: 16px;
+  border: 1px solid var(--review-rule);
+  border-radius: 6px;
+}
+.review-kind {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--review-secondary);
+}
+.lesson-review > .review-kind + .lesson-markdown {
+  font-weight: 500;
+}
+.response-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.response-heading h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+}
+.answer-verdict {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 0.875rem;
+  color: var(--review-secondary);
+  border: 1px solid var(--review-rule);
+  border-radius: 4px;
+}
+.answer-verdict.state-correct {
+  color: var(--answer-correct);
+  background: color-mix(in srgb, var(--answer-correct) 8%, Canvas);
+  border-color: currentColor;
+}
+.answer-verdict.state-incorrect {
+  color: var(--answer-incorrect);
+  background: color-mix(in srgb, var(--answer-incorrect) 8%, Canvas);
+  border-color: currentColor;
+}
+.lesson-option {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border: 1px solid var(--review-rule);
+  border-radius: 4px;
+}
+.lesson-response > .lesson-option + .lesson-option {
+  margin-top: 6px;
+}
+.option-mark {
+  align-self: start;
+  padding-top: 3px;
+  line-height: 1;
+}
+.option-mark svg,
+.answer-verdict svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.option-content > .lesson-markdown + .lesson-markdown,
+.option-state,
+.lesson-response > .lesson-label,
+.lesson-review > .lesson-label {
+  font-size: 0.875rem;
+  color: var(--review-secondary);
+}
+.option-state {
+  align-self: center;
+}
+.lesson-option.state-selected {
+  border-color: CanvasText;
+}
+.lesson-option.state-selectedCorrect,
+.lesson-option.state-correct {
+  border-color: var(--answer-correct);
+}
+.lesson-option.state-selectedCorrect {
+  background: color-mix(in srgb, var(--answer-correct) 8%, Canvas);
+}
+.lesson-option.state-selectedIncorrect {
+  background: color-mix(in srgb, var(--answer-incorrect) 8%, Canvas);
+  border-color: var(--answer-incorrect);
+}
+.state-selectedCorrect .option-mark,
+.state-selectedCorrect .option-state,
+.state-correct .option-mark,
+.state-correct .option-state {
+  color: var(--answer-correct);
+}
+.state-selectedIncorrect .option-mark,
+.state-selectedIncorrect .option-state {
+  color: var(--answer-incorrect);
+}
+.lesson-thinking {
+  padding-top: 12px;
+  border-top: 1px solid var(--review-rule);
+}
+.thinking-label {
+  margin-bottom: 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: CanvasText;
+}
+@media (max-width: 540px) {
+  .lesson-review {
+    padding: 12px;
+  }
+  .lesson-option {
+    grid-template-columns: 16px minmax(0, 1fr);
+    padding: 8px;
+  }
+  .option-state {
+    grid-column: 2;
+  }
 }

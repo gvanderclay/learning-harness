@@ -88,6 +88,7 @@ public final class SessionModel {
     }
   }
   public var progress: String { state.progress }
+  var progressMessage: String? { state.progressMessage }
   public var writingQuestion: Bool { state.writingQuestion }
   public var isConnected: Bool { connected && state.initialized }
   public var hasPendingCommand: Bool { sessionID.map { pending[$0] != nil } ?? false }
@@ -383,6 +384,12 @@ public final class SessionModel {
       } else if !hasPendingCommand {
         error = nil
       }
+    }
+    // These updates change only transient presentation state, never saved history or card
+    // roles/results. Avoid rebuilding every entry (and restoring every card) on each delta.
+    switch update {
+    case .progress, .writingQuestion: return
+    default: break
     }
     guard let sessionID else { return }
     var existing = cards[sessionID] ?? [:]

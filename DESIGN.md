@@ -10,6 +10,13 @@ colors:
   code-surface-dark: "#292929"
   rule: "#b8b8b8"
   rule-dark: "#707070"
+  review-rule: "color-mix(in srgb, CanvasText 24%, Canvas)"
+  review-secondary: "#565656"
+  review-secondary-dark: "#c0c0c0"
+  answer-correct: "#216e3a"
+  answer-correct-dark: "#8dda9b"
+  answer-incorrect: "#ad292f"
+  answer-incorrect-dark: "#ff9b96"
 typography:
   body:
     fontFamily: "system-ui, sans-serif"
@@ -30,6 +37,8 @@ typography:
     fontWeight: 400
 rounded:
   field: "6px"
+  review: "6px"
+  answer-row: "4px"
 spacing:
   disclosure: "8px"
   field-inset: "10px"
@@ -80,13 +89,14 @@ purple and sage palettes. Completed exchanges have an approved exception below.
   explicit grouping/boundary exception below.
 - Native AppKit/SwiftUI controls, unrestyled.
 
-## Approved completed-answer repair (2026-11-06; not yet implemented)
+## Completed-answer repair (2026-11-06)
 
 The owner found the existing history hard to recognize after submission and
 preferred the supplied LearnHarness sample. This is an approved change to the
-earlier blanket no-card/flat-answer direction, not proof that the current render
-already satisfies it. See [the repair plan](docs/learning-ui-repair-plan.md) and
-decisions §13.
+earlier blanket no-card/flat-answer direction. The embedded renderer is now
+implemented and inspected with synthetic production-WebKit captures in both
+appearances at 480/980 pt; native-window acceptance is still pending.
+See [the repair plan](docs/learning-ui-repair-plan.md) and decisions §13.
 
 - Treat each completed question/answer as a recognizable group, with modest
   boundaries permitted. Keep lesson prose and native unanswered controls quiet.
@@ -101,9 +111,9 @@ decisions §13.
   behavior. This does not authorize copying the entire dark web UI or introducing
   a sidebar, chat bubbles, shadows or a second renderer.
 
-The descriptions/tokens below document the accepted pre-repair implementation.
-This exception governs the next completed-answer pass; update exact component
-guidance from its inspected render rather than claiming pixel fidelity now.
+The component/tokens below include that inspected repair. This is a native
+adaptation of the reference structure, not a claim of pixel fidelity to
+LearnHarness or acceptance of the rebuilt app window.
 
 ## Colors
 
@@ -118,14 +128,24 @@ controls.
 - **Canvas** (Canvas; natively the text background colour): the whole
   window and the lesson page.
 - **Ink** (CanvasText; natively the primary label colour): all reading text.
-- **Quiet label** (GrayText; natively `.secondary`): authorship labels
-  ("You", "Tutor"), "Your thinking", confidence, the toolbar phase and
-  status lines in the composer.
+- **Quiet label** (GrayText; natively `.secondary`): ordinary authorship
+  labels ("You", "Tutor"), toolbar phase and composer status.
+- **Review labels** (#565656 / #c0c0c0): saved question kind, confidence
+  and option-state captions; deliberately legible rather than disabled-looking.
+  Thinking labels use CanvasText and medium weight.
+- **Review rule** (24% CanvasText mixed into Canvas): completed-exchange
+  boundaries, neutral option rows and thinking separators.
+- **Answer status** (green #216e3a / #8dda9b, red #ad292f / #ff9b96):
+  correct/incorrect chips, option marks and borders; selected graded rows use
+  an 8% status-color mix into Canvas. Always pair color with text and an inert
+  SVG check/cross. Ungraded selections use a neutral border, dot and Selected.
+  Never infer an overall grade from option position or row color.
 - **Code surface**: background of code blocks; the dark value applies under
   `prefers-color-scheme: dark`.
 - **Rule**: table borders and the blockquote marker; dark value likewise.
 - **Composer fill** (SwiftUI `.quaternary`): the composer field only.
-- **Error** (system red): error labels with a warning symbol, nowhere else.
+- **Error** (system red): native error labels with a warning symbol. Saved
+  incorrect answers use the separate answer-status tokens above.
 
 **The No Forced Appearance Rule.** Never set `preferredColorScheme` or
 `NSAppearance`. The page declares `color-scheme: light dark` before any
@@ -143,8 +163,9 @@ medium weight, never bold display type.
 ### Hierarchy
 - **Headline** (500, 22px): section headings in the page, such as "Your
   starting point".
-- **Title** (500, 16px): subheadings such as "Correct", "Your answer" and
-  assessment strand names.
+- **Title** (500, 16px): "Your answer", question stems and assessment
+  strand names. Correctness is a 14 px chip attached to the answer heading,
+  not a detached title.
 - **Body** (400, 16px, 1.5): lesson prose, options and answers. Native
   option rows that are plain text ("I don't know", "Other…") use 16 pt to
   match.
@@ -181,9 +202,10 @@ exception above; do not keep their ownership/result cues faint merely for flatne
 
 ## Shapes
 
-Square by default. The only rounded shape the app draws is the composer
-field (6 pt). Native controls keep their own system shapes. Blockquotes use
-a 3 pt left rule with 12 pt indent; tables use 1 pt rules.
+Square lesson blocks by default. The composer and completed review groups use
+6 pt corners; static option rows and verdict chips use 4 pt. Native controls
+keep their system shapes. Blockquotes use a 3 pt left rule with 12 pt indent;
+tables use 1 pt rules. No shadows or full-window tint.
 
 ## Components
 
@@ -194,11 +216,27 @@ a 3 pt left rule with 12 pt indent; tables use 1 pt rules.
   are a popover. No inert controls.
 
 ### Conversation page
-- One persistent web page holding all history. Each turn is a section that
-  starts with a quiet authorship label. Answered questions show their
-  result in a title, then "Your answer", confidence and "Your thinking".
-- "Why" and "Tutor's committed answer" are plain HTML disclosures, the
-  page's only interactive elements.
+- One persistent web page holding all history. Prose turns start with a quiet
+  authorship label. Streaming and saved tutor prose share their message identity
+  and label; unchanged Markdown blocks/diagrams keep their DOM nodes.
+- A completed question is one 1 pt bordered group with 16 pt padding (12 pt
+  below 540 pt page width). Its kind distinguishes Probe, Recall, Prediction,
+  Check or Question; the question and details precede the answer.
+- "Your answer" carries the saved verdict chip. Retain every option in backend
+  order with 6 pt between rows. Mark selected-correct, selected-incorrect and
+  correct-but-unselected separately. Do not make static rows look disabled.
+  On narrow pages, Selected/Correct answer captions move below the option text.
+- Confidence is a subordinate saved label. Both thinking channels stay visible
+  with clear ownership: reading thoughts precede the answer; answer thoughts
+  follow it behind a modest neutral separator.
+- Ungraded/Other and recall have no client grade. Other is a selected row.
+  A skipped exchange shows no key/explanation.
+- "Why" and "Tutor's committed answer" remain plain HTML disclosures, closed by
+  default and the page's only interactive elements.
+- An incomplete/pending diagram uses a quiet Drawing diagram… state, never visible
+  source as loading UI. Rendered content stays until a replacement settles;
+  actual failure explains why source is shown. The SVG cache is bounded and
+  theme-specific; cached copies get distinct local IDs/references.
 
 ### Open question
 - No enclosing card: the question text, then native controls. Single choice

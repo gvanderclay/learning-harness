@@ -9,7 +9,8 @@ struct SessionReadingContent {
   let pending: QuestionCard?
 
   init(
-    entries: [SessionModel.Entry], progress: String, position: LearningPosition = .none,
+    entries: [SessionModel.Entry], progress: String, progressMessage: String? = nil,
+    position: LearningPosition = .none,
     expandedDisclosures: Set<String> = []
   ) {
     var sections: [LessonSection] = []
@@ -46,10 +47,17 @@ struct SessionReadingContent {
         sections.append(.init(id: entry.id, blocks: [.init(.label, text)]))
       }
     }
-    // Prefix IDs by their role so transient content cannot collide with saved IDs.
+    // Streamed prose becomes this message's saved section without changing its identity or
+    // Tutor label. A saved partial message may already own the ID; keep both visible then,
+    // with an isolated fallback until the authoritative save consumes the progress.
+    let progressID = progressMessage.flatMap { message in
+      entries.contains(where: { $0.id == message }) ? nil : "saved:" + message
+    } ?? "progress"
     self.sections = sections.map {
       LessonSection(id: "saved:" + $0.id, blocks: $0.blocks, expanded: $0.expanded)
-    } + (progress.isEmpty ? [] : [.init(id: "progress", blocks: [.init(.markdown, progress)])])
+    } + (progress.isEmpty ? [] : [.init(id: progressID, blocks: [
+      .init(.label, "Tutor"), .init(.markdown, progress),
+    ], streaming: true)])
     self.pending = pending
   }
 
