@@ -22,8 +22,12 @@ The generation command was:
 mise exec -- ../learnharness/node_modules/.bin/tsx .scratch/generate-probe-fixture.ts
 ```
 
-The command exited with code 0. The parity test compares UTF-8 bytes against
-this file, so it does not depend on a sibling LearnHarness checkout.
+The command exited with code 0. This upstream fixture is retained verbatim,
+not regenerated for the probe-only adaptations (`docs/spec.md` §11).
+Tests pin its SHA-256, compare unchanged active fragments against it, and
+check documented edits separately; they do not depend on a sibling
+LearnHarness checkout. The tool fixture below still tests the unchanged
+schema and both refusal strings byte for byte.
 
 ## Probe tool serialization fixture
 

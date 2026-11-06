@@ -192,19 +192,19 @@ export function conclude(
 }
 
 const PROBE_DONE_ACK_TEXT =
-  "Assessment recorded — it is shown to the learner now and the teacher plans from it. Say your closing sentence and end your turn; the teaching phase takes over from here.";
+  "Assessment recorded — it is saved and shown read-only to the learner. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.";
 
 export function probeDoneTool(
   readGate: (rawToolCallId: string) => ProbeGate
 ): AgentTool<TSchema, ProbeSuccessDetails | ProbeRefusalDetails> {
   return {
     description:
-      "Conclude the probing phase and hand off to the teaching phase. Call this ONCE, when the probe is " +
+      "Conclude the probing phase with a saved, read-only assessment. Call this ONCE, when the probe is " +
       "complete: every strand the lesson depends on is bracketed (a floor he reliably gets right AND a " +
       "ceiling where it runs out), and his learning goal is concrete. The input IS the learner assessment — " +
       "one strand per dependency the lesson will rest on, with your read of where his edge sits on it " +
-      "(floor, ceiling, misconceptions, what to build from). It streams to the learner live and becomes " +
-      "the handoff artifact the teacher plans from. Refused while a question is still open, and after " +
+      "(floor, ceiling, misconceptions, what to build from). It is saved and shown read-only to the learner " +
+      "as the stopping point for this probe-only session, without planning or teaching. Refused while a question is still open, and after " +
       "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.",
     execute: (toolCallId, input: unknown) => {
       if (!Value.Check(probeDoneInputSchema, input)) {

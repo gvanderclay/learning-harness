@@ -43,6 +43,8 @@ Before the probe, the agent checks the lab is still the best use of the learner'
 
 The learner decides. Course-level changes (catalog, study plan) are proposed, approved, then made by the agent.
 
+For the first probe-only milestone, the tutor uses the learner's opening words and the selected lab spec to find the current aim and assess lab fit before graded probing. It asks only for clarification that would change scope; a concrete aim needs no repeated question. It may propose trimming or refocusing this lab; the learner decides. This is measurement, not teaching or orientation. Other-lab suggestions, research, study-plan/catalog access and course edits are deferred.
+
 Source: LearnHarness's probe step 2 ("make the goal concrete"), extended to the course.
 
 ### 4.2 Probe
@@ -50,7 +52,7 @@ Source: LearnHarness's probe step 2 ("make the goal concrete"), extended to the 
 Follow `src/agent/prompts/prober/10-probe-doctrine.md`:
 
 - Work out the strands (topics the lab depends on) from the spec's Goal and Crux.
-- Before probing, read earlier labs' starting points and session records; skip strands already shown solid.
+- In the first milestone, use the whole selected spec and this conversation only; other labs' starting points and session records are not supplied. Later, read earlier evidence and skip strands already shown solid.
 - Bracket each strand one question at a time: find a floor (reliably right) and a ceiling (wrong or unknown). Enter near the top; jump up on confident right answers; narrow down on misses; dig into misconceptions.
 - Questions are graded: multiple choice with a confidence slider, or free recall (§7).
 - Conclude with `probe_done`: per strand, floor, ceiling, misconceptions, where to start.
@@ -136,7 +138,9 @@ Prompts are composed like LearnHarness's `src/agent/prompts/`: a shared base, nu
 
 ### 6.3 Tools and the container
 
-The agent's command and file tools run inside a Podman container with the course repo mounted read-write and network on. Nothing else from the host is mounted. There are no per-file permission rules; add them only when a real problem shows up.
+The first probe milestone arms only the selected grading tool, `ask_user_question` and `probe_done`. It has no filesystem, search, execution, PDF, research or persistent-map tools. When relevant material is missing, the tutor asks the learner to paste the necessary excerpt. The whole selected spec (including Expert model, Predictions and Results) is supplied, without other labs' material.
+
+For the later phases that need them, the agent's command and file tools run inside a Podman container with the course repo mounted read-write and network on. Nothing else from the host is mounted. There are no per-file permission rules; add them only when a real problem shows up.
 
 Tool sets per phase follow LearnHarness, plus the file and command tools in phases that build. The learner's lab commands run on the host, in the learner's terminal, not through the agent.
 
@@ -242,7 +246,10 @@ Tooling, kept for version 1 like §6.7:
 | No Anthropic in version 1 | Subscription access without imitating Claude Code needs the CLI bridge, which comes later |
 | Tool calls a crash leaves hanging are closed at load time with a persisted `isError: true` "interrupted" result (non-question tools, and questions asked after a saved conclusion; a question asked before it stays pending) | LearnHarness adds an `isError: false` result worded for questions only when sending to the model, and never stores it. A stored result keeps the record honest and durable, and LearnHarness's text fits only questions |
 | Answers are graded on the backend, from the learner's raw choices | LearnHarness builds the graded answer in the client and the server stores it. A Swift client would need a second copy of the grading rules, and the answer key would reach the app before the learner answers |
-| The lab spec and earlier labs' starting points are given to the prober as one user-role message when the session is created | A lab session starts from a lab spec, not from a topic the learner types. Read tools for the course repo come later (§6.3); until then this message is the prober's only view of the lab |
+| New probe sessions receive only the whole selected lab spec as one user-role message, plus their conversation; other labs' Starting point sections are no longer collected | The real-probe milestone (`probe-plan.md` step 4) limits context to the selected lab. Keep every selected-spec section, including Expert model, Predictions and Results. Previously saved material and history stay unchanged |
+| Active probe doctrine and learner-material instructions describe supplied context instead of local-file/PDF/research/persistent-map access, and ask for a necessary excerpt when missing | Those tools are not armed in this milestone; a path is not access to contents. The untouched upstream composed prompt remains in `packages/phases/test/fixtures/learnharness-prober.txt` as provenance |
+| The concrete-goal step checks the current aim against the selected lab before graded probing, proposing trimming/refocusing only when useful and leaving the choice to the learner | Implements the milestone's bounded goal check (§4.1), without repeated clarification of an already concrete aim, teaching/orientation, other-lab suggestions, research or course edits |
+| Active `probe_done` description/result and probe closing instructions end at the saved read-only assessment; confidence guidance probes and records misses instead of directing re-teaching | Planning and teaching are not available yet. Bracketing, one question at a time, confidence/misconception signals, evidence-based assessment, schemas and the conclusion gate are unchanged. The stored future handoff marker and its projection remain, but the session stops before a teacher request; historic text is not rewritten |
 | A successful `probe_done` result carries an explicit `probe-concluded` event and its canonical assessment | The record's saved-event contract (§6.2, §8) makes phase selection independent of arbitrary success-looking results. LearnHarness infers the seam from the call and its matching result |
 | `probe_done` executes sequentially against saved facts, including valid pending questions in its current batch | Per-message saving exposes the whole batch before execution. Reading the gate after each saved result prevents two conclusions in one batch without a second mutable phase flag |
 | The tracer stops at teacher-ready rather than queueing a teacher wake | The tracer's next phase has no plan tools yet. Q12 uses a stand-in teacher prompt and no tools to prove request shape, not real teacher parity. Storing marker content is copied from LearnHarness's `newHandoffMessage` and `toLlmMessages` in `src/core/native-messages.ts`, not a deviation |

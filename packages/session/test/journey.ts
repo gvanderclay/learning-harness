@@ -43,9 +43,7 @@ export function journeyReusingCallIds(): FauxResponseStep[] {
         stopReason: "toolUse",
       }
     ),
-    fauxAssistantMessage(
-      "Your edge is bracketed. The teacher plans from here."
-    ),
+    fauxAssistantMessage("Your starting-point assessment is saved."),
   ];
 }
 

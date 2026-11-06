@@ -24,6 +24,7 @@ import { history } from "../src/history.ts";
 import type { Session } from "../src/index.ts";
 import {
   afterEachSave,
+  assessment,
   create,
   doneArgs,
   failSave,
@@ -41,6 +42,64 @@ import {
   start,
   unansweredCalls,
 } from "./support.ts";
+
+const savedReadOnly = /saved and shown read-only/u;
+const immediateTeaching =
+  /call plan_init|teaching phase takes over|teacher plans from it/u;
+
+test("conclusion saves a read-only assessment and stops without sending the stored future handoff to a teacher", async (t) => {
+  let requests = 0;
+  const { labs, scripted, sessions } = await start(t, [
+    () => {
+      requests += 1;
+      return fauxAssistantMessage(
+        fauxToolCall("probe_done", doneArgs, { id: "d" }),
+        { stopReason: "toolUse" }
+      );
+    },
+    (context) => {
+      requests += 1;
+      const result = context.messages.at(-1);
+      assert.ok(
+        result?.role === "toolResult" && result.toolName === "probe_done"
+      );
+      assert.match(JSON.stringify(result.content), savedReadOnly);
+      assert.doesNotMatch(JSON.stringify(context.messages), immediateTeaching);
+      return fauxAssistantMessage("Your starting-point assessment is saved.");
+    },
+    fauxAssistantMessage("A teacher turn must not run."),
+  ]);
+  const session = await create(sessions);
+  await send(session, "start", { kind: "message", text: "Start this lab." });
+  assert.equal(requests, 2, "probe call and closing continuation only");
+  assert.equal(scripted.remainingResponses(), 1);
+  const saved = session.view().record;
+  assert.deepEqual(saved.phaseEvents[0]?.assessment, assessment);
+  assert.equal(
+    saved.entries.at(-1)?.kind,
+    "probe-handoff",
+    "record seam is retained, not executed"
+  );
+  await Promise.all(
+    (
+      [{ kind: "continue" }, { kind: "message", text: "Teach now." }] as const
+    ).map(async (action) => {
+      assert.deepEqual(
+        await session.submit({ action, id: id(`late-${action.kind}`) }),
+        { kind: "refused", reason: "teacher-boundary" }
+      );
+    })
+  );
+  await sessions.close();
+  const reopened = await start(
+    t,
+    [fauxAssistantMessage("No automatic resume.")],
+    labs
+  );
+  const restored = await reopened.sessions.open(session.id);
+  assert.deepEqual(restored.view().record, saved);
+  assert.equal(reopened.scripted.remainingResponses(), 1);
+});
 
 const start1 = { kind: "message", text: "Start this lab." } as const;
 const refusedWhileOpen = {

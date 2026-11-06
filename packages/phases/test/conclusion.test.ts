@@ -161,9 +161,7 @@ test("two probe_done calls in a batch save one conclusion and let the prober clo
     () => {
       assert.equal(phase(record.view()).kind, "plan");
       assert.equal(teacherHandoff(record.view()), null);
-      return fauxAssistantMessage(
-        "Your edge is bracketed. The teacher will plan from it."
-      );
+      return fauxAssistantMessage("Your starting-point assessment is saved.");
     },
   ]);
   const results = record
@@ -176,7 +174,7 @@ test("two probe_done calls in a batch save one conclusion and let the prober clo
   assert.equal(refused.message.isError, false);
   assert.deepEqual(success.message.content, [
     {
-      text: "Assessment recorded — it is shown to the learner now and the teacher plans from it. Say your closing sentence and end your turn; the teaching phase takes over from here.",
+      text: "Assessment recorded — it is saved and shown read-only to the learner. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
       type: "text",
     },
   ]);

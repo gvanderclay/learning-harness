@@ -40,7 +40,7 @@ test("a faux journey probes, refuses then accepts probe_done, reaches teacher-re
   assert.equal(typeof material.message.content, "string");
   assert.ok(String(material.message.content).includes(spec.trim()));
   assert.ok(
-    String(material.message.content).includes(
+    !String(material.message.content).includes(
       "Floor: cache hits. Ceiling: eviction."
     )
   );
@@ -129,7 +129,7 @@ test("a faux journey probes, refuses then accepts probe_done, reaches teacher-re
           : []
       )
       .join(""),
-    "Your edge is bracketed. The teacher plans from here."
+    "Your starting-point assessment is saved."
   );
   const published = new Map(
     seen.flatMap((event) =>

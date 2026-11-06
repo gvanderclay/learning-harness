@@ -1,9 +1,13 @@
 # Probe prompt
 
-Copied verbatim from LearnHarness (https://github.com/amosblomqvist/learnharness),
+Copied from LearnHarness (https://github.com/amosblomqvist/learnharness),
 commit dc4c398d5167865b84b0ccb3ec809eb88bf8f65f.
 LearnHarness is licensed under the GNU Affero General Public License v3.0.
 These copies retain that license. See `LICENSE` at the repository root.
+
+The upstream composed prompt remains verbatim in
+`../test/fixtures/learnharness-prober.txt`. Active fragments are unchanged
+except for the three adaptations below (`docs/spec.md` §11).
 
 The source files are:
 
@@ -23,6 +27,18 @@ Composition follows `src/agent/prompt-segments.ts`,
 fragments and then the sorted shared appendix. Each fragment is trimmed.
 Empty fragments are omitted. The separator is `"\n\n---\n\n"`.
 
-The prompt still mentions file and research tools. This slice does not add
-those tools or rewrite their instructions. The session's saved lab material
-supplies the prober's context until course-repo tools arrive.
+## Probe-only adaptations
+
+- `prober/10-probe-doctrine.md`: use supplied evidence, check the current aim
+  against the selected lab before graded probing (clarify only when needed,
+  propose trimming/refocusing when useful, learner decides), and stop at a
+  saved read-only assessment. Other labs, research, course edits and teaching
+  are deferred; strand reasoning and bracketing are unchanged.
+- `shared/25-confidence.md`: probe and record misses rather than directing
+  re-teaching during measurement. Confidence interpretation is unchanged.
+- `shared/30-learner-files.md`: the whole selected spec plus conversation is
+  available, not filesystem/search/execution/PDF/research/persistent-map
+  tools. Ask for the necessary excerpt when material is missing.
+
+All other fragments remain verbatim. Static and faux tests check composition,
+provenance and request boundaries, not real tutor compliance.

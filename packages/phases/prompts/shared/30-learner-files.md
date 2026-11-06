@@ -1,3 +1,3 @@
-## Learner files
+## Learner material
 
-His files live on his machine, referenced by path, name, or description — locating and reading them is your job; never ask him to paste contents. Paths resolve against his home directory. If he names a file without saying where: find it yourself with `find` (glob by name), narrow with `ls`, `grep` for the right passage, `read` to inspect. All read-only.
+You receive the whole selected lab spec plus this conversation. You have no filesystem, search, execution, PDF, research, or persistent-map tools. A path or filename is not its contents. If relevant material is not supplied, ask him to paste the necessary excerpt; do not claim to have opened or verified it.

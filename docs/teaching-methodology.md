@@ -137,6 +137,8 @@ After the run, the learner explains the gap between prediction and result, then 
 
 At the start of each lab and at each debrief, the agent asks: is this lab still the best use of the learner's time for the current aim? It may propose trimming or refocusing the lab, doing another lab first, or a lab not yet in the course, found by research. The learner decides. Nothing in the course is set in stone: lab order, the labs themselves and the study plan can all change, by the learner's approval.
 
+For the first real-probe milestone, this check uses only the whole selected lab spec and the conversation. Before graded probing, establish the current aim and assess selected-lab fit; use an already concrete aim without redundant clarification. Trimming or refocusing may be proposed when useful, and the learner decides. This is not teaching or orientation. Other-lab suggestions, research and course edits wait. Other labs' starting points are not supplied to new sessions; historic session material is retained. With no file or research tools, missing relevant material must be pasted as a necessary excerpt. The milestone ends at a saved, read-only assessment, without planning or teaching (`spec.md` §11).
+
 ## 15. What labs demand of the implementation
 
 In addition to Section 10:
@@ -144,5 +146,5 @@ In addition to Section 10:
 1. **Specs mark who writes each piece** (Section 12), and the marks change with evidence.
 2. **Every measured run has a written prediction first**: outcome, confidence, because (Section 13). The agent's own expectation stays hidden until it is written.
 3. **The probe's result is kept on disk** with the lab, so later labs can skip what is already held instead of re-probing it (Section 7b).
-4. **The goal check runs at the start of each lab and at each debrief** (Section 14), with research available for proposing new labs.
+4. **The goal check runs at the start of each lab and at each debrief** (Section 14); research for proposing new labs is deferred beyond the first probe milestone.
 5. **Every change to this method traces to evidence**: a note from a lab's `notes.md` tagged `works`, `friction`, `missing` or `too much`. Deviations from LearnHarness are listed, with reasons, in `spec.md` §11.
