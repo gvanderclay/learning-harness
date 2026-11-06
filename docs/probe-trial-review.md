@@ -87,3 +87,5 @@ The bounded answer-path investigation above found no demonstrated serialization 
 A transcript review cannot establish what the owner actually knows or whether the experience felt useful.
 
 The owner subsequently authorized a four-request Luna/Sol assessment-only comparison. None repeated the invented outage finding; Sol's two outputs were more careful, but all four retained evidence overclaims. See `probe-assessment-comparison.md` for the protocol, blind findings and limits. No production prompt, default model or original session was changed.
+
+A later authorized live LearnHarness trial used a frozen synthetic learner, not the owner: 1 goal question and 8 graded questions with Luna/medium. Parent and independent review judged it mixed: useful escalation and explicit feedback-recognition caveats, but the planted pool-scope belief was not elicited and some knowledge floors exceeded the evidence. See `learnharness-live-review.md`. This was not a matched comparison with our app, did not establish upstream superiority, and supports no automatic tool/prompt change or additional live run.
