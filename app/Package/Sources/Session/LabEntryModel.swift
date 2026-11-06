@@ -14,13 +14,18 @@ public final class LabEntryModel {
   public private(set) var error: String?
   public var openingWords = ""
   private var memory: LabEntryMemory?
+  private var entryStateKnown = false
   private let persistence: LabEntryPersistence
   private let transport: LabEntryTransport
   private let openSession: @MainActor (SessionID) async throws -> Void
 
   public var hasPendingStart: Bool { memory?.pending != nil }
+  public var canUseDevelopmentControls: Bool {
+    entryStateKnown && memory != nil && !busy && !hasPendingStart
+  }
   public var canStart: Bool {
-    catalog != nil && memory != nil && selected != nil && !busy
+    catalog != nil && memory != nil && entryStateKnown && selected != nil && !busy
+      && selected.map { LabCatalog.isStartableLabID($0.id) } == true
       && openingWords.count <= 4000
   }
 
@@ -38,11 +43,12 @@ public final class LabEntryModel {
   }
 
   /// Browsing is read-only. Only an already-persisted Start intent may send on launch.
-  public func load() async {
+  public func load(automaticallyRecoverStart: Bool = true) async {
     guard !busy else { return }
     busy = true
     error = nil
     catalog = nil
+    entryStateKnown = false
     memory = nil
     selected = nil
     current = nil
@@ -53,11 +59,16 @@ public final class LabEntryModel {
       try Task.checkCancellation()
       catalog = loaded
       memory = try persistence.read(loaded.storeID)
+      entryStateKnown = true
       restoreCurrent()
       if let pending = memory?.pending {
         selected = loaded.labs.first { $0.id == pending.lab }
         openingWords = pending.text
-        try await finishStart()
+        if automaticallyRecoverStart {
+          try await finishStart()
+        } else {
+          error = "A saved Start must be restored before opening another session. Retry to restore it."
+        }
       } else {
         choosing = current == nil
       }
@@ -71,7 +82,7 @@ public final class LabEntryModel {
   }
 
   public func chooseAnother() {
-    guard !busy, !hasPendingStart else { return }
+    guard entryStateKnown, !busy, !hasPendingStart else { return }
     selected = nil
     choosing = true
     showingSession = false
@@ -79,7 +90,7 @@ public final class LabEntryModel {
   }
 
   public func select(_ lab: LabCatalog.Lab) {
-    guard !busy, !hasPendingStart,
+    guard entryStateKnown, !busy, !hasPendingStart,
           catalog?.labs.contains(where: { $0.id == lab.id }) == true else { return }
     selected = lab
     openingWords = ""
@@ -87,7 +98,7 @@ public final class LabEntryModel {
   }
 
   public func back() {
-    guard !busy, !hasPendingStart else { return }
+    guard entryStateKnown, !busy, !hasPendingStart else { return }
     selected = nil
     choosing = current == nil
     error = nil
@@ -102,7 +113,7 @@ public final class LabEntryModel {
   }
 
   public func resume(_ saved: LabCatalog.SavedSession) async {
-    guard !busy, !hasPendingStart, let catalog, var memory,
+    guard entryStateKnown, !busy, !hasPendingStart, let catalog, var memory,
           catalog.labs.contains(where: { $0.sessions.contains(where: { $0.id == saved.id }) })
     else { return }
     busy = true
@@ -157,11 +168,17 @@ public final class LabEntryModel {
       id = SessionID(saved)
     } else {
       id = try await transport.create(intent.lab, intent.mechanics, intent.createID)
+    }
+    try Task.checkCancellation()
+    guard id == (try SessionID.forCreation(lab: intent.lab, createID: intent.createID)) else {
+      throw ConnectionFailure
+        .invalid("The saved session does not match this start's creation identity. Your start is kept.")
+    }
+    if intent.session == nil {
       intent.session = id.value
       memory.pending = intent
       try save(memory, scope: catalog.storeID)
     }
-    try Task.checkCancellation()
     let command = CommandID(intent.commandID)
     let action = SessionAction.message(intent.text)
     // A lost receipt is not evidence of non-acceptance. Check the fingerprint in the
@@ -172,6 +189,7 @@ public final class LabEntryModel {
     }
     try Task.checkCancellation()
     try await openSession(id)
+    try Task.checkCancellation()
     memory.current = id.value
     memory.pending = nil
     try save(memory, scope: catalog.storeID)
@@ -181,13 +199,46 @@ public final class LabEntryModel {
   private func save(_ next: LabEntryMemory, scope: String) throws {
     // Do not overwrite a pending start changed by another window. Main-actor
     // access keeps this check/write atomic within the app's single process.
-    let latest = try persistence.read(scope)
-    guard latest.pending?.createID == memory?.pending?.createID else {
-      throw ConnectionFailure
-        .conflict("Another window changed the pending start. Reload labs to restore it.")
+    do {
+      let latest = try persistence.read(scope)
+      guard latest.pending?.createID == memory?.pending?.createID else {
+        throw ConnectionFailure
+          .conflict("Another window changed the pending start. Reload labs to restore it.")
+      }
+      try persistence.write(scope, next)
+      memory = next
+    } catch {
+      // A write may have replaced the file before reporting failure. Until a
+      // successful reload, even apparently empty local memory is not authority.
+      entryStateKnown = false
+      throw error
     }
-    try persistence.write(scope, next)
-    memory = next
+  }
+
+  /// The same gate backs native enablement and the entire programmatic create/open
+  /// transaction. No other entry action can acquire the SessionModel during it.
+  public func performDevelopmentAction(_ action: @MainActor () async throws -> Void) async throws {
+    guard canUseDevelopmentControls, let catalog else {
+      throw ConnectionFailure
+        .conflict("Finish or restore the initial start before switching sessions.")
+    }
+    do {
+      let latest = try persistence.read(catalog.storeID)
+      guard latest.pending == nil else {
+        memory = latest
+        throw ConnectionFailure
+          .conflict("A pending start must be restored before switching sessions.")
+      }
+    } catch {
+      entryStateKnown = false
+      self.error = "Entry state changed or is uncertain. Retry to restore it before switching sessions."
+      throw error
+    }
+    busy = true
+    defer { busy = false }
+    try Task.checkCancellation()
+    try await action()
+    try Task.checkCancellation()
   }
 
   private func failureReason(_ error: any Error) -> String {

@@ -10,6 +10,7 @@ private final class EntryMemoryFixture {
   var failWrite = false
   var failRead = false
   var failOpen = true
+  var failAfterReplacement = false
   var persistence: LabEntryPersistence {
     .init(read: {
       if self.failRead { throw URLError(.cannotOpenFile) }
@@ -18,6 +19,7 @@ private final class EntryMemoryFixture {
       if self.failWrite { throw URLError(.cannotWriteToFile) }
       self.records[$0] = $1
       self.writes.append($1)
+      if self.failAfterReplacement { throw URLError(.cannotWriteToFile) }
     })
   }
 }
@@ -36,7 +38,6 @@ actor EntryBackend {
   var sessions: [UUID: SessionID] = [:]
   var actualTurns = 0
   var mechanics = LabCatalog.Mechanics.recall
-  let id = SessionID(String(repeating: "b", count: 32))
   func configure(_ fault: Fault = .none, labs: [LabCatalog.Lab]? = nil, scope: String? = nil) {
     self.fault = fault
     if let labs { self.labs = labs }
@@ -49,6 +50,7 @@ actor EntryBackend {
   }
   func create(_ lab: String, _ mechanic: LabCatalog.Mechanics, _ create: UUID) throws -> SessionID {
     creates.append((lab, mechanic, create))
+    let id = try SessionID.forCreation(lab: lab, createID: create)
     sessions[create] = id
     if fault == .createReceipt {
       fault = .none
@@ -168,6 +170,8 @@ struct LabEntryModelTests {
     #expect(await backend.creates.isEmpty)
     #expect(await backend.sends.isEmpty)
     storage.failWrite = false
+    await entry.load()
+    entry.select(try #require(entry.catalog?.labs.first))
     await entry.start()
     #expect(await backend.sends.first?.1 == .message("Start the probe for this lab."))
   }
@@ -263,12 +267,144 @@ struct LabEntryModelTests {
     #expect(await backend.sends.isEmpty)
   }
 
+  @Test(arguments: [false, true])
+  func storedIdentityIsVerifiedBeforeAnyCommandLookupOrSend(mismatched: Bool) async throws {
+    let lab = "real-catalog-id"
+    let createID = UUID()
+    let session = mismatched ? SessionID(String(repeating: "b", count: 32)) :
+      try SessionID.forCreation(lab: lab, createID: createID)
+    let intent = LabEntryMemory.StartIntent(lab: lab, mechanics: .choice, text: "Lab A opening",
+                                            createID: createID, commandID: UUID(),
+                                            session: session.value)
+    storage.records[String(repeating: "a", count: 64)] = .init(pending: intent)
+    let entry = model()
+    await entry.load()
+    #expect(await backend.creates.isEmpty, "A saved session is never recreated.")
+    if mismatched {
+      #expect(entry.error != nil)
+      #expect(entry.hasPendingStart)
+      #expect(entry.canUseDevelopmentControls == false)
+      #expect(await backend.checks.isEmpty)
+      #expect(await backend.sends.isEmpty)
+      #expect(storage.writes.isEmpty)
+      #expect(storage.records.values.first?.pending?.session == intent.session)
+      #expect(storage.records.values.first?.pending?.commandID == intent.commandID)
+    } else {
+      #expect(entry.showingSession)
+      #expect(await backend.sends.first?.1 == .message(intent.text))
+    }
+  }
+
+  @Test func savedButMissingIdentityIsKeptWithoutRecreationOrSubmission() async throws {
+    let lab = "real-catalog-id"
+    let createID = UUID()
+    let session = try SessionID.forCreation(lab: lab, createID: createID)
+    let intent = LabEntryMemory.StartIntent(lab: lab, mechanics: .recall, text: "Kept",
+                                            createID: createID, commandID: UUID(),
+                                            session: session.value)
+    storage.records[String(repeating: "a", count: 64)] = .init(pending: intent)
+    var transport = backend.transport
+    transport.accepted = { _, _, _ in throw ConnectionFailure.missing }
+    let entry = LabEntryModel(transport: transport, persistence: storage.persistence,
+                              open: { _ in })
+    await entry.load()
+    #expect(entry.error != nil)
+    #expect(entry.hasPendingStart)
+    #expect(await backend.creates.isEmpty)
+    #expect(await backend.sends.isEmpty)
+    #expect(storage.writes.isEmpty)
+  }
+
+  @Test(arguments: [String(repeating: "a", count: 201), "é", "a😀", "_wrong"])
+  func unstartableCatalogIDCannotPoisonDurableIntentAndValidLabStillWorks(invalid: String) async throws {
+    let invalidLab = LabCatalog.Lab(id: invalid, name: "Unavailable lab", goal: "", sessions: [])
+    let validLab = LabCatalog.Lab(id: String(repeating: "a", count: 200),
+                                  name: "Valid lab", goal: "", sessions: [])
+    await backend.configure(labs: [invalidLab, validLab])
+    let entry = model()
+    await entry.load()
+    entry.select(invalidLab)
+    #expect(entry.canStart == false)
+    await entry.start()
+    #expect(storage.writes.isEmpty)
+    #expect(await backend.creates.isEmpty)
+    #expect(await backend.sends.isEmpty)
+    #expect(entry.canUseDevelopmentControls)
+    entry.select(validLab)
+    #expect(entry.canStart)
+    await entry.start()
+    #expect(entry.showingSession)
+    #expect(await backend.creates.count == 1)
+    #expect(await backend.sends.count == 1)
+  }
+
+  @Test func developmentActionRechecksAnotherWindowsPersistedIntent() async throws {
+    let entry = model()
+    await entry.load()
+    #expect(entry.canUseDevelopmentControls)
+    let intent = LabEntryMemory.StartIntent(lab: "real-catalog-id", mechanics: .choice,
+                                            text: "Another window's opening", createID: UUID(),
+                                            commandID: UUID())
+    storage.records[String(repeating: "a", count: 64)] = .init(pending: intent)
+    await #expect(throws: ConnectionFailure.self) {
+      try await entry.performDevelopmentAction {
+        Issue.record("A stale enabled control must not bypass the durable intent.")
+      }
+    }
+    #expect(entry.canUseDevelopmentControls == false)
+    #expect(entry.error != nil, "The entry surface must offer Retry after a refused stale switch.")
+    #expect(storage.records.values.first?.pending?.commandID == intent.commandID)
+    #expect(await backend.creates.isEmpty)
+    #expect(await backend.sends.isEmpty)
+  }
+
+  @Test func previewInspectionDoesNotRecoverOrBypassAnUnfinishedStart() async throws {
+    let intent = LabEntryMemory.StartIntent(lab: "real-catalog-id", mechanics: .choice,
+                                            text: "Existing opening", createID: UUID(),
+                                            commandID: UUID())
+    storage.records[String(repeating: "a", count: 64)] = .init(pending: intent)
+    let entry = model { _ in Issue.record("Preview cannot open over the existing start.") }
+    await entry.load(automaticallyRecoverStart: false)
+    #expect(entry.error != nil, "Retry must be reachable even if the pending lab is unavailable.")
+    #expect(entry.hasPendingStart)
+    #expect(entry.canUseDevelopmentControls == false)
+    await #expect(throws: ConnectionFailure.self) {
+      try await entry.performDevelopmentAction { Issue.record("Preview open must be refused.") }
+    }
+    #expect(storage.writes.isEmpty)
+    #expect(await backend.creates.isEmpty)
+    #expect(await backend.checks.isEmpty)
+    #expect(await backend.sends.isEmpty)
+  }
+
+  @Test func replacementThenWriteFailureLocksDevelopmentUntilAuthoritativeReload() async throws {
+    let entry = model()
+    await entry.load()
+    entry.select(try #require(entry.catalog?.labs.first))
+    storage.failAfterReplacement = true
+    await entry.start()
+    #expect(entry.hasPendingStart == false, "The failed write did not update local memory.")
+    #expect(storage.records.values.first?.pending != nil, "The replacement did reach disk.")
+    #expect(entry.canUseDevelopmentControls == false)
+    await #expect(throws: ConnectionFailure.self) {
+      try await entry.performDevelopmentAction {
+        Issue.record("Unknown acceptance must not allow a development action.")
+      }
+    }
+    #expect(await backend.creates.isEmpty)
+    #expect(await backend.sends.isEmpty)
+    storage.failAfterReplacement = false
+    await entry.load()
+    #expect(entry.showingSession)
+    #expect(await backend.actualTurns == 1)
+  }
+
   @Test func corruptMemoryBlocksStartRatherThanReplacingUnknownIntent() async throws {
     storage.failRead = true
     let entry = model()
     await entry.load()
     #expect(entry.error != nil)
-    entry.select(try #require(entry.catalog?.labs.first))
+    #expect(entry.canUseDevelopmentControls == false)
     #expect(entry.canStart == false)
     await entry.start()
     #expect(await backend.creates.isEmpty)

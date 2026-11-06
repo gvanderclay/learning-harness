@@ -52,14 +52,14 @@ struct SessionWindow: View {
       if showingDevelopmentSession || entry?.showingSession == true {
         ToolbarItem(placement: .navigation) {
           Button("Labs", systemImage: "chevron.left", action: returnToEntry)
-            .disabled(busy)
+            .disabled(!canSwitchDevelopmentSession)
         }
       }
       ToolbarItem(placement: .automatic) {
         Button("Development controls", systemImage: "slider.horizontal.3") {
           showingDevelopmentControls.toggle()
         }
-        .help("Create or open a faux session")
+        .help("Create or open a session for development")
         .popover(isPresented: $showingDevelopmentControls) {
           developmentControls
         }
@@ -74,15 +74,17 @@ struct SessionWindow: View {
 
   private var developmentControls: some View {
     Form {
-      Section("Create a faux session") {
+      Section("Create a session") {
         TextField("Lab", text: $lab)
         Toggle("Free recall", isOn: $recall)
         Button(createRequest == nil ? "Create session" : "Retry creation", action: create)
       }
+      .disabled(!canSwitchDevelopmentSession)
       Section("Open a saved session") {
         TextField("Session ID", text: $session)
         Button("Open session", action: open)
       }
+      .disabled(!canSwitchDevelopmentSession)
       if let id = model?.sessionID {
         Section("Current session ID") {
           Text(id.value).textSelection(.enabled)
@@ -92,7 +94,6 @@ struct SessionWindow: View {
     .formStyle(.grouped)
     .frame(width: 360)
     .fixedSize(horizontal: false, vertical: true)
-    .disabled(busy || connection == nil)
     .padding()
   }
 
@@ -118,9 +119,13 @@ struct SessionWindow: View {
            let preview = environment["LH_FAUX_PREVIEW_SESSION"], !preview.isEmpty
         {
           session = preview
+          await entryModel.load(automaticallyRecoverStart: false)
           do {
-            try await sessionModel.open(SessionID(preview))
-            showingDevelopmentSession = true
+            try await entryModel.performDevelopmentAction {
+              try await sessionModel.open(SessionID(preview))
+              try Task.checkCancellation()
+              showingDevelopmentSession = true
+            }
           } catch {
             self.error = "Could not open faux preview: \(error)"
           }
@@ -133,30 +138,38 @@ struct SessionWindow: View {
     }
   }
 
+  private var canSwitchDevelopmentSession: Bool {
+    !busy && connection != nil && entry?.canUseDevelopmentControls == true
+  }
+
   private func returnToEntry() {
-    guard let entry else { return }
+    guard canSwitchDevelopmentSession, let entry else { return }
     showingDevelopmentSession = false
     model?.close()
     actionTask = Task { await entry.showEntry() }
   }
 
   private func create() {
-    guard let connection, let model else { return }
+    guard canSwitchDevelopmentSession, let connection, let model, let entry else { return }
     let request = createRequest ?? CreateRequest(lab: lab, recall: recall, id: createID)
     createRequest = request
     busy = true
     actionTask = Task {
       defer { busy = false }
       do {
-        let id = try await connection.create(
-          lab: request.lab, recall: request.recall, createID: request.id
-        )
-        createRequest = nil
-        createID = UUID()
-        session = id.value
-        try await model.open(id)
-        showingDevelopmentSession = true
-        error = nil
+        try await entry.performDevelopmentAction {
+          let id = try await connection.create(
+            lab: request.lab, recall: request.recall, createID: request.id
+          )
+          try Task.checkCancellation()
+          createRequest = nil
+          createID = UUID()
+          session = id.value
+          try await model.open(id)
+          try Task.checkCancellation()
+          showingDevelopmentSession = true
+          error = nil
+        }
       } catch {
         switch error {
         case ConnectionFailure.invalid, ConnectionFailure.missing, ConnectionFailure.conflict:
@@ -170,15 +183,18 @@ struct SessionWindow: View {
   }
 
   private func open() {
-    guard let model else { return }
+    guard canSwitchDevelopmentSession, let model, let entry else { return }
     let id = SessionID(session)
     busy = true
     actionTask = Task {
       defer { busy = false }
       do {
-        try await model.open(id)
-        showingDevelopmentSession = true
-        error = nil
+        try await entry.performDevelopmentAction {
+          try await model.open(id)
+          try Task.checkCancellation()
+          showingDevelopmentSession = true
+          error = nil
+        }
       } catch { self.error = String(describing: error) }
     }
   }

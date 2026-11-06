@@ -34,6 +34,12 @@ struct LabIntroductionView: View {
           Text("Keep your opening under 4,000 characters.").foregroundStyle(.red)
         }
       }
+      if !LabCatalog.isStartableLabID(lab.id) {
+        Text(
+          "This lab cannot start a new probe: its folder name must be at most 200 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter or digit. Choose another lab; saved sessions are unchanged."
+        )
+        .foregroundStyle(.secondary)
+      }
       HStack {
         Button(model.hasPendingStart ? "Retry start" : "Start probe", action: start)
           .buttonStyle(.borderedProminent)

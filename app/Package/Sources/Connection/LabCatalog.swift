@@ -7,6 +7,19 @@ public struct LabCatalog: Sendable {
 
   public enum Mechanics: String, Codable, Sendable { case choice, recall }
 
+  /// CreateSession's ASCII pattern and 200-character limit. Discovery may still
+  /// list older/unstartable folders so their saved sessions remain accessible.
+  public static func isStartableLabID(_ id: String) -> Bool {
+    let bytes = Array(id.utf8)
+    func alphanumeric(_ byte: UInt8) -> Bool {
+      (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
+    }
+    guard let first = bytes.first, bytes.count <= 200, alphanumeric(first) else { return false }
+    return bytes.dropFirst().allSatisfy {
+      alphanumeric($0) || $0 == 46 || $0 == 95 || $0 == 45
+    }
+  }
+
   public struct Lab: Identifiable, Sendable {
     public let id: String
     public let name: String

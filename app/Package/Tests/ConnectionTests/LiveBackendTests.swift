@@ -20,6 +20,7 @@ struct LiveBackendTests {
       lab: "cache-stampede", recall: recall, createID: createID
     )
     #expect(id == repeated)
+    #expect(id == (try SessionID.forCreation(lab: "cache-stampede", createID: createID)))
     let initial = try await backend.open(id)
     #expect(initial.continuation == nil)
     let command = CommandID(UUID())

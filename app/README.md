@@ -77,8 +77,9 @@ slugs may overlap and the app must not recover a live Start into a faux course.
 It exposes no raw course path. Moving the course changes its scope; replacing
 content at the same canonical root intentionally keeps that scope. Symlink aliases
 of the same root share it. Resume validates the remembered ID against the catalog.
-The former unscoped SceneStorage ID is not migrated. Preview auto-open bypasses
-entry loading and does not change remembered state.
+The former unscoped SceneStorage ID is not migrated. Preview startup inspects
+entry state without recovering a Start or changing remembered state. A pending or
+unknown Start blocks preview auto-open just as it blocks development open-by-ID.
 
 An unfinished Start is the **only** automatic send-on-launch exception. Recovery
 reuses the original create ID and command ID/payload. It checks authoritative
@@ -88,6 +89,26 @@ discard is provided. A deleted/unavailable lab blocks recovery until available
 again rather than abandoning an uncertain command. Other windows cannot overwrite
 an intent changed since their last load. The launcher supports one app/backend
 process; cross-process entry-file coordination is not provided.
+
+Development create/open is gated by the same entry state in both native enablement
+and the programmatic transaction. Active recovery, any unfinished Start, unreadable
+entry state, or a possibly-replaced failed write blocks switching sessions. The
+transaction re-reads durable state and holds the entry gate through create/open;
+copying the current session ID remains available. Cancellation cannot publish a
+late session handoff or clear an unfinished intent.
+
+Before any recovered opening is checked or submitted, its session ID must match
+the creation identity. `SessionID.forCreation` mirrors
+`packages/record/src/ids.ts`: the first 32 lowercase hex characters of SHA-256 of
+the compact JSON array `[lab, createId]`, using the UUID string actually sent by
+the generated client. Real faux-server integration checks parity. A mismatched
+stored session is preserved and refused, not sent into; a saved-but-missing
+session is not recreated.
+
+New starts validate the CreateSession ASCII lab-name pattern and 200-character
+limit before persisting an intent. Catalog folders outside these constraints
+remain visible with an unavailable-start explanation; selecting another valid
+lab still works and saved-session resume is unchanged.
 
 `POST /v1/sessions/{id}/commands/check` accepts the existing Command body and
 returns `{accepted: boolean}`. It runs read-only in the same acceptance lane as
