@@ -193,7 +193,7 @@ public final class SessionModel {
         // Acceptance is final even if this replacement feed fails.
         await restoreAccepted(sessionID)
       } else if command.confirmedMissing {
-        try await perform(command, session: sessionID)
+        try await perform(command, session: sessionID, recovering: true)
       } else {
         pending[sessionID]?.confirmedMissing = true
         error = "The command was not accepted. Retry the same command to send your saved input."
@@ -233,7 +233,8 @@ public final class SessionModel {
     try await perform(command, session: sessionID)
   }
 
-  private func perform(_ command: PendingCommand, session: SessionID) async throws {
+  private func perform(_ command: PendingCommand, session: SessionID,
+                       recovering: Bool = false) async throws {
     let request = generation
     sending.insert(session)
     defer { sending.remove(session) }
@@ -247,7 +248,8 @@ public final class SessionModel {
       switch error {
       case ConnectionFailure.invalid, ConnectionFailure.conflict,
            ConnectionFailure.unauthorized, ConnectionFailure.missing:
-        definite = true
+        // A rejected resend says nothing about a delayed, previously uncertain attempt.
+        definite = !recovering
       default: definite = false
       }
       if definite { pending[session] = nil } else { pending[session]?.confirmedMissing = false }

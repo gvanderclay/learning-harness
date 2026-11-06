@@ -15,6 +15,7 @@ actor RecoveryBackend {
   var loseNext = false
   var acceptLost = false
   var checkFault: CheckFault?
+  var submitFault: ConnectionFailure?
   var failWatchAfterCheck = false
   var failWatch = false
   var heldCheck: AsyncStream<Void>?
@@ -29,6 +30,7 @@ actor RecoveryBackend {
   }
   func lose(accepted: Bool) { loseNext = true; acceptLost = accepted }
   func fault(_ fault: CheckFault?) { checkFault = fault }
+  func rejectSubmit(_ fault: ConnectionFailure?) { submitFault = fault }
   func failReconnectAfterCheck() { failWatchAfterCheck = true }
   func holdCheck(_ stream: AsyncStream<Void>) { heldCheck = stream }
   func reachedCheck() async { for await _ in checkReached.stream { return } }
@@ -84,6 +86,7 @@ actor RecoveryBackend {
   func submit(_ session: SessionID, _ command: CommandID,
               _ action: SessionAction) throws -> Acceptance {
     posts.append((session, command, action))
+    if let submitFault { throw submitFault }
     if loseNext {
       loseNext = false
       if acceptLost { try accept(command, action) }
@@ -149,7 +152,8 @@ struct SessionRecoveryTests {
     #expect(model.replyFailed == false)
   }
 
-  @Test func interruptedAndAbortedRepliesOfferContinueNotRetryAndDisconnectIsSeparate() async throws {
+  @Test func interruptedAndAbortedRepliesOfferContinueNotRetryAndDisconnectIsSeparate(
+  ) async throws {
     for recovery in [SessionRecovery.interrupted(turn), .aborted(turn)] {
       let backend = RecoveryBackend()
       await backend.configure(recovery: recovery)
@@ -166,7 +170,8 @@ struct SessionRecoveryTests {
     }
   }
 
-  @Test func pendingQuestionsAndAssessmentBlockRecoveryEvenWithInconsistentRecoveryOffer() async throws {
+  @Test func pendingQuestionsAndAssessmentBlockRecoveryEvenWithInconsistentRecoveryOffer(
+  ) async throws {
     let backend = RecoveryBackend()
     await backend.configure(history: [.question(id: q.id, content: q, answer: nil, reveal: nil)],
                             recovery: .failed(turn))
@@ -211,6 +216,67 @@ struct SessionRecoveryTests {
     let checks = await backend.checks
     #expect(checks.count == 2)
     #expect(checks.allSatisfy { $0.1 == posts[0].1 && $0.2 == posts[0].2 })
+  }
+
+  @Test(arguments: [
+    ConnectionFailure.conflict("busy"), .invalid("invalid"), .unauthorized, .missing
+  ], [false, true])
+  func rejectedRecoveryResendKeepsOriginalUntilLateAcceptance(
+    fault: ConnectionFailure, answering: Bool
+  ) async throws {
+    let backend = RecoveryBackend()
+    if answering {
+      await backend.configure(history: [.question(id: q.id, content: q, answer: nil, reveal: nil)])
+    }
+    let model = SessionModel(transport: backend.transport)
+    defer { model.close() }
+    try await model.open(id)
+    model.draft = "Original message"
+    let card = SessionReadingContent(entries: model.entries, progress: "").pending
+    card?.draft.text = "Original answer"
+    await backend.lose(accepted: false)
+    await #expect(throws: URLError.self) {
+      if let card { try await model.answer(card, draft: card.submission()) }
+      else { try await model.send(model.draft) }
+    }
+    try await model.retryPending()
+    #expect(model.pendingConfirmedMissing)
+    await backend.rejectSubmit(fault)
+    await #expect(throws: ConnectionFailure.self) { try await model.retryPending() }
+    #expect(await backend.checks.count == 2, "Both checks found the original missing")
+    let posts = await backend.posts
+    #expect(posts.count == 2)
+    #expect(posts[0].1 == posts[1].1)
+    #expect(posts[0].2 == posts[1].2)
+    #expect(model.hasPendingCommand)
+    #expect(model.pendingConfirmedMissing == false)
+    #expect(model.canSend == false)
+    #expect(model.canAnswer == false)
+    #expect(model.canContinue == false)
+    #expect(model.canRetryReply == false)
+    #expect(model.draft == "Original message")
+    #expect(card?.draft.text == (answering ? "Original answer" : nil))
+    #expect(model.error == "Response uncertain. Check whether your saved command was accepted.")
+    if let card {
+      #expect(card.error == "Response uncertain. Check saved acceptance before retrying.")
+    }
+
+    // A competing turn's rejection resolved only the resend, not this delayed original.
+    try await backend.landOriginal()
+    try await model.retryPending()
+    #expect(await backend.checks.count == 3)
+    #expect(await backend.posts.count == 2, "Accepted originals reconcile without another POST")
+    #expect(model.hasPendingCommand == false)
+    if let card {
+      #expect(card.result == .recall(
+        answer: "Original answer",
+        committed: "Saved key",
+        thinking: nil
+      ))
+    } else {
+      #expect(model.entries.count == 1)
+      #expect(model.draft.isEmpty)
+    }
   }
 
   @Test func missingAnswerRetryUsesCapturedPayloadNotEditedCardDraft() async throws {
@@ -332,7 +398,8 @@ struct SessionRecoveryTests {
     #expect(await backend.posts.count == 1)
   }
 
-  @Test func uncertainFinalAnswerReconcilesSavedAssessmentAndKeepsDraftAndCardIdentity() async throws {
+  @Test func uncertainFinalAnswerReconcilesSavedAssessmentAndKeepsDraftAndCardIdentity(
+  ) async throws {
     let backend = RecoveryBackend()
     await backend.configure(history: [.question(id: q.id, content: q, answer: nil, reveal: nil)])
     let model = SessionModel(transport: backend.transport)
