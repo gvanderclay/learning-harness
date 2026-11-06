@@ -60,6 +60,7 @@ The teaching method remains governed by `docs/spec.md` §2 and `docs/teaching-me
 - `docs/spec.md`: architecture and intended teaching behavior.
 - `docs/teaching-methodology.md`: the teaching theory and lab adaptations, not independent evidence of learning outcomes.
 - The owner completed a real cache-stampede probe with `gpt-6-luna`. The UI was mostly functional; polish is deferred. Transcript review found an invented assessment claim and incomplete bracketing, so tutor-quality acceptance is not established (`docs/probe-trial-review.md`).
+- The owner subsequently used LearnHarness from a real interview-preparation goal through probe, approved plan and teaching, without selecting a lab. Feedback on the plan/first teaching step was tentatively positive (“I think it did”). A later explicit roadmap-file request led to selective reads, a proposed revision, approval and continued teaching. This is a working flow reference, not proof of assessment accuracy or our lab handoff (`docs/learnharness-goal-walkthrough.md`).
 
 ## Product Principles
 
