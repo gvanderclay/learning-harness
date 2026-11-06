@@ -80,7 +80,7 @@ This verifies the current pure conversion path, not a captured historical HTTP r
 
 ## Next work and limits
 
-Continue the already-approved entry/resume and recovery steps; these do not imply the tutor-quality milestone has passed. Preserve this session unchanged as evidence.
+The already-approved entry/resume and recovery steps are now merged and offline-tested; this does not imply the tutor-quality milestone has passed. Their native visual behavior and real-provider recovery remain unverified. The original trial session remains unchanged as evidence.
 
 The bounded answer-path investigation above found no demonstrated serialization fault. Do not patch one transcript with a hard-coded rule or infer that a stronger model automatically fixes it. Any later model comparison or revised tutor behavior needs a bounded evaluation, not another full probe imposed on the owner.
 
