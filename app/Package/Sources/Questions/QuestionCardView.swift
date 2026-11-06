@@ -4,6 +4,7 @@ public struct QuestionCardView: View {
   @Bindable private var card: QuestionCard
   private let submit: @MainActor (CardSubmission) async -> Void
   @State private var submissionTask = QuestionSubmission()
+  @State private var readingSelection: TextSelection?
 
   private enum Selection: Hashable {
     case option(String), dontKnow, other
@@ -33,19 +34,42 @@ public struct QuestionCardView: View {
       Text("Thinking while reading").foregroundStyle(.secondary)
       TextField(
         "Whatever comes to mind as you read", text: $card.draft.thinkingWhileReading,
-        axis: .vertical
+        selection: $readingSelection, axis: .vertical
       )
       .lineLimit(1...6)
       .textFieldStyle(.roundedBorder)
       .disabled(card.submissionPending)
+      // Upstream: while the check waits closed, Return opens it; Shift-Return is a new line.
+      // Once open, Return keeps the field's ordinary behavior.
+      .onKeyPress(.return, phases: [.down, .repeat]) { press in
+        if press.modifiers == .shift {
+          LineBreak.insert(into: &card.draft.thinkingWhileReading, selection: &readingSelection)
+          return .handled
+        }
+        guard card.needsReveal, CheckInvitation.returnOpensCheck(press.modifiers) else {
+          return .ignored
+        }
+        if press.phase == .down { card.reveal() }
+        return .handled
+      }
     }
   }
 
-  /// Collapsed check: no question text, so reading the teaching comes first.
+  /// Collapsed check: the invitation and a one-line teaser, so reading the teaching comes
+  /// first while the learner can see what the check is about.
   private var checkInvitation: some View {
     Button { card.reveal() } label: {
       HStack(spacing: 8) {
-        Text("Check your understanding").font(.body.weight(.medium))
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Check your understanding").font(.body.weight(.medium))
+          let teaser = CheckInvitation.teaser(card.content.text)
+          if !teaser.isEmpty {
+            Text(teaser)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+              .truncationMode(.tail)
+          }
+        }
         Spacer(minLength: 12)
         Text("Open").foregroundStyle(.secondary)
         Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)

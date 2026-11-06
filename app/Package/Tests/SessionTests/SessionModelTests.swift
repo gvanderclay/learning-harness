@@ -122,6 +122,7 @@ struct SessionModelTests {
     #expect(afterFirst.pending === second)
     #expect(afterFirst.sections.count == 1)
     #expect(model.canSend == false)
+    #expect(model.hasOpenQuestion, "a queued sibling keeps the message field hidden")
     try await model.open(id)
     #expect(SessionReadingContent(entries: model.entries, progress: "").pending === second)
     #expect(second.draft.text == "Queued draft")
@@ -130,6 +131,7 @@ struct SessionModelTests {
     #expect(complete.pending == nil)
     #expect(complete.sections.count == 2)
     #expect(model.canSend)
+    #expect(!model.hasOpenQuestion, "the message field returns after the last skip")
     let commands = await backend.commands
     #expect(commands.count == 2)
     if case .answer(let question, _) = commands[0].1 {

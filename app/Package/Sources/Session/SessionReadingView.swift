@@ -65,6 +65,18 @@ struct SessionReadingView: View {
     .onChange(of: position) { _, _ in
       traceState("position changed")
     }
+    #if DEBUG
+    .overlay(alignment: .topLeading) {
+      ReadingAutomationControls { step in
+        guard let y = step.target(scroll.geometry) else { return }
+        traceState("automation \(step.rawValue) y=\(y)")
+        // A reader-style move, not a policy destination: the policy observes it as navigation.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { position.scrollTo(y: y + topInset) }
+      }
+    }
+    #endif
     .overlay {
       if model.sessionID == nil {
         ContentUnavailableView(

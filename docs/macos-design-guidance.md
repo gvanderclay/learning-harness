@@ -31,7 +31,7 @@ Keep the installed skill and shared record formats unchanged. Do not let another
 
 Inspect the actual running app at relevant window sizes and in light/dark appearance. Check native and embedded content together. Generated mockups establish composition intent; they do not prove native control fidelity. A build or model test is not visual verification, and a browser rendering is not a native app capture.
 
-Use the faux previews in `app/README.md` and owner-assisted inspection. Do not add a screenshot framework, UI-test target or fixture infrastructure without approval. Label static findings, runtime findings and unverified behavior separately. Run `just check` for code changes.
+Use the faux previews in `app/README.md` and owner-assisted inspection. With the owner's approval, Hermes computer use can inspect the running app (it replaces the Pi-era `agent-desktop` skill; `decisions.md` §13). Do not add a screenshot framework, UI-test target or fixture infrastructure without approval. Label static findings, runtime findings and unverified behavior separately. Run `just check` for code changes.
 
 Default to one review pass and one bounded correction pass, returning further work or unrelated findings to the owner. Record any approved change to the brief; do not silently recompose the design during implementation. Create final DESIGN.md guidance from the inspected native result, not generated images alone.
 

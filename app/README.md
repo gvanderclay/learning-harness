@@ -63,7 +63,9 @@ approval transaction. The toolbar distinguishes Probe, Plan and Teach; plan-node
 position is not a mastery score.
 
 The current map and earlier versions remain readable in the existing learning
-column. Predictions arrive open; checks wait behind **Check your understanding**.
+column. Predictions arrive open; checks wait behind **Check your understanding**,
+with a one-line teaser of the question; Return in **Thinking while reading** opens
+the check. While any question is pending, the message field and Send are hidden.
 Question keys stay backend-private until submission, and old answers/reveals
 survive a plan rewrite.
 
@@ -227,6 +229,13 @@ Nothing appends on a timer. Opening/closing Why changes document height without
 changing the saved answer. This supplies repeatable growth for scroll checks without
 new server endpoints or production controls.
 
+Debug builds add four accessibility-only buttons over the reading view: **Scroll
+to top**, **Scroll up a page**, **Scroll down a page** and **Scroll to bottom**.
+They are invisible and not clickable; background automation presses them when a
+window can't take scroll events (for example on a hidden AeroSpace workspace).
+They move the page like a reader, so following resumes only at the bottom.
+Release builds omit them.
+
 Background automation must still respect tool visibility checks. If the composer,
 scroll area or an offscreen disclosure cannot be operated semantically, report the
 blocked check rather than focus the app or inject input. The fixture does not itself
@@ -234,7 +243,7 @@ prove real trackpad behavior or anchoring above an offscreen reading position.
 
 ## Probe reading surface
 
-The presentation uses a compact native toolbar and a centered reading column capped at 980 points, shrinking with the window, with no enclosing question card. One persistent WebView holds history, saved answers and the assessment. Only the first unanswered question is shown natively below it; sibling questions advance after authoritative answers or skips, with the existing backend deciding when the tutor resumes. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. Answer and thinking fields retain their separate input behavior. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
+The presentation uses a compact native toolbar and a centered reading column capped at 980 points, shrinking with the window, with no enclosing question card. One persistent WebView holds history, saved answers and the assessment. Only the first unanswered question is shown natively below it; sibling questions advance after authoritative answers or skips, with the existing backend deciding when the tutor resumes. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. The message field and Send are hidden while a question is pending. Answer and thinking fields retain their separate input behavior, except that Return in **Thinking while reading** opens a collapsed check. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
 
 The app follows system appearance. The owner accepted light and dark rendering, appearance switching and narrow windows on 2026-11-05; layout constraints and reasons are in `docs/decisions.md` §3.
 

@@ -198,6 +198,7 @@ struct TeachingModelTests {
     let (learning, _) = try await open([assessment], phase: .plan)
     #expect(learning.canSend)
     #expect(learning.canAnswer)
+    #expect(!learning.hasOpenQuestion, "no pending question, so the message field shows")
     #expect(!learning.assessmentOnly)
     #expect(learning.teacherReady)
     let (legacy, _) = try await open([assessment], phase: .plan, mode: .assessmentOnly)
@@ -211,6 +212,7 @@ struct TeachingModelTests {
       [assessment, .plan(id: "p", map: map1), tagged("c1", node: "load", .check)], phase: .teach)
     #expect(!model.canSend)
     #expect(model.canAnswer)
+    #expect(model.hasOpenQuestion, "the pending check replaces the message field")
     #expect(model.phase == .teach)
     guard case .question(let card) = try #require(model.entries.last).content else {
       Issue.record("expected check")

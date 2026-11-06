@@ -3,6 +3,13 @@
 Resume in `~/workspace/learning-harness`.
 Prepared 2026-11-06. This is a continuation checkpoint, not approval of a new flow.
 
+**Update (2026-11-06, Hermes session):** the owner settled the flow change:
+hide the message field while a question is pending, add the upstream teaser to
+the collapsed check, and let Return in the reading field open it. Exact scope,
+non-adopted ideas and the Pi→Hermes tooling change are in `decisions.md` §13
+("Teaching-to-check flow", "Agent tooling"). The sections below are the
+investigation that led there.
+
 ## Start here
 
 The owner accepted the completed-answer redesign, then found the teaching/check

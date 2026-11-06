@@ -361,3 +361,38 @@ future refinements. Their one requested follow-up is option-row alignment:
 center marks in the first text line and align wide-row captions to that line,
 not the whole wrapped row. Preserve the approved layout and narrow caption wrap.
 This is not a measured streaming-performance or complete manual-state verdict.
+
+**Teaching-to-check flow (owner, 2026-11-06).** The owner found the pause before
+a check confusing: below the lesson sat the reading field, the check and a
+disabled message field. Upstream (`../learnharness` `713377f`) has one active
+input area: while a question is pending, the question replaces the composer
+(`components/chat.tsx` `DockOverlay`). The owner chose three bounded changes:
+
+- While any question is unresolved, hide the message field and Send. Status
+  lines, errors and recovery buttons stay where they are. The question keeps its
+  accepted place below the page; no floating dock or pinned-question layout.
+- The collapsed check shows **Check your understanding**, a one-line plain-text
+  teaser of the question and **Open**, copying `components/question-dock.tsx`
+  `QuestionDockBar`/`teaserText`.
+- Return in **Thinking while reading** opens a collapsed check; Shift-Return
+  inserts a newline (`components/reading-thinking.tsx` `onOpen`). Once the check
+  is open the field keeps its ordinary input behavior.
+
+Not adopted: a general **Continue lesson** action, a collapsed or renamed
+reading field, a page-wide Enter-opens-check listener, open arrival for a check
+that replaces a pending question, and prompt patches for the omitted-check
+cadence. A light grouping of the pending area is deferred until the owner sees
+the composer change. The omitted check in the inspected session is a separate
+model-cadence question.
+
+Shift-Return as a new line was broken in the message field too: a vertical
+SwiftUI `TextField` on macOS treats it as Return, ending editing and selecting the
+text. Both fields now insert the newline at the caret themselves (`LineBreak`);
+the owner confirmed it with a real keypress.
+
+**Debug scroll hook (owner, 2026-11-06).** The owner allowed app changes that let
+agents control the app through accessibility. SwiftUI's scroll view exposes no AX
+scroll area, and a window on a hidden AeroSpace workspace takes no wheel events,
+so Debug builds add four invisible, accessibility-only buttons (Scroll to top/up
+a page/down a page/to bottom) that move the page like a reader. Release builds
+omit them; the follow-at-bottom policy is unchanged.

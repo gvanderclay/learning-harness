@@ -81,7 +81,9 @@ public final class SessionModel {
   public var replyAborted: Bool { if case .aborted = state.recovery { true } else { false } }
   public var pendingConfirmedMissing: Bool {
     sessionID.flatMap { pending[$0]?.confirmedMissing } ?? false }
-  private var hasOpenQuestion: Bool {
+  /// Any unresolved question, including a collapsed check. While one is pending it is the
+  /// session's only input, so the message field steps aside.
+  var hasOpenQuestion: Bool {
     entries.contains {
       if case .question(let card) = $0.content { return card.result == nil }
       return false

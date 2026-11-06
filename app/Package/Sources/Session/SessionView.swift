@@ -6,6 +6,7 @@ public struct SessionView: View {
   @Bindable private var model: SessionModel
   @State private var actionTask: Task<Void, Never>?
   @State private var showingLabs = false
+  @State private var composerSelection: TextSelection?
   private let labs: [LabCatalog.Lab]
 
   /// `labs` are the course catalog entries the learner may explicitly choose from.
@@ -98,22 +99,30 @@ public struct SessionView: View {
       } else if model.sessionID != nil && !model.isConnected {
         Text("Disconnected — reconnect to continue.").foregroundStyle(.secondary)
       }
-      HStack(alignment: .bottom, spacing: 12) {
-        TextField(composerPrompt, text: $model.draft, axis: .vertical)
-          .lineLimit(1...6)
-          .onKeyPress(.return, phases: [.down, .repeat]) { press in
-            if press.modifiers.contains(.shift) { return .ignored }
-            if press.phase == .down { sendMessage() }
-            return .handled
-          }
-          .textFieldStyle(.plain)
-          .padding(10)
-          .background(.quaternary, in: .rect(cornerRadius: 6))
-          .disabled(!model.canSend)
-        Button("Send", systemImage: "arrow.up", action: sendMessage)
-          .labelStyle(.iconOnly)
-          .help("Send message (Return). Shift-Return inserts a new line.")
-          .disabled(!canSendMessage)
+      // Like upstream's dock, a pending question is the only input: the message field
+      // returns after an authoritative answer or skip. Status, errors and recovery stay.
+      if !model.hasOpenQuestion {
+        HStack(alignment: .bottom, spacing: 12) {
+          TextField(composerPrompt, text: $model.draft, selection: $composerSelection,
+                    axis: .vertical)
+            .lineLimit(1...6)
+            .onKeyPress(.return, phases: [.down, .repeat]) { press in
+              if press.modifiers.contains(.shift) {
+                LineBreak.insert(into: &model.draft, selection: &composerSelection)
+                return .handled
+              }
+              if press.phase == .down { sendMessage() }
+              return .handled
+            }
+            .textFieldStyle(.plain)
+            .padding(10)
+            .background(.quaternary, in: .rect(cornerRadius: 6))
+            .disabled(!model.canSend)
+          Button("Send", systemImage: "arrow.up", action: sendMessage)
+            .labelStyle(.iconOnly)
+            .help("Send message (Return). Shift-Return inserts a new line.")
+            .disabled(!canSendMessage)
+        }
       }
     }
   }
@@ -144,14 +153,6 @@ public struct SessionView: View {
 
   private var composerPrompt: String {
     if model.assessmentOnly { return "Probe complete — your starting point is saved." }
-    if let card = model.entries.compactMap({ entry -> QuestionCard? in
-      if case .question(let card) = entry.content, card.result == nil { return card }
-      return nil
-    }).first {
-      return card.needsReveal
-        ? "Open the check to continue the conversation."
-        : "Answer or skip to continue the conversation."
-    }
     if model.phase == .plan && model.mode == .teacher && model.hasMap {
       return "Approve the route or ask for changes"
     }

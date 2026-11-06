@@ -251,10 +251,16 @@ tables use 1 pt rules. No shadows or full-window tint.
 - Text inputs are rounded-border fields that grow vertically.
 - Actions: Submit answer (bordered prominent), Skip question (link style), a
   small spinner while pending.
+- A teaching check waits collapsed below **Thinking while reading**: **Check
+  your understanding** in medium weight, a one-line truncated teaser of the
+  question in the quiet colour, and Open with a chevron. Return in the reading
+  field opens it; Shift-Return adds a line.
 
 ### Composer
 - A plain text field on the quaternary fill (6 pt, 10 pt inset) with an
   icon-only Send. Return sends; Shift-Return inserts a newline.
+- While any question is unresolved, the field and Send are hidden: the open
+  question is the only input. They return after an authoritative answer or skip.
 - Status ("Writing a question…", "Tutor is working…", "Disconnected —
   reconnect to continue.") appears once, in the quiet colour, above the
   field. The placeholder says why sending is unavailable.
