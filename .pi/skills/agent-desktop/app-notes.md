@@ -47,3 +47,29 @@ works on the window even on a hidden AeroSpace workspace. Calling it as
   this way. Ask the owner.
 - **Cleanup**: select-all (`a` + `cmd`) then `delete` through `press_key` with
   the field's element index clears typed text.
+
+## Live run with Hermes computer use (cua-driver, 2026-11-07)
+
+`scripts/cua.py` wraps the calls below (`windows`, `state`, `type`, `click`,
+`pick`, `shot`); set `LH_PID` and `LH_WINDOW` to the instance you launched.
+
+- **Your own instance**: launch a separate copy against scratch state, e.g.
+  `LH_ALLOWED_FOLDERS_FILE=$PWD/.scratch/tmp/<run>/allowed-folders.json mise exec -- node scripts/live-app.ts --labs $PWD/.scratch/tmp/<run>/labs`
+  (after `just app-build`). The owner may have another instance open; check
+  `cua.py windows` and touch only your pid. Stop yours by killing the launcher.
+- **Settings (⌘,)**: `press_key` with `"key":","` and `cmd` opens it (`"comma"`
+  is rejected). While Settings is open, keyboard input to the main window is
+  refused (`same_pid_keyboard_ambiguity`); close Settings with its close button
+  first.
+- **Add Folder…**: the system Open panel opens in a separate process and is not
+  reachable from the background on a hidden AeroSpace workspace (`refused`,
+  even Escape). Write the folders file instead, or ask the owner.
+- **Answer fields**: Return in a pending question's "Your answer" field does not
+  submit; click Submit answer. The composer ("Approve the route…") does submit
+  on Return.
+- **Disclosures** ("Show what the tutor read", Why, earlier maps): the WebKit
+  disclosure exposes no press action; clicks report `suspected_noop`. Ask the
+  owner to expand one when its contents matter.
+- **Saved tool results** for a scratch run are in
+  `<labs>/.learning-harness/sessions/*.json`; read them to confirm what the
+  tutor actually received instead of trusting its prose.

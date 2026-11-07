@@ -10,7 +10,54 @@ non-adopted ideas and the Pi→Hermes tooling change are in `decisions.md` §13
 ("Teaching-to-check flow", "Agent tooling"). The sections below are the
 investigation that led there.
 
-## Next session (as of 2026-11-06 evening)
+## Next session (as of 2026-11-07)
+
+Hermes session `local-5c1f759ff149e50b5ac7c50c836825127e16117d51e2927a28a058a6e5b20e0a`
+holds the full detail; search it with `chat_history_lookup` if this file is not enough.
+The owner chose to keep handoffs lightweight: this file is the record, no Kanban.
+
+**State:** Pass 2 (read-only allowed folders) is built and committed in `3f30b93`;
+`just check` passed. Item 1 below is closed (watch for recurrence).
+
+**Live run, 2026-11-07** (owner-approved, `gpt-6-luna`, scratch labs and
+folders file under `.scratch/tmp/pass2/`; course repo and real settings untouched):
+- Settings showed available, missing and protected (`~/.ssh`) folders with the
+  right notes; Remove rewrote the file and refreshed the list.
+- Asked to, the teacher ran `find`, `grep "cach"` and `read README.md` on
+  `~/workspace/SDE-Interview-and-Prep-Roadmap`, reported its caching checklist
+  correctly (`README.md:1505-1513`) and added a "Stampede prevention" map node.
+  Saved results: `find` 4,390 chars, `grep` 35,080, `read` 565 with a
+  continuation notice. Three `source-read` rows appeared in the conversation.
+- Problems found:
+  1. The **prober has no file tools**, so with the roadmap path in the goal it
+     twice asked for a paste; the teacher then repeated "the roadmap file wasn't
+     available" and only looked when told. Upstream arms `read`/`ls`/`find`/`grep`
+     for the prober too (`src/agent/tools.ts:321-329`;
+     `prompts/prober/10-probe-doctrine.md:39`).
+  2. The **start screen** (`LearningIntroductionView`) still says the tutor "has no
+     other file, execution or research tools", which is now false.
+  3. **Source-read rows** are repetitive (one line plus disclosure per call) and
+     show raw patterns ("looked for files: * in …", "searched your files for cach").
+  Smaller: protected and missing folders share the question-mark icon; the
+  window title says "learning-harness Settings" (existing product name).
+- Not checked: Add Folder… through the real Open panel, an expanded
+  "Show what the tutor read", dark mode. Background automation cannot reach
+  them (see `.pi/skills/agent-desktop/app-notes.md`); needs the owner on screen.
+- The owner's separately running instance (pid 13056) exited during the run;
+  it received no input from the agent. Cause unknown; its sessions are on disk.
+
+**Next, as proposed to the owner (not yet approved):**
+1. ~~Commit Pass 2 as is.~~ Done: `3f30b93`.
+2. New learning only: arm the prober with the four file tools, copying upstream's
+   probe-doctrine `read` line without `pdf`/`research`; update the start screen
+   (proposed: say it can read text files in folders allowed in Settings); re-run
+   the live roadmap check with the path in the goal. Legacy probes stay unchanged.
+3. Group source-read rows to one line per tutor reply with one disclosure and
+   readable step labels; presentation only, no contract or record change.
+4. Owner on-screen check: Add Folder…, an expanded read, dark mode; lock icon
+   for protected folders.
+
+## Earlier next-session notes (2026-11-06 evening)
 
 Done and committed: the flow change, the Shift-Return newline fix in both input
 fields and the Debug-only accessibility scroll buttons (`4304474`); the key-idea
@@ -21,12 +68,42 @@ Shift-Return follow-up is `08e9447`. `just check` passed.
 Open, in the owner's priority order:
 
 1. **Why the tutor announced a check and then posted none** (the original "Ok"
-   pause). The UI no longer hides it; the cause is not established. Read the saved
-   session in the course repo and compare our teacher prompt and turn-ending code
-   with upstream `713377f` before proposing anything. Prompt changes follow the
-   spec §2 copy rule and need owner approval.
-2. **Pass 2: read-only learner-allowed reference folders**, approved and unbuilt
-   (`docs/learning-ui-repair-plan.md`).
+   pause). **Investigated 2026-11-07 (read-only, record still at revision 103);
+   no change proposed yet, owner to decide.** Entry 69 is the teacher's reply to
+   a correct, confidence-100 *prediction* answer: 984 chars resolving it, ending
+   "The next check applies this distinction to a proposed design.", then
+   `stopReason: stop` with no tool call, no thinking block and 197 output tokens
+   (`openai/gpt-6.1-sol`, medium reasoning requested). After "Ok", entry 71 posted
+   the `type: check` quiz. It is the only prose-then-stop after a question in the
+   record (entry 61's stop correctly asks for a pasted README). Parity with
+   upstream `713377f`: teacher prompt bytes pinned by `packages/phases/test/teacher.test.ts`
+   (only the documented `10-planning` research line differs); model-facing answer
+   shape matches `compactAnswerForModel`; our `questionStopper` matches
+   `makeQuestionStopper`; neither side continues after a prose ending; both send
+   the system prompt as `developer` on reasoning models. Upstream's
+   `send_to_user`/narration guard is Claude-only (`tools/send-to-user.ts`
+   `sendToUserApplies`), and its ChatGPT transport (`chatgpt-stream.ts`) forces
+   no tool call. So upstream has the same exposure; this is a model cadence lapse,
+   one occurrence. Unchecked: a live upstream repro, and whether upstream's
+   ChatGPT tool namespace wrapping changes GPT behaviour. A fix would be a
+   spec §2 deviation and needs owner approval and evidence.
+   **Owner decision (2026-11-07): change nothing; watch for recurrence.** Note
+   candidate, not yet written anywhere in the course repo: `friction` — the
+   teacher announced a check after resolving a prediction, then ended its reply
+   without posting it; the learner had to send "Ok" to get it. Recurrences
+   are the evidence the copy rule needs before any guard or prompt deviation.
+   Scratch helpers: `.scratch/tmp/{scan-teacher-endings,inspect-entries,usage-scan}.ts`
+   (print no options or answer keys).
+2. **Pass 2: read-only learner-allowed reference folders**, built 2026-11-07
+   (`docs/learning-ui-repair-plan.md`; shape and storage in `decisions.md` §13;
+   deviations in spec §11). `packages/sources` holds the copied tools, path
+   guard and folder file; the teacher (not the prober) gets `read`/`ls`/`find`/
+   `grep`; successful reads appear in history as `source-read` items behind a
+   disclosure; ⌘, opens Settings › Allowed folders. Offline tests only. Still
+   unverified: a look at the Settings window and a source-read disclosure in the
+   running app (light/dark), and the plan's live check with the
+   `../SDE-Interview-and-Prep-Roadmap/` clone, which needs live inference and
+   the owner's go-ahead.
 
 Small items: Shift-Return in the start screen's goal field probably has the same
 old bug (fix it with `LineBreak` like the other two fields); optional grouping of
@@ -203,10 +280,10 @@ owner meant by the confusing pause. Fixed later the same day: `renderer.js`
 renders all five alert markers without the marker, as a typographic "Key idea"
 (the owner chose this over upstream's outline; spec §11).
 
-Bounded learner-reference-folder access remains the approved **unimplemented**
-second pass in `docs/learning-ui-repair-plan.md`. The owner has since pasted the
-roadmap README into the existing session; the tutor revised its map from that
-pasted text. Do not confuse that with implemented file or URL access.
+Bounded learner-reference-folder access (the plan's second pass) was built on
+2026-11-07; see "Next session" above. Before that, the owner pasted the roadmap
+README into the existing session and the tutor revised its map from the pasted
+text. URL access is still not implemented.
 
 ## Execution limits
 
