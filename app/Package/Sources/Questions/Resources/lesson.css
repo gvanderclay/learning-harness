@@ -126,7 +126,49 @@ html {
 }
 .lesson-label {
   font-size: 0.875rem;
-  color: GrayText;
+  color: var(--review-secondary);
+}
+/* Tool output: each step capped at upstream's tool-card height (max-h-64, pre-wrap,
+   break-all). Native owns vertical scrolling, so the cap clips with a fade and a per-step
+   Show all instead of scrolling inside the box (spec §11). */
+.lesson-output {
+  position: relative;
+  box-sizing: border-box;
+  max-height: 16rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.lesson-output-head:not(:empty) {
+  margin-bottom: 4px;
+}
+.lesson-output-step + .lesson-output-step {
+  margin-top: 12px;
+}
+.lesson-output-step.expanded > .lesson-output {
+  max-height: none;
+}
+.lesson-output-step.clipped:not(.expanded) > .lesson-output::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3rem;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(to bottom, transparent, var(--code-background));
+}
+.output-toggle {
+  padding: 0;
+  margin-top: 4px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: LinkText;
+  cursor: pointer;
+  background: none;
+  border: 0;
 }
 .lesson-heading {
   margin-top: 0;

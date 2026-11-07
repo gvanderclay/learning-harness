@@ -6,6 +6,9 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
   private let generation = UUID().uuidString
   private var revision = 0
   private var measurement = -1
+  /// A Show less anchor from a measurement of an older revision. The renderer reports it once,
+  /// so it carries over to the next accepted measurement instead of being lost with the stale one.
+  private var pendingKeep: String?
   private var layoutChanged: ((ConversationLayout) -> Void)?
   private var sections: [LessonSection] = []
   private var ready = false
@@ -45,6 +48,7 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
     guard !cancelled else { return }
     ready = true
     measurement = -1
+    pendingKeep = nil
     render(webView)
   }
 
@@ -98,6 +102,11 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
   }
 
   private func acceptHeight(_ raw: Any?) {
+    if !cancelled, let stale = raw as? [String: Any], stale["generation"] as? String == generation,
+       let older = stale["revision"] as? Int, older < revision,
+       let keep = stale["keep"] as? String {
+      pendingKeep = keep
+    }
     guard let value = current(raw), value["contentApplied"] as? Bool == true,
           let number = value["height"] as? Double, number.isFinite, number >= 0 else { return }
     guard let serial = value["measurement"] as? Int, serial > measurement,
@@ -111,9 +120,11 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
       anchors.append(.init(id: id, top: top, height: size))
     }
     measurement = serial
+    let keep = value["keep"] as? String ?? pendingKeep
+    pendingKeep = nil
     // Notify before publishing the new native height: the reader still has the
     // old layout and the latest user position, not a stale async viewport sample.
-    layoutChanged?(.init(height: number, anchors: anchors))
+    layoutChanged?(.init(height: number, anchors: anchors, keep: keep))
     let measured = CGFloat(number.rounded(.up))
     if height?.wrappedValue != measured { height?.wrappedValue = measured }
   }

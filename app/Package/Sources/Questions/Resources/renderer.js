@@ -170,7 +170,7 @@ const anchorGeometry = () => {
   const origin = content.getBoundingClientRect().top;
   return [
     ...content.querySelectorAll(
-      "section, .lesson-label, .lesson-heading, .lesson-subheading, p, li, pre, table, blockquote, .lesson-callout, h1, h2, h3, h4, h5, h6, summary"
+      "section, .lesson-label, .lesson-heading, .lesson-subheading, p, li, pre, table, blockquote, .lesson-callout, h1, h2, h3, h4, h5, h6, summary, .output-toggle"
     ),
   ].flatMap((node) => {
     const rect = node.getBoundingClientRect();
@@ -186,13 +186,19 @@ const anchorGeometry = () => {
     return [{ height: rect.height, id, top: rect.top - origin }];
   });
 };
+// A control the learner just used that native should hold in place through the next layout.
+let keepAnchor = null;
 window.measureConversation = () => {
   measurement += 1;
+  const anchors = anchorGeometry();
+  const keep = keepAnchor ? anchorIDs.get(keepAnchor) : undefined;
+  keepAnchor = null;
   return {
-    anchors: anchorGeometry(),
+    anchors,
     contentApplied: conversation !== null,
     generation: conversation?.generation,
     height: Math.ceil(content.getBoundingClientRect().height),
+    keep,
     measurement,
     revision: conversation?.revision,
   };
@@ -461,6 +467,55 @@ const leafShell = (block) => {
   const node = textElement(tag, `lesson-${block.kind}`, block.text);
   return { after: null, host: null, node };
 };
+// Tool output: plain text capped at a fixed height. The reader forwards every vertical wheel
+// gesture to the native scroll view (ScrollForwardingWebView), so an inner scrolling box
+// could never be scrolled; a per-step Show all appears only when the text is cut off.
+const outputChecks = new WeakMap();
+// Overflow is known only once laid out: re-check when an enclosing disclosure opens (toggle
+// does not bubble, so capture it) and when the box resizes, e.g. at another window width.
+document.addEventListener(
+  "toggle",
+  (event) => {
+    for (const step of event.target.querySelectorAll(".lesson-output-step")) {
+      outputChecks.get(step)?.();
+    }
+  },
+  true
+);
+// The step's label is a child block, so a single read's output keeps its node, and the
+// learner's Show all, when a second read joins the group and labels appear.
+const outputShell = (block) => {
+  const node = document.createElement("div");
+  node.className = "lesson-output-step";
+  const head = document.createElement("div");
+  head.className = "lesson-output-head";
+  const pre = textElement("pre", "lesson-output", block.text);
+  const toggle = textElement("button", "output-toggle", "Show all");
+  toggle.type = "button";
+  toggle.hidden = true;
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", () => {
+    const expanded = node.classList.toggle("expanded");
+    toggle.textContent = expanded ? "Show less" : "Show all";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    // Collapsing from below would otherwise leave the reader far past this step.
+    // Expanding keeps native's default: the output's first lines stay put.
+    if (!expanded) {
+      keepAnchor = toggle;
+    }
+  });
+  const check = () => {
+    if (!node.classList.contains("expanded") && pre.clientHeight > 0) {
+      const clipped = pre.scrollHeight > pre.clientHeight + 1;
+      node.classList.toggle("clipped", clipped);
+      toggle.hidden = !clipped;
+    }
+  };
+  outputChecks.set(node, check);
+  new ResizeObserver(check).observe(pre);
+  node.append(head, pre, toggle);
+  return { after: null, host: head, node };
+};
 const shells = {
   disclosure: disclosureShell,
   markdown: () => {
@@ -469,6 +524,7 @@ const shells = {
     return { after: null, host: null, node };
   },
   option: optionShell,
+  output: outputShell,
   response: responseShell,
   review: labelledShell("lesson-review", "review-kind"),
   thinking: labelledShell("lesson-thinking", "thinking-label"),

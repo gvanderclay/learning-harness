@@ -17,16 +17,24 @@ public struct ConversationLayout: Equatable, Sendable {
 
   public let height: Double
   public let anchors: [Anchor]
+  /// An anchor the learner just acted on, e.g. a Show less control, that should hold its
+  /// viewport position through this change instead of the block at the top of the viewport.
+  public let keep: String?
 
-  public init(height: Double, anchors: [Anchor]) {
+  public init(height: Double, anchors: [Anchor], keep: String? = nil) {
     self.height = height
     self.anchors = anchors
+    self.keep = keep
   }
 
   /// Keep an unchanged visible block at the same viewport coordinate. If its
   /// contents were replaced, fall back to a surviving enclosing section.
   public func displacement(to next: Self, at y: Double) -> Double {
     guard y > 0 else { return 0 }
+    if let keep = next.keep, let before = anchors.first(where: { $0.id == keep }),
+       let after = next.anchors.first(where: { $0.id == keep }) {
+      return after.top - before.top
+    }
     if y >= height { return next.height - height }
     let positions = Dictionary(
       next.anchors.map { ($0.id, $0) },

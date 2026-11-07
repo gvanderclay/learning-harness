@@ -77,19 +77,18 @@ struct SessionReadingContentTests {
     #expect(reading.sections[0].blocks == [
       .init(.label, "The tutor looked through your files in 3 steps"),
       .init(.disclosure, "Show what the tutor read", children: [
-        .init(.label, "Listed the files in SDE-Roadmap"),
-        .init(.markdown, "```text\nREADME.md\n```"),
-        .init(.label, "Searched SDE-Roadmap for “cach”"),
-        .init(.markdown, "```text\nREADME.md:12: caching\n```"),
-        .init(.label, "Read README.md in SDE-Roadmap"),
-        .init(.markdown, "```text\n# Roadmap\n```"),
+        .init(.output, "README.md", children: [.init(.label, "Listed the files in SDE-Roadmap")]),
+        .init(.output, "README.md:12: caching", children: [
+          .init(.label, "Searched SDE-Roadmap for “cach”"),
+        ]),
+        .init(.output, "# Roadmap", children: [.init(.label, "Read README.md in SDE-Roadmap")]),
       ]),
     ])
     #expect(reading.sections[2].expanded == false)
     #expect(reading.sections[2].blocks == [
       .init(.label, "The tutor listed your allowed folders"),
       .init(.disclosure, "Show what the tutor read", children: [
-        .init(.markdown, "```text\nSDE-Roadmap/\n```")
+        .init(.output, "SDE-Roadmap/")
       ]),
     ])
   }

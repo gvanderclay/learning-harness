@@ -10,30 +10,45 @@ non-adopted ideas and the Pi→Hermes tooling change are in `decisions.md` §13
 ("Teaching-to-check flow", "Agent tooling"). The sections below are the
 investigation that led there.
 
-## Next session (as of 2026-11-07, afternoon)
+## Next session (as of 2026-11-07, evening)
 
-**Start here.** The 2026-11-07 morning list was worked (results below). Open, none
-yet approved:
-1. **Expanded reads, owner direction pending.** Upstream does not cap with a
-   toggle: `components/artifacts/tool-call-card.tsx` gives each tool call its own
-   disclosure whose output sits in a fixed-height scrolling box
-   (`max-h-64 overflow-auto`, `whitespace-pre-wrap break-all`). Copy-rule
-   candidate: keep our grouped disclosure, put each step's output in its own
-   ~256 pt scrolling box. Owner asked whether a "Show all" would be per message
-   or whole chat; answer given: per step. Not decided.
-2. **Faint labels (owner decision).** `.lesson-label { color: GrayText }`
-   (`lesson.css:129`) measures 1.82:1 on white and 2.27:1 on dark (WCAG text
-   minimum 4.5:1); it covers You/Tutor and the source-read summary and step
-   labels. `GrayText` is the disabled-text colour; `--review-secondary` already
-   exists for secondary text. Not changed.
-3. **Stalled stream has no idle timeout.** Live run below: the provider
-   connection stayed open with zero bytes in for ~10 min mid-`probe_done` while
-   the app showed "Tutor is working…". Abort saved it as `stopReason: aborted`,
-   "OpenAI Responses stream ended before a terminal response event", with a
-   partial `probe_done` call; Continue recovered. Check upstream's behaviour
-   before proposing an idle timeout.
-4. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
+**Start here.** Open, none yet approved:
+1. **Idle timeout for a silent model stream (proposal, owner decision).** Live run
+   below: the provider connection stayed open with zero bytes in for ~10 min
+   mid-`probe_done` while the app showed "Tutor is working…"; Abort, then
+   Continue recovered. Neither app times this out: upstream `713377f` streams
+   ChatGPT through Pi with no inactivity timer (`src/agent/chatgpt-stream.ts:67–99`;
+   its 45 s timers in `chatgpt-bridge.ts:69–80` bound bridge lease/admission
+   only), and neither sets Pi's `timeoutMs`. With SSE (forced in
+   `packages/models/src/index.ts`) `timeoutMs` maps to the OpenAI SDK request
+   timeout, which is cleared once headers arrive, so it would not catch a stalled
+   body; Pi's "idleness uses timeoutMs" note is for its WebSocket transport.
+   The saved error text is Pi's end-of-stream check after Abort, not a timeout.
+   An idle watchdog would be a §11 deviation; not built.
+2. **Owner checks:** press Shift-Return in the start screen's goal field
+   (`d786021`); look at expanded reads with VoiceOver if wanted.
+3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
    cadence variant, below.
+
+**Done 2026-11-07 evening (Hermes session, owner: "do what you recommend"):**
+- Reads presentation (spec §11 row "Learner-file reads in the conversation"):
+  each step's output is a plain-text `.output` block capped at 16 rem with a
+  fade and its own Show all / Show less. Upstream's inner scroll box was not
+  usable here: `ScrollForwardingWebView` sends every vertical gesture to the
+  native scroll view. Step labels are children of their output block so a
+  growing group keeps the first step's node and expansion. Show less reports a
+  `keep` anchor so native holds the pressed control in place
+  (`ConversationLayout.keep`); a `keep` on a stale-revision measurement carries
+  to the next accepted one (`ConversationCoordinator.pendingKeep`).
+- `.lesson-label` uses `--review-secondary` instead of `GrayText` (contrast now
+  ≥4.5:1 light and dark, tested).
+- Verified: `just check`; offscreen light/dark renderer tests; a mutation check
+  of the stale-keep test; in the running app (owner away, foreground input
+  allowed) a real wheel over a capped box scrolls the reader, Show all keeps the
+  reading position, Show less keeps its button in place (y 360→364). Cross-lab
+  review (gpt-deep) found two races: Show less losing its anchor when its
+  measurement arrives with a stale revision, and a second read resetting the
+  first step's expansion. Both fixed, with tests.
 
 **Done 2026-11-07 afternoon (Hermes session):**
 - Shift-Return in the start screen's goal field: `d786021` (`LineBreak`, plain

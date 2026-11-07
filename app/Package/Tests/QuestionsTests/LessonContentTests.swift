@@ -352,6 +352,148 @@ struct LessonContentTests {
     #expect(stream["callout"] as? String == "Key ideaShared reads.")
     #expect(stream["reused"] as? Bool == true, "settling and appending keep the callout node")
   }
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func toolOutputIsCappedWithAShowAllPerStepAndLabelsAreLegible(dark: Bool) async throws {
+    let page = TestPage()
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let long = (1...300).map { "README.md:\($0): caching line \($0)" }.joined(separator: "\n")
+    let tricky = "# Not a heading\n<b>not bold</b>\n```\n" + String(repeating: "x", count: 300)
+    let section = LessonSection(id: "reads", blocks: [
+      .init(.label, "The tutor looked through your files in 2 steps"),
+      .init(.disclosure, "Show what the tutor read", children: [
+        .init(.output, long, children: [.init(.label, "Searched SDE-Roadmap for “cach”")]),
+        .init(.output, tricky, children: [.init(.label, "Read README.md in SDE-Roadmap")]),
+      ]),
+    ], expanded: true)
+    let payload = String(decoding: try JSONEncoder().encode([section]), as: UTF8.self)
+    let result = try await page.view.callAsyncJavaScript(
+      """
+      window.renderConversation(JSON.parse(payload), 'reads', 1);
+      await document.fonts.ready;
+      const outputs = [...document.querySelectorAll('pre.lesson-output')];
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext('2d');
+      const rgb = color => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const luminance = color => rgb(color).map(c => {
+        const v = c / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const contrast = node => {
+        let background = node;
+        while (background.parentElement &&
+          getComputedStyle(background).backgroundColor === 'rgba(0, 0, 0, 0)') {
+          background = background.parentElement;
+        }
+        const a = luminance(getComputedStyle(node).color);
+        const b = luminance(getComputedStyle(background).backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      };
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const frame = () => new Promise(r => setTimeout(r, 50));
+      await frame();
+      const [longToggle, shortToggle] = outputs.map(o => o.parentElement.querySelector('.output-toggle'));
+      const capped = outputs[0].getBoundingClientRect().height <= 16 * rem + 0.5 &&
+        outputs[0].scrollHeight > outputs[0].clientHeight + 100;
+      const offered = !longToggle.hidden && longToggle.textContent === 'Show all' &&
+        outputs[0].parentElement.classList.contains('clipped');
+      const shortUncut = shortToggle.hidden && !outputs[1].parentElement.classList.contains('clipped');
+      const toggleContrast = contrast(longToggle);
+      longToggle.click();
+      await frame();
+      const expanded = outputs[0].clientHeight >= outputs[0].scrollHeight - 1 &&
+        outputs[0].clientHeight > 16 * rem && longToggle.textContent === 'Show less' &&
+        longToggle.getAttribute('aria-expanded') === 'true' && !longToggle.hidden;
+      const expandKeeps = window.measureConversation().keep;
+      longToggle.click();
+      const afterCollapse = window.measureConversation();
+      const toggleAnchor = afterCollapse.anchors.find(a => a.id === afterCollapse.keep);
+      const kept = typeof afterCollapse.keep === 'string' && expandKeeps === undefined &&
+        Math.abs(toggleAnchor.top - (longToggle.getBoundingClientRect().top -
+          document.querySelector('#content').getBoundingClientRect().top)) < 0.5 &&
+        window.measureConversation().keep === undefined;
+      await frame();
+      const collapsed = outputs[0].getBoundingClientRect().height <= 16 * rem + 0.5 &&
+        longToggle.textContent === 'Show all' && longToggle.getAttribute('aria-expanded') === 'false';
+      return {
+        count: outputs.length,
+        verbatim: outputs[0]?.textContent === expected[0] && outputs[1]?.textContent === expected[1],
+        plain: outputs.every(o => o.children.length === 0) &&
+          outputs[0].parentElement.querySelector('.lesson-label')?.textContent === 'Searched SDE-Roadmap for “cach”',
+        capped, offered, shortUncut, expanded, collapsed, kept,
+        wraps: outputs.every(o => o.scrollWidth <= o.clientWidth + 1),
+        labels: Math.min(...[...document.querySelectorAll('.lesson-label')].map(contrast)),
+        output: Math.min(...outputs.map(contrast), toggleContrast)
+      };
+      """, arguments: ["payload": payload, "expected": [long, tricky]], in: nil,
+      contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["count"] as? Int == 2)
+    for flag in [
+      "verbatim", "plain", "capped", "offered", "shortUncut", "expanded", "collapsed", "kept",
+      "wraps",
+    ] {
+      #expect(values[flag] as? Bool == true, "\(flag), dark \(dark)")
+    }
+    #expect((values["labels"] as? Double ?? 0) >= 4.5, "label contrast, dark \(dark)")
+    #expect((values["output"] as? Double ?? 0) >= 4.5, "output and Show all contrast, dark \(dark)")
+  }
+
+  /// A single read has no step label; when a second read joins the group, the first read's
+  /// output node and the learner's Show all must survive the labels appearing.
+  @Test(.timeLimit(.minutes(1)))
+  func addingAReadKeepsTheFirstOutputAndItsExpansion() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let long = (1...300).map { "line \($0)" }.joined(separator: "\n")
+    func section(_ steps: [LessonBlock]) -> LessonSection {
+      .init(id: "reads", blocks: [
+        .init(.label, "Summary"),
+        .init(.disclosure, "Show what the tutor read", children: steps),
+      ], expanded: true)
+    }
+    let one = [section([.init(.output, long)])]
+    let two = [section([
+      .init(.output, long, children: [.init(.label, "First step")]),
+      .init(.output, "short", children: [.init(.label, "Second step")]),
+    ])]
+    let encode = { (sections: [LessonSection]) in
+      String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
+    }
+    let result = try await page.view.callAsyncJavaScript(
+      """
+      window.renderConversation(JSON.parse(one), 'growth', 1);
+      await new Promise(r => setTimeout(r, 50));
+      const first = document.querySelector('.lesson-output-step');
+      first.querySelector('.output-toggle').click();
+      window.renderConversation(JSON.parse(two), 'growth', 2);
+      await new Promise(r => setTimeout(r, 50));
+      const steps = [...document.querySelectorAll('.lesson-output-step')];
+      return {
+        kept: steps[0] === first,
+        expanded: first.classList.contains('expanded') &&
+          first.querySelector('.output-toggle').textContent === 'Show less',
+        labelled: steps.map(s => s.querySelector('.lesson-label')?.textContent).join('|') ===
+          'First step|Second step',
+        count: steps.length
+      };
+      """, arguments: ["one": try encode(one), "two": try encode(two)], in: nil,
+      contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    for flag in ["kept", "expanded", "labelled"] {
+      #expect(values[flag] as? Bool == true, "\(flag)")
+    }
+    #expect(values["count"] as? Int == 2)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func conversationUpdatesKeepUnchangedNodesAndRejectOldRevisions() async throws {
     let page = TestPage()
@@ -483,6 +625,7 @@ struct LessonContentTests {
     var height: CGFloat = 0
     var failure: String?
     var expanded = false
+    var layouts: [ConversationLayout] = []
     func update(_ text: String) {
       coordinator.update(
         sections: [.init(id: "a", blocks: [.init(.review, "Probe", children: [
@@ -491,7 +634,8 @@ struct LessonContentTests {
         ])])],
         height: Binding(get: { height }, set: { height = $0 }),
         failure: Binding(get: { failure }, set: { failure = $0 }), retry: 0,
-        disclosureChanged: { _, value in expanded = value }, view: view)
+        disclosureChanged: { _, value in expanded = value },
+        layoutChanged: { layouts.append($0) }, view: view)
     }
     func waitFor(_ text: String) async throws {
       let clock = ContinuousClock()
@@ -531,6 +675,23 @@ struct LessonContentTests {
       """, arguments: [:], in: nil, contentWorld: .page)
     #expect(height < 99999)
     #expect(expanded)
+    // A Show less anchor reported with an older revision carries over to the next accepted
+    // measurement, once.
+    layouts.removeAll()
+    _ = try await view.callAsyncJavaScript(
+      """
+      const stale = window.measureConversation();
+      window.webkit.messageHandlers.conversationHeight.postMessage({...stale, revision: stale.revision - 1, keep: stale.anchors[0].id});
+      window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
+      window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
+      """, arguments: [:], in: nil, contentWorld: .page)
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: .seconds(4))
+    while layouts.count < 2, clock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(layouts.count == 2)
+    #expect(layouts.first?.keep != nil)
+    #expect(layouts.first?.keep == layouts.first?.anchors.first?.id)
+    #expect(layouts.last?.keep == nil)
     coordinator.cancel()
     expanded = false
     _ = try await view.callAsyncJavaScript(

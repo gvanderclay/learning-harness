@@ -117,8 +117,8 @@ struct SessionReadingContent {
   }
 
   /// One tutor reply's reads from the learner's allowed folders: one line, then each step
-  /// exactly as the tutor received it behind one disclosure. Verbatim text, so file contents
-  /// are never rendered as markdown.
+  /// exactly as the tutor received it behind one disclosure. Each step's text is plain output,
+  /// capped with its own Show all, never rendered as markdown.
   static func sourceSection(
     id: String, _ sources: [SourceRead], expanded: Bool
   ) -> LessonSection {
@@ -126,27 +126,18 @@ struct SessionReadingContent {
     let summary = steps.count == 1
       ? "The tutor \(steps[0].phrase)"
       : "The tutor looked through your files in \(steps.count) steps"
-    let children = steps.count == 1
-      ? [LessonBlock(.markdown, verbatim(sources[0].text))]
-      : zip(steps, sources).flatMap { step, source in
-        [LessonBlock(.label, step.title), .init(.markdown, verbatim(source.text))]
-      }
+    // One output block per step at a stable position; a label appears inside it once there
+    // are two steps, so a growing group never replaces the first step's block.
+    let children = zip(steps, sources).map { step, source in
+      LessonBlock(
+        .output,
+        source.text,
+        children: steps.count == 1 ? [] : [.init(.label, step.title)])
+    }
     return LessonSection(id: id, blocks: [
       .init(.label, summary),
       .init(.disclosure, "Show what the tutor read", children: children),
     ], expanded: expanded)
-  }
-
-  /// A fenced block longer than any backtick run in the text, so nothing escapes it.
-  static func verbatim(_ text: String) -> String {
-    var longest = 0
-    var run = 0
-    for character in text {
-      run = character == "`" ? run + 1 : 0
-      longest = max(longest, run)
-    }
-    let fence = String(repeating: "`", count: max(3, longest + 1))
-    return "\(fence)text\n\(text)\n\(fence)"
   }
 
   static func setDisclosure(_ id: String, expanded: Bool, entries: [SessionModel.Entry]) {
