@@ -48,6 +48,21 @@ const labReadSchema = Type.Object({
   ok: Type.Literal(true),
 });
 
+/** sources sourceTools success details: exactly what the tutor received. */
+const sourceReadSchema = Type.Object({
+  ok: Type.Literal(true),
+  source: Type.Object({
+    target: Type.String(),
+    text: Type.String(),
+    tool: Type.Union([
+      Type.Literal("read"),
+      Type.Literal("ls"),
+      Type.Literal("find"),
+      Type.Literal("grep"),
+    ]),
+  }),
+});
+
 function textOf(
   content: readonly { readonly type: string; readonly text?: string }[] | string
 ): string {
@@ -300,6 +315,22 @@ function toolItems(entry: ToolEntry, view: RecordView): HistoryItemWire[] {
         lab: material.id,
         source: "read",
         text: material.spec,
+      },
+    ];
+  }
+  if (
+    !message.isError &&
+    Value.Check(sourceReadSchema, message.details) &&
+    message.toolName === message.details.source.tool
+  ) {
+    const { source } = message.details;
+    return [
+      {
+        id: entry.id,
+        kind: "source-read",
+        target: source.target,
+        text: source.text,
+        tool: source.tool,
       },
     ];
   }

@@ -38,6 +38,23 @@
       }
     },
     {
+      // The copied LearnHarness learner-file tools (src/agent/tools/{fs-shared,read,ls,find,grep}.ts):
+      // keep their walk, scan and notice loops recognizable. Walks and scans are sequential on
+      // purpose: one shared deadline and abort signal bound them.
+      "includes": [
+        "packages/sources/src/text.ts",
+        "packages/sources/src/tools.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": { "noExcessiveCognitiveComplexity": "off" },
+          "style": { "noIncrementDecrement": "off" },
+          "performance": { "noAwaitInLoops": "off" },
+          "suspicious": { "noLoopFunc": "off" }
+        }
+      }
+    },
+    {
       "includes": ["packages/questions/src/shuffle.ts"],
       "linter": { "rules": { "suspicious": { "noBitwiseOperators": "off" } } }
     },

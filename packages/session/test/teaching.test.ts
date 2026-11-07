@@ -224,6 +224,10 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
       "plan_init",
       "lab_list",
       "lab_read",
+      "read",
+      "ls",
+      "find",
+      "grep",
     ]);
   }
   assert.match(requests[3]?.last ?? "", patterns.handoff);

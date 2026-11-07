@@ -99,14 +99,11 @@ struct SessionWindow: View {
 
   private func configure() async {
     let environment = ProcessInfo.processInfo.environment
-    guard let token = environment["LH_TOKEN"], !token.isEmpty,
-          let url = URL(string: environment["LH_BASE_URL"] ?? ""),
-          url.scheme == "http", url.host == "127.0.0.1"
-    else {
+    guard let address = BackendAddress(environment: environment) else {
       error = "Launch with just app or just app-live to connect to the local backend."
       return
     }
-    let backend = BackendConnection(address: BackendAddress(url: url, bearer: token))
+    let backend = BackendConnection(address: address)
     do {
       try await backend.awaitReadiness()
       connection = backend

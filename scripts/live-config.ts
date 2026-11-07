@@ -6,6 +6,8 @@ import { Value } from "typebox/value";
 export const BackendConfigSchema = Type.Object(
   {
     credentialsFile: Type.String({ minLength: 1 }),
+    /** The learner's app-wide allowed folders (read-only learner-file access). */
+    foldersFile: Type.String({ minLength: 1 }),
     labsDirectory: Type.String({ minLength: 1 }),
     mechanics: Type.Union([Type.Literal("choice"), Type.Literal("recall")]),
     modelId: Type.String({ minLength: 1 }),
@@ -29,13 +31,17 @@ export function liveOptions(
   root: string,
   environment: NodeJS.ProcessEnv
 ) {
+  const appSupport = join(
+    homedir(),
+    "Library/Application Support/dev.learningharness.app"
+  );
   const options = {
     credentialsFile: resolve(
-      environment.LH_CREDENTIALS_FILE ??
-        join(
-          homedir(),
-          "Library/Application Support/dev.learningharness.app/credentials.json"
-        )
+      environment.LH_CREDENTIALS_FILE ?? join(appSupport, "credentials.json")
+    ),
+    foldersFile: resolve(
+      environment.LH_ALLOWED_FOLDERS_FILE ??
+        join(appSupport, "allowed-folders.json")
     ),
     labsDirectory: join(homedir(), "workspace/legacy-labs"),
     mechanics: "choice" as "choice" | "recall",

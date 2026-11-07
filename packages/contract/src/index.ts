@@ -203,6 +203,26 @@ export const LabMaterialSchema = named(
     { $id: "LabMaterial" }
   )
 );
+/** What a learner-file tool returned to the tutor, exactly as saved: read a file, listed a
+ * folder, or searched by name (find) or content (grep). Only successful results appear. */
+export const SourceReadSchema = named(
+  Type.Object(
+    {
+      id: Id,
+      kind: Type.Literal("source-read"),
+      /** The path or pattern as the tutor asked for it. */
+      target: Type.String(),
+      text: Type.String(),
+      tool: Type.Union([
+        Type.Literal("read"),
+        Type.Literal("ls"),
+        Type.Literal("find"),
+        Type.Literal("grep"),
+      ]),
+    },
+    { $id: "SourceRead" }
+  )
+);
 export const HistoryItemSchema = named(
   Type.Union(
     [
@@ -233,6 +253,7 @@ export const HistoryItemSchema = named(
       }),
       ref(PlanMapSchema),
       ref(LabMaterialSchema),
+      ref(SourceReadSchema),
     ],
     { $id: "HistoryItem" }
   )
@@ -562,6 +583,37 @@ export function schemas(): readonly TSchema[] {
   return [...registered];
 }
 
+/** The learner's app-wide allowed folders. Always restricted: none means no file access.
+ * available: readable; unavailable: missing or unreadable now; protected: a sensitive
+ * location the tools refuse regardless. problem: the saved list cannot be read, so access is
+ * blocked until a valid list replaces it. */
+export const AllowedFoldersSchema = named(
+  Type.Object(
+    {
+      folders: Type.Array(
+        Type.Object({
+          path: Type.String(),
+          status: Type.Union([
+            Type.Literal("available"),
+            Type.Literal("unavailable"),
+            Type.Literal("protected"),
+          ]),
+        })
+      ),
+      problem: Type.Optional(Type.String()),
+    },
+    { $id: "AllowedFolders" }
+  )
+);
+/** Replaces the whole list. Paths are absolute; duplicates are dropped. */
+export const AllowedFoldersUpdateSchema = named(
+  Type.Object(
+    {
+      folders: Type.Array(Type.String({ minLength: 1 }), { maxItems: 100 }),
+    },
+    { $id: "AllowedFoldersUpdate", additionalProperties: false }
+  )
+);
 export const HealthSchema = named(
   Type.Object({ ready: Type.Boolean() }, { $id: "Health" })
 );
@@ -579,4 +631,5 @@ export type CreateWire = Static<typeof CreateSchema>;
 export type CommandWire = Static<typeof CommandSchema>;
 export type SnapshotWire = Static<typeof SnapshotSchema>;
 export type HistoryItemWire = Static<typeof HistoryItemSchema>;
+export type AllowedFoldersWire = Static<typeof AllowedFoldersSchema>;
 export type ReceiptWire = Static<typeof ReceiptSchema>;

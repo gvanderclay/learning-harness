@@ -77,9 +77,12 @@ Adaptations (reasons for `docs/spec.md` §11):
   flag it plainly (no research tool). Every other line is verbatim. The
   "demo" mention in `20-teaching.md` is illustrative and kept verbatim.
 - `teacher-shared/30-learner-files.md`: the conversation, the bounded
-  `lab_list`/`lab_read` course tools, the explicit Use this lab choice, and no
-  other file/research/cross-session knowledge-graph tools (`plan_init` is the
-  session map). Its "Working in a chosen lab" section states the lab adaptation
+  `lab_list`/`lab_read` course tools, the explicit Use this lab choice, then
+  upstream's "Learner files" paragraph adapted to read-only `read`/`ls`/`find`/
+  `grep` over the learner's allowed folders only (text only; outside or no
+  folders → ask him to add one in Settings or paste an excerpt), and no
+  execution/PDF/image/web/research/cross-session knowledge-graph tools
+  (`plan_init` is the session map). Its "Working in a chosen lab" section states the lab adaptation
   from `docs/teaching-methodology.md` §§12–13.
 - `learning-prober/10-probe-doctrine.md` now matches upstream except its
   grounding section (absent read/pdf/research): the temporary assessment-only

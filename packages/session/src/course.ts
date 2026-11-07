@@ -1,3 +1,4 @@
+import { relative, sep } from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { RecordAccessError } from "@learning-harness/record";
 import { type TSchema, Type } from "typebox";
@@ -56,6 +57,25 @@ function unavailable(error: unknown) {
     },
     true
   );
+}
+
+/** Session records inside the canonical labs directory: `.learning-harness/` (new learning)
+ * and `<lab>/sessions/` (legacy probes). They hold pending answer keys and other sessions'
+ * assessments, so learner-file tools refuse them even when the course repo is allowed. */
+export function courseRecordDenial(
+  labsDirectory: string
+): (absolute: string) => boolean {
+  return (absolute) => {
+    const path = relative(labsDirectory, absolute);
+    if (path === "" || path === ".." || path.startsWith(`..${sep}`)) {
+      return false;
+    }
+    const [first, second] = path.split(sep);
+    return (
+      first?.toLowerCase() === ".learning-harness" ||
+      second?.toLowerCase() === "sessions"
+    );
+  };
 }
 
 /** Reading/recommending never associates a lab; only the learner's explicit native action does. */

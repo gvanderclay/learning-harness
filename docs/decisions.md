@@ -410,6 +410,38 @@ project file, so Xcode's file/target-editing tools stay off, and `RunProject`
 would take the screen. Sosumi's MCP serves Apple docs, HIG and WWDC transcripts
 without Xcode open.
 
+**Omitted-check cadence (owner, 2026-11-07).** Read-only comparison with
+upstream `713377f` found our teacher prompt bytes, model-facing answer shape and
+question-stop rule at parity; upstream has no guard that makes a GPT teacher
+post an announced check either. The owner chose no change: watch for a
+recurrence and treat it as a `friction` note candidate. Details are in the
+teaching/check-flow handoff, item 1.
+
+**Pass 2 reference access shape (owner, 2026-11-07).** Copied from upstream
+`src/agent/tools/{read,ls,find,grep,fs-shared,file-access}.ts`,
+`src/core/file-access.ts` and `src/server/file-access.ts`, with these choices:
+
+- One app-wide list of allowed folders, like upstream's settings, but always
+  restricted: an empty list means no learner-file access. Upstream's
+  unrestricted home-folder default is not copied. (The owner skipped the scope
+  question but chose a ⌘, Settings window, which only fits an app-wide list.)
+- Granting is in a native macOS Settings window (⌘,): a folder list, **Add
+  Folder…** opening the system folder picker, Remove, and a note that read
+  contents are sent to the model provider. No typed paths.
+- The teacher gets upstream's `read`, `ls`, `find` and `grep`, text only: no
+  image or PDF reading. Upstream's mandatory sensitive-location and `.env`
+  denials, canonical containment, output caps, continuation notices and walk
+  timeouts are copied. Results are ordinary saved tool results, so resume shows
+  what was read.
+- Storage (owner, 2026-11-07): the backend owns the list, as a file in
+  Application Support (`allowed-folders.json` beside `credentials.json`,
+  overridable with `LH_ALLOWED_FOLDERS_FILE`) behind
+  `GET`/`PUT /v1/settings/allowed-folders`, like upstream's settings routes.
+  The tools read it fresh on every call; a malformed file blocks access until a
+  valid list replaces it. The app's private directories and course session
+  records are refused even inside an allowed folder. Implemented in
+  `packages/sources`; spec §11 records the deviations.
+
 **Debug scroll hook (owner, 2026-11-06).** The owner allowed app changes that let
 agents control the app through accessibility. SwiftUI's scroll view exposes no AX
 scroll area, and a window on a hidden AeroSpace workspace takes no wheel events,

@@ -100,6 +100,10 @@ for (const mechanics of ["choice", "recall"] as const) {
             "plan_init",
             "lab_list",
             "lab_read",
+            "read",
+            "ls",
+            "find",
+            "grep",
           ]
         );
         return fauxAssistantMessage("Here is how I would plan this.");

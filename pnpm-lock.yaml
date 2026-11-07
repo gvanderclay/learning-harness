@@ -26,6 +26,9 @@ importers:
       '@learning-harness/session':
         specifier: workspace:*
         version: link:packages/session
+      '@learning-harness/sources':
+        specifier: workspace:*
+        version: link:packages/sources
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
@@ -128,6 +131,9 @@ importers:
       '@learning-harness/session':
         specifier: workspace:*
         version: link:../session
+      '@learning-harness/sources':
+        specifier: workspace:*
+        version: link:../sources
       fastify:
         specifier: 5.12.7
         version: 5.12.7
@@ -162,6 +168,18 @@ importers:
       '@learning-harness/record':
         specifier: workspace:*
         version: link:../record
+      '@learning-harness/sources':
+        specifier: workspace:*
+        version: link:../sources
+      typebox:
+        specifier: 1.3.27
+        version: 1.3.27
+
+  packages/sources:
+    dependencies:
+      '@earendil-works/pi-agent-core':
+        specifier: 1.4.0
+        version: 1.4.0(@aws-sdk/credential-provider-node@3.972.92)(@smithy/signature-v4@5.7.5)(ws@8.22.0)(zod@4.6.7)
       typebox:
         specifier: 1.3.27
         version: 1.3.27

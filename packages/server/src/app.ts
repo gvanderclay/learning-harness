@@ -3,6 +3,9 @@ import swagger from "@fastify/swagger";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import {
   AbortedSchema,
+  AllowedFoldersSchema,
+  AllowedFoldersUpdateSchema,
+  type AllowedFoldersWire,
   CommandSchema,
   CreatedSchema,
   CreateLearningSchema,
@@ -21,6 +24,10 @@ import {
   SessionNotFoundError,
   type Sessions,
 } from "@learning-harness/session";
+import {
+  describeFolders,
+  type FolderSettings,
+} from "@learning-harness/sources";
 import Fastify, { type FastifyInstance } from "fastify";
 import { type Static, type TSchema, Type } from "typebox";
 import { commandFromWire, isSessionId } from "./boundary.ts";
@@ -74,6 +81,13 @@ const accessProblems = {
     status: 422,
   },
 } as const;
+
+function allowedFolders(settings: FolderSettings): AllowedFoldersWire {
+  return {
+    folders: settings.folders.map(({ path, status }) => ({ path, status })),
+    ...(settings.problem === undefined ? {} : { problem: settings.problem }),
+  };
+}
 
 export async function createServer(input: {
   readonly sessions?: Sessions;
@@ -228,6 +242,42 @@ function registerRoutes(
       labs: await readySessions().list(),
       ...(await readySessions().listLearning()),
     })
+  );
+  routes.get(
+    "/v1/settings/allowed-folders",
+    {
+      schema: {
+        operationId: "getAllowedFolders",
+        response: { ...failureResponses, 200: ref(AllowedFoldersSchema) },
+      },
+    },
+    async () => {
+      const { sources } = readySessions();
+      return allowedFolders(
+        describeFolders(await sources.folders.read(), sources.protection)
+      );
+    }
+  );
+  routes.put(
+    "/v1/settings/allowed-folders",
+    {
+      schema: {
+        body: ref(AllowedFoldersUpdateSchema),
+        operationId: "setAllowedFolders",
+        response: { ...failureResponses, 200: ref(AllowedFoldersSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { sources } = readySessions();
+      const saved = await sources.folders.write(request.body);
+      if (!saved.ok) {
+        return reply.code(400).send({
+          code: "invalid",
+          message: "Allowed folders must be absolute paths.",
+        });
+      }
+      return allowedFolders(describeFolders(saved, sources.protection));
+    }
   );
   routes.post(
     "/v1/sessions",

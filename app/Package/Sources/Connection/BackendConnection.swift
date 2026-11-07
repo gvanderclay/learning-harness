@@ -194,6 +194,41 @@ public actor BackendConnection {
     }
   }
 
+  public func allowedFolders() async throws -> AllowedFolders {
+    switch try await client.getAllowedFolders(.init()) {
+    case .ok(let response): return try WireMapping.allowedFolders(response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .internalServerError(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  /// Replaces the whole list with these absolute paths.
+  public func setAllowedFolders(_ paths: [String]) async throws -> AllowedFolders {
+    switch try await client.setAllowedFolders(.init(body: .json(.init(folders: paths)))) {
+    case .ok(let response): return try WireMapping.allowedFolders(response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .internalServerError(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   public func abort(_ session: SessionID) async throws {
     try validate(session)
     switch try await client.abortSession(.init(path: .init(id: session.value))) {

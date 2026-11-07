@@ -42,6 +42,7 @@ async function fixture(t: TestContext) {
   const output = join(directory, "app.json");
   const config: BackendConfig = {
     credentialsFile: join(directory, "child.json"),
+    foldersFile: join(directory, "allowed-folders.json"),
     labsDirectory: labs,
     mechanics: "recall",
     modelId: "explicit-model",
@@ -79,6 +80,13 @@ test("live command defaults and explicit settings; malformed settings are action
   );
   assert.equal(defaults.modelId, "gpt-6-luna");
   assert.equal(defaults.mechanics, "choice");
+  assert.equal(
+    defaults.foldersFile,
+    join(
+      homedir(),
+      "Library/Application Support/dev.learningharness.app/allowed-folders.json"
+    )
+  );
   const options = liveOptions(
     ["--labs", ".scratch/tmp", "--model", "other", "--mechanics", "recall"],
     root,

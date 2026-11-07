@@ -43,6 +43,9 @@ struct SessionReadingContent {
       case .labMaterial(let material):
         sections.append(Self.materialSection(
           id: entry.id, material, expanded: expandedDisclosures.contains(entry.id)))
+      case .sourceRead(let source):
+        sections.append(Self.sourceSection(
+          id: entry.id, source, expanded: expandedDisclosures.contains(entry.id)))
       case .interruptedTool(let text):
         sections.append(.init(id: entry.id, blocks: [.init(.label, text)]))
       }
@@ -100,6 +103,37 @@ struct SessionReadingContent {
       .init(.disclosure, chosen ? "Show what the tutor was given" : "Show the spec the tutor read",
             children: [.init(.markdown, material.text)]),
     ], expanded: expanded)
+  }
+
+  /// What the tutor read from the learner's allowed folders, exactly as it received it, behind
+  /// a disclosure. Verbatim text, so file contents are never rendered as markdown.
+  private static func sourceSection(
+    id: String, _ source: SourceRead, expanded: Bool
+  ) -> LessonSection {
+    let label = switch source.tool {
+    case .read: "The tutor read \(source.target)"
+    case .list: "The tutor listed \(source.target)"
+    case .find: "The tutor looked for files: \(source.target)"
+    case .search: "The tutor searched your files for \(source.target)"
+    }
+    return LessonSection(id: id, blocks: [
+      .init(.label, label),
+      .init(.disclosure, "Show what the tutor read", children: [
+        .init(.markdown, Self.verbatim(source.text))
+      ]),
+    ], expanded: expanded)
+  }
+
+  /// A fenced block longer than any backtick run in the text, so nothing escapes it.
+  static func verbatim(_ text: String) -> String {
+    var longest = 0
+    var run = 0
+    for character in text {
+      run = character == "`" ? run + 1 : 0
+      longest = max(longest, run)
+    }
+    let fence = String(repeating: "`", count: max(3, longest + 1))
+    return "\(fence)text\n\(text)\n\(fence)"
   }
 
   static func setDisclosure(_ id: String, expanded: Bool, entries: [SessionModel.Entry]) {

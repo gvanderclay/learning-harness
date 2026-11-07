@@ -9,6 +9,7 @@
     "@learning-harness/phases": "workspace:*",
     "@learning-harness/server": "workspace:*",
     "@learning-harness/session": "workspace:*",
+    "@learning-harness/sources": "workspace:*",
     "@types/node": "^24.0.0",
     "katex": "0.19.1",
     "lefthook": "2.2.2",

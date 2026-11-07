@@ -14,6 +14,7 @@ public final class SessionModel {
       case handoff(Assessment)
       case plan(LearningMap)
       case labMaterial(LabMaterial)
+      case sourceRead(SourceRead)
       case interruptedTool(String)
     }
   }
@@ -32,7 +33,7 @@ public final class SessionModel {
   private var drafts: [SessionID: String] = [:]
   private var pending: [SessionID: PendingCommand] = [:]
   private var sending: Set<SessionID> = []
-  /// Earlier maps and lab specs the reader has opened. Window memory only, like drafts.
+  /// Earlier maps, lab specs and learner-file reads the reader has opened. Window memory only, like drafts.
   private var openedDisclosures: [SessionID: Set<String>] = [:]
 
   private struct PendingCommand {
@@ -265,7 +266,7 @@ public final class SessionModel {
       return
     }
     switch entry.content {
-    case .plan, .labMaterial:
+    case .plan, .labMaterial, .sourceRead:
       if expanded { openedDisclosures[sessionID, default: []].insert(entry.id) }
       else { openedDisclosures[sessionID]?.remove(entry.id) }
     default:
@@ -428,6 +429,7 @@ public final class SessionModel {
       case .handoff(_, let assessment): content = .handoff(assessment)
       case .plan(_, let map): content = .plan(map)
       case .labMaterial(_, let material): content = .labMaterial(material)
+      case .sourceRead(_, let source): content = .sourceRead(source)
       case .interruptedTool(_, let name, let text): content = .interruptedTool("\(name): \(text)")
       }
       return Entry(id: item.id, content: content)

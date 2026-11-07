@@ -1,4 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CredentialFileStore,
@@ -8,6 +9,7 @@ import {
 } from "@learning-harness/models";
 import { type Server, serve } from "@learning-harness/server";
 import { Sessions } from "@learning-harness/session";
+import { FolderFile } from "@learning-harness/sources";
 import {
   type BackendConfig,
   backendConfig,
@@ -104,6 +106,14 @@ export function runBackend(
           labsDirectory,
           models,
           promptsDirectory: config.promptsDirectory,
+          sources: {
+            folders: new FolderFile(config.foldersFile),
+            // The app's private stores are never readable, even inside an allowed folder.
+            protectedRoots: [
+              dirname(config.credentialsFile),
+              dirname(config.foldersFile),
+            ],
+          },
         });
         if (stopped) {
           return;

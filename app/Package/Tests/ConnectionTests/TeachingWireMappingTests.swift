@@ -126,6 +126,29 @@ struct TeachingWireMappingTests {
       id: "m", material: .init(lab: "cache-stampede", source: source, text: "# Spec")))
   }
 
+  @Test(arguments: [("read", SourceRead.Tool.read), ("ls", SourceRead.Tool.list),
+                    ("find", SourceRead.Tool.find), ("grep", SourceRead.Tool.search)])
+  func sourceReadKeepsWhatTheTutorReceived(wireTool: String, tool: SourceRead.Tool) throws {
+    let wire = #"""
+    {"kind":"source-read","id":"s","tool":"\#(wireTool)","target":"~/notes/a.md","text":"line"}
+    """#
+    #expect(try item(wire) == .sourceRead(
+      id: "s", source: .init(tool: tool, target: "~/notes/a.md", text: "line")))
+  }
+
+  @Test func allowedFoldersMapEachStatusAndAnUnreadableList() throws {
+    let wire = #"""
+    {"folders":[{"path":"/a","status":"available"},{"path":"/b","status":"unavailable"},{"path":"/c","status":"protected"}]}
+    """#
+    #expect(try WireMapping.allowedFolders(decode(Components.Schemas.AllowedFolders.self, wire))
+      == .init(folders: [.init(path: "/a", status: .available),
+                         .init(path: "/b", status: .unavailable),
+                         .init(path: "/c", status: .protected)]))
+    let broken = #"{"folders":[],"problem":"blocked"}"#
+    #expect(try WireMapping.allowedFolders(decode(Components.Schemas.AllowedFolders.self, broken))
+      == .init(folders: [], problem: "blocked"))
+  }
+
   @Test func agentEndCarriesTheBackendsPhaseAndStanding() throws {
     let wire = #"""
     {"type":"agent_end","revision":5,"phase":"teach","recovery":{"kind":"none"},"plan":{"current":"p1","position":"cache","visited":["load"]}}

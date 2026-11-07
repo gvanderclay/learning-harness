@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
+import { homedir } from "node:os";
 import {
   Agent,
   type AgentEvent,
@@ -37,7 +38,17 @@ import {
   type SessionId,
   type TurnId,
 } from "@learning-harness/record";
-import { type CourseReader, courseTools } from "./course.ts";
+import {
+  type FolderSource,
+  memoryFolders,
+  type SourceAccess,
+  sourceTools,
+} from "@learning-harness/sources";
+import {
+  type CourseReader,
+  courseRecordDenial,
+  courseTools,
+} from "./course.ts";
 import { canContinue, decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
@@ -111,6 +122,8 @@ export interface SessionView {
 export interface SessionPrompts {
   readonly course?: CourseReader;
   readonly probe: string;
+  /** The learner's allowed folders, read-only; armed for the new-learning teacher only. */
+  readonly sources?: SourceAccess;
   readonly teacher?: string;
 }
 export interface SessionFeed {
@@ -499,14 +512,19 @@ export class Session {
    * for new learning a teacher with its own prompt and registry over the same transcript. */
   #turnPlan(): PhaseTurn {
     const view = this.#record.view();
-    const { course, teacher } = this.#prompts;
+    const { course, sources, teacher } = this.#prompts;
     if (phase(view).kind !== "probe" && view.kind === "learning" && teacher) {
       const turn = teacherTurn(teacher, view.mechanics, () =>
         executingNodeIds(this.#record.view())
       );
-      return course
-        ? { ...turn, tools: [...turn.tools, ...courseTools(course)] }
-        : turn;
+      return {
+        ...turn,
+        tools: [
+          ...turn.tools,
+          ...(course ? courseTools(course) : []),
+          ...(sources ? sourceTools(sources) : []),
+        ],
+      };
     }
     return probeTurn(
       this.#prompts.probe,
@@ -785,6 +803,8 @@ export class Sessions {
   readonly #teacherPrompt: string;
   readonly #course: CourseReader;
   readonly #models: ModelRuntime;
+  /** The learner's app-wide allowed folders and the locations refused inside them. */
+  readonly sources: SourceAccess;
   readonly #live = new Map<SessionId, Session>();
   readonly #adopted = new Set<Session>();
   readonly #shutdown = new AbortController();
@@ -798,6 +818,7 @@ export class Sessions {
     readonly learningPrompt: string;
     readonly teacherPrompt: string;
     readonly models: ModelRuntime;
+    readonly sources: SourceAccess;
   }) {
     this.#store = input.store;
     this.storeId = input.storeId;
@@ -806,6 +827,7 @@ export class Sessions {
     this.#learningPrompt = input.learningPrompt;
     this.#teacherPrompt = input.teacherPrompt;
     this.#models = input.models;
+    this.sources = input.sources;
     const { store } = input;
     this.#course = {
       list: async () =>
@@ -818,21 +840,34 @@ export class Sessions {
     readonly labsDirectory: string;
     readonly promptsDirectory: string;
     readonly models: ModelRuntime;
+    /** The saved allowed-folder list and app-private locations (credential store, settings).
+     * Absent: an unsaved, initially empty list, so the teacher's tools exist but read nothing. */
+    readonly sources?: {
+      readonly folders: FolderSource;
+      readonly protectedRoots: readonly string[];
+    };
   }): Promise<Sessions> {
     const [prompt, learningPrompt, teacherPrompt] = await Promise.all([
       loadProbePrompt(options.promptsDirectory),
       loadLearningProbePrompt(options.promptsDirectory),
       loadTeacherPrompt(options.promptsDirectory),
     ]);
-    const storeId = createHash("sha256")
-      .update(await realpath(options.labsDirectory))
-      .digest("hex");
+    const labs = await realpath(options.labsDirectory);
+    const storeId = createHash("sha256").update(labs).digest("hex");
     const store = await openStore(options.labsDirectory);
     return new Sessions({
       labsDirectory: options.labsDirectory,
       learningPrompt,
       models: options.models,
       prompt,
+      sources: {
+        folders: options.sources?.folders ?? memoryFolders(),
+        protection: {
+          denied: courseRecordDenial(labs),
+          home: homedir(),
+          protectedRoots: options.sources?.protectedRoots ?? [],
+        },
+      },
       store,
       storeId,
       teacherPrompt,
@@ -951,6 +986,7 @@ export class Sessions {
           ? {
               course: this.#course,
               probe: this.#learningPrompt,
+              sources: this.sources,
               teacher: this.#teacherPrompt,
             }
           : { probe: this.#prompt },

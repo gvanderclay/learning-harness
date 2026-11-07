@@ -1,0 +1,103 @@
+import Connection
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Settings › Allowed folders: the only places the tutor's read-only file tools may look.
+public struct AllowedFoldersView: View {
+  @Bindable var model: AllowedFoldersModel
+  @State private var choosing = false
+
+  public init(model: AllowedFoldersModel) {
+    self.model = model
+  }
+
+  public var body: some View {
+    Form {
+      Section {
+        if let problem = model.folders?.problem {
+          Label(problem, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.red)
+          Button("Clear Allowed Folders") { Task { await model.reset() } }
+        } else if let folders = model.folders?.folders {
+          if folders.isEmpty {
+            Text("No folders. The tutor can't read any of your files.")
+              .foregroundStyle(.secondary)
+          }
+          ForEach(folders) { folder in
+            row(folder)
+          }
+        } else if model.error == nil {
+          ProgressView().controlSize(.small)
+        }
+        if let error = model.error {
+          Label(error, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.red)
+        }
+        HStack {
+          Spacer()
+          if model.folders == nil, model.error != nil {
+            Button("Try Again") { Task { await model.load() } }
+          }
+          Button("Add Folder…") { choosing = true }
+            .disabled(model.folders == nil)
+        }
+      } header: {
+        Text("Allowed folders")
+      } footer: {
+        Text(
+          """
+          The tutor can list, search and read text files in these folders when it helps you \
+          learn. It cannot change them. What it reads is sent to your model provider. \
+          Credentials, .env files and this app's own data stay closed even inside an allowed folder.
+          """
+        )
+        .foregroundStyle(.secondary)
+      }
+    }
+    .formStyle(.grouped)
+    .disabled(model.busy)
+    .frame(width: 520)
+    .fixedSize(horizontal: false, vertical: true)
+    .fileImporter(
+      isPresented: $choosing, allowedContentTypes: [.folder], allowsMultipleSelection: true
+    ) { result in
+      guard case .success(let urls) = result else { return }
+      Task { await model.add(urls) }
+    }
+    .task { await model.load() }
+  }
+
+  private func row(_ folder: AllowedFolders.Folder) -> some View {
+    HStack {
+      Label {
+        VStack(alignment: .leading, spacing: 2) {
+          Text((folder.path as NSString).abbreviatingWithTildeInPath)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(folder.path)
+          if let note = Self.note(folder.status) {
+            Text(note).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+      } icon: {
+        Image(systemName: folder.status == .available ? "folder" : "folder.badge.questionmark")
+      }
+      Spacer()
+      Button("Remove", systemImage: "minus.circle") {
+        Task { await model.remove(folder.path) }
+      }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.borderless)
+      .help("Remove this folder")
+      .accessibilityLabel("Remove \(folder.path)")
+    }
+  }
+
+  private static func note(_ status: AllowedFolders.Folder.Status) -> String? {
+    switch status {
+    case .available: nil
+    case .unavailable: "Not found or not readable right now."
+    case .protected: "A protected location. The tutor can't read it even when allowed."
+    }
+  }
+}

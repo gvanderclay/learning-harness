@@ -6,7 +6,8 @@ that the decisions be written down before implementation. Pass 1 is implemented
 with offline verification and embedded-render inspection. The owner accepted the
 broader presentation and requested the completed alignment follow-up; detailed
 manual-state coverage and measured streaming performance remain unverified.
-Pass 2 is unimplemented. See decisions §13.
+Pass 2 is implemented with offline tests (decisions §13, spec §11); the running
+app and the live roadmap-folder check are not yet inspected.
 
 Latest continuation: [teaching/check-flow handoff](handoffs/2026-11-06-teaching-check-flow.md)
 records the owner's next confusion, verified upstream behavior, and corrected
@@ -175,8 +176,8 @@ narrow layout fix, not a reopening of the broader design. This acceptance does
 not establish a measured live-response frame rate or coverage of every manual
 appearance/recovery case. The assistant did not operate the desktop, request
 live inference or modify saved sessions/course content. Offline stability is not
-a measured frame-rate claim or a learning-quality verdict. Pass 2 still needs its explicit
-folder-permission UX/tool implementation.
+a measured frame-rate claim or a learning-quality verdict. Pass 2's folder-permission
+UX and tools were built afterwards (decisions §13).
 
 ### Option-row alignment follow-up
 
