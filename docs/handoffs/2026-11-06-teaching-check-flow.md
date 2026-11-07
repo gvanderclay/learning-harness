@@ -43,6 +43,15 @@ investigation that led there.
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
    cadence variant, below.
 
+**Moving to Orca (2026-11-07):** the Hermes session ended at `8c44f02` with a
+clean tree. The owner continues this work in an Orca workspace with Pi, which
+loads `.pi/skills/agent-desktop` for app checks. Start with the open items
+above and gate on `just check`. Prefer offscreen tests and use the running
+app only for what needs pixels. Ask the owner before live model calls or
+system appearance changes. Don't take focus, pointer or keyboard input from
+the owner's desktop. Steps that need the real Open panel (Add Folder…) or a
+menu go to the owner.
+
 **Done 2026-11-07 evening (Hermes session, owner: "do what you recommend"):**
 - Reads presentation (spec §11 row "Learner-file reads in the conversation"):
   each step's output is a plain-text `.output` block capped at 16 rem with a
