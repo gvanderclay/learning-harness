@@ -213,6 +213,10 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
     assert.deepEqual(request.tools, [
       "probe",
       "ask_user_question",
+      "read",
+      "ls",
+      "find",
+      "grep",
       "probe_done",
     ]);
   }

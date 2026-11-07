@@ -441,6 +441,13 @@ teaching/check-flow handoff, item 1.
   valid list replaces it. The app's private directories and course session
   records are refused even inside an allowed folder. Implemented in
   `packages/sources`; spec §11 records the deviations.
+- Prober file tools (owner, 2026-11-07, after the Pass 2 live run): the
+  new-learning prober gets the same four tools, as upstream arms its prober
+  (`src/agent/tools.ts`, `prompts/prober/10-probe-doctrine.md`), without
+  `pdf`/`research`. In the live run the tool-less prober twice asked for a
+  paste of a roadmap whose path was in the goal. Legacy probes are unchanged.
+  The start screen now says the tutor can read text files in folders allowed
+  in Settings.
 
 **Debug scroll hook (owner, 2026-11-06).** The owner allowed app changes that let
 agents control the app through accessibility. SwiftUI's scroll view exposes no AX

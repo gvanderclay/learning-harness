@@ -85,10 +85,14 @@ Adaptations (reasons for `docs/spec.md` §11):
   (`plan_init` is the session map). Its "Working in a chosen lab" section states the lab adaptation
   from `docs/teaching-methodology.md` §§12–13.
 - `learning-prober/10-probe-doctrine.md` now matches upstream except its
-  grounding section (absent read/pdf/research): the temporary assessment-only
+  grounding section, which keeps upstream's `read` sentence and drops the
+  unarmed `pdf`/`research` clauses: the temporary assessment-only
   stop is removed, since the teacher follows.
 - `learning-shared/30-learner-files.md` (prober): no lab at the start; a lab the
-  learner chooses arrives as a message; no cross-session knowledge-graph tools.
+  learner chooses arrives as a message; the same restricted learner-files
+  paragraph as the teacher (read-only `read`/`ls`/`find`/`grep` over allowed
+  folders, text only); no execution/PDF/image/web/research or cross-session
+  knowledge-graph tools.
 
 Learning `probe_done` uses upstream's description and acknowledgment; the
 legacy selected-lab probe keeps its assessment-only wording.

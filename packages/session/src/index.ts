@@ -122,7 +122,7 @@ export interface SessionView {
 export interface SessionPrompts {
   readonly course?: CourseReader;
   readonly probe: string;
-  /** The learner's allowed folders, read-only; armed for the new-learning teacher only. */
+  /** The learner's allowed folders, read-only; armed for the new-learning prober and teacher. */
   readonly sources?: SourceAccess;
   readonly teacher?: string;
 }
@@ -530,7 +530,8 @@ export class Session {
       this.#prompts.probe,
       view.mechanics,
       (rawToolCallId) => readGate(this.#record.view(), rawToolCallId),
-      view.kind === "learning" ? "teacher" : "assessment-only"
+      view.kind === "learning" ? "teacher" : "assessment-only",
+      sources ? sourceTools(sources) : []
     );
   }
 
@@ -841,7 +842,7 @@ export class Sessions {
     readonly promptsDirectory: string;
     readonly models: ModelRuntime;
     /** The saved allowed-folder list and app-private locations (credential store, settings).
-     * Absent: an unsaved, initially empty list, so the teacher's tools exist but read nothing. */
+     * Absent: an unsaved, initially empty list, so the tutor's file tools exist but read nothing. */
     readonly sources?: {
       readonly folders: FolderSource;
       readonly protectedRoots: readonly string[];

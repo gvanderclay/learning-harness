@@ -341,24 +341,34 @@ export interface PhaseTurn {
 /** Kept for existing callers; a probe turn is one kind of phase turn. */
 export type ProbeTurn = PhaseTurn;
 
+/**
+ * `fileTools` are the learner-file tools, placed between the question tools and `probe_done` as
+ * in LearnHarness createProberTools at 713377f. New learning arms them; legacy probes pass none.
+ */
 export function probeTurn(
   prompt: string,
   mechanics: Mechanics,
   readGate: (id: string) => ProbeGate,
-  continuation: ProbeContinuation = "assessment-only"
+  continuation: ProbeContinuation = "assessment-only",
+  fileTools: readonly AgentTool<TSchema>[] = []
 ): PhaseTurn {
   return {
     finishTurn: questionStopper(),
     kind: "probe",
     systemPrompt: prompt,
-    tools: [...questionTools(mechanics), probeDoneTool(readGate, continuation)],
+    tools: [
+      ...questionTools(mechanics),
+      ...fileTools,
+      probeDoneTool(readGate, continuation),
+    ],
   };
 }
 
 /**
  * A fresh teacher over the same transcript (LearnHarness createTeacherTools at 713377f):
  * the mechanic's quiz or explain with a validated nodeId, ask_user_question and plan_init.
- * Upstream's read/ls/find/grep/show_image and job tools are omitted: none exist here.
+ * Upstream's read/ls/find/grep are added by the session from `@learning-harness/sources`;
+ * show_image and the job tools are omitted: none exist here.
  * `nodeIds` reads the map active for the executing batch.
  */
 export function teacherTurn(

@@ -46,12 +46,21 @@ folders file under `.scratch/tmp/pass2/`; course repo and real settings untouche
 - The owner's separately running instance (pid 13056) exited during the run;
   it received no input from the agent. Cause unknown; its sessions are on disk.
 
-**Next, as proposed to the owner (not yet approved):**
+**Next, as proposed to the owner:**
 1. ~~Commit Pass 2 as is.~~ Done: `3f30b93`.
-2. New learning only: arm the prober with the four file tools, copying upstream's
-   probe-doctrine `read` line without `pdf`/`research`; update the start screen
-   (proposed: say it can read text files in folders allowed in Settings); re-run
-   the live roadmap check with the path in the goal. Legacy probes stay unchanged.
+2. ~~New learning only: arm the prober with the four file tools, copying upstream's
+   probe-doctrine `read` line without `pdf`/`research`; update the start screen.~~
+   Done 2026-11-07 (owner-approved; `decisions.md` §13, spec §11).
+   **Live re-run, 2026-11-07** (owner-approved, `gpt-6-luna`, scratch state in
+   `.scratch/tmp/pass3-prober/`, roadmap clone as the only allowed folder): the
+   start screen showed the new sentence. Goal named
+   `~/workspace/SDE-Interview-and-Prep-Roadmap/README.md`. Turn 1: the prober
+   asked a scope question (`ask_user_question`) and said it would inspect the
+   roadmap, with no tool call yet. After the answer it called `read` on the
+   path itself (51,267 chars, lines 1–1752 of 1900, which include the
+   caching checklist), then posed a cache-aside invalidation `probe` question.
+   One "The tutor read …" row showed. No paste request. Not continued past that
+   question.
 3. Group source-read rows to one line per tutor reply with one disclosure and
    readable step labels; presentation only, no contract or record change.
 4. Owner on-screen check: Add Folder…, an expanded read, dark mode; lock icon

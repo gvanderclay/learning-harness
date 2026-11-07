@@ -3,19 +3,22 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { Type } from "typebox";
 import {
   loadLearningProbePrompt,
   loadProbePrompt,
   probeTurn,
 } from "../src/index.ts";
 
-const pasteExcerpt = /ask him to paste/u;
+const pasteExcerpt = /add the folder in the app's Settings or paste/u;
 const assessmentOnly = /without planning or teaching/u;
-const selectedLabInstructions =
-  /check lab fit|selected lab's|read.*inspect it directly/u;
+const selectedLabInstructions = /check lab fit|selected lab's/u;
+const readGrounding =
+  /## Grounding — his material, not his description of it\n\nIf he references a local file, the `read` tool can inspect it directly\.$/u;
+const unarmedJobs = /`pdf`|`research`/u;
 const noLab = /No lab is selected/u;
 const noCapabilities =
-  /no filesystem, search, execution, PDF or research tools, and no cross-session knowledge-graph tools/u;
+  /no execution, PDF, image, web or research tools, and no cross-session knowledge-graph tools/u;
 const directory = join(import.meta.dirname, "../prompts");
 
 test("goal prober copies pinned upstream goal/strand reasoning and preserves all seven unchanged legacy fragments", async () => {
@@ -37,32 +40,55 @@ test("goal prober copies pinned upstream goal/strand reasoning and preserves all
   }
   const [, doctrine] = learning;
   assert.ok(doctrine);
-  // Increment 2 restores upstream's whole doctrine, conclusion included; only the grounding
-  // section (absent read/pdf/research tools) stays adapted.
+  // Increment 2 restores upstream's whole doctrine, conclusion included; the grounding section
+  // keeps upstream's `read` line and drops its unarmed pdf/research clauses.
   const beforeGrounding = (text: string) =>
     text.slice(0, text.indexOf("## Grounding"));
   assert.equal(beforeGrounding(doctrine), beforeGrounding(source.trim()));
   assert.doesNotMatch(doctrine, assessmentOnly);
-  assert.match(doctrine, pasteExcerpt);
+  assert.match(doctrine, readGrounding);
+  assert.doesNotMatch(doctrine, unarmedJobs);
   assert.doesNotMatch(doctrine, selectedLabInstructions);
   assert.match(learning[7] ?? "", noLab);
   assert.match(learning[7] ?? "", noCapabilities);
+  assert.match(learning[7] ?? "", pasteExcerpt);
+  const fileTool = (name: string) => ({
+    description: name,
+    execute: () => Promise.reject(new Error("not run")),
+    label: name,
+    name,
+    parameters: Type.Object({}),
+  });
   for (const mechanics of ["choice", "recall"] as const) {
-    const plan = probeTurn(
-      learning.join("\n\n---\n\n"),
-      mechanics,
-      () => ({
-        conclusion: null,
-        pendingQuestions: 0,
-        source: { assistantId: "a", ordinal: 0 },
-      }),
-      "teacher"
-    );
+    const gate = () => ({
+      conclusion: null,
+      pendingQuestions: 0,
+      source: { assistantId: "a", ordinal: 0 },
+    });
+    const prompt = learning.join("\n\n---\n\n");
+    const quizzing = mechanics === "choice" ? "probe" : "recall";
     assert.deepEqual(
-      plan.tools.map((tool) => tool.name),
+      probeTurn(prompt, mechanics, gate, "teacher").tools.map(
+        (tool) => tool.name
+      ),
+      [quizzing, "ask_user_question", "probe_done"]
+    );
+    // Upstream createProberTools order: quizzing, ask, learner files, then probe_done.
+    assert.deepEqual(
+      probeTurn(
+        prompt,
+        mechanics,
+        gate,
+        "teacher",
+        ["read", "ls", "find", "grep"].map(fileTool)
+      ).tools.map((tool) => tool.name),
       [
-        mechanics === "choice" ? "probe" : "recall",
+        quizzing,
         "ask_user_question",
+        "read",
+        "ls",
+        "find",
+        "grep",
         "probe_done",
       ]
     );

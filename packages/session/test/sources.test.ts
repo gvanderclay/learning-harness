@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { Context } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -10,13 +11,93 @@ import { faux } from "@learning-harness/models";
 import { FolderFile } from "@learning-harness/sources";
 import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
-import { doneArgs, labsDirectory, promptsDirectory, send } from "./support.ts";
+import {
+  create,
+  doneArgs,
+  labsDirectory,
+  pending,
+  probeArgs,
+  promptsDirectory,
+  send,
+} from "./support.ts";
 
 const tool = (name: string, input: Parameters<typeof fauxToolCall>[1]) =>
   fauxAssistantMessage(fauxToolCall(name, input), { stopReason: "toolUse" });
 
 const protectedLocation = /protected location/u;
 const noAllowedFolders = /no accessible allowed folders/u;
+
+test("the new-learning prober reads allowed learner files; a legacy probe has no file tools", async (t) => {
+  const labs = await labsDirectory(t);
+  const notes = join(labs, "notes");
+  await mkdir(notes);
+  await writeFile(join(notes, "roadmap.md"), "Learn caching before queues.\n");
+  // The leading system message carries the registry as sent (as teaching.test.ts reads it).
+  const toolNames = (context: Context) => {
+    const [first] = context.messages;
+    return (first?.role === "system" ? (first.toolsAdded ?? []) : []).map(
+      ({ name }) => name
+    );
+  };
+  const scripted = faux([
+    (context: Context) => {
+      assert.deepEqual(toolNames(context), [
+        "probe",
+        "ask_user_question",
+        "read",
+        "ls",
+        "find",
+        "grep",
+        "probe_done",
+      ]);
+      // A mixed batch: the read runs, the question stays pending and ends the turn.
+      return fauxAssistantMessage(
+        [
+          fauxToolCall("read", { path: join(notes, "roadmap.md") }),
+          fauxToolCall("probe", probeArgs),
+        ],
+        { stopReason: "toolUse" }
+      );
+    },
+    (context: Context) => {
+      assert.deepEqual(toolNames(context), [
+        "probe",
+        "ask_user_question",
+        "probe_done",
+      ]);
+      return fauxAssistantMessage("What is your aim for this lab?");
+    },
+  ]);
+  const folders = join(labs, "allowed.json");
+  await writeFile(folders, JSON.stringify({ folders: [labs] }));
+  const sessions = await Sessions.start({
+    labsDirectory: labs,
+    models: scripted.runtime,
+    promptsDirectory,
+    sources: { folders: new FolderFile(folders), protectedRoots: [] },
+  });
+  t.after(() => sessions.close());
+  const learning = await sessions.createLearning({
+    createId: "prober-sources",
+    mechanics: "choice",
+  });
+  await send(learning, "goal", {
+    kind: "message",
+    text: "Learn what my roadmap at notes/roadmap.md covers.",
+  });
+  const view = learning.view().record;
+  assert.equal(view.phaseEvents.length, 0, "still probing");
+  assert.equal(pending(view).length, 1, "the batch's question is pending");
+  assert.deepEqual(
+    history(view)
+      .filter((item) => item.kind === "source-read")
+      .map((item) => item.kind === "source-read" && [item.tool, item.text]),
+    [["read", "Learn caching before queues.\n"]]
+  );
+  const legacy = await create(sessions);
+  await send(legacy, "legacy", { kind: "message", text: "Ready." });
+  assert.equal(scripted.remainingResponses(), 0);
+});
 
 test("the teacher reads allowed learner files; history shows exactly what it received, and course records stay closed", async (t) => {
   const labs = await labsDirectory(t);

@@ -36,4 +36,4 @@ When every strand is bracketed and the goal is concrete, conclude with `probe_do
 
 ## Grounding — his material, not his description of it
 
-Ground questions in the conversation and any excerpts he supplies. A path or filename is not its contents. If necessary material is missing, ask him to paste the relevant excerpt; do not claim to have opened or verified it.
+If he references a local file, the `read` tool can inspect it directly.
