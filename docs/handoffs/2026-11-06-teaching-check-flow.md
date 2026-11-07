@@ -12,8 +12,10 @@ investigation that led there.
 
 ## Next session (as of 2026-11-07, evening)
 
-**Start here.** Open, none yet approved:
-1. **Idle timeout for a silent model stream (proposal, owner decision).** Live run
+**Start here.** Decided and open items:
+1. **Idle timeout for a silent model stream: declined (owner, 2026-11-07).** Keep
+   upstream's behaviour (no watchdog; learner uses Abort, then Continue). Do not
+   re-propose without new evidence. Background: live run
    below: the provider connection stayed open with zero bytes in for ~10 min
    mid-`probe_done` while the app showed "Tutor is working…"; Abort, then
    Continue recovered. Neither app times this out: upstream `713377f` streams
@@ -24,7 +26,7 @@ investigation that led there.
    timeout, which is cleared once headers arrive, so it would not catch a stalled
    body; Pi's "idleness uses timeoutMs" note is for its WebSocket transport.
    The saved error text is Pi's end-of-stream check after Abort, not a timeout.
-   An idle watchdog would be a §11 deviation; not built.
+   An idle watchdog would be a §11 deviation; not built, by owner decision.
 2. **Owner checks:** press Shift-Return in the start screen's goal field
    (`d786021`); look at expanded reads with VoiceOver if wanted.
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
