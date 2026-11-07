@@ -58,6 +58,12 @@ const isMermaid = (token) =>
   token.type === "code" &&
   token.codeBlockStyle !== "indented" &&
   firstWord.exec(token.lang ?? "")[0] === "mermaid";
+// GitHub alert markers, copied from LearnHarness components/md-blocks.tsx
+// (ALERT_MARKER_RE): the prompt teaches only [!IMPORTANT], but all five render
+// identically and the marker line never shows as text. Unlike upstream's
+// outline, the key idea is set in type under a static label (spec §11).
+const alertMarker =
+  /^\[!(?<kind>note|tip|important|warning|caution)\][ \t]*(?:\n|$)/iu;
 // Set only while conversation Markdown is parsed; fragments keep plain code.
 let conversationMarkdown = null;
 const parser = new window.marked.Marked({
@@ -83,6 +89,32 @@ const parser = new window.marked.Marked({
     math("inlineBracket", "inline", /^\\\((?<math>[\s\S]+?)\\\)/u, /\\\(/u),
   ],
   renderer: {
+    blockquote(token) {
+      const [lead, ...rest] = token.tokens;
+      const [first, ...inline] = lead?.type === "paragraph" ? lead.tokens : [];
+      const match = first?.type === "text" ? alertMarker.exec(first.raw) : null;
+      if (!match) {
+        return false;
+      }
+      // Strip the marker from the already-lexed inline tokens, which keep the
+      // document's link references; a marker alone drops its paragraph.
+      const marker = match[0].length;
+      const remainder = first.raw.slice(marker)
+        ? [
+            {
+              ...first,
+              raw: first.raw.slice(marker),
+              text: first.text.slice(marker),
+            },
+            ...inline,
+          ]
+        : inline;
+      const body = remainder.length
+        ? [{ ...lead, tokens: remainder }, ...rest]
+        : rest;
+      const kind = match.groups.kind.toLowerCase();
+      return `<div class="lesson-callout" data-alert-kind="${kind}"><div class="callout-label">Key idea</div>${this.parser.parse(body)}</div>\n`;
+    },
     code(token) {
       if (!(conversationMarkdown && isMermaid(token))) {
         return false;
@@ -138,7 +170,7 @@ const anchorGeometry = () => {
   const origin = content.getBoundingClientRect().top;
   return [
     ...content.querySelectorAll(
-      "section, .lesson-label, .lesson-heading, .lesson-subheading, p, li, pre, table, blockquote, h1, h2, h3, h4, h5, h6, summary"
+      "section, .lesson-label, .lesson-heading, .lesson-subheading, p, li, pre, table, blockquote, .lesson-callout, h1, h2, h3, h4, h5, h6, summary"
     ),
   ].flatMap((node) => {
     const rect = node.getBoundingClientRect();

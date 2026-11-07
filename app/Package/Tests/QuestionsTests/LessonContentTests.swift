@@ -237,6 +237,121 @@ struct LessonContentTests {
     }
     #expect(values["math"] as? Int == 2)
   }
+
+  /// Ports LearnHarness tests/render-md-blocks.test.tsx "key-idea callouts"; the look
+  /// deviates by design (spec §11).
+  @Test(.timeLimit(.minutes(1)))
+  func githubAlertMarkersRenderAsKeyIdeasWithoutTheMarker() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const content = document.querySelector('#content');
+      const render = (text) => {
+        window.renderLesson(text);
+        const box = content.querySelector('.lesson-callout');
+        return {
+          box: !!box, kind: box?.dataset.alertKind ?? null, text: content.textContent,
+          paragraphs: box ? box.querySelectorAll('p').length : 0,
+          quote: !!content.querySelector('blockquote')
+        };
+      };
+      const important = render('> [!IMPORTANT]\n> ALL X is done through **Y**.');
+      const callout = content.querySelector('.lesson-callout');
+      const style = getComputedStyle(callout);
+      const look = [style.fontSize, style.fontWeight, style.borderTopWidth, style.backgroundColor];
+      const labelStyle = getComputedStyle(callout.firstElementChild);
+      const rule = getComputedStyle(callout.firstElementChild, '::after');
+      const label = [
+        callout.firstElementChild.textContent, labelStyle.fontSize, labelStyle.color,
+        rule.width, rule.borderTopWidth,
+        getComputedStyle(callout.querySelector('p')).fontSize
+      ];
+      const secondary = getComputedStyle(document.documentElement)
+        .getPropertyValue('--review-secondary').trim();
+      const probe = document.createElement('span');
+      probe.style.color = secondary;
+      document.body.append(probe);
+      const secondaryColor = getComputedStyle(probe).color;
+      probe.remove();
+      const referenced = '> [!IMPORTANT]\n> A [label][ref].\n\n[ref]: https://example.invalid';
+      window.renderLesson(referenced);
+      const fragmentLink = content.querySelector('.lesson-callout')?.textContent.trim() ?? '';
+      const section = (text, streaming) => ({
+        id: 's', expanded: false, streaming,
+        blocks: [{kind: 'markdown', text, children: []}]
+      });
+      window.renderConversation([section(referenced, false)], 'callouts', 1);
+      const conversationLink = content.querySelector('.lesson-callout')?.textContent.trim() ?? '';
+      window.renderConversation([section('Before.\n\n> [!IMPOR', true)], 'stream', 1);
+      const partial = content.textContent;
+      window.renderConversation([section('Before.\n\n> [!IMPORTANT]\n> Shared reads.', true)], 'stream', 2);
+      const streamed = content.querySelector('.lesson-callout');
+      window.renderConversation([section('Before.\n\n> [!IMPORTANT]\n> Shared reads.', false)], 'stream', 3);
+      const settled = content.querySelector('.lesson-callout');
+      window.renderConversation([section('Before.\n\n> [!IMPORTANT]\n> Shared reads.\n\nAfter.', true)], 'stream', 4);
+      const stream = {
+        partialIsQuote: partial.includes('[!IMPOR'),
+        callout: streamed?.textContent.trim() ?? '',
+        reused: streamed === settled && settled === content.querySelector('.lesson-callout'),
+        anchored: window.measureConversation().anchors.length > 0
+      };
+      return {
+        important, kinds: ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'].map((kind) => {
+          const r = render(`> [!${kind}]\n> Load-bearing words.`);
+          return r.box && r.kind === kind.toLowerCase() && !r.text.includes('[!');
+        }),
+        standalone: render('> [!IMPORTANT]\n>\n> The payoff lands here.'),
+        multi: render('> [!IMPORTANT]\n> First the truth.\n>\n> Then the payoff.'),
+        plain: render('> Just an ordinary quote.'),
+        inline: render('> [!IMPORTANT] not a marker line'),
+        look, label, secondaryColor, fragmentLink, conversationLink, stream
+      };
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    let important = try #require(values["important"] as? [String: Any])
+    #expect(important["box"] as? Bool == true)
+    #expect(important["kind"] as? String == "important")
+    #expect((important["text"] as? String)?.contains("ALL X is done through Y.") == true)
+    #expect((important["text"] as? String)?.contains("[!IMPORTANT]") == false)
+    #expect(important["quote"] as? Bool == false)
+    #expect(values["kinds"] as? [Bool] == Array(repeating: true, count: 5))
+    let standalone = try #require(values["standalone"] as? [String: Any])
+    #expect(standalone["box"] as? Bool == true)
+    #expect(standalone["paragraphs"] as? Int == 1, "the marker's own paragraph is dropped")
+    #expect((standalone["text"] as? String)?.contains("[!") == false)
+    let multi = try #require(values["multi"] as? [String: Any])
+    #expect(multi["paragraphs"] as? Int == 2)
+    for name in ["plain", "inline"] {
+      let plain = try #require(values[name] as? [String: Any])
+      #expect(plain["box"] as? Bool == false, "\(name) stays an ordinary quote")
+      #expect(plain["quote"] as? Bool == true, "\(name)")
+    }
+    #expect(
+      values["look"] as? [String] == ["18px", "500", "0px", "rgba(0, 0, 0, 0)"],
+      "set in type, not a box"
+    )
+    let label = try #require(values["label"] as? [String])
+    #expect(
+      label == [
+        "Key idea",
+        "14px",
+        values["secondaryColor"] as? String ?? "",
+        "32px",
+        "1px",
+        "18px"
+      ],
+      "static label in the review-label colour, 32 px rule, 18 px idea"
+    )
+    for name in ["fragmentLink", "conversationLink"] {
+      #expect(values[name] as? String == "Key ideaA label.", "\(name): reference links resolve")
+    }
+    let stream = try #require(values["stream"] as? [String: Any])
+    #expect(stream["partialIsQuote"] as? Bool == true, "an unfinished marker stays visible text")
+    #expect(stream["callout"] as? String == "Key ideaShared reads.")
+    #expect(stream["reused"] as? Bool == true, "settling and appending keep the callout node")
+  }
   @Test(.timeLimit(.minutes(1)))
   func conversationUpdatesKeepUnchangedNodesAndRejectOldRevisions() async throws {
     let page = TestPage()

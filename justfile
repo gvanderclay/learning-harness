@@ -17,6 +17,13 @@ check:
     just app-build
     just app-integration
 
+# Fast TypeScript subset of check (Biome, tsc, node tests) for agent hooks and goal gates; not a substitute for check.
+check-fast:
+    mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
+    mise exec -- pnpm exec biome check {{renderer_resources}}
+    mise exec -- pnpm exec tsc -p tsconfig.json
+    mise exec -- node --test
+
 # Apply Biome's safe fixes and SwiftFormat to authored sources.
 fmt:
     mise exec -- pnpm exec biome check --write --no-errors-on-unmatched {{biome_paths}} {{renderer_resources}}

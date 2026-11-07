@@ -173,6 +173,9 @@ medium weight, never bold display type.
   match.
 - **Label** (400, 14px, quiet label colour): authorship and field labels.
   Natively, slider stop numbers use `.caption`.
+- **Key idea** (500, 18px, 1.45): a tutor's `> [!IMPORTANT]` callout, under a
+  14 px medium "Key idea" label in the review-label colour with a 32 px rule.
+  No box, fill or colour; size and weight carry the emphasis.
 
 **The Reading Size Rule.** Lesson prose stays at 16 pt. Don't drop it to
 the 13 pt macOS control size.

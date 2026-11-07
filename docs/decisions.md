@@ -120,6 +120,10 @@ Made while building tickets 01–08 and checked against `packages/` on 2026-11-0
 
 **SourceKit findings, for any later LSP.** SourceKit-LSP (Swift 6.4.2) first pushes an empty diagnostics list about 1.8 s after a file opens: the build-settings request times out after 500 ms (`buildSettingsTimeout`), the server falls back to syntax-only diagnostics, and publishes them after a 1 s debounce (`swiftPublishDiagnosticsDebounceDuration`). Real errors follow only after SwiftPM finishes loading, about 7 s in. The observed timing matches upstream `swift-6.4.2-RELEASE` (`1c9871b3`); equivalence to Xcode's binary and the precise fallback call path were not established. Pushed diagnostics carry no version and no fallback marker, so an early `[]` cannot be told from a clean file. SourceKit's supported route to complete diagnostics is pull diagnostics with `workspace/diagnostic/refresh`, which requires the client to declare `textDocument.diagnostic.dynamicRegistration` and `workspace.diagnostics.refreshSupport`; a first pull can still return the fallback `[]` until the refresh arrives. Pull/refresh is source-supported but was not runtime-verified here. In `app/Package`, IDE snapshots also repeatedly showed cross-file "Cannot find type" and "No such module 'Testing'" while the build passed.
 
+**Under Hermes (2026-11-06).** The pty cause does not apply: Hermes runs no node-pty per command. Two diagnostic paths now exist; `just check` stays the gate.
+- TypeScript: Hermes's built-in typescript-language-server checks every `write_file`/`patch` in this trusted workspace. Kept on. A deliberate `const probe: number = "not a number"` in `packages/session/src` was reported as TS2322 on the next tool result (the cold server missed the edit's own result window), never as clean.
+- Swift: Hermes has no SourceKit entry, and its LSP client declares `workspace.diagnostics.refreshSupport: false` and credits a versionless push to the current document (`agent/lsp/client.py`), so a SourceKit custom server would likely read the early `[]` as clean (source reading, not run). Xcode's MCP tool `XcodeRefreshCodeIssuesInFile` passed the check above with Xcode open and the project indexed: an `Int = "…"` error appended to `App/SessionWindow.swift` and to the never-queried `Connection/Choice.swift` was reported on the first call (0.2–0.4 s), and the file read clean again after revert. The first query of the session timed out after 15 s and returned an error, not a clean result. Cross-file errors and a cold Xcode launch were not tested. It is an on-demand tool, not a post-edit hook.
+
 
 ## 8. Real probe launcher and catalog (2026-11-05, probe-plan step 3)
 
@@ -389,6 +393,22 @@ Shift-Return as a new line was broken in the message field too: a vertical
 SwiftUI `TextField` on macOS treats it as Return, ending editing and selecting the
 text. Both fields now insert the newline at the caret themselves (`LineBreak`);
 the owner confirmed it with a real keypress.
+
+**Agent tooling (2026-11-06).** Work moved from Pi to Hermes. Hermes computer use
+(cua-driver) replaces the `agent-desktop` skill for running-app inspection; the
+§3 approval rule still applies. Project skills moved from `.pi/skills/` to
+`.agents/skills/`, which Hermes (after `hermes skills trust`), Pi and Codex load;
+`.claude/skills/` symlinks the Swift and Node skills for Claude Code. Impeccable
+is installed per harness (`npx impeccable install --scope=project`): the Codex
+build in `.agents/skills/impeccable/` (also read by Hermes and Pi) and the
+Claude build in `.claude/skills/impeccable/`, each with its own design-detector
+hook. `agent-desktop` stays a Pi-only skill in `.pi/skills/`. Hermes connects to
+Xcode's MCP server (`xcrun mcpbridge`) with only the build, diagnostics, test,
+`RenderPreview` and `DocumentationSearch` tools enabled, plus `XcodeOpenWorkspace`,
+whose call is what asks the owner to approve an agent in Xcode: XcodeGen owns the
+project file, so Xcode's file/target-editing tools stay off, and `RunProject`
+would take the screen. Sosumi's MCP serves Apple docs, HIG and WWDC transcripts
+without Xcode open.
 
 **Debug scroll hook (owner, 2026-11-06).** The owner allowed app changes that let
 agents control the app through accessibility. SwiftUI's scroll view exposes no AX

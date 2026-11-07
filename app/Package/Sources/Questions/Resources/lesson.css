@@ -56,6 +56,34 @@ blockquote {
   margin-left: 0;
   border-left: 3px solid var(--table-border);
 }
+/* Key idea: emphasis from size and weight, not a box (spec §11). */
+.lesson-callout {
+  margin: 20px 0;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.lesson-callout > .callout-label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--review-secondary);
+}
+.lesson-callout > .callout-label::after {
+  flex: 0 0 32px;
+  content: "";
+  border-top: 1px solid currentColor;
+}
+.lesson-callout > :nth-child(2) {
+  margin-top: 0;
+}
+.lesson-callout > :last-child {
+  margin-bottom: 0;
+}
 .diagram {
   margin: 0;
   overflow-x: auto;

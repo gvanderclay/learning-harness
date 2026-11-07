@@ -163,7 +163,9 @@ Separate known renderer gap: copied
 outlined callouts, but our renderer displays the raw marker in a blockquote.
 Upstream implements this in `components/md-blocks.tsx`
 (`parseAlertMarker`, `MarkdownBlockquote`). It is real but was **not** what the
-owner meant by the confusing pause. No callout fix has been implemented.
+owner meant by the confusing pause. Fixed later the same day: `renderer.js`
+renders all five alert markers without the marker, as a typographic "Key idea"
+(the owner chose this over upstream's outline; spec §11).
 
 Bounded learner-reference-folder access remains the approved **unimplemented**
 second pass in `docs/learning-ui-repair-plan.md`. The owner has since pasted the
