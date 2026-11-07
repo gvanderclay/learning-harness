@@ -11,3 +11,4 @@ DerivedData/
 *.xcworkspace/xcuserdata/
 .swiftpm/
 app/Package/Sources/Questions/Resources/Vendor/
+.DS_Store
