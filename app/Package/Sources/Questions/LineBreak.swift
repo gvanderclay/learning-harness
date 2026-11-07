@@ -19,3 +19,17 @@ public enum LineBreak {
     selection = TextSelection(insertionPoint: text.index(text.endIndex, offsetBy: -suffix))
   }
 }
+
+extension View {
+  /// Makes Shift-Return insert a new line in a vertical `TextField` bound to `text` and
+  /// `selection`. Plain Return keeps the field's own behavior (e.g. `onSubmit`).
+  public func shiftReturnInsertsLineBreak(
+    _ text: Binding<String>, selection: Binding<TextSelection?>
+  ) -> some View {
+    onKeyPress(.return, phases: [.down, .repeat]) { press in
+      guard press.modifiers.contains(.shift) else { return .ignored }
+      LineBreak.insert(into: &text.wrappedValue, selection: &selection.wrappedValue)
+      return .handled
+    }
+  }
+}

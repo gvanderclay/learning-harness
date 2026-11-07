@@ -28,11 +28,7 @@ struct LearningIntroductionView: View {
       .disabled(model.hasPendingStart)
       // Shift-Return reaches a vertical field as a plain Return, which would submit; insert
       // the new line here. Plain Return still submits through onSubmit.
-      .onKeyPress(.return, phases: [.down, .repeat]) { press in
-        guard press.modifiers.contains(.shift) else { return .ignored }
-        LineBreak.insert(into: &model.openingWords, selection: &goalSelection)
-        return .handled
-      }
+      .shiftReturnInsertsLineBreak($model.openingWords, selection: $goalSelection)
       .onSubmit(send)
       if model.openingWords.count > 4000 {
         Text("Keep your opening to 4,000 characters or fewer.").foregroundStyle(.red)

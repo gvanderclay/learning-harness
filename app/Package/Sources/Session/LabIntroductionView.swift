@@ -1,10 +1,12 @@
 import Connection
+import Questions
 import SwiftUI
 
 struct LabIntroductionView: View {
   @Bindable var model: LabEntryModel
   let lab: LabCatalog.Lab
   let start: () -> Void
+  @State private var goalSelection: TextSelection?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 28) {
@@ -28,10 +30,14 @@ struct LabIntroductionView: View {
           "Optional — a few words is enough. Leave this blank to send the saved legacy lab-start message."
         )
         .foregroundStyle(.secondary).font(.system(size: 14))
-        TextField("Your goal for this lab", text: $model.openingWords, axis: .vertical)
-          .textFieldStyle(.roundedBorder)
-          .lineLimit(2...6)
-          .disabled(model.hasPendingStart)
+        TextField(
+          "Your goal for this lab", text: $model.openingWords, selection: $goalSelection,
+          axis: .vertical
+        )
+        .textFieldStyle(.roundedBorder)
+        .lineLimit(2...6)
+        .disabled(model.hasPendingStart)
+        .shiftReturnInsertsLineBreak($model.openingWords, selection: $goalSelection)
         if model.openingWords.count > 4000 {
           Text("Keep your opening under 4,000 characters.").foregroundStyle(.red)
         }

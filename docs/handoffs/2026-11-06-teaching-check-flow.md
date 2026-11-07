@@ -30,15 +30,16 @@ investigation that led there.
 2. **Shift-Return verified by agent (2026-11-07), owner check no longer needed.**
    With HID-tap key events (`.pi/skills/agent-desktop/scripts/keys.swift`) in the
    faux app, the goal field kept `"line one\nline two"` and plain Return then
-   submitted it (saved record has the `\n`). Found with the same method: the
-   probe card's "Your thinking (optional)" field still has the old bug —
-   Shift-Return selects the text and the next keystroke replaces it. Same
-   unfixed pattern by inspection: "Your answer", "Your other answer"
-   (`QuestionCardView.swift:146–160`) and "Your goal for this lab"
-   (`LabIntroductionView.swift:31`). Not fixed; owner decision. Also seen: the
-   learner's message renders "line one line two" on one line (markdown soft
-   break). VoiceOver checks are not wanted: owner wants accessibility work
-   mainly where it lets agents drive the app (cua-driver).
+   submitted it (saved record has the `\n`). The same bug in "Your thinking
+   (optional)", "Your answer", "Your other answer" and "Your goal for this lab"
+   is fixed with the shared `shiftReturnInsertsLineBreak` modifier
+   (`LineBreak.swift`); each was checked the same way in the faux app ("Your
+   answer" on a recall card via a temporary `mechanics: "recall"` faux server,
+   since deleted; the ask-without-options "Your answer" shares that code but was
+   not reached). Still open: the learner's message renders "line one line two"
+   on one line (markdown soft break). VoiceOver checks are not wanted: owner
+   wants accessibility work mainly where it lets agents drive the app
+   (cua-driver).
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
    cadence variant, below.
 

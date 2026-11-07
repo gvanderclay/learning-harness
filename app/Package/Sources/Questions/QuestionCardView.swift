@@ -5,6 +5,9 @@ public struct QuestionCardView: View {
   private let submit: @MainActor (CardSubmission) async -> Void
   @State private var submissionTask = QuestionSubmission()
   @State private var readingSelection: TextSelection?
+  @State private var answerSelection: TextSelection?
+  @State private var otherSelection: TextSelection?
+  @State private var thinkingSelection: TextSelection?
 
   private enum Selection: Hashable {
     case option(String), dontKnow, other
@@ -143,23 +146,40 @@ public struct QuestionCardView: View {
       case .probe:
         if !card.draft.dontKnow { confidence }
       case .recall:
-        TextField("Your answer", text: $card.draft.text, axis: .vertical)
-          .lineLimit(3...8)
-          .textFieldStyle(.roundedBorder)
+        TextField(
+          "Your answer",
+          text: $card.draft.text,
+          selection: $answerSelection,
+          axis: .vertical
+        )
+        .lineLimit(3...8)
+        .textFieldStyle(.roundedBorder)
+        .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
       case .ask(_, _, let options, _):
         if options.isEmpty {
-          TextField("Your answer", text: $card.draft.text, axis: .vertical)
-            .lineLimit(1...8)
-            .textFieldStyle(.roundedBorder)
+          TextField(
+            "Your answer", text: $card.draft.text, selection: $answerSelection, axis: .vertical
+          )
+          .lineLimit(1...8)
+          .textFieldStyle(.roundedBorder)
+          .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
         } else if card.otherSelected {
-          TextField("Your other answer", text: $card.draft.other, axis: .vertical)
-            .lineLimit(1...8)
-            .textFieldStyle(.roundedBorder)
+          TextField(
+            "Your other answer", text: $card.draft.other, selection: $otherSelection,
+            axis: .vertical
+          )
+          .lineLimit(1...8)
+          .textFieldStyle(.roundedBorder)
+          .shiftReturnInsertsLineBreak($card.draft.other, selection: $otherSelection)
         }
       }
-      TextField("Your thinking (optional)", text: $card.draft.thinking, axis: .vertical)
-        .lineLimit(1...6)
-        .textFieldStyle(.roundedBorder)
+      TextField(
+        "Your thinking (optional)", text: $card.draft.thinking, selection: $thinkingSelection,
+        axis: .vertical
+      )
+      .lineLimit(1...6)
+      .textFieldStyle(.roundedBorder)
+      .shiftReturnInsertsLineBreak($card.draft.thinking, selection: $thinkingSelection)
     }
   }
 
