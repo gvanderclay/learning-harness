@@ -10,6 +10,42 @@ non-adopted ideas and the Pi→Hermes tooling change are in `decisions.md` §13
 ("Teaching-to-check flow", "Agent tooling"). The sections below are the
 investigation that led there.
 
+## Next session (as of 2026-11-06 evening)
+
+Done and committed: the flow change, the Shift-Return newline fix in both input
+fields and the Debug-only accessibility scroll buttons (`4304474`); the key-idea
+callouts, a typographic "Key idea" that deviates from upstream by the owner's
+choice (spec §11), landed in `6f37052`; the owner's Caps Lock and carriage-return
+Shift-Return follow-up is `08e9447`. `just check` passed.
+
+Open, in the owner's priority order:
+
+1. **Why the tutor announced a check and then posted none** (the original "Ok"
+   pause). The UI no longer hides it; the cause is not established. Read the saved
+   session in the course repo and compare our teacher prompt and turn-ending code
+   with upstream `713377f` before proposing anything. Prompt changes follow the
+   spec §2 copy rule and need owner approval.
+2. **Pass 2: read-only learner-allowed reference folders**, approved and unbuilt
+   (`docs/learning-ui-repair-plan.md`).
+
+Small items: Shift-Return in the start screen's goal field probably has the same
+old bug (fix it with `LineBreak` like the other two fields); optional grouping of
+the reading field and check, or focusing the reading field when a check arrives
+(own deviation, needs owner choice); a dark-mode and narrow-window look at the
+check area in the running app; a Key idea sample in the faux "Renderer checks"
+preview.
+
+Tooling learned this session:
+- Drive the faux app with cua-driver accessibility calls, not coordinates. Notes are
+  in `.pi/skills/agent-desktop/app-notes.md`.
+- Synthetic Shift-Return is unreliable through cua-driver and in offscreen windows.
+  Confirm newline behaviour with an owner keypress.
+- Offscreen WKWebView snapshots from a temporary test give real light/dark renderer
+  captures. Delete the test afterwards.
+
+Commit only your own files. If the owner has changes staged, commit through a
+temporary index so theirs stay untouched.
+
 ## Start here
 
 The owner accepted the completed-answer redesign, then found the teaching/check
