@@ -124,6 +124,10 @@ html {
 .conversation > section:last-child {
   margin-bottom: 0;
 }
+/* Learner text as typed, as upstream's user-message row (whitespace-pre-wrap, no markdown). */
+.lesson-plain {
+  white-space: pre-wrap;
+}
 .lesson-label {
   font-size: 0.875rem;
   color: var(--review-secondary);

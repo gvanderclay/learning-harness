@@ -24,6 +24,9 @@ public struct LessonBlock: Codable, Equatable, Sendable {
     /// Tool output shown verbatim as plain text (never markdown), capped at a fixed height with
     /// a per-step Show all when cut off.
     case output
+    /// Learner-authored text shown as typed: line breaks kept, no markdown or math, as
+    /// LearnHarness renders the learner's messages.
+    case plain
   }
 
   /// Display state derived only from an authoritative saved result, never a draft.

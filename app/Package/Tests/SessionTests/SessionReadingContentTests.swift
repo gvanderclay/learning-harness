@@ -20,7 +20,7 @@ struct SessionReadingContentTests {
     #expect(reading.sections.map(\.id) == [
       "saved:progress", "saved:reply", "saved:tool", "saved:assessment", "progress",
     ])
-    #expect(reading.sections[0].blocks == [.init(.label, "You"), .init(.markdown, "Hello")])
+    #expect(reading.sections[0].blocks == [.init(.label, "You"), .init(.plain, "Hello")])
     #expect(reading.sections[1].blocks.last == .init(.label, "Incomplete reply"))
     #expect(reading.sections[2].blocks == [.init(.label, "Interrupted tool")])
     #expect(reading.sections[3].blocks == [

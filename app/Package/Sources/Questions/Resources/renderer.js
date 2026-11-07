@@ -170,7 +170,7 @@ const anchorGeometry = () => {
   const origin = content.getBoundingClientRect().top;
   return [
     ...content.querySelectorAll(
-      "section, .lesson-label, .lesson-heading, .lesson-subheading, p, li, pre, table, blockquote, .lesson-callout, h1, h2, h3, h4, h5, h6, summary, .output-toggle"
+      "section, .lesson-label, .lesson-heading, .lesson-subheading, .lesson-plain, p, li, pre, table, blockquote, .lesson-callout, h1, h2, h3, h4, h5, h6, summary, .output-toggle"
     ),
   ].flatMap((node) => {
     const rect = node.getBoundingClientRect();

@@ -31,8 +31,10 @@ struct SessionReadingContent {
       reads = nil
       switch entry.content {
       case .text(let author, let markdown, let failed):
-        var blocks = [LessonBlock(.label, author == .learner ? "You" : "Tutor"),
-                      .init(.markdown, markdown)]
+        // The learner's own words render as typed (LearnHarness `components/chat.tsx`).
+        var blocks = author == .learner
+          ? [LessonBlock(.label, "You"), .init(.plain, markdown)]
+          : [LessonBlock(.label, "Tutor"), .init(.markdown, markdown)]
         if failed { blocks.append(.init(.label, "Incomplete reply")) }
         sections.append(.init(id: entry.id, blocks: blocks))
       case .question(let card):

@@ -36,8 +36,14 @@ investigation that led there.
    (`LineBreak.swift`); each was checked the same way in the faux app ("Your
    answer" on a recall card via a temporary `mechanics: "recall"` faux server,
    since deleted; the ask-without-options "Your answer" shares that code but was
-   not reached). Still open: the learner's message renders "line one line two"
-   on one line (markdown soft break). VoiceOver checks are not wanted: owner
+   not reached). The learner's message rendering "line one line two" on one line
+   is fixed (see "Done 2026-11-08" below). **Open, same bug:** answered-card
+   learner text ("Your thinking", free-text answer, "Other" answer) still goes
+   through markdown in `QuestionCardDocument.swift`, so its newlines collapse too.
+   Upstream renders these plain with `whitespace-pre-wrap` as well
+   (`components/thinking-block.tsx:131`, `components/answered-card.tsx:157,163`).
+   Copying that means using the new `.plain` block, but the cards are not changed
+   yet: the owner kept this session to the message. VoiceOver checks are not wanted: owner
    wants accessibility work mainly where it lets agents drive the app
    (cua-driver).
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
@@ -51,6 +57,20 @@ app only for what needs pixels. Ask the owner before live model calls or
 system appearance changes. Don't take focus, pointer or keyboard input from
 the owner's desktop. Steps that need the real Open panel (Add Folder…) or a
 menu go to the owner.
+
+**Done 2026-11-08 (Orca/Pi session):**
+- Learner messages render as typed. Copied from LearnHarness `713377f`
+  `components/chat.tsx:1495–1524` (`user-message` row: `whitespace-pre-wrap`,
+  no markdown, no LaTeX, "$ stays $"). This copies upstream, so it adds no
+  §11 row. The new `LessonBlock.Kind.plain` renders with `textContent` and
+  `.lesson-plain { white-space: pre-wrap }`, and is an anchor in
+  `anchorGeometry`. Tutor prose is unchanged. Visible change: markdown or math
+  the learner types (`**x**`, `$x$`) now shows literally. A single-line message
+  looks the same as before. Not copied: upstream's `PathText` file-path chips
+  (this app has no chips anywhere).
+- Verified offscreen only (no running app): `OffscreenReadingTests.learnerMessageKeepsLineBreaksAndIsNotMarkdown`
+  failed before the fix ("line one line two", bold rendered) and passes after.
+  `just check` passed.
 
 **Done 2026-11-07 evening (Hermes session, owner: "do what you recommend"):**
 - Reads presentation (spec §11 row "Learner-file reads in the conversation"):

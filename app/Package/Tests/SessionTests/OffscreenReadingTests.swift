@@ -165,6 +165,41 @@ struct OffscreenReadingTests {
             "Reader was moved after navigating: \(later)")
   }
 
+  /// Upstream renders learner text plain with pre-wrap (LearnHarness `components/chat.tsx`,
+  /// the `user-message` row): a Shift-Return newline stays a line break, and markdown or
+  /// math syntax the learner typed stays as typed.
+  @Test(.timeLimit(.minutes(1)))
+  func learnerMessageKeepsLineBreaksAndIsNotMarkdown() async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    try await fixture.open(history: [
+      .text(id: "mine", author: .learner,
+            text: "line one\nline two\n\n**not bold** costs $5 and $6", failed: false),
+      .text(id: "reply", author: .tutor, text: "soft\nbreak", failed: false),
+    ])
+    try await fixture.wait("Reader must exist") {
+      !fixture.descendants(of: WKWebView.self).isEmpty
+    }
+    let web = try #require(fixture.descendants(of: WKWebView.self).first)
+    var sections: [String] = []
+    let deadline = ContinuousClock.now + .seconds(8)
+    while sections.count < 2, ContinuousClock.now < deadline {
+      sections = try await web.evaluateJavaScript(
+        "[...document.querySelectorAll('section')].map((s) => s.innerText)"
+      ) as? [String] ?? []
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(sections.count == 2)
+    #expect(sections[0] == "You\nline one\nline two\n\n**not bold** costs $5 and $6")
+    let marked = try await web.evaluateJavaScript(
+      "document.querySelector('section').querySelectorAll('strong, .katex, p').length"
+    ) as? Int
+    #expect(marked == 0)
+    // Tutor prose is unchanged: still markdown, where a single newline is a soft break.
+    #expect(sections[1] == "Tutor\n\nsoft break")
+    #expect(fixture.window.isVisible == false)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func productionReaderLaysOutWithoutAVisibleWindow() async throws {
     let fixture = OffscreenReadingHost()
