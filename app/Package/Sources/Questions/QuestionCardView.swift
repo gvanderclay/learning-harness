@@ -42,7 +42,7 @@ public struct QuestionCardView: View {
       // Upstream: while the check waits closed, Return opens it; Shift-Return is a new line.
       // Once open, Return keeps the field's ordinary behavior.
       .onKeyPress(.return, phases: [.down, .repeat]) { press in
-        if press.modifiers == .shift {
+        if !CheckInvitation.returnOpensCheck(press.modifiers) {
           LineBreak.insert(into: &card.draft.thinkingWhileReading, selection: &readingSelection)
           return .handled
         }

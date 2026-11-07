@@ -21,5 +21,7 @@ struct CheckInvitationTests {
     #expect(CheckInvitation.returnOpensCheck(.command))
     #expect(CheckInvitation.returnOpensCheck([.shift, .command]), "upstream's universal chord")
     #expect(CheckInvitation.returnOpensCheck([.shift, .control]))
+    #expect(!CheckInvitation.returnOpensCheck([.shift, .capsLock]), "Caps Lock is not a chord")
+    #expect(!CheckInvitation.returnOpensCheck([.shift, .option]))
   }
 }

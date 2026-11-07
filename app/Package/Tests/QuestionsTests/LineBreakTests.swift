@@ -33,4 +33,27 @@ struct LineBreakTests {
     #expect(text == "end\n")
     #expect(selection?.indices == .selection(text.endIndex..<text.endIndex))
   }
+
+  /// "\r" before the caret merges with the inserted newline into one CRLF character; the
+  /// caret must still land after it rather than past the end of the text.
+  @Test(arguments: ["\r", "a\r"])
+  func aCarriageReturnBeforeTheCaretDoesNotTrap(text start: String) {
+    var text = start
+    var selection: TextSelection?
+    LineBreak.insert(into: &text, selection: &selection)
+    #expect(text == start + "\n")
+    #expect(selection?.indices == .selection(text.endIndex..<text.endIndex))
+  }
+
+  @Test func aCarriageReturnBeforeAMidTextCaretKeepsTheSuffix() {
+    var text = "a\rbc"
+    var selection: TextSelection? = TextSelection(insertionPoint: text.index(
+      text.startIndex,
+      offsetBy: 2
+    ))
+    LineBreak.insert(into: &text, selection: &selection)
+    #expect(text == "a\r\nbc")
+    let caret = text.index(text.endIndex, offsetBy: -2)
+    #expect(selection?.indices == .selection(caret..<caret))
+  }
 }

@@ -12,8 +12,10 @@ public enum LineBreak {
        current.lowerBound >= text.startIndex, current.upperBound <= text.endIndex {
       range = current
     }
-    let offset = text.distance(from: text.startIndex, to: range.lowerBound)
+    // Count from the end: a preceding "\r" can merge with the newline into one CRLF
+    // character, but text after a newline never merges with it, so the suffix is stable.
+    let suffix = text.distance(from: range.upperBound, to: text.endIndex)
     text.replaceSubrange(range, with: "\n")
-    selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: offset + 1))
+    selection = TextSelection(insertionPoint: text.index(text.endIndex, offsetBy: -suffix))
   }
 }
