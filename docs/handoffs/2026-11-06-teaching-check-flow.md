@@ -10,24 +10,58 @@ non-adopted ideas and the Pi→Hermes tooling change are in `decisions.md` §13
 ("Teaching-to-check flow", "Agent tooling"). The sections below are the
 investigation that led there.
 
-## Next session (as of 2026-11-07, end of day)
+## Next session (as of 2026-11-07, afternoon)
 
-**Start here.** Pass 2 is complete through the items below, all committed and
-gated (`just check` passed). Open, in suggested order, none yet approved:
-1. **Dark mode** look at the grouped "Show what the tutor read" disclosure and at
-   Settings (only unchecked item from item 4 below). Needs the owner's OK to
-   flip system appearance, or the owner on screen. Light mode was checked.
-2. **Owner judgement on the expanded reads:** step labels are a faint grey, and
-   expanding inlines the whole saved output (the grep was 35,080 chars), which
-   makes the page very long. Possible directions: cap each step with a
-   "show all" or show only matched lines; not designed or agreed.
-3. **Shift-Return in the start screen's goal field** probably still has the old
-   newline bug; fix with `LineBreak` like the other two fields.
-4. **Prober asks before reading:** in the live re-run it asked which checklist
-   topic to prioritise before it had read the checklist. Matches upstream's
-   doctrine order; watch, don't patch (copy rule).
-5. Continue a live session past `probe_done` into the teacher to see file
-   tools after the handoff (spends tokens; needs owner go-ahead).
+**Start here.** The 2026-11-07 morning list was worked (results below). Open, none
+yet approved:
+1. **Expanded reads, owner direction pending.** Upstream does not cap with a
+   toggle: `components/artifacts/tool-call-card.tsx` gives each tool call its own
+   disclosure whose output sits in a fixed-height scrolling box
+   (`max-h-64 overflow-auto`, `whitespace-pre-wrap break-all`). Copy-rule
+   candidate: keep our grouped disclosure, put each step's output in its own
+   ~256 pt scrolling box. Owner asked whether a "Show all" would be per message
+   or whole chat; answer given: per step. Not decided.
+2. **Faint labels (owner decision).** `.lesson-label { color: GrayText }`
+   (`lesson.css:129`) measures 1.82:1 on white and 2.27:1 on dark (WCAG text
+   minimum 4.5:1); it covers You/Tutor and the source-read summary and step
+   labels. `GrayText` is the disabled-text colour; `--review-secondary` already
+   exists for secondary text. Not changed.
+3. **Stalled stream has no idle timeout.** Live run below: the provider
+   connection stayed open with zero bytes in for ~10 min mid-`probe_done` while
+   the app showed "Tutor is working…". Abort saved it as `stopReason: aborted`,
+   "OpenAI Responses stream ended before a terminal response event", with a
+   partial `probe_done` call; Continue recovered. Check upstream's behaviour
+   before proposing an idle timeout.
+4. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
+   cadence variant, below.
+
+**Done 2026-11-07 afternoon (Hermes session):**
+- Shift-Return in the start screen's goal field: `d786021` (`LineBreak`, plain
+  Return still submits via `onSubmit`). `just check` passed. Newline behaviour
+  not confirmed by a real keypress (synthetic Shift-Return is unreliable).
+- Dark mode, without changing system appearance: `-AppleInterfaceStyle Dark` as
+  a launch argument has no effect on macOS 27. Used a temporary offscreen test
+  (deleted) with `window.appearance = .darkAqua` and the real pass2 find/grep/read
+  outputs; the renderer reported `prefers-color-scheme: dark`. Collapsed and
+  expanded reads and Settings (available, missing, protected) render correctly
+  in dark; long output lines scroll horizontally inside `pre`. Captures:
+  `.scratch/tmp/dark-check/{reads,settings}-{dark,light}*.png`. Only finding is
+  the label contrast above.
+- Live run past `probe_done` (owner-approved, `gpt-6-luna`, copy of pass3 state
+  in `.scratch/tmp/pass5-teacher/`; pass3 left intact). Six probes answered
+  (one "I don't know" on stampede), stall and recovery as in open item 3, one
+  more probe, then `probe_done` → handoff → `plan_init` → route approved. The
+  teacher planned from the prober's earlier `read` already in the conversation
+  (no new tool call). Asked whether the repo has a separate caching note, it ran
+  `find *cach*` (no match), `find **/*.md`, `grep cach(e|ing)` and answered
+  correctly (README.md:1505 and :1655; Redis guide; `System Design/Microservices.md`
+  — verified). One grouped "looked through your files in 3 steps" row showed.
+- **Cadence variant (record, entry 30):** after resolving the prediction, the
+  teacher wrote "**Check your understanding:** …?" as prose and ended
+  (`stopReason: stop`, 188 output tokens) instead of calling `quiz`, so the
+  learner got the composer, not the check surface. Related to the watched
+  "announced a check, posted none" lapse; second occurrence of a prose-ending
+  where a check was due. Not patched.
 
 To repeat an on-screen check: `just app-build`, then launch your own instance
 against scratch state (`.pi/skills/agent-desktop/app-notes.md` "Live run";

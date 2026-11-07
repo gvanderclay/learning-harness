@@ -80,3 +80,13 @@ works on the window even on a hidden AeroSpace workspace. Calling it as
 - **Saved tool results** for a scratch run are in
   `<labs>/.learning-harness/sessions/*.json`; read them to confirm what the
   tutor actually received instead of trusting its prose.
+- **Dark appearance without touching the system** (macOS 27.0.1, 2026-11-07):
+  launching with `-AppleInterfaceStyle Dark` leaves the window light. Use a
+  temporary offscreen test that sets `window.appearance = .darkAqua` on
+  `OffscreenReadingHost` (renderer then matches `prefers-color-scheme: dark`;
+  capture with `WKWebView.takeSnapshot`) or on an `NSHostingView` for SwiftUI
+  panes (`cacheDisplay`). Delete the test afterwards.
+- **Hung turn** (cua-driver 0.21.0, 2026-11-07): "Tutor is working…" with no
+  saved progress can be a provider stream open with zero bytes in (check with
+  `nettop -p <backend pid>`). The Abort button, then "Continue stopped reply",
+  recovered it.
