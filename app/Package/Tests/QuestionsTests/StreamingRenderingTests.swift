@@ -512,7 +512,10 @@ struct StreamingRenderingTests {
         verdictIcon: verdict.querySelector('svg')?.getAttribute('aria-hidden'),
         thinking: root.querySelector('.lesson-thinking .thinking-label').textContent,
         nestedDisclosure: root.querySelector('details')?.dataset.nativeExpanded,
-        noControls: !document.querySelector('#content input, #content button, #content select, #content [role], #content a'),
+        // Disclosures are the page's only control (decisions §1: answer controls stay native).
+        noControls: !document.querySelector('#content input, #content button, #content select, #content [role]:not(summary), #content a'),
+        summaryButton: root.querySelector('summary')?.getAttribute('role') === 'button' &&
+          root.querySelector('summary')?.getAttribute('aria-expanded') === 'false',
       };
       window.renderConversation(review('Confidence 90%'), 'g', 2);
       result.preserved = document.querySelector('.lesson-review') === root &&
@@ -533,7 +536,7 @@ struct StreamingRenderingTests {
     #expect(values["verdictIcon"] as? String == "true")
     #expect(values["thinking"] as? String == "Your thinking")
     #expect(values["nestedDisclosure"] as? String == "false")
-    for flag in ["marksHidden", "literal", "noControls", "preserved"] {
+    for flag in ["marksHidden", "literal", "noControls", "summaryButton", "preserved"] {
       #expect(values[flag] as? Bool == true, "\(flag)")
     }
   }

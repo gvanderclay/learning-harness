@@ -80,7 +80,7 @@ public struct AllowedFoldersView: View {
           }
         }
       } icon: {
-        Image(systemName: folder.status == .available ? "folder" : "folder.badge.questionmark")
+        Image(systemName: Self.icon(folder.status))
       }
       Spacer()
       Button("Remove", systemImage: "minus.circle") {
@@ -90,6 +90,16 @@ public struct AllowedFoldersView: View {
       .buttonStyle(.borderless)
       .help("Remove this folder")
       .accessibilityLabel("Remove \(folder.path)")
+    }
+  }
+
+  /// A protected folder is closed by design, not missing, so it gets a lock rather than a question.
+  /// SF Symbols has no folder-with-lock symbol; an unknown name renders blank.
+  static func icon(_ status: AllowedFolders.Folder.Status) -> String {
+    switch status {
+    case .available: "folder"
+    case .unavailable: "folder.badge.questionmark"
+    case .protected: "lock"
     }
   }
 

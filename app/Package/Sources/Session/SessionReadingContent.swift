@@ -15,8 +15,20 @@ struct SessionReadingContent {
   ) {
     var sections: [LessonSection] = []
     var pending: QuestionCard?
+    /// Reads with no tutor prose between them, gathered into the section that ends `sections`.
+    var reads: (first: String, sources: [SourceRead])?
     let latestMap = entries.last { if case .plan = $0.content { true } else { false } }?.id
     for entry in entries {
+      if case .sourceRead(let source) = entry.content {
+        let group = reads.map { (first: $0.first, sources: $0.sources + [source]) }
+          ?? (first: entry.id, sources: [source])
+        if reads != nil { sections.removeLast() }
+        reads = group
+        sections.append(Self.sourceSection(
+          id: group.first, group.sources, expanded: expandedDisclosures.contains(group.first)))
+        continue
+      }
+      reads = nil
       switch entry.content {
       case .text(let author, let markdown, let failed):
         var blocks = [LessonBlock(.label, author == .learner ? "You" : "Tutor"),
@@ -43,11 +55,10 @@ struct SessionReadingContent {
       case .labMaterial(let material):
         sections.append(Self.materialSection(
           id: entry.id, material, expanded: expandedDisclosures.contains(entry.id)))
-      case .sourceRead(let source):
-        sections.append(Self.sourceSection(
-          id: entry.id, source, expanded: expandedDisclosures.contains(entry.id)))
       case .interruptedTool(let text):
         sections.append(.init(id: entry.id, blocks: [.init(.label, text)]))
+      case .sourceRead:
+        break
       }
     }
     // Streamed prose becomes this message's saved section without changing its identity or
@@ -105,22 +116,24 @@ struct SessionReadingContent {
     ], expanded: expanded)
   }
 
-  /// What the tutor read from the learner's allowed folders, exactly as it received it, behind
-  /// a disclosure. Verbatim text, so file contents are never rendered as markdown.
-  private static func sourceSection(
-    id: String, _ source: SourceRead, expanded: Bool
+  /// One tutor reply's reads from the learner's allowed folders: one line, then each step
+  /// exactly as the tutor received it behind one disclosure. Verbatim text, so file contents
+  /// are never rendered as markdown.
+  static func sourceSection(
+    id: String, _ sources: [SourceRead], expanded: Bool
   ) -> LessonSection {
-    let label = switch source.tool {
-    case .read: "The tutor read \(source.target)"
-    case .list: "The tutor listed \(source.target)"
-    case .find: "The tutor looked for files: \(source.target)"
-    case .search: "The tutor searched your files for \(source.target)"
-    }
+    let steps = sources.map(SourceStep.init)
+    let summary = steps.count == 1
+      ? "The tutor \(steps[0].phrase)"
+      : "The tutor looked through your files in \(steps.count) steps"
+    let children = steps.count == 1
+      ? [LessonBlock(.markdown, verbatim(sources[0].text))]
+      : zip(steps, sources).flatMap { step, source in
+        [LessonBlock(.label, step.title), .init(.markdown, verbatim(source.text))]
+      }
     return LessonSection(id: id, blocks: [
-      .init(.label, label),
-      .init(.disclosure, "Show what the tutor read", children: [
-        .init(.markdown, Self.verbatim(source.text))
-      ]),
+      .init(.label, summary),
+      .init(.disclosure, "Show what the tutor read", children: children),
     ], expanded: expanded)
   }
 
@@ -140,5 +153,61 @@ struct SessionReadingContent {
     guard let entry = entries.first(where: { "saved:" + $0.id == id }),
           case .question(let card) = entry.content, card.result != nil else { return }
     card.explanationExpanded = expanded
+  }
+}
+
+/// A readable label for one learner-file step, from the saved target alone. `find` and `grep`
+/// save `"<pattern> in <path>"` (or the bare pattern); the path is split back out only when
+/// what follows the last " in " looks like a path, otherwise the target is shown whole.
+struct SourceStep {
+  /// Lower-case verb phrase, e.g. "searched SDE-Roadmap for “cach”".
+  let phrase: String
+  var title: String { phrase.prefix(1).uppercased() + phrase.dropFirst() }
+
+  init(_ source: SourceRead) {
+    switch source.tool {
+    case .read:
+      phrase = "read \(Self.file(source.target))"
+    case .list:
+      phrase = source.target == "Allowed folders"
+        ? "listed your allowed folders" : "listed \(Self.folder(source.target))"
+    case .find:
+      let (pattern, place) = Self.split(source.target)
+      phrase = ["*", "**", "**/*"].contains(pattern)
+        ? "listed the files in \(place)"
+        : "looked for files matching “\(pattern)” in \(place)"
+    case .search:
+      let (pattern, place) = Self.split(source.target)
+      phrase = "searched \(place) for “\(pattern)”"
+    }
+  }
+
+  private static func split(_ target: String) -> (pattern: String, place: String) {
+    if let range = target.range(of: " in ", options: .backwards) {
+      let path = String(target[range.upperBound...])
+      if ["/", "~", "."].contains(where: path.hasPrefix) {
+        return (String(target[..<range.lowerBound]), folder(path))
+      }
+    }
+    return (target, "your allowed folders")
+  }
+
+  private static func components(_ path: String) -> [String] {
+    path.split(separator: "/").map(String.init).filter { $0 != "." }
+  }
+
+  /// The last folder name; the home folder by name.
+  private static func folder(_ path: String) -> String {
+    let parts = components(path)
+    guard let last = parts.last, last != "~" else { return "your home folder" }
+    return last
+  }
+
+  /// The file name with its folder, enough to tell two README.md files apart.
+  private static func file(_ path: String) -> String {
+    let parts = components(path)
+    guard let name = parts.last else { return path }
+    guard parts.count > 1, let parent = parts.dropLast().last, parent != "~" else { return name }
+    return "\(name) in \(parent)"
   }
 }

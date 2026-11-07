@@ -51,4 +51,60 @@ struct SessionReadingContentTests {
     #expect(pending.explanationExpanded == false)
     #expect(SessionReadingContent(entries: entries, progress: "").sections[0].expanded)
   }
+
+  @Test func adjacentReadsShareOneLineAndDisclosure() {
+    let roadmap = "~/workspace/SDE-Roadmap"
+    let entries: [SessionModel.Entry] = [
+      .init(id: "find", content: .sourceRead(.init(
+        tool: .find, target: "* in \(roadmap)", text: "README.md"
+      ))),
+      .init(id: "grep", content: .sourceRead(.init(
+        tool: .search, target: "cach in \(roadmap)", text: "README.md:12: caching"
+      ))),
+      .init(id: "read", content: .sourceRead(.init(
+        tool: .read, target: "\(roadmap)/README.md", text: "# Roadmap"
+      ))),
+      .init(id: "reply", content: .text(author: .tutor, markdown: "Found it.", failed: false)),
+      .init(id: "list", content: .sourceRead(.init(
+        tool: .list, target: "Allowed folders", text: "SDE-Roadmap/"
+      ))),
+    ]
+    let reading = SessionReadingContent(
+      entries: entries, progress: "", expandedDisclosures: ["find"]
+    )
+    #expect(reading.sections.map(\.id) == ["saved:find", "saved:reply", "saved:list"])
+    #expect(reading.sections[0].expanded)
+    #expect(reading.sections[0].blocks == [
+      .init(.label, "The tutor looked through your files in 3 steps"),
+      .init(.disclosure, "Show what the tutor read", children: [
+        .init(.label, "Listed the files in SDE-Roadmap"),
+        .init(.markdown, "```text\nREADME.md\n```"),
+        .init(.label, "Searched SDE-Roadmap for “cach”"),
+        .init(.markdown, "```text\nREADME.md:12: caching\n```"),
+        .init(.label, "Read README.md in SDE-Roadmap"),
+        .init(.markdown, "```text\n# Roadmap\n```"),
+      ]),
+    ])
+    #expect(reading.sections[2].expanded == false)
+    #expect(reading.sections[2].blocks == [
+      .init(.label, "The tutor listed your allowed folders"),
+      .init(.disclosure, "Show what the tutor read", children: [
+        .init(.markdown, "```text\nSDE-Roadmap/\n```")
+      ]),
+    ])
+  }
+
+  @Test(arguments: [
+    (SourceRead.Tool.find, "*.md in ~/notes", "looked for files matching “*.md” in notes"),
+    (.find, "*.md", "looked for files matching “*.md” in your allowed folders"),
+    (.search, "join in clauses", "searched your allowed folders for “join in clauses”"),
+    (.search, "a in b in /tmp/x", "searched x for “a in b”"),
+    (.list, "~", "listed your home folder"),
+    (.read, "~/README.md", "read README.md"),
+  ])
+  func stepLabelsSplitOnlyAPathLikeLocation(
+    tool: SourceRead.Tool, target: String, phrase: String
+  ) {
+    #expect(SourceStep(.init(tool: tool, target: target, text: "")).phrase == phrase)
+  }
 }

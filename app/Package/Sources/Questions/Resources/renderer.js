@@ -384,9 +384,14 @@ const place = (host, after, nodes) => {
 const disclosureShell = (block, context) => {
   const details = document.createElement("details");
   const summary = textElement("summary", null, block.text);
+  // WebKit exposes a bare summary as a disclosure triangle whose accessibility press does
+  // nothing; as a button, press is a click, which toggles the details for VoiceOver too.
+  summary.setAttribute("role", "button");
+  summary.setAttribute("aria-expanded", "false");
   details.append(summary);
   const { section } = context;
   details.addEventListener("toggle", () => {
+    summary.setAttribute("aria-expanded", String(details.open));
     // Programmatic restoration is not a new user choice.
     if (
       !(details.isConnected && conversation) ||

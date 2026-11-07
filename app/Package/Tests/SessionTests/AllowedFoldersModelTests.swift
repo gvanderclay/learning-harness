@@ -1,3 +1,4 @@
+import AppKit
 import Connection
 import Foundation
 import Testing
@@ -91,5 +92,15 @@ struct AllowedFoldersModelTests {
     await model.reset()
     #expect(await backend.saves == [[]])
     #expect(model.folders == AllowedFolders(folders: []))
+  }
+
+  /// An unknown SF Symbol name compiles and renders blank, so check each one exists.
+  @Test(arguments: [
+    AllowedFolders.Folder.Status.available, .unavailable, .protected,
+  ])
+  @MainActor
+  func everyFolderStatusHasARealIcon(status: AllowedFolders.Folder.Status) {
+    let name = AllowedFoldersView.icon(status)
+    #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "\(name)")
   }
 }
