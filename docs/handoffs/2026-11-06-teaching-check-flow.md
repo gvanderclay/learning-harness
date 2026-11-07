@@ -27,8 +27,10 @@ investigation that led there.
    body; Pi's "idleness uses timeoutMs" note is for its WebSocket transport.
    The saved error text is Pi's end-of-stream check after Abort, not a timeout.
    An idle watchdog would be a §11 deviation; not built, by owner decision.
-2. **Owner checks:** press Shift-Return in the start screen's goal field
-   (`d786021`); look at expanded reads with VoiceOver if wanted.
+2. **Owner check (when at the Mac):** press Shift-Return in the start screen's
+   goal field (`d786021`). VoiceOver checks are not wanted: owner (2026-11-07)
+   wants accessibility work mainly where it lets agents drive the app
+   (cua-driver), not VoiceOver/a11y audits for now.
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
    cadence variant, below.
 

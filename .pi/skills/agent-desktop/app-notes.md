@@ -4,6 +4,10 @@ Observed with agent-desktop 1.2.0 on 2026-11-05. Each note describes the UI
 at that time. When you see different behaviour, update the note with what
 you observed, the agent-desktop version and the date, or delete it.
 
+Scope (owner, 2026-11-07): accessibility work here is for letting agents drive
+the app (labels, pressable controls, readable state), not VoiceOver or a11y
+audits. Don't ask the owner to test with VoiceOver.
+
 - **Development controls popover**: its controls report offscreen, and a
   background click is refused with no override. Ask the owner to open a
   prepared state with `just app-preview` instead of creating sessions from
