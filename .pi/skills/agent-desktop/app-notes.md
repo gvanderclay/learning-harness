@@ -67,9 +67,16 @@ works on the window even on a hidden AeroSpace workspace. Calling it as
 - **Answer fields**: Return in a pending question's "Your answer" field does not
   submit; click Submit answer. The composer ("Approve the route…") does submit
   on Return.
-- **Disclosures** ("Show what the tutor read", Why, earlier maps): the WebKit
-  disclosure exposes no press action; clicks report `suspected_noop`. Ask the
-  owner to expand one when its contents matter.
+- **Disclosures** ("Show what the tutor read", Why, earlier maps): since the
+  renderer gives each summary `role="button"` and `aria-expanded` (2026-11-07),
+  a background `click` by element index opens and closes them. Before that,
+  WebKit exposed an `AXDisclosureTriangle` whose press did nothing.
+- **Open panel (Add Folder…)**: works only while the window is on the current
+  workspace (owner made it visible), with `delivery_mode: "foreground"`;
+  background input is refused. That briefly takes the owner's keyboard, so ask
+  first. Return confirmed the panel's default folder (`~/Documents`); the
+  ⌘⇧G path typed in the same run did not land, so check the result and remove
+  an unintended folder.
 - **Saved tool results** for a scratch run are in
   `<labs>/.learning-harness/sessions/*.json`; read them to confirm what the
   tutor actually received instead of trusting its prose.

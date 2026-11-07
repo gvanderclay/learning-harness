@@ -10,14 +10,38 @@ non-adopted ideas and the Pi→Hermes tooling change are in `decisions.md` §13
 ("Teaching-to-check flow", "Agent tooling"). The sections below are the
 investigation that led there.
 
-## Next session (as of 2026-11-07)
+## Next session (as of 2026-11-07, end of day)
+
+**Start here.** Pass 2 is complete through the items below, all committed and
+gated (`just check` passed). Open, in suggested order, none yet approved:
+1. **Dark mode** look at the grouped "Show what the tutor read" disclosure and at
+   Settings (only unchecked item from item 4 below). Needs the owner's OK to
+   flip system appearance, or the owner on screen. Light mode was checked.
+2. **Owner judgement on the expanded reads:** step labels are a faint grey, and
+   expanding inlines the whole saved output (the grep was 35,080 chars), which
+   makes the page very long. Possible directions: cap each step with a
+   "show all" or show only matched lines; not designed or agreed.
+3. **Shift-Return in the start screen's goal field** probably still has the old
+   newline bug; fix with `LineBreak` like the other two fields.
+4. **Prober asks before reading:** in the live re-run it asked which checklist
+   topic to prioritise before it had read the checklist. Matches upstream's
+   doctrine order; watch, don't patch (copy rule).
+5. Continue a live session past `probe_done` into the teacher to see file
+   tools after the handoff (spends tokens; needs owner go-ahead).
+
+To repeat an on-screen check: `just app-build`, then launch your own instance
+against scratch state (`.pi/skills/agent-desktop/app-notes.md` "Live run";
+`.scratch/tmp/pass2/labs` has a teacher session with three adjacent reads,
+`.scratch/tmp/pass4-screen/allowed-folders.json` lists available, missing and
+protected folders). Disclosures now open with a background accessibility press;
+the Open panel needs the window visible and foreground input.
 
 Hermes session `local-5c1f759ff149e50b5ac7c50c836825127e16117d51e2927a28a058a6e5b20e0a`
-holds the full detail; search it with `chat_history_lookup` if this file is not enough.
+holds the earlier detail; search it with `chat_history_lookup` if this file is not enough.
 The owner chose to keep handoffs lightweight: this file is the record, no Kanban.
 
-**State:** Pass 2 (read-only allowed folders) is built and committed in `3f30b93`;
-`just check` passed. Item 1 below is closed (watch for recurrence).
+**State before this session's work:** Pass 2 (read-only allowed folders) was built
+and committed in `3f30b93`. Item 1 below is closed (watch for recurrence).
 
 **Live run, 2026-11-07** (owner-approved, `gpt-6-luna`, scratch labs and
 folders file under `.scratch/tmp/pass2/`; course repo and real settings untouched):
@@ -61,10 +85,24 @@ folders file under `.scratch/tmp/pass2/`; course repo and real settings untouche
    caching checklist), then posed a cache-aside invalidation `probe` question.
    One "The tutor read …" row showed. No paste request. Not continued past that
    question.
-3. Group source-read rows to one line per tutor reply with one disclosure and
-   readable step labels; presentation only, no contract or record change.
-4. Owner on-screen check: Add Folder…, an expanded read, dark mode; lock icon
-   for protected folders.
+3. ~~Group source-read rows to one line per tutor reply with one disclosure and
+   readable step labels; presentation only, no contract or record change.~~
+   Done 2026-11-07: adjacent reads form one section keyed by the first read
+   ("The tutor looked through your files in N steps", or the single step's
+   sentence), with a label per step inside (`SessionReadingContent.swift`
+   `SourceStep`; pattern and folder are split back out of the saved target).
+4. Owner on-screen check, 2026-11-07, in an agent-launched instance on
+   `.scratch/tmp/pass2/labs` (no inference):
+   - Grouped row and expanded disclosure checked by screenshot (light).
+   - Settings: the first lock icon (`lock.folder`) rendered blank, since no such
+     SF Symbol exists. Now `lock`, with a test that every status icon exists.
+   - Add Folder…: the real Open panel added and saved a folder (foreground
+     input while the owner had the window visible).
+   - Disclosures were not pressable through accessibility (VoiceOver uses the
+     same press action, so probably affected too; not tested with VoiceOver);
+     summaries are now `role="button"` with `aria-expanded`, and a background
+     press opens them.
+   - **Not checked:** dark mode.
 
 ## Earlier next-session notes (2026-11-06 evening)
 
