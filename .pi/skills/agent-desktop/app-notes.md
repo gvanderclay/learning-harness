@@ -46,9 +46,18 @@ works on the window even on a hidden AeroSpace workspace. Calling it as
   move the page like a reader, so follow-at-bottom resumes only at the bottom.
   Wheel events, Page Down and focusing a lower field do not scroll a parked
   window, and SwiftUI's scroll view has no AX scroll area.
-- **Shift-Return**: synthetic Shift-Return inserts no newline even in the
-  composer, where a real keypress does, so newline behavior can't be checked
-  this way. Ask the owner.
+- **Shift-Return** (cua-driver 0.21.0, macOS 27.0.1, 2026-11-07): cua-driver's
+  `press_key` with `delivery_mode: "foreground"` sends Shift as a separate flags
+  event but the Return key-down arrives with no Shift flag, so the app sees a
+  plain Return (this was the old "synthetic Shift-Return is unreliable").
+  Use `swift scripts/keys.swift sr` (or `t:<text>`, `r`) instead: it posts to
+  the HID tap like a physical keyboard (Shift held, Return carries the flag),
+  verified with a key logger and SwiftUI `onKeyPress`. Bring the window to the
+  current AeroSpace workspace and focus the field with a foreground click first;
+  events land in the frontmost app. Read the field's AX value afterwards:
+  `get_window_state`'s value keeps the `\n`, a screenshot shows the caret on
+  line two. Typing the next characters with `keys.swift` too avoids AX-insert
+  side effects. Use the faux app (`just app`) so Return never spends inference.
 - **Cleanup**: select-all (`a` + `cmd`) then `delete` through `press_key` with
   the field's element index clears typed text.
 

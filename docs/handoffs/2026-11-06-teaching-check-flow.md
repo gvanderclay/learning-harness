@@ -27,10 +27,18 @@ investigation that led there.
    body; Pi's "idleness uses timeoutMs" note is for its WebSocket transport.
    The saved error text is Pi's end-of-stream check after Abort, not a timeout.
    An idle watchdog would be a §11 deviation; not built, by owner decision.
-2. **Owner check (when at the Mac):** press Shift-Return in the start screen's
-   goal field (`d786021`). VoiceOver checks are not wanted: owner (2026-11-07)
-   wants accessibility work mainly where it lets agents drive the app
-   (cua-driver), not VoiceOver/a11y audits for now.
+2. **Shift-Return verified by agent (2026-11-07), owner check no longer needed.**
+   With HID-tap key events (`.pi/skills/agent-desktop/scripts/keys.swift`) in the
+   faux app, the goal field kept `"line one\nline two"` and plain Return then
+   submitted it (saved record has the `\n`). Found with the same method: the
+   probe card's "Your thinking (optional)" field still has the old bug —
+   Shift-Return selects the text and the next keystroke replaces it. Same
+   unfixed pattern by inspection: "Your answer", "Your other answer"
+   (`QuestionCardView.swift:146–160`) and "Your goal for this lab"
+   (`LabIntroductionView.swift:31`). Not fixed; owner decision. Also seen: the
+   learner's message renders "line one line two" on one line (markdown soft
+   break). VoiceOver checks are not wanted: owner wants accessibility work
+   mainly where it lets agents drive the app (cua-driver).
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
    cadence variant, below.
 
