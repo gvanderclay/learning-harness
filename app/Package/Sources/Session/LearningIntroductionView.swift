@@ -1,8 +1,10 @@
+import Questions
 import SwiftUI
 
 struct LearningIntroductionView: View {
   @Bindable var model: LabEntryModel
   let send: () -> Void
+  @State private var goalSelection: TextSelection?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -17,11 +19,21 @@ struct LearningIntroductionView: View {
       )
       .foregroundStyle(.secondary)
       .textSelection(.enabled)
-      TextField("Describe what you want to understand", text: $model.openingWords, axis: .vertical)
-        .textFieldStyle(.roundedBorder)
-        .lineLimit(2...6)
-        .disabled(model.hasPendingStart)
-        .onSubmit(send)
+      TextField(
+        "Describe what you want to understand", text: $model.openingWords,
+        selection: $goalSelection, axis: .vertical
+      )
+      .textFieldStyle(.roundedBorder)
+      .lineLimit(2...6)
+      .disabled(model.hasPendingStart)
+      // Shift-Return reaches a vertical field as a plain Return, which would submit; insert
+      // the new line here. Plain Return still submits through onSubmit.
+      .onKeyPress(.return, phases: [.down, .repeat]) { press in
+        guard press.modifiers.contains(.shift) else { return .ignored }
+        LineBreak.insert(into: &model.openingWords, selection: &goalSelection)
+        return .handled
+      }
+      .onSubmit(send)
       if model.openingWords.count > 4000 {
         Text("Keep your opening to 4,000 characters or fewer.").foregroundStyle(.red)
       }
