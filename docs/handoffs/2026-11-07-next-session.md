@@ -101,8 +101,8 @@ before 2026-11-07).
   task, so use `gate-create` only as a record on a task that hasn't started.
   Other messages start with "FYI:" and cover merges, findings, failures and
   milestones, not every wake; plain words, few at a time (the owner reads on a
-  phone). Whether the notification shows this text for pi is untested; check
-  once.
+  phone). A pi chat session's turn-end reached the owner's phone
+  (2026-11-08); whether it showed the message text is unconfirmed.
 - Every commit merged to `main`, however small, gets the other lab's
   confirmation. Label implementer cards: `worker-start … --comment "<task> ·
   <agent> · review: <other>"`. Omit `--repo` for same-project worktrees.
