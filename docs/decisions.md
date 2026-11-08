@@ -455,3 +455,16 @@ scroll area, and a window on a hidden AeroSpace workspace takes no wheel events,
 so Debug builds add four invisible, accessibility-only buttons (Scroll to top/up
 a page/down a page/to bottom) that move the page like a reader. Release builds
 omit them; the follow-at-bottom policy is unchanged.
+
+## 14. Polish pass (owner, 2026-11-07)
+
+The owner paused build steps and measured runs ("not ready to do the whole
+thing") and opened a polish pass: "Anything you can find to make the UI a more
+pleasant experience is fair game right now." Source: an Impeccable critique of
+the native app (`docs/design/critique-2026-11-07.md`). This authorizes the
+critique's owner-choice items (5 check affordance, 7 entry order, 9 path chips
+and italic thinking, 11 display name) and further UI-pleasantness findings,
+within `macos-design-guidance.md`. It does not authorize teaching-method,
+grading, phase or persistence changes, and it does not reopen the decided items
+in the current handoff. Item 5 lifts the §13 deferral of check-area changes;
+any DESIGN.md amendment it needs is recorded there with its reason.
