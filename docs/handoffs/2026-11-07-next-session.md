@@ -21,9 +21,12 @@ before 2026-11-07).
   other-lab reviews (b2071bd; `just check` green). Review catches: Tab order
   from the inline Other field, an 18 px heading off the type scale, global
   margin resets hitting nested code and tool output, two scroll-state edge
-  cases. Wave 2 running: E inviting check (Codex), F Resume-first entry
-  (Claude), G path chips + italic thinking + fragment spacing nits (Codex).
-  Then a second critique of unexercised states. App-menu title stays
+  cases. Wave 2 merged too (9f9478b, `just check` green): E grey check
+  invitation (first copy used the accent; upstream's primary is grey, see
+  `learnharness-notes.md`), F Resume-first entry, G path chips + italic
+  thinking (review caught clipped descenders). Running: a second critique
+  (Codex, `/tmp/lh-specs/critique2-findings.md`) and a fix for a once-flaky
+  `answerAtBottomFollowsReviewAndGrowingTutorReply` (Claude). App-menu title stays
   "LearningHarness" (CFBundleName max 15 chars).
 - `main` is the only branch; there are no extra worktrees. The tree is clean
   after the commit that adds this file. `just check` passed on the last code
