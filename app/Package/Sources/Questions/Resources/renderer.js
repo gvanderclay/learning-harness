@@ -759,16 +759,30 @@ const renderBlocks = (host, after, blocks, context) => {
 // or visibility changes, or after a fallback longer than the fade (a suspended timeline
 // must not leave a section invisible). A stale mark would replay an arrival on text
 // already read once motion returned. lesson.css also gates the animation itself.
+// The fallback counts from when the section is on the page, after the render that
+// placed it returns, and again from the animation's actual start, so a slow render or a late
+// first frame cannot end the mark mid-fade.
 const enterFallback = 400;
-const enteringNodes = new Set();
+const enteringNodes = new Map();
 const settle = (node) => {
   node.classList.remove("entering");
+  clearTimeout(enteringNodes.get(node));
   enteringNodes.delete(node);
 };
 const settleAll = () => {
-  for (const node of [...enteringNodes]) {
+  for (const node of [...enteringNodes.keys()]) {
     settle(node);
   }
+};
+const startFallback = (node) => {
+  if (!enteringNodes.has(node)) {
+    return;
+  }
+  clearTimeout(enteringNodes.get(node));
+  enteringNodes.set(
+    node,
+    setTimeout(() => settle(node), enterFallback)
+  );
 };
 document.addEventListener("visibilitychange", settleAll);
 // Looked up on first use, after the page has loaded, and kept for its change events.
@@ -785,11 +799,15 @@ const enter = (node) => {
     return;
   }
   node.classList.add("entering");
-  enteringNodes.add(node);
+  enteringNodes.set(node, undefined);
+  // A microtask runs only once the synchronous render that placed the node has returned.
+  queueMicrotask(() => startFallback(node));
   const done = () => settle(node);
+  node.addEventListener("animationstart", () => startFallback(node), {
+    once: true,
+  });
   node.addEventListener("animationend", done, { once: true });
   node.addEventListener("animationcancel", done, { once: true });
-  setTimeout(done, enterFallback);
 };
 // Section IDs are data, never interpolated into HTML or selector strings.
 const sectionNodes = new Map();

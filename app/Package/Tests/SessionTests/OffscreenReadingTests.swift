@@ -48,7 +48,7 @@ struct OffscreenReadingTests {
     }
     let web = try #require(fixture.descendants(of: WKWebView.self).first)
     let sectionCount = try await web
-      .evaluateJavaScript("document.querySelectorAll('section').length") as? Int
+      .boundedEvaluateJavaScript("document.querySelectorAll('section').length") as? Int
     #expect(sectionCount == 2)
     // Force pending layout and allow its callbacks before judging the final position.
     fixture.host.layoutSubtreeIfNeeded()
@@ -133,7 +133,8 @@ struct OffscreenReadingTests {
     let deadline = ContinuousClock.now + .seconds(8)
     while reviews == 0, ContinuousClock.now < deadline {
       reviews = try await web
-        .evaluateJavaScript("document.querySelectorAll('.lesson-review').length") as? Int ?? 0
+        .boundedEvaluateJavaScript("document.querySelectorAll('.lesson-review').length") as? Int ??
+        0
       try await Task.sleep(for: .milliseconds(10))
     }
     try #require(reviews == 1)
@@ -182,7 +183,7 @@ struct OffscreenReadingTests {
       fixture.geometries.last.map { abs($0.contentOffset.y - 1000) < 1 } ?? false
     }
     let initial = try #require(fixture.geometries.last)
-    let before = try #require(try await web.evaluateJavaScript(
+    let before = try #require(try await web.boundedEvaluateJavaScript(
       "document.querySelectorAll('section')[1].getBoundingClientRect().top"
     ) as? Double)
     fixture.sink.yield(.saved(revision: 1, item: .text(
@@ -194,7 +195,7 @@ struct OffscreenReadingTests {
       fixture.geometries.last
         .map { $0.contentSize.height > initial.contentSize.height + 100 } ?? false
     }
-    let after = try #require(try await web.evaluateJavaScript(
+    let after = try #require(try await web.boundedEvaluateJavaScript(
       "document.querySelectorAll('section')[1].getBoundingClientRect().top"
     ) as? Double)
     try #require(after > before + 100)
@@ -229,7 +230,7 @@ struct OffscreenReadingTests {
     var ready = false
     let deadline = ContinuousClock.now + .seconds(8)
     while !ready, ContinuousClock.now < deadline {
-      ready = try await web.evaluateJavaScript(
+      ready = try await web.boundedEvaluateJavaScript(
         "document.querySelector('details')?.open && document.querySelector('.output-toggle')?.hidden === false"
       ) as? Bool ?? false
       try await Task.sleep(for: .milliseconds(10))
@@ -238,7 +239,7 @@ struct OffscreenReadingTests {
     let collapsed = try #require(fixture.geometries.last)
     // Hidden WebKit does not reliably run requestAnimationFrame; report the real
     // DOM measurement through the same bridge the production resize observer uses.
-    _ = try await web.evaluateJavaScript("""
+    _ = try await web.boundedEvaluateJavaScript("""
     document.querySelector('.output-toggle').click();
     window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
     null;
@@ -259,7 +260,7 @@ struct OffscreenReadingTests {
     }
     // The pressed control moves far above its old position. Its requested correction
     // exceeds the native top boundary, so the column must clamp to the true inset top.
-    _ = try await web.evaluateJavaScript("""
+    _ = try await web.boundedEvaluateJavaScript("""
     document.querySelector('.output-toggle').click();
     window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
     null;
@@ -334,14 +335,14 @@ struct OffscreenReadingTests {
     var sections: [String] = []
     let deadline = ContinuousClock.now + .seconds(8)
     while sections.count < 2, ContinuousClock.now < deadline {
-      sections = try await web.evaluateJavaScript(
+      sections = try await web.boundedEvaluateJavaScript(
         "[...document.querySelectorAll('section')].map((s) => s.innerText)"
       ) as? [String] ?? []
       try await Task.sleep(for: .milliseconds(10))
     }
     try #require(sections.count == 2)
     #expect(sections[0] == "You\nline one\nline two\n\n**not bold** costs $5 and $6")
-    let marked = try await web.evaluateJavaScript(
+    let marked = try await web.boundedEvaluateJavaScript(
       "document.querySelector('section').querySelectorAll('strong, .katex, p').length"
     ) as? Int
     #expect(marked == 0)
@@ -369,7 +370,7 @@ struct OffscreenReadingTests {
     var texts: [String] = []
     let deadline = ContinuousClock.now + .seconds(8)
     while texts.count < 3, ContinuousClock.now < deadline {
-      texts = try await web.evaluateJavaScript(
+      texts = try await web.boundedEvaluateJavaScript(
         "[...document.querySelectorAll('.lesson-plain')].map((n) => n.innerText)"
       ) as? [String] ?? []
       try await Task.sleep(for: .milliseconds(10))
@@ -379,7 +380,7 @@ struct OffscreenReadingTests {
       "“answer one\nanswer **two**”",
       "after one\nafter two"
     ])
-    let marked = try await web.evaluateJavaScript(
+    let marked = try await web.boundedEvaluateJavaScript(
       "[...document.querySelectorAll('.lesson-plain')].filter((n) => n.querySelector('strong, .katex, p')).length"
     ) as? Int
     #expect(marked == 0)
@@ -416,18 +417,18 @@ struct OffscreenReadingTests {
     var texts: [String] = []
     let deadline = ContinuousClock.now + .seconds(8)
     while texts.count < 2, ContinuousClock.now < deadline {
-      texts = try await web.evaluateJavaScript(
+      texts = try await web.boundedEvaluateJavaScript(
         "[...document.querySelectorAll('.lesson-plain')].map((n) => n.innerText)"
       ) as? [String] ?? []
       try await Task.sleep(for: .milliseconds(10))
     }
     // Curly quotes keep the learner's words (`answered-card.tsx` 149–163).
     #expect(texts == ["“typed one\ntyped **two**”", "“other one\nother $x$”"])
-    let marked = try await web.evaluateJavaScript(
+    let marked = try await web.boundedEvaluateJavaScript(
       "[...document.querySelectorAll('.lesson-plain')].filter((n) => n.querySelector('strong, .katex, p')).length"
     ) as? Int
     #expect(marked == 0)
-    let optionBold = try await web.evaluateJavaScript(
+    let optionBold = try await web.boundedEvaluateJavaScript(
       "[...document.querySelectorAll('.option-content strong')].map((n) => n.textContent).join('|')"
     ) as? String
     #expect(optionBold == "Alpha")
@@ -443,7 +444,7 @@ struct OffscreenReadingTests {
       fixture.geometries.last.map { $0.contentSize.height > 2000 } ?? false
     }
     let web = try #require(fixture.descendants(of: WKWebView.self).first)
-    let content = try await web.evaluateJavaScript("document.body.innerText") as? String
+    let content = try await web.boundedEvaluateJavaScript("document.body.innerText") as? String
     #expect(content?.contains("Passage 32") == true)
     #expect(fixture.window.isVisible == false)
     let geometry = try #require(fixture.geometries.last)

@@ -4,48 +4,6 @@ import WebKit
 
 @testable import Questions
 
-@MainActor
-private final class StreamingPage: NSObject, WKNavigationDelegate {
-  let view: WKWebView
-  private var loaded: CheckedContinuation<Void, any Error>?
-
-  override init() {
-    let configuration = WKWebViewConfiguration()
-    configuration.websiteDataStore = .nonPersistent()
-    view = WKWebView(
-      frame: .init(x: 0, y: 0, width: 600, height: 800), configuration: configuration)
-    super.init()
-    view.navigationDelegate = self
-  }
-
-  func load() async throws {
-    try await withCheckedThrowingContinuation { continuation in
-      loaded = continuation
-      view.loadFileURL(
-        LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
-    }
-  }
-
-  func run(_ script: String) async throws -> [String: Any] {
-    let result = try await view.callAsyncJavaScript(
-      script, arguments: [:], in: nil, contentWorld: .page)
-    return try #require(result as? [String: Any])
-  }
-
-  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    loaded?.resume()
-    loaded = nil
-  }
-
-  func webView(
-    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-    withError error: any Error
-  ) {
-    loaded?.resume(throwing: error)
-    loaded = nil
-  }
-}
-
 /// Shared page helpers: a section builder and a check that no Mermaid source is
 /// laid out where the reader can see it.
 private let helpers = #"""
@@ -86,7 +44,7 @@ const hold = () => {
 struct StreamingRenderingTests {
   @Test(.timeLimit(.minutes(1)))
   func longStreamedReplyKeepsCompletedBlocksAndDiagramWithoutSourceFlash() async throws {
-    let page = StreamingPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -185,7 +143,8 @@ struct StreamingRenderingTests {
         references: references.length, resolved, styled,
         rendered: !!svg && slot.querySelector('.diagram').dataset.diagramState === 'rendered'
       };
-      """#)
+      """#
+    )
     #expect(values["flashes"] as? Int == 0)
     #expect(values["loadedEarly"] as? Bool == false)
     #expect((values["incomplete"] as? Int ?? 0) > 0)
@@ -206,7 +165,7 @@ struct StreamingRenderingTests {
 
   @Test(.timeLimit(.minutes(1)))
   func nestedUnclosedFencesFinalizeUnderTheirOriginalIdentity() async throws {
-    let page = StreamingPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -233,7 +192,8 @@ struct StreamingRenderingTests {
         failedReadably: figures[1].dataset.diagramState === 'fallback' &&
           !!figures[1].querySelector('figcaption') && sourceVisible('not a diagram')
       };
-      """#)
+      """#
+    )
     for flag in ["waiting", "unparsed", "hidden", "rendered", "failedReadably"] {
       #expect(values[flag] as? Bool == true, "\(flag)")
     }
@@ -241,7 +201,7 @@ struct StreamingRenderingTests {
 
   @Test(.timeLimit(.minutes(1)))
   func tabAfterClosingFenceRemainsIncompleteLikeTheInstalledTokenizer() async throws {
-    let page = StreamingPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -258,7 +218,8 @@ struct StreamingRenderingTests {
       await window.renderConversationDiagrams();
       return {waiting, unparsed, hidden,
         rendered: document.querySelector('.diagram').dataset.diagramState === 'rendered'};
-      """#)
+      """#
+    )
     for flag in ["waiting", "unparsed", "hidden", "rendered"] {
       #expect(values[flag] as? Bool == true, "\(flag)")
     }
@@ -266,7 +227,7 @@ struct StreamingRenderingTests {
 
   @Test(.timeLimit(.minutes(1)))
   func unclosedFenceWaitsWhileStreamingAndFailsReadablyOnceSaved() async throws {
-    let page = StreamingPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -295,7 +256,8 @@ struct StreamingRenderingTests {
         source: sourceVisible('not a diagram') &&
           saved.querySelector('pre > code').textContent === 'not a diagram'
       };
-      """#)
+      """#
+    )
     #expect(values["openingLineHidden"] as? Bool == true)
     #expect(values["state"] as? String == "incomplete")
     #expect(values["status"] as? Bool == true)
@@ -310,7 +272,7 @@ struct StreamingRenderingTests {
 
   @Test(.timeLimit(.minutes(1)))
   func changedSourceKeepsOldDiagramVisibleUntilReplacementSettles() async throws {
-    let page = StreamingPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -367,7 +329,8 @@ struct StreamingRenderingTests {
         deltaEntered: entered.includes('Delta'),
         calls
       };
-      """#)
+      """#
+    )
     for flag in [
       "oldVisible", "replacementHidden", "noSource", "replaced", "keptDuringFailure", "failed",
       "recovered", "kappaVisible", "latest", "sameSlot", "deltaEntered",
@@ -381,7 +344,7 @@ struct StreamingRenderingTests {
 
   @Test(.timeLimit(.minutes(1)))
   func removedOrStaleSectionsIgnoreLateDiagramResults() async throws {
-    let page = StreamingPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -407,7 +370,8 @@ struct StreamingRenderingTests {
         goneEntered: entered.includes('Gone'),
         calls
       };
-      """#)
+      """#
+    )
     for flag in ["detached", "noDiagram", "staleIgnored", "goneEntered"] {
       #expect(values[flag] as? Bool == true, "\(flag)")
     }
@@ -416,7 +380,7 @@ struct StreamingRenderingTests {
 
   @Test(.timeLimit(.minutes(1)))
   func appearanceChangeKeepsDiagramAndReusesCachedTheme() async throws {
-    let page = StreamingPage()
+    let page = OffscreenWebPage()
     page.view.appearance = NSAppearance(named: .aqua)
     try await page.load()
     defer { page.view.stopLoading() }
@@ -429,7 +393,8 @@ struct StreamingRenderingTests {
       window.mermaid.render = (id, source) => { window.themeCalls.push(source); return real(id, source); };
       window.emptyDuringSwitch = 0;
       return {};
-      """#)
+      """#
+    )
     func waitForTheme(dark: Bool) async throws -> [String: Any] {
       let clock = ContinuousClock()
       let deadline = clock.now.advanced(by: .seconds(8))
@@ -447,7 +412,8 @@ struct StreamingRenderingTests {
             empty: window.emptyDuringSwitch,
             state: document.querySelector('.diagram').dataset.diagramState
           };
-          """)
+          """
+        )
         if values["dark"] as? Bool == dark, values["replaced"] as? Bool == true,
            values["state"] as? String == "rendered" { break }
         try await Task.sleep(for: .milliseconds(20))
@@ -456,7 +422,8 @@ struct StreamingRenderingTests {
     }
     func remember() async throws {
       _ = try await page.run(
-        "window.previousDiagram = document.querySelector('.diagram svg'); return {};")
+        "window.previousDiagram = document.querySelector('.diagram svg'); return {};"
+      )
     }
     try await remember()
     page.view.appearance = NSAppearance(named: .darkAqua)
@@ -473,7 +440,7 @@ struct StreamingRenderingTests {
 
   @Test(.timeLimit(.minutes(1)))
   func answeredReviewBlocksRenderStaticSafeStructureAndUpdateInPlace() async throws {
-    let page = StreamingPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -522,7 +489,8 @@ struct StreamingRenderingTests {
         root.querySelector('.lesson-option') === firstOption &&
         root.querySelector('.lesson-response .lesson-label').textContent === 'Confidence 90%';
       return result;
-      """#)
+      """#
+    )
     #expect(values["kind"] as? String == "Probe")
     #expect(values["classes"] as? [String] == [
       "lesson-option state-selectedIncorrect", "lesson-option state-correct",

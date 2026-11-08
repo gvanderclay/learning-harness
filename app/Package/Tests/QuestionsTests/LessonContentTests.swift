@@ -6,42 +6,6 @@ import WebKit
 @testable import Questions
 
 @MainActor
-private final class TestPage: NSObject, WKNavigationDelegate {
-  let view: WKWebView
-  private var loaded: CheckedContinuation<Void, any Error>?
-
-  override init() {
-    let configuration = WKWebViewConfiguration()
-    configuration.websiteDataStore = .nonPersistent()
-    view = WKWebView(
-      frame: .init(x: 0, y: 0, width: 600, height: 800), configuration: configuration)
-    super.init()
-    view.navigationDelegate = self
-  }
-
-  func load() async throws {
-    try await withCheckedThrowingContinuation { continuation in
-      loaded = continuation
-      view.loadFileURL(
-        LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
-    }
-  }
-
-  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    loaded?.resume()
-    loaded = nil
-  }
-
-  func webView(
-    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-    withError error: any Error
-  ) {
-    loaded?.resume(throwing: error)
-    loaded = nil
-  }
-}
-
-@MainActor
 struct LessonContentTests {
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
   func lessonSerifKeepsLearnerVoiceAndControlsInSystemSans(dark: Bool, width: Int) async throws {
@@ -123,10 +87,10 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func questionFragmentsUseTheReadingScaleAndBlockSpacing() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       window.renderLesson('# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n\n' +
         'Paragraph.\n\n- Item\n\n| Key | Value |\n| --- | --- |\n| a | b |\n\n' +
@@ -158,10 +122,10 @@ struct LessonContentTests {
     "- First\n- Last", "```text\nOnly code\n```", "> [!IMPORTANT]\n> Only a callout."
   ])
   func questionFragmentEdgesHaveNoExtraMargins(text: String) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderLesson(text);
       await document.fonts.ready;
@@ -184,11 +148,11 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func learnerPathChipSharesTheTextBaselineWithoutGrowingTheLine(dark: Bool) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       const render = text => window.renderConversation([{id: 'baseline', blocks: [
         {kind: 'plain', text, children: []}
@@ -222,12 +186,12 @@ struct LessonContentTests {
     dark: Bool,
     width: Int
   ) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.frame.size.width = CGFloat(width)
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       await document.fonts.ready;
       const metrics = [];
@@ -273,7 +237,7 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
   func learnerPathsAndThinkingKeepTheirLiteralPresentation(dark: Bool, width: Int) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.frame.size.width = CGFloat(width)
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     try await page.load()
@@ -287,7 +251,7 @@ struct LessonContentTests {
                                                           .init(.plain, "`\(longPath)`")])] +
       [try #require(card.documentSection(id: "answer"))]
     let payload = String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderConversation(JSON.parse(payload), 'learner-paths', 1);
       await document.fonts.ready;
@@ -346,7 +310,7 @@ struct LessonContentTests {
   /// rooted syntax only, one-space padding, and no nested-span reinterpretation.
   @Test(.timeLimit(.minutes(1)))
   func learnerPathDetectionCopiesUpstreamBoundaries() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let examples: [(String, [String])] = [
@@ -366,7 +330,7 @@ struct LessonContentTests {
       (#"`/tmp/<img src=x>.md` `/tmp/it's.md`"#, ["/tmp/<img src=x>.md", "/tmp/it's.md"]),
     ]
     for (source, paths) in examples {
-      let result = try await page.view.callAsyncJavaScript(
+      let result = try await page.view.boundedJavaScript(
         """
         window.renderConversation([{id: 'paths', blocks: [{kind: 'plain', text, children: []}]}], 'paths', 1);
         const plain = document.querySelector('.lesson-plain');
@@ -402,7 +366,7 @@ struct LessonContentTests {
       ("\\\\host\\share\\", "share", "folder"),
     ]
     for (path, label, icon) in presentations {
-      let result = try await page.view.callAsyncJavaScript(
+      let result = try await page.view.boundedJavaScript(
         """
         window.renderConversation([{id: 'paths', blocks: [
           {kind: 'plain', text: 'before`' + path + '`after', children: []}
@@ -427,10 +391,10 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func markdownHeadingsUseTheReadingTypeScale() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       const text = '# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six';
       window.renderConversation([{id: 'headings', expanded: false, blocks: [
@@ -458,10 +422,10 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func calloutHeadingsKeepTheKeyIdeaSize() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       const text = '> [!IMPORTANT]\n> # One\n>\n> ## Two\n>\n> ### Three\n>\n> #### Four\n>\n> ##### Five\n>\n> ###### Six';
       window.renderConversation([{id: 'callout-headings', expanded: false, blocks: [
@@ -478,10 +442,10 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func nestedCodeKeepsItsOwnMarginsInAList() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       window.renderConversation([{id: 'list-code', expanded: false, blocks: [
         {kind: 'markdown', text: '- Before\n  ```text\n  Code\n  ```\n- After', children: []}
@@ -502,7 +466,7 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func toolOutputKeepsItsOriginalDisclosureLabelAndToggleGaps() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let long = String(repeating: "Output line\n", count: 100)
@@ -513,7 +477,7 @@ struct LessonContentTests {
       ])
     ], expanded: true)]
     let payload = String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderConversation(JSON.parse(payload), 'output-spacing', 1);
       const [single, labelled] = document.querySelectorAll('.lesson-output-step');
@@ -545,10 +509,10 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func markdownBlocksHaveEvenSpacingAroundWideContent() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       const text = 'Paragraph.\n\n# Heading\n\n- First\n- Second\n\n' +
         '| Key | Value |\n| --- | --- |\n| a | b |\n\n' +
@@ -582,11 +546,11 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func conversationDiagramsRenderLocallyWithReadableFailure(dark: Bool) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       const section = (id, text) => ({
         id, expanded: false, blocks: [{kind: 'markdown', text, children: []}]
@@ -650,11 +614,11 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func diagramRedrawsOnSamePageAppearanceChange() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.appearance = NSAppearance(named: .aqua)
     try await page.load()
     defer { page.view.stopLoading() }
-    let first = try await page.view.callAsyncJavaScript(
+    let first = try await page.view.boundedJavaScript(
       #"""
       window.renderConversation([{id:'a', expanded:false, blocks:[
         {kind:'markdown', text:'```mermaid\nflowchart LR\n A --> B\n```', children:[]}
@@ -669,7 +633,7 @@ struct LessonContentTests {
     let deadline = clock.now.advanced(by: .seconds(8))
     var changed = false
     while clock.now < deadline {
-      changed = try await page.view.callAsyncJavaScript(
+      changed = try await page.view.boundedJavaScript(
         """
         await window.renderConversationDiagrams();
         return matchMedia('(prefers-color-scheme: dark)').matches &&
@@ -679,17 +643,17 @@ struct LessonContentTests {
       try await Task.sleep(for: .milliseconds(20))
     }
     #expect(changed)
-    let dark = try await page.view.evaluateJavaScript(
+    let dark = try await page.view.boundedEvaluateJavaScript(
       "document.querySelector('.diagram svg')?.outerHTML") as? String
     #expect(dark != light)
   }
 
   @Test(.timeLimit(.minutes(1)))
   func diagramCompletionDiscardsReplacedSectionsAndCoalescesSnapshots() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       const section = text => ({
         id: 'a', expanded: false,
@@ -734,10 +698,10 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func currencyAndMalformedMathStayReadableThroughTheTokenizer() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       window.renderLesson('Costs $5 per month or $50. Then $x$ and $x^2$. Unclosed $oops.');
       const content = document.querySelector('#content');
@@ -766,10 +730,10 @@ struct LessonContentTests {
   /// deviates by design (spec §11).
   @Test(.timeLimit(.minutes(1)))
   func githubAlertMarkersRenderAsKeyIdeasWithoutTheMarker() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       const content = document.querySelector('#content');
       const render = (text) => {
@@ -881,7 +845,7 @@ struct LessonContentTests {
   }
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func toolOutputIsCappedWithAShowAllPerStepAndLabelsAreLegible(dark: Bool) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     try await page.load()
     defer { page.view.stopLoading() }
@@ -895,7 +859,7 @@ struct LessonContentTests {
       ]),
     ], expanded: true)
     let payload = String(decoding: try JSONEncoder().encode([section]), as: UTF8.self)
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderConversation(JSON.parse(payload), 'reads', 1);
       await document.fonts.ready;
@@ -977,7 +941,7 @@ struct LessonContentTests {
   /// output node and the learner's Show all must survive the labels appearing.
   @Test(.timeLimit(.minutes(1)))
   func addingAReadKeepsTheFirstOutputAndItsExpansion() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let long = (1...300).map { "line \($0)" }.joined(separator: "\n")
@@ -995,7 +959,7 @@ struct LessonContentTests {
     let encode = { (sections: [LessonSection]) in
       String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
     }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderConversation(JSON.parse(one), 'growth', 1);
       await new Promise(r => setTimeout(r, 50));
@@ -1023,9 +987,9 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func conversationUpdatesKeepUnchangedNodesAndRejectOldRevisions() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       const section = (id, text, expanded = false) => ({
         id, expanded, blocks: [
@@ -1067,9 +1031,9 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func conversationGeometryTracksUnchangedBlocksAcrossGrowthAndAsyncResize() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       const section = (id, text) => ({
         id, expanded: false, blocks: [{kind: 'markdown', text, children: []}]
@@ -1113,9 +1077,9 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func disclosureToggleSurvivesUnrelatedSnapshotBeforeNativeAcknowledgment() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       const section = (expanded) => ({
         id: 'answer', expanded, blocks: [
@@ -1168,7 +1132,7 @@ struct LessonContentTests {
       let clock = ContinuousClock()
       let deadline = clock.now.advanced(by: .seconds(8))
       while clock.now < deadline {
-        let found = try? await view.evaluateJavaScript(
+        let found = try? await view.boundedEvaluateJavaScript(
           "document.querySelector('.lesson-markdown')?.textContent.trim()") as? String
         if found == text, height > 0 { return }
         try await Task.sleep(for: .milliseconds(20))
@@ -1186,13 +1150,13 @@ struct LessonContentTests {
     update("First")
     view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
     try await waitFor("First")
-    _ = try await view.evaluateJavaScript("window.keptPage = 123")
+    _ = try await view.boundedEvaluateJavaScript("window.keptPage = 123")
     update("Intermediate")
     update("Latest")
     try await waitFor("Latest")
     #expect(failure == nil)
-    #expect(try await view.evaluateJavaScript("window.keptPage") as? Int == 123)
-    _ = try await view.callAsyncJavaScript(
+    #expect(try await view.boundedEvaluateJavaScript("window.keptPage") as? Int == 123)
+    _ = try await view.boundedJavaScript(
       """
       const measurement = window.measureConversation();
       window.webkit.messageHandlers.conversationHeight.postMessage({...measurement, revision: measurement.revision - 1, height: 99999});
@@ -1205,7 +1169,7 @@ struct LessonContentTests {
     // A Show less anchor reported with an older revision carries over to the next accepted
     // measurement, once.
     layouts.removeAll()
-    _ = try await view.callAsyncJavaScript(
+    _ = try await view.boundedJavaScript(
       """
       const stale = window.measureConversation();
       window.webkit.messageHandlers.conversationHeight.postMessage({...stale, revision: stale.revision - 1, keep: stale.anchors[0].id});
@@ -1221,7 +1185,7 @@ struct LessonContentTests {
     #expect(layouts.last?.keep == nil)
     coordinator.cancel()
     expanded = false
-    _ = try await view.callAsyncJavaScript(
+    _ = try await view.boundedJavaScript(
       """
       const measurement = window.measureConversation();
       window.webkit.messageHandlers.conversationDisclosure.postMessage({...measurement, id: 'a', expanded: true});
@@ -1234,9 +1198,9 @@ struct LessonContentTests {
     arguments: ["Many requests", "One request", "A label with $N$ requests"]
   )
   func richLabelHeightHasNoExtraBottomPadding(text: String) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderLesson(text);
       await document.fonts.ready;
@@ -1265,7 +1229,7 @@ struct LessonContentTests {
   /// capture or pixel golden. Captures aid the bounded visual review under .scratch.
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
   func completedReviewsKeepChoicesVerdictsAndThinkingReadable(dark: Bool, width: Int) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.frame.size.width = CGFloat(width)
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     try await page.load()
@@ -1322,7 +1286,7 @@ struct LessonContentTests {
     ]
     let sections = try cards.map { try #require($0.documentSection(id: $0.id.value)) }
     let payload = String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderConversation(JSON.parse(payload), 'review-fixture', 1);
       await document.fonts.ready;
@@ -1394,7 +1358,7 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
   func optionMarksAndCaptionsAlignWithTheFirstLine(dark: Bool, width: Int) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.frame.size.width = CGFloat(width)
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     try await page.load()
@@ -1413,7 +1377,7 @@ struct LessonContentTests {
       ]),
     ])])
     let payload = String(decoding: try JSONEncoder().encode([section]), as: UTF8.self)
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderConversation(JSON.parse(payload), 'alignment', 1);
       await document.fonts.ready;
@@ -1501,7 +1465,7 @@ struct LessonContentTests {
     while clock.now < deadline {
       // A busy WebKit process may still be loading the deferred renderer script. Probe
       // without invoking it, and require readiness before measuring below.
-      let state = try? await view.evaluateJavaScript(
+      let state = try? await view.boundedEvaluateJavaScript(
         """
         ({ ready: typeof window.measureLesson === 'function',
            text: document.getElementById('content')?.textContent.trim() ?? '' })
@@ -1514,18 +1478,18 @@ struct LessonContentTests {
     try #require(rendererReady, "Bundled renderer script did not load before the deadline")
     try #require(text == "Production renderer", "Coordinator did not render the expected markdown")
     try #require(height > 0, "Coordinator did not report a positive rendered height")
-    let measurement = try await view.evaluateJavaScript("window.measureLesson()")
+    let measurement = try await view.boundedEvaluateJavaScript("window.measureLesson()")
     let measuredHeight = try #require(measurement as? Double)
     #expect(abs(height - measuredHeight) < 0.5)
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func lessonHasOpaqueContrastingCanvas(dark: Bool) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     page.view.underPageBackgroundColor = .textBackgroundColor
     try await page.load()
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderLesson('Readable lesson');
       const style = getComputedStyle(document.documentElement);
@@ -1554,7 +1518,7 @@ struct LessonContentTests {
 
   @Test(.timeLimit(.minutes(1)))
   func localWebKitRendersMarkdownAndMathWithoutLoadingUntrustedContent() async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     try await page.load()
     let source = #"""
     # Heading
@@ -1571,7 +1535,7 @@ struct LessonContentTests {
     $\href{javascript:alert(1)}{bad}$
     $\includegraphics{https://example.invalid/leak}$
     """#
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       """
       window.renderLesson(text);
       await document.fonts.ready;

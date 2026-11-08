@@ -4,48 +4,6 @@ import WebKit
 
 @testable import Questions
 
-@MainActor
-private final class EntrancePage: NSObject, WKNavigationDelegate {
-  let view: WKWebView
-  private var loaded: CheckedContinuation<Void, any Error>?
-
-  override init() {
-    let configuration = WKWebViewConfiguration()
-    configuration.websiteDataStore = .nonPersistent()
-    view = WKWebView(
-      frame: .init(x: 0, y: 0, width: 600, height: 800), configuration: configuration)
-    super.init()
-    view.navigationDelegate = self
-  }
-
-  func load() async throws {
-    try await withCheckedThrowingContinuation { continuation in
-      loaded = continuation
-      view.loadFileURL(
-        LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
-    }
-  }
-
-  func run(_ script: String) async throws -> [String: Any] {
-    let result = try await view.callAsyncJavaScript(
-      script, arguments: [:], in: nil, contentWorld: .page)
-    return try #require(result as? [String: Any])
-  }
-
-  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    loaded?.resume()
-    loaded = nil
-  }
-
-  func webView(
-    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-    withError error: any Error
-  ) {
-    loaded?.resume(throwing: error)
-    loaded = nil
-  }
-}
-
 private let helpers = #"""
 const section = (id, text, streaming = false) => ({
   id, streaming, expanded: false, blocks: [
@@ -82,7 +40,7 @@ const setVisibility = state => {
 struct SectionEntranceTests {
   @Test(.timeLimit(.minutes(1)))
   func onlyNewlyAppendedSectionsFadeIn() async throws {
-    let page = EntrancePage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -112,7 +70,8 @@ struct SectionEntranceTests {
       window.renderConversation([section('x', 'Saved'), section('y', 'Saved too')], 'h', 1);
       const reopened = entering();
       return {history, appended, grown, sameNode, replaced, reopened};
-      """#)
+      """#
+    )
     #expect(values["history"] as? [String] == [])
     #expect(values["appended"] as? [String] == ["c"])
     #expect(values["grown"] as? [String] == [])
@@ -124,7 +83,7 @@ struct SectionEntranceTests {
   /// The fade is opacity only, so it never moves an anchor the follow policy measures.
   @Test(.timeLimit(.minutes(1)))
   func entranceIsOpacityOnly() async throws {
-    let page = EntrancePage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -139,7 +98,8 @@ struct SectionEntranceTests {
           .filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key))));
       return {reduced, animation: style.animationName, duration: style.animationDuration,
               transform: style.transform, properties: [...new Set(properties)]};
-      """#)
+      """#
+    )
     let reduced = try #require(values["reduced"] as? Bool)
     #expect(values["animation"] as? String == (reduced ? "none" : "lesson-enter"))
     if !reduced { #expect(values["duration"] as? String == "0.2s") }
@@ -153,7 +113,8 @@ struct SectionEntranceTests {
   func reduceMotionLeavesNothingThatAnimates() throws {
     let css = try String(
       contentsOf: LessonCoordinator.directory.appendingPathComponent("lesson.css"),
-      encoding: .utf8)
+      encoding: .utf8
+    )
     let gate = "@media (prefers-reduced-motion: no-preference)"
     let opening = try #require(css.range(of: gate))
     var depth = 0
@@ -177,7 +138,7 @@ struct SectionEntranceTests {
   /// hidden test page never advances its timeline, so the end is dispatched as WebKit would.
   @Test(.timeLimit(.minutes(1)))
   func finishedEntranceClearsItsClass() async throws {
-    let page = EntrancePage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -188,7 +149,8 @@ struct SectionEntranceTests {
       const started = node.classList.contains('entering');
       node.dispatchEvent(new AnimationEvent('animationend', {animationName: 'lesson-enter'}));
       return {started, cleared: !node.classList.contains('entering')};
-      """#)
+      """#
+    )
     #expect(values["started"] as? Bool == true)
     #expect(values["cleared"] as? Bool == true)
   }
@@ -198,7 +160,7 @@ struct SectionEntranceTests {
   /// must not leave a section invisible.
   @Test(.timeLimit(.minutes(1)))
   func motionPreferenceAndVisibilityNeverLeaveAPendingFade() async throws {
-    let page = EntrancePage()
+    let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
     let values = try await page.run(
@@ -232,7 +194,8 @@ struct SectionEntranceTests {
       }
       return {fadingBeforeReduce, afterReduce, whileReduced, afterRestore,
               fadingBeforeHide, afterHide, whileHidden, afterFallback: entering()};
-      """#)
+      """#
+    )
     #expect(values["fadingBeforeReduce"] as? [String] == ["b"])
     #expect(values["afterReduce"] as? [String] == [])
     #expect(values["whileReduced"] as? [String] == [])
@@ -240,6 +203,38 @@ struct SectionEntranceTests {
     #expect(values["fadingBeforeHide"] as? [String] == ["d"])
     #expect(values["afterHide"] as? [String] == [])
     #expect(values["whileHidden"] as? [String] == [])
+    #expect(values["afterFallback"] as? [String] == [])
+  }
+
+  /// The fallback counts from the section being on the page, not from its creation: a slow
+  /// render must not end the mark before the fade has had its time.
+  @Test(.timeLimit(.minutes(1)))
+  func fallbackStartsAfterASlowRender() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      helpers + #"""
+      window.renderConversation([section('a', 'a')], 'g', 1);
+      // Rendering finishes synchronously; hold it past the fade's fallback.
+      const diagrams = window.renderConversationDiagrams;
+      window.renderConversationDiagrams = () => {
+        const until = performance.now() + 600;
+        while (performance.now() < until) {}
+        return diagrams();
+      };
+      window.renderConversation([section('a', 'a'), section('b', 'b')], 'g', 2);
+      window.renderConversationDiagrams = diagrams;
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const afterRender = entering();
+      const deadline = Date.now() + 3000;
+      while (entering().length && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return {afterRender, afterFallback: entering()};
+      """#
+    )
+    #expect(values["afterRender"] as? [String] == ["b"])
     #expect(values["afterFallback"] as? [String] == [])
   }
 }

@@ -25,10 +25,10 @@ struct OffscreenTeachingTests {
     ])
     let web = try await webView(fixture)
     try await poll("current map rendering", fixture) {
-      try await web.evaluateJavaScript(
+      try await web.boundedEvaluateJavaScript(
         "document.querySelector('.diagram')?.dataset.diagramState === 'rendered'") as? Bool == true
     }
-    let result = try await web.callAsyncJavaScript(
+    let result = try await web.boundedJavaScript(
       """
       const figure = document.querySelector('.diagram');
       const current = figure.querySelectorAll('.current');
@@ -65,7 +65,7 @@ struct OffscreenTeachingTests {
       ], phase: .plan, mode: .teacher)
     let web = try await webView(fixture)
     func evaluate(_ script: String) async throws -> String? {
-      try await web.evaluateJavaScript(script) as? String
+      try await web.boundedEvaluateJavaScript(script) as? String
     }
     try await poll("map diagram", fixture) {
       try await evaluate("document.querySelector('.diagram')?.dataset.diagramState ?? ''")
