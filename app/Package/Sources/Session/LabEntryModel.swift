@@ -193,6 +193,7 @@ public final class LabEntryModel {
       selected = nil
       openingWords = ""
       restoreCurrent()
+      isFirstLearning = false
       choosing = current == nil
       return
     }

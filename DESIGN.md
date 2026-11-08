@@ -337,7 +337,8 @@ tables use 1 pt rules. No shadows or full-window tint.
   the learner to type a goal; no carousel, modal or persisted onboarding flag.
   Unavailable records and previously unfinished starts do not count as first
   use. Latch the introduction after loading so Send and its retries keep the
-  same copy while the fresh start is in progress.
+  same copy while the fresh start is in progress. Retire it when another window
+  has completed that saved Start.
 - A window waiting for another window's Start recovery keeps entry controls
   disabled and uses the existing native progress indicator with **Another window
   is restoring this start…**. It refreshes or takes over when recovery is released;

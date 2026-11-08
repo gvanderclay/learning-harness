@@ -28,6 +28,46 @@ private actor RecoveryLatch {
 
 @MainActor
 struct LabEntryRecoveryGateTests {
+  @Test func completedStartInAnotherWindowRetiresFirstUseIntroduction() async throws {
+    let backend = EntryBackend()
+    await backend.configure(labs: [])
+    var memory = LabEntryMemory()
+    let persistence = LabEntryPersistence(
+      read: { _ in memory },
+      write: { _, next in memory = next }
+    )
+    let first = LabEntryModel(transport: backend.transport, persistence: persistence,
+                              open: { _ in Issue.record("The first window stays on entry") })
+    await first.load()
+    try #require(first.isFirstLearning)
+    first.openingWords = "Understand replication"
+    await backend.configure(.beforeSend)
+    await first.start()
+    try #require(first.hasPendingStart)
+    #expect(first.isFirstLearning, "Preserve the introduction while its own Start is unfinished")
+    let intent = try #require(memory.pending)
+    let other = LabEntryModel(
+      transport: backend.transport,
+      persistence: persistence,
+      open: { _ in }
+    )
+    await other.load()
+    try #require(other.showingSession)
+    try #require(memory.pending == nil)
+    // This window still holds the unfinished Start from its first-use load. The retry
+    // discovers the other window's completion and retires the first-use presentation.
+    await first.start()
+    #expect(first.error == nil)
+    #expect(first.hasPendingStart == false)
+    #expect(first.isFirstLearning == false)
+    #expect(first.openingWords.isEmpty)
+    #expect(first.showingSession == false)
+    #expect(memory.current == (try intent.expectedSessionID()).value)
+    #expect(await backend.learningCreates.count == 1)
+    #expect(await backend.sends.count == 1)
+    #expect(await backend.actualTurns == 1)
+  }
+
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
   func restoredWindowsLeaveOneOwnerOfThePendingStart(
     learning: Bool,
