@@ -133,7 +133,43 @@ struct LabEntryModelTests {
     let intent = try #require(storage.writes.first?.pending)
     #expect(intent.createID == creation.2)
     #expect(send.0 == CommandID(intent.commandID))
-    #expect(intent.text == entry.openingWords)
+    #expect(intent.text == "  Understand fan-out\nwithout hints.  ")
+  }
+
+  @Test(arguments: [false, true])
+  func acceptedGoalIsClearedBeforeReturningToEntry(recovered: Bool) async throws {
+    let entry = model()
+    await entry.load()
+    entry.openingWords = "Understand cache stampedes"
+    if recovered { await backend.configure(.sendReceipt) }
+    await entry.start()
+    if recovered {
+      #expect(entry.hasPendingStart)
+      #expect(entry.openingWords == "Understand cache stampedes")
+      await entry.load()
+    }
+    try #require(entry.showingSession)
+    #expect(entry.openingWords.isEmpty)
+    await entry.showEntry()
+    #expect(entry.openingWords.isEmpty)
+    #expect(entry.canStart == false)
+    await entry.start()
+    #expect(await backend.learningCreates.count == 1)
+    #expect(await backend.actualTurns == 1)
+  }
+
+  @Test func unfinishedStartKeepsOpeningWordsUntilRecoveryCompletes() async throws {
+    let entry = model { _ in if storage.failOpen { throw URLError(.networkConnectionLost) } }
+    await entry.load()
+    entry.openingWords = "Keep my goal"
+    await entry.start()
+    #expect(entry.hasPendingStart)
+    #expect(entry.openingWords == "Keep my goal")
+    storage.failOpen = false
+    await entry.start()
+    #expect(entry.showingSession)
+    #expect(entry.openingWords.isEmpty)
+    #expect(await backend.actualTurns == 1)
   }
 
   @Test(arguments: [EntryBackend.Fault.createReceipt, .beforeSend, .sendReceipt])

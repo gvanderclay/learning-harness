@@ -83,6 +83,32 @@ struct ReadingScrollStateTests {
     #expect(state.following)
   }
 
+  @Test func removingBottomControlsCorrectsOverscrollBeforeFollowingFurtherGrowth() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5144, content: 6226, viewport: 1082))
+    // Native question removed before its WebKit review height arrives. Correct
+    // even though the old offset is beyond the new bottom, before native clamping.
+    #expect(state.observe(.init(offset: 5144, content: 6022, viewport: 1046)) == .bottom)
+    _ = state.observe(.init(offset: 4976, content: 6022, viewport: 1046))
+    #expect(state.following)
+    #expect(state.observe(.init(offset: 4976, content: 6241, viewport: 1046)) == .bottom)
+  }
+
+  @Test(arguments: [4940.0, 4000.0])
+  func nativeShrinkClampPreservesFollowButNavigationStillCancels(offset: Double) throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5144, content: 6226, viewport: 1082))
+    try #require(state.observe(.init(offset: 5144, content: 6022, viewport: 1046)) == .bottom)
+    // The native clip view can first clamp using the previous viewport (1082).
+    // Any other unflagged movement still counts as the reader navigating away.
+    let clamped = offset == 4940
+    #expect(state.observe(.init(offset: offset, content: 6022, viewport: 1046))
+      == (clamped ? .bottom : nil))
+    #expect(state.following == clamped)
+    #expect(state.observe(.init(offset: offset, content: 6241, viewport: 1046))
+      == (clamped ? .bottom : nil))
+  }
+
   @Test func bottomCompletionReleasesItsRequestButKeepsFollowIntent() throws {
     let state = ReadingScrollState()
     _ = state.observe(.init(offset: 400, content: 900, viewport: 500))
