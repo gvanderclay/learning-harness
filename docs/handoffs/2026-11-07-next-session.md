@@ -1,4 +1,4 @@
-# Handoff: next session (as of 2026-11-07, night)
+# Handoff: next session (as of 2026-11-08)
 
 Resume in `~/workspace/learning-harness`, in Orca. This is the
 current state; the history behind it is in
@@ -9,61 +9,85 @@ before 2026-11-07).
 
 ## State
 
-- Done 2026-11-07 evening: Key idea callout sample in the faux "Renderer
-  checks" preview (380f501, Claude-built, Codex review clean). Claude Code
-  workers ran `just check` and commits without prompts (Orca launches agents
-  with full access; `.claude/settings.json` adds an allow-list as backup).
-- Polish pass: Impeccable critique of the app (Claude, faux, dark only) in
-  `docs/design/critique-2026-11-07.md`, 12 findings; screenshots were in
-  `/tmp/lh-specs/shots/` (not kept). Owner said go and opened the UI to any
-  pleasantness work (`decisions.md` §14). Wave 1: A answers (Claude), B reading
-  look (Codex), C bugs (Codex), D display name (Claude): all merged after
-  other-lab reviews (b2071bd; `just check` green). Review catches: Tab order
-  from the inline Other field, an 18 px heading off the type scale, global
-  margin resets hitting nested code and tool output, two scroll-state edge
-  cases. Wave 2 merged (E grey check invitation, F Resume-first entry, G path
-  chips + italic thinking). Second critique (`docs/design/critique-2026-11-07-second.md`)
-  then H "Your answer" label, I stopped-reply wording + scrolling lab list,
-  K "Connecting…" on open, J `just app` launches in the background
-  (`LH_FAUX_FOREGROUND=1` for the owner). Real bugs found while deflaking and
-  fixed: a reader scrolling up as a question card vanished was pulled back
-  down (native scroll bridge, `decisions.md` §2); typing fast after
-  Shift-Return lost the new line. Tests deflaked under load. All merged after
-  other-lab reviews; `main` at 748c4de+.
-- Not checked anywhere: light mode (per-app override didn't work), narrow
-  window for most screens (the window manager reverts it), real trackpad and
-  real IME input, VoiceOver. Worth an owner look at the computer.
-- App-menu title stays "LearningHarness" (CFBundleName max 15 chars).
-- Premium pass (`decisions.md` §14), all merged: motion (Reduce Motion
-  safe), menus ⌘N/⌘./Continue/Help, window title and restoration with
-  single-owner start recovery across windows, first-launch/empty/loading
-  states, app icon "Page card" (Icon Composer), lesson font New York with sans
-  learner text and tabular table numbers. Test infra: every offscreen WebKit
-  wait is bounded; the Page Up race case uses real `pageUp:` unlocked and a
-  computed move when the session is locked; `just app` launches in the
-  background and sends a PID-targeted reopen so a window exists.
-- Demo: `docs/design/demo-2026-11-08/demo.mp4` (+ `.gif`).
-- Deferred by the owner: prose width (~70 ch with wide tables/diagrams;
-  `decisions.md` §14). Owner's call, unasked: New York at weight 500 looks
-  near-semibold in Key idea/stems. Optional ideas not started: About window,
-  saved-learning list with titles/dates.
-- Done 2026-11-08 (Run `run_11848ca54ac1`): code colouring in lessons with
-  highlight.js 11.12.0, common set, explicit fence language only (858e3f9;
-  Claude-built, Codex review clean after a nested-fence cache fix). Owner:
-  code style need not match LearnHarness (`decisions.md` §14, spec §11).
-  Research: `docs/design/code-colouring-research-2026-11-08.md`. Not checked:
-  light-mode pixels, WKWebView CPU on long streams. Owner said not now to the
-  live teacher session (2026-11-08).
-- `docs/research/orca-harness-improvements-2026-11-08.md` is untracked and
-  not the coordinator's; left alone.
-- An Orca-usage review session (pi chat in this workspace) is writing
-  `docs/orca-usage-review-2026-11-08.md`; read it before the next coordinator
-  run.
-- `main` is the only branch; there are no extra worktrees. The tree is clean
-  after the commit that adds this file. `just check` passed on the last code
-  change.
-- The owner is often away from the computer (Orca mobile). Anything that
-  needs them goes to them as a question; the rest continues.
+- `main` at be14fff, the only branch; no extra worktrees; tree clean before
+  this commit. Last `just check`: passed on the code-colouring branch
+  (cbdb05a); merged as 858e3f9 alongside a docs-only change, not rerun.
+- Merged 2026-11-08: code colouring in lessons, highlight.js 11.12.0 common
+  set, explicit fence language only, 64-entry highlight cache (858e3f9;
+  Claude-built, Codex review clean). Owner: code style need not match
+  LearnHarness (`decisions.md` §14, spec §11). Research:
+  `docs/design/code-colouring-research-2026-11-08.md`. Not checked:
+  light-mode pixels, WKWebView CPU on long streams.
+- Earlier passes (polish, premium, Key idea sample) are merged; details in
+  `decisions.md` §14 and git log. Demo: `docs/design/demo-2026-11-08/`.
+- Not checked anywhere: light mode, narrow windows for most screens, real
+  trackpad and IME input, VoiceOver.
+- `main`'s `node_modules` now has highlight.js (a worker ran
+  `pnpm install --frozen-lockfile`); `just app` failed before that.
+
+## In flight
+
+- None. Run `run_04117cafff48` (saved learning) has two completed read-only
+  tasks: `task_b78ab574f598` design check (Claude) and `task_d86ad92c6352`
+  HIG check (Codex). Run `run_11848ca54ac1` (code colouring) is complete.
+- Their reports are in `/tmp/lh-specs/saved-list-shape-report.md` and
+  `/tmp/lh-specs/saved-list-hig-report.md` (may vanish on reboot; the
+  decisions they led to are below).
+
+## Waiting on the owner
+
+- Saved-learning sidebar details not yet asked (HIG view in brackets):
+  ⌃⌘S as a standard command (HIG: yes, with View menu and toolbar toggle);
+  date as system relative "Updated 2 hours ago" (HIG: system formatting);
+  legacy lab probes stay in the start-screen disclosure only (HIG silent).
+  Ask one at a time, or propose the HIG answers as one yes/no.
+
+## Next
+
+Milestone: **saved-learning sidebar** (Run `run_04117cafff48`). Owner chose
+(2026-11-08) a sidebar only, no start-screen list, modelled on ChatGPT and
+Claude for Mac plus a status line; apply the HIG fixes:
+
+- Native two-column `NavigationSplitView`, sidebar **shown by default**,
+  hideable (View › Show/Hide Sidebar, toolbar toggle), visibility remembered
+  per window (`@SceneStorage`). Lesson column unchanged.
+- Rows: title (full title accessible), second line in secondary text:
+  status · "Updated <relative date>"; newest first. Status wording: "Waiting
+  for your answer", "Reply stopped" (match existing app wording), none;
+  "Plan to approve" only if the record holds plan-approval state (unchecked).
+- Selection = this window's open session. Switching uses today's close and
+  resume path (doesn't abort a turn; unchecked in `packages/session`);
+  disable rows while opening. Refetch the list when a turn ends or a
+  question appears.
+- Empty sidebar points to starting new learning. No Open Recent menu.
+- Record the owner's choice and the HIG reasons in `decisions.md` §14 and a
+  DESIGN.md Entry/sidebar amendment.
+
+First tasks:
+1. Backend (Codex): a `waiting` status field on saved-learning summaries
+   (record store + contract + regenerated OpenAPI, tests). Review: Claude.
+2. App (Claude), `--deps` on 1: the sidebar per above, row-format and model
+   tests first. Review: Codex. Then owner-assisted checks: narrow and
+   full-screen, light and dark, restoration.
+Optional first: a worker checks the current ChatGPT and Claude for Mac
+sidebars (the coordinator described them from memory).
+
+## Later (unchanged backlog)
+
+- **Build steps and measured runs** (spec §3, §4.5–4.6, §12): draft plan in
+  `docs/build-measured-runs-plan.md`, five owner choices. Paused by the owner;
+  don't start without approval.
+- **Live teacher session at the computer** (owner said not now, 2026-11-08):
+  doubles as increment 4's experiment. Needs the owner to agree the
+  cache-stampede `## Who writes` section (assistant must not fill it), select
+  Sol explicitly, and inspect map, check and lab chooser in light, dark and
+  narrow.
+- **Watch (copy rule):** teacher reply ending in prose where a check was due
+  (twice, no `quiz` call); prober asking a scope question before reading a
+  file the learner named.
+- Deferred: prose width (~70 ch); grouping the reading field with the check
+  (`decisions.md` §13); About window. Owner's call, unasked: New York at
+  weight 500 looks near-semibold.
 
 ## How work runs
 
@@ -124,42 +148,3 @@ before 2026-11-07).
   Other), copied from LearnHarness; tutor text stays markdown.
 - The Other answer is one line and Return submits, copied from LearnHarness.
 - Accessibility work is for agent operability, not VoiceOver.
-
-## Open
-
-1. **Next milestone: build steps and measured runs** (spec §3, §4.5–4.6,
-   §12). Draft plan in `docs/build-measured-runs-plan.md` (five owner choices,
-   workers W1–W4). Owner paused it 2026-11-07 ("not ready to do
-   the whole thing"); polish comes first. Don't start it without approval.
-2. **Owner-run, at the computer:** a live teacher session. It covers both watch
-   items below and can double as increment 4's experiment
-   (`goal-first-learning-plan.md`: real owner-run experiment and usefulness
-   verdict pending). The coordinator can prepare scratch state and a run
-   script beforehand. Before increment 4's run, these owner inputs are needed
-   (`goal-first-learning-plan.md` "Owner-run acceptance" list and "Completion
-   and limits"; `decisions.md` "Authorization"):
-   - Agree the cache-stampede lab's missing `## Who writes` section. The plan
-     proposes one split; the assistant must not fill it in.
-   - Select Sol explicitly for the run; don't change the launcher's Luna
-     default silently.
-   - Inspect the map, check and lab chooser natively in light, dark and a
-     narrow window, and judge whether the route and first teaching step are
-     useful.
-3. **Watch (copy rule; change nothing until they recur):**
-   - Teacher cadence: twice the teacher's reply ended in prose where a check
-     was due. The first time it announced "the next check" and stopped; the
-     second time it wrote the check question as prose ("**Check your
-     understanding:** …?") and stopped. Neither time did it call `quiz`, so
-     the learner got the composer, not a check. Upstream has the same
-     exposure; owner decision is to watch.
-   - The prober asks a scope question before reading a file the learner named.
-4. **Small items still pending:**
-   - Optional grouping of the reading field and the check, or focusing the
-     reading field when a check arrives: deferred until the owner has seen
-     the composer change (`decisions.md` §13 "Not adopted"); a deviation
-     that needs the owner's choice.
-   - A dark and narrow-window look at the check area in the running app
-     (dark was checked for reads and Settings only).
-5. **Not checked:** today's rendering changes in light mode; upstream's
-   `PathText` file-path chips, curly quotes around typed answers and italic
-   thinking were not copied.
