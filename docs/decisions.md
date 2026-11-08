@@ -491,3 +491,22 @@ shared 980 pt width (§3) stands unless the owner reopens it.
 The owner's concern about a narrower column is cramped tables and diagrams. It
 is deferred, not rejected; the §3 single-width rule stands until the owner
 reopens it.
+
+**Code colouring (owner, 2026-11-08).** Fenced code in the lesson reader is
+coloured with **highlight.js** (11.12.0, the common language set) instead of
+upstream's Shiki through Streamdown. The owner said code style need not match
+upstream: "We don't need to match learnharness for style like this." Reasons,
+from the research (`docs/design/code-colouring-research-2026-11-08.md`):
+about 169 KB against about 709 KB for trimmed Shiki and 9.7 MB for upstream's
+full bundle; about 19 ms against about 250 ms for a 1,000-line block; 36
+languages in the common set against 8 in the trimmed Shiki bundle. Only the
+fence's explicit language counts; there is no auto-detection. Unknown, missing
+or `text` languages and colouring failures fall back to plain escaped code;
+Mermaid keeps its existing diagram path in conversations and plain-code path
+in fragments. While a reply streams, an unchanged top-level block keeps its
+DOM; a fence nested in a list or blockquote is re-rendered with its container
+whenever a sibling item changes, but its colouring comes from a small cache
+(64 entries, keyed by language and source), so it is not highlighted again.
+Colours follow GitHub's light and dark palettes on the existing code surface,
+with a few adjusted values where contrast needed them (`lesson.css`). Line
+numbers, a copy button and a language label are not included.

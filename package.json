@@ -5,6 +5,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.4",
     "@earendil-works/pi-ai": "1.4.0",
+    "@highlightjs/cdn-assets": "11.12.0",
     "@learning-harness/models": "workspace:*",
     "@learning-harness/phases": "workspace:*",
     "@learning-harness/server": "workspace:*",

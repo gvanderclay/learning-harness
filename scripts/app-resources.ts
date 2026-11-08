@@ -24,6 +24,15 @@ await Promise.all([
     join(root, "node_modules/marked/LICENSE"),
     join(destination, "marked-LICENSE.md")
   ),
+  // highlight.js's prebuilt browser file: the common language set, global hljs.
+  copyFile(
+    join(root, "node_modules/@highlightjs/cdn-assets/highlight.min.js"),
+    join(destination, "highlight.js")
+  ),
+  copyFile(
+    join(root, "node_modules/@highlightjs/cdn-assets/LICENSE"),
+    join(destination, "highlight-LICENSE")
+  ),
   copyFile(
     join(root, "node_modules/katex/dist/katex.min.js"),
     join(destination, "katex.js")
