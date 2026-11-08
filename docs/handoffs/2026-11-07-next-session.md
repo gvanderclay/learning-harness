@@ -53,8 +53,8 @@ before 2026-11-07).
 
 1. **Next milestone: build steps and measured runs** (spec §3, §4.5–4.6,
    §12). Draft plan in `docs/build-measured-runs-plan.md` (five owner choices,
-   workers W1–W4). Sent to the owner 2026-11-07; no implementation worker
-   starts until they approve.
+   workers W1–W4). Owner paused it 2026-11-07 ("not ready to do
+   the whole thing"); polish comes first. Don't start it without approval.
 2. **Owner-run, at the computer:** a live teacher session. It covers both watch
    items below and can double as increment 4's experiment
    (`goal-first-learning-plan.md`: real owner-run experiment and usefulness
