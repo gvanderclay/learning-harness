@@ -15,8 +15,8 @@ extension OffscreenReadingTests {
   enum ShrinkRaceMove: String, CaseIterable, Sendable {
     /// Raw clip-view movement, as a scroll-bar drag produces.
     case clipView
-    /// NSScrollView's Page Up action. A synthesized Page Up key event is ignored by SwiftUI's
-    /// hosting scroll view, so the action the key maps to is sent directly.
+    /// Page Up's target, applied without AppKit's display-driven scroll animation, which can
+    /// stall in a locked session. A synthesized key event is ignored by the hosting scroll view.
     case pageUp
     /// The scroll area's native accessibility page scroll toward the top.
     case accessibilityScroll
@@ -36,8 +36,8 @@ extension OffscreenReadingTests {
     case nextMainQueueTurn
   }
 
-  /// Page Up and the Debug command are run-loop actions, never inside SwiftUI's geometry
-  /// callback; issued there, they are dropped before reaching the clip view.
+  /// Page Up and the Debug command arrive on the next main-queue turn, as their native actions
+  /// would; the Debug command is dropped when issued inside SwiftUI's geometry callback.
   nonisolated static let shrinkRaceCases: [(ShrinkRaceMove, ShrinkRaceTiming)] = [
     (.clipView, .inGeometryCallback), (.clipView, .inGeometryCallbackThenResize),
     (.clipView, .nextMainQueueTurn),
@@ -92,7 +92,15 @@ extension OffscreenReadingTests {
           case .clipView:
             native.contentView.scroll(to: NSPoint(x: 0, y: geometry.contentOffset.y - 1000))
             native.reflectScrolledClipView(native.contentView)
-          case .pageUp: native.pageUp(nil)
+          case .pageUp:
+            // Match Page Up's viewport minus insets and retained page overlap. Apply its
+            // destination directly: the animation can stall while locked, and AppKit caches
+            // its animation preference before this case in a full-suite run.
+            let bounds = native.contentView.bounds
+            let page = bounds.height - native.contentInsets.top - native.contentInsets.bottom
+              - native.verticalPageScroll
+            native.contentView.scroll(to: NSPoint(x: bounds.minX, y: bounds.minY - page))
+            native.reflectScrolledClipView(native.contentView)
           case .accessibilityScroll: try fixture.performScrollAction("AXScrollDownByPage")
           case .debugScrollCommand:
             _ = pageUpCommand?.perform(NSSelectorFromString("accessibilityPerformPress"))
