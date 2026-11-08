@@ -86,6 +86,10 @@ before 2026-11-07).
   findings or a failure.
 - One Run (`orca orchestration run-create --objective …`) and one fresh
   coordinator session per milestone; update this handoff before handing over.
+  At a milestone end (or when the owner types `/handoff`), follow
+  `.pi/prompts/handoff.md`: it updates and commits this file, then starts the
+  next coordinator with `orca agent launch --agent pi`, which follows
+  `.pi/prompts/continue.md`.
 - Create dependent tasks up front with `--deps`; on each wake start what
   `task-list --ready` shows.
 - Owner decisions: end your turn with the question as the first line, under
