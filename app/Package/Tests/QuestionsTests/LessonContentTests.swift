@@ -104,6 +104,41 @@ struct LessonContentTests {
     #expect(values["reported"] as? Double == values["actual"] as? Double)
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func learnerPathChipSharesTheTextBaselineWithoutGrowingTheLine(dark: Bool) async throws {
+    let page = TestPage()
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const render = text => window.renderConversation([{id: 'baseline', blocks: [
+        {kind: 'plain', text, children: []}
+      ]}], 'baseline', 1);
+      render('before file.md after');
+      const lineHeight = document.querySelector('.lesson-plain').getBoundingClientRect().height;
+      render('before `/tmp/file.md` after');
+      await document.fonts.ready;
+      const plain = document.querySelector('.lesson-plain');
+      const probe = parent => {
+        const marker = document.createElement('span');
+        marker.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+        parent.append(marker);
+        return marker.getBoundingClientRect().top;
+      };
+      const labelBaseline = probe(plain.querySelector('.file-path-label'));
+      const textBaseline = probe(plain);
+      return {
+        lineHeight, actualHeight: plain.getBoundingClientRect().height,
+        baselineDelta: labelBaseline - textBaseline
+      };
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["lineHeight"] as? Double == 24)
+    #expect(values["actualHeight"] as? Double == values["lineHeight"] as? Double)
+    #expect(abs(values["baselineDelta"] as? Double ?? .infinity) < 0.1)
+  }
+
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
   func learnerPathsAndThinkingKeepTheirLiteralPresentation(dark: Bool, width: Int) async throws {
     let page = TestPage()
@@ -145,6 +180,7 @@ struct LessonContentTests {
           return style.fontStyle === 'italic' && style.opacity === '1' &&
             style.color === getComputedStyle(content).color &&
             parseFloat(getComputedStyle(thought).borderLeftWidth) > 0 &&
+            getComputedStyle(thought).borderTopWidth === '0px' &&
             !thought.closest('details') && plain.getBoundingClientRect().height > 0;
         }),
         upright: getComputedStyle(plains[0]).fontStyle === 'normal',
@@ -212,6 +248,48 @@ struct LessonContentTests {
       #expect(values["paths"] as? [String] == paths, "\(source)")
       if paths.isEmpty { #expect(values["literal"] as? String == source) }
       #expect(values["unsafe"] as? Bool == false)
+    }
+    // Known labels and icon choices, independent of the detector's implementation.
+    let presentations: [(String, String, String)] = [
+      ("/tmp/figure.PNG", "figure.PNG", "fileImage"),
+      ("/tmp/lecture.mp3", "lecture.mp3", "fileAudio"),
+      ("/tmp/clip.mp4", "clip.mp4", "fileVideo"),
+      ("/tmp/course.zip", "course.zip", "fileArchive"),
+      ("/tmp/data.csv", "data.csv", "fileSpreadsheet"),
+      ("/tmp/example.ts", "example.ts", "fileCode"),
+      ("/tmp/notes.md", "notes.md", "fileText"),
+      ("/tmp/unknown.xyz", "unknown.xyz", "file"),
+      ("/tmp/folder.pdf/", "folder.pdf", "folder"),
+      ("/tmp/unmarked-folder", "unmarked-folder", "file"),
+      (#"C:\work\code.ts"#, "code.ts", "fileCode"),
+      (#"\\host\share\file.txt"#, "file.txt", "fileText"),
+      (#"/tmp/a\b.txt"#, #"a\b.txt"#, "fileText"),
+      ("/", "/", "folder"), ("~/", "~/", "folder"),
+      ("C:\\", "C:\\", "folder"), ("C:/", "C:/", "folder"),
+      (#"\\host\share"#, "share", "file"),
+      ("\\\\host\\share\\", "share", "folder"),
+    ]
+    for (path, label, icon) in presentations {
+      let result = try await page.view.callAsyncJavaScript(
+        """
+        window.renderConversation([{id: 'paths', blocks: [
+          {kind: 'plain', text: 'before`' + path + '`after', children: []}
+        ]}], 'paths', 1);
+        const plain = document.querySelector('.lesson-plain');
+        const chip = plain.querySelector('.file-path-chip');
+        return {
+          path: chip?.title, label: chip?.textContent,
+          icon: chip?.querySelector('svg').classList.contains('icon-' + icon),
+          around: [...plain.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent),
+          combined: plain.textContent
+        };
+        """, arguments: ["path": path, "icon": icon], in: nil, contentWorld: .page)
+      let values = try #require(result as? [String: Any])
+      #expect(values["path"] as? String == path)
+      #expect(values["label"] as? String == label)
+      #expect(values["icon"] as? Bool == true, "\(path): \(icon)")
+      #expect(values["around"] as? [String] == ["before", "after"])
+      #expect(values["combined"] as? String == "before\(label)after")
     }
   }
 
