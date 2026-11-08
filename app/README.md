@@ -25,7 +25,9 @@ the scroll preview control file described below.
 
 Quitting the app stops the backend. `open -W` does not relay the app's exit
 status, so launcher exit 0 cannot distinguish a clean quit from a crash or
-force-quit. Stopping the launcher with SIGINT or SIGTERM
+force-quit. An app that exits before `open` starts waiting makes `open` print
+"initial call to kevent() failed: No such process" and exit 1; the launcher
+reports that as the same exit 0. Stopping the launcher with SIGINT or SIGTERM
 stops its own app instance and backend; a unique nonsecret launch argument keeps
 cleanup scoped to that instance, including when another copy is running. A stuck
 app receives SIGKILL after five seconds. The launcher does not contact a provider

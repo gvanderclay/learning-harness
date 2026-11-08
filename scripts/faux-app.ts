@@ -21,6 +21,13 @@ import { previewControlPath, writePreviewControl } from "./preview-append.ts";
 
 const execute = promisify(execFile);
 const whitespace = /\s+/u;
+/** How long the launcher waits for LaunchServices to create the app process. */
+export const fauxAppStartupMs = 15_000;
+/** How long the launcher waits for the reopen event to be sent. */
+export const fauxAppReopenMs = 6000;
+// What open -W prints, before exiting 1, when the app exits before open starts watching it.
+const appAlreadyExited =
+  /Unable to block on applications \(initial call to kevent\(\) failed: No such process\)/u;
 
 /** `open` inherits its environment; secret values must never become --env arguments. */
 export function fauxAppLaunch(
@@ -79,7 +86,7 @@ function run(argv) {
 }`,
       String(pid),
     ],
-    { timeout: 6000 }
+    { timeout: fauxAppReopenMs }
   );
 }
 
@@ -121,7 +128,7 @@ async function waitForFauxApp(
   openPID: number | undefined,
   exited: () => boolean
 ): Promise<number | undefined> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + fauxAppStartupMs;
   do {
     // biome-ignore lint/performance/noAwaitInLoops: LaunchServices may not have created the app yet.
     const [pid] = await fauxAppPIDs(marker, openPID);
@@ -197,9 +204,15 @@ export async function launchFauxApp(
     ));
   console.log(`Faux app logs: ${logs}`);
   const launch = buildLaunch(bundle, environment, marker, logs);
+  // The app's own output goes to the log files; this stderr is open's alone.
   const child = spawn(launch.command, launch.args, {
     env: launch.env,
-    stdio: "inherit",
+    stdio: ["inherit", "inherit", "pipe"],
+  });
+  let openErrors = "";
+  child.stderr?.on("data", (chunk: Buffer) => {
+    process.stderr.write(chunk);
+    openErrors += chunk.toString();
   });
   let exited = false;
   const done = new Promise<number>((finish) => {
@@ -207,9 +220,14 @@ export async function launchFauxApp(
       exited = true;
       finish(1);
     });
-    child.once("exit", (code) => {
+    child.once("exit", () => {
       exited = true;
-      finish(code ?? 1);
+    });
+    // After exit, once open's stderr has been read in full.
+    child.once("close", (code) => {
+      // An app that exits before open starts waiting loses open's race, not its launch:
+      // report it as the exit open would have waited for.
+      finish(code === 1 && appAlreadyExited.test(openErrors) ? 0 : (code ?? 1));
     });
   });
   let onAbort: () => void = () => undefined;
@@ -228,7 +246,9 @@ export async function launchFauxApp(
     if (!(exited || signal.aborted) && environment.LH_FAUX_FOREGROUND !== "1") {
       try {
         if (!pid) {
-          throw new Error("The faux app did not start within 15 seconds.");
+          throw new Error(
+            `The faux app did not start within ${fauxAppStartupMs / 1000} seconds.`
+          );
         }
         // open -g can suppress the initial scene when there is no window to
         // restore. Reopen creates it without changing the frontmost app.
