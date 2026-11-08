@@ -100,12 +100,23 @@ menu go to the owner.
     holds only cards with no result, and the same `SessionReadingView` body
     reads `card.result`, so an answered card leaves that view. Proved by
     reading the code paths, not by a test.
-  - Worktree survey, read only (nothing removed): 14 of the 17 old worktrees
-    are merged into `main`. Not merged: `interrogate/06-a` (+1, failing-test
-    repros), `interrogate/06-b` (+1, failing-test repros) and `setup/pi-lens`
-    (+3, Lens/mise setup). Uncommitted files: `spike-pi-agent-ide`
-    (`BackendAddress.swift`, `.pi/pi-agent-ide/`) and `v1-09-live-probe`
-    (`scripts/live-app.ts`). The owner decides which to remove.
+  - Old worktrees removed (owner: "all the ones that are merged and any that
+    aren't needed"). All 17 under `../learning-harness-worktrees` are gone, and
+    none was tracked by Orca. The 14 merged branches were deleted with
+    `git branch -d`. Three unmerged branches were deleted as not needed:
+    - `interrogate/06-a` `c3b6c82` and `interrogate/06-b` `519a47a`: failing-test
+      repros whose defects `main` now covers (`conclusion.test.ts`,
+      `sessions.test.ts:42,75,94,120`, the §11 known-boundary row).
+    - `setup/pi-lens` `4d529fe`: Lens setup, rejected in `decisions.md`; its
+      other commits have equivalents on `main`.
+
+    Discarded uncommitted files: a deliberate `lensUndefinedSymbol` diagnostic
+    probe and a spike config (`spike-pi-agent-ide`), and an older
+    `scripts/live-app.ts` draft that `main`'s version replaces
+    (`v1-09-live-probe`). Branches without worktrees were left alone:
+    `v1/02-questions`, `v1/03-record` and `v1/05-models` (merged), and
+    `interrogate/03-a` and `interrogate/03-b2` (+1 each, record repro tests;
+    not checked against `main`).
 
 **Done 2026-11-07 evening (Hermes session, owner: "do what you recommend"):**
 - Reads presentation (spec §11 row "Learner-file reads in the conversation"):
