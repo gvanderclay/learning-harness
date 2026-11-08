@@ -473,11 +473,18 @@ shadows are disabled to preserve the drawn page and lines. The system supplies
 the outer mask, inset and enclosure treatment; the draft preview's mask, shadow
 and sheen are never imported.
 
+`b-page-card-bar.svg` repeats just the amber rectangle, at its original position,
+as the front layer of the page group. Keep it aligned with the matching rectangle
+in the original foreground SVG when editing the artwork. Its default fill stays
+amber; its `tinted` fill specialization is black, which Icon Composer maps to a
+distinct tone in both clear and tinted appearances. Without this specialization,
+the amber and grey lines convert to similar tones and the highlight is lost.
+
 Dark appearance overrides the background with a deeper sage gradient
-(`#385e55` → `#183d36`) and reduces the page layer opacity to 88%, dimming its
-paper and amber together. Clear and tinted appearances use Icon Composer's
-automatic monochrome rendering of the same layers; the wider amber line retains
-its shape and weight. No appearance preference is changed to build or preview.
+(`#385e55` → `#183d36`) and reduces the page layer opacity to 88%; the separate
+bar retains the original amber. Clear and tinted appearances use the system's
+monochrome rendering with the bar specialization above. No appearance preference
+is changed to build or preview.
 
 To regenerate, edit the SVG sources or `icon.json`, then run `just app-build`.
 For an offscreen preview with the installed Xcode (no app launch):
@@ -489,8 +496,9 @@ For an offscreen preview with the installed Xcode (no app launch):
 ```
 
 Use `Dark`, `ClearLight`, `ClearDark`, `TintedLight` or `TintedDark` in place of
-`Default` to preview other appearances. The build, rather than an exported
-preview PNG, remains the app icon source. Integration follows Apple's
+`Default` to preview other appearances. These exports fill the canvas; the compiled
+macOS bundle icon also has the system grid inset. The build, rather than an
+exported preview PNG, remains the app icon source. Integration follows Apple's
 [Icon Composer guide](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer)
 and the installed Xcode macOS Icon Composer template; the minimal layer schema
 was checked against XcodeGen's complete

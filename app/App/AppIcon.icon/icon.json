@@ -5,6 +5,29 @@
       "name": "Page card",
       "layers": [
         {
+          "name": "Highlighted line",
+          "image-name": "b-page-card-bar.svg",
+          "glass": false,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "value": "none"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0,0,0,1"
+              }
+            }
+          ]
+        },
+        {
           "name": "Page card",
           "image-name": "b-page-card-foreground.svg",
           "glass": false,
