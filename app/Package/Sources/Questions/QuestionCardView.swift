@@ -8,6 +8,7 @@ public struct QuestionCardView: View {
   @State private var answerSelection: TextSelection?
   @State private var otherSelection: TextSelection?
   @State private var thinkingSelection: TextSelection?
+  @FocusState private var thinkingFocused: Bool
 
   private enum Selection: Hashable {
     case option(String), dontKnow, other
@@ -175,6 +176,8 @@ public struct QuestionCardView: View {
       )
       .lineLimit(card.role == .none ? 1...6 : 3...6)
       .textFieldStyle(.roundedBorder)
+      .focused($thinkingFocused)
+      .accessibilityLabel("Your thinking")
       .shiftReturnInsertsLineBreak($card.draft.thinking, selection: $thinkingSelection)
     }
   }
@@ -189,6 +192,14 @@ public struct QuestionCardView: View {
     )
     .textFieldStyle(.roundedBorder)
     .onSubmit { if card.canSubmit { send(card.submission()) } }
+    .accessibilityLabel("Other answer")
+    // Inside the radio picker the key-view loop sends Tab to an earlier option; go on to the
+    // thinking field, as checkbox mode and the field's place in the card already do.
+    .onKeyPress(.tab, phases: .down) { press in
+      guard press.modifiers.isEmpty else { return .ignored }
+      thinkingFocused = true
+      return .handled
+    }
   }
 
   private var multipleChoices: some View {

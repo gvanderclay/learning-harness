@@ -87,6 +87,43 @@ struct ReadingFieldKeyTests {
       confidence: nil, thinking: nil, thinkingWhileReading: nil)])
   }
 
+  /// Tab from the inline Other field goes to "Your thinking", in radio and checkbox mode alike.
+  /// Inside the radio picker the key-view loop otherwise jumps to an earlier option.
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func tabFromTheInlineOtherFieldGoesToYourThinking(multi: Bool) async throws {
+    let card = QuestionCard(
+      id: CardID("a"), content: .ask(
+        text: "Which would you use?", details: nil,
+        options: [.init(value: "lock", markdown: "A lock", description: nil)],
+        multiSelect: multi),
+      restored: nil)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer {
+      window.contentView = nil
+      window.close()
+    }
+
+    let other = try await textField("Type your own answer…", in: host)
+    let thinking = try await textField("Why this answer? Whatever comes to mind.", in: host)
+    #expect(window.makeFirstResponder(other))
+    try await type("Mine", into: window)
+    send("\t", keyCode: 48, modifiers: [], to: window)
+    try await settle()
+    let responder = window.firstResponder
+    let editing = (responder as? NSText)?.delegate as? NSTextField
+    #expect(
+      responder === thinking || editing === thinking,
+      "first responder \(String(describing: responder))"
+    )
+    #expect(card.draft.other == "Mine", "Tab never types into Other")
+  }
+
   /// Upstream `components/question-dock.tsx` 44–55 and 849–851: the thinking field has a
   /// persistent "Your thinking" label and is never called optional. Vision's first use on a
   /// machine loads its model, which has taken over a minute.

@@ -168,9 +168,8 @@ medium weight, never bold display type.
 - **Title** (500, 16px): "Your answer", question stems and assessment
   strand names. Correctness is a 14 px chip attached to the answer heading,
   not a detached title.
-- **Body** (400, 16px, 1.5): lesson prose, options and answers. Native
-  option rows that are plain text ("I don't know", "Other…") use 16 pt to
-  match.
+- **Body** (400, 16px, 1.5): lesson prose, options and answers. The native
+  "I don't know" row is plain text at 16 pt to match.
 - **Label** (400, 14px, quiet label colour): authorship and field labels.
   Natively, slider stop numbers use `.caption`.
 - **Key idea** (500, 18px, 1.45): a tutor's `> [!IMPORTANT]` callout, under a
@@ -248,7 +247,12 @@ tables use 1 pt rules. No shadows or full-window tint.
 ### Open question
 - No enclosing card: the question text, then native controls. Single choice
   is a radio group, multiple choice is checkboxes, probes add "I don't
-  know", ask questions add "Other…".
+  know". Ask questions add an Other row: the radio or checkbox with an inline
+  one-line field, "Type your own answer…". Typing selects it, Return submits
+  and Tab goes on to Your thinking.
+- **Your thinking** is a persistent field label in the label style, above its
+  field ("Why this answer? Whatever comes to mind."), never called optional.
+  It starts at three lines for predictions and checks and one line otherwise.
 - Confidence is a six-stop slider at most 280 pt wide with the value above
   it and stop numbers below.
 - Text inputs are rounded-border fields that grow vertically.
