@@ -21,13 +21,19 @@ before 2026-11-07).
   other-lab reviews (b2071bd; `just check` green). Review catches: Tab order
   from the inline Other field, an 18 px heading off the type scale, global
   margin resets hitting nested code and tool output, two scroll-state edge
-  cases. Wave 2 merged too (9f9478b, `just check` green): E grey check
-  invitation (first copy used the accent; upstream's primary is grey, see
-  `learnharness-notes.md`), F Resume-first entry, G path chips + italic
-  thinking (review caught clipped descenders). Running: a second critique
-  (Codex, `/tmp/lh-specs/critique2-findings.md`) and a fix for a once-flaky
-  `answerAtBottomFollowsReviewAndGrowingTutorReply` (Claude). App-menu title stays
-  "LearningHarness" (CFBundleName max 15 chars).
+  cases. Wave 2 merged (E grey check invitation, F Resume-first entry, G path
+  chips + italic thinking). Second critique (`docs/design/critique-2026-11-07-second.md`)
+  then H "Your answer" label, I stopped-reply wording + scrolling lab list,
+  K "Connecting…" on open, J `just app` launches in the background
+  (`LH_FAUX_FOREGROUND=1` for the owner). Real bugs found while deflaking and
+  fixed: a reader scrolling up as a question card vanished was pulled back
+  down (native scroll bridge, `decisions.md` §2); typing fast after
+  Shift-Return lost the new line. Tests deflaked under load. All merged after
+  other-lab reviews; `main` at 748c4de+.
+- Not checked anywhere: light mode (per-app override didn't work), narrow
+  window for most screens (the window manager reverts it), real trackpad and
+  real IME input, VoiceOver. Worth an owner look at the computer.
+- App-menu title stays "LearningHarness" (CFBundleName max 15 chars).
 - `main` is the only branch; there are no extra worktrees. The tree is clean
   after the commit that adds this file. `just check` passed on the last code
   change.
