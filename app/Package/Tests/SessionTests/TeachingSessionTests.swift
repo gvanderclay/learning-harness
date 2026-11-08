@@ -57,7 +57,7 @@ struct LearningPositionTests {
     #expect(LearningMapDiagram.source(pinned, current: "end") == [
       "graph TD", "  n0[\"Load\"]",
       "  n1[\"Reserved #quot;word#quot; #lt;b#gt; C#35;\"]", "  n0 --> n1",
-      "  classDef current stroke-width:4px,font-weight:bold", "  class n1 current",
+      "  classDef current stroke-width:2px,font-weight:500", "  class n1 current",
     ].joined(separator: "\n"))
     #expect(LearningMapDiagram.label("C# `x`\nline") == "C#35; #96;x#96; line")
     #expect(LearningMapDiagram.label("  ") == "Untitled")

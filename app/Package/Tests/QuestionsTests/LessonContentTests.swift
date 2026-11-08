@@ -43,6 +43,74 @@ private final class TestPage: NSObject, WKNavigationDelegate {
 
 @MainActor
 struct LessonContentTests {
+  @Test(.timeLimit(.minutes(1)))
+  func markdownHeadingsUseTheReadingTypeScale() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const text = '# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six';
+      window.renderConversation([{id: 'headings', expanded: false, blocks: [
+        {kind: 'markdown', text, children: []},
+        {kind: 'disclosure', text: 'Read spec', children: [
+          {kind: 'markdown', text, children: []}
+        ]}
+      ]}], 'headings', 1);
+      return [...document.querySelectorAll('.lesson-markdown')].map(markdown =>
+        [...markdown.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(heading => {
+          const style = getComputedStyle(heading);
+          return [style.fontSize, style.fontWeight];
+        })
+      );
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let groups = try #require(result as? [[[String]]])
+    #expect(groups.count == 2)
+    for headings in groups {
+      #expect(headings == [
+        ["22px", "500"], ["18px", "500"], ["16px", "500"],
+        ["16px", "500"], ["16px", "500"], ["16px", "500"]
+      ])
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func markdownBlocksHaveEvenSpacingAroundWideContent() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const text = 'Paragraph.\n\n# Heading\n\n- First\n- Second\n\n' +
+        '| Key | Value |\n| --- | --- |\n| a | b |\n\n' +
+        '```mermaid\nflowchart LR\n A --> B\n```\n\n' +
+        '```text\nCode\n```\n\n> Quote\n\nLast paragraph.';
+      window.renderConversation([{id: 'spacing', expanded: false, blocks: [
+        {kind: 'markdown', text, children: []}
+      ]}], 'spacing', 1);
+      await window.renderConversationDiagrams();
+      const markdown = document.querySelector('.lesson-markdown');
+      const blocks = [...markdown.children];
+      return {
+        count: blocks.length,
+        gaps: blocks.slice(1).map((block, index) =>
+          block.getBoundingClientRect().top - blocks[index].getBoundingClientRect().bottom),
+        wideMargins: [...markdown.querySelectorAll('table,figure,pre')].map(block =>
+          getComputedStyle(block).marginBottom),
+        firstMargin: getComputedStyle(blocks[0]).marginTop,
+        lastMargin: getComputedStyle(blocks.at(-1)).marginBottom
+      };
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["count"] as? Int == 8)
+    let gaps = try #require(values["gaps"] as? [Double])
+    #expect(gaps.count == 7)
+    for gap in gaps { #expect(abs(gap - 12) < 0.5) }
+    #expect(values["wideMargins"] as? [String] == ["0px", "0px", "0px"])
+    #expect(values["firstMargin"] as? String == "0px")
+    #expect(values["lastMargin"] as? String == "0px")
+  }
+
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func conversationDiagramsRenderLocallyWithReadableFailure(dark: Bool) async throws {
     let page = TestPage()
@@ -57,7 +125,7 @@ struct LessonContentTests {
       window.renderLesson('```mermaid\nflowchart LR\n A --> B\n```');
       const fragmentDidNotLoad = !window.mermaid;
       window.renderConversation([
-        section('good', '```mermaid\nsequenceDiagram\n Client->>Cache: Read\n```'),
+        section('good', '```mermaid\nsequenceDiagram\n rect rgb(128,128,128)\n Client->>Cache: Read\n end\n Note over Cache: Stored\n```'),
         section('bad', '```mermaid\nnot a diagram\n```'),
         section('links', '```mermaid\nflowchart LR\n A --> B\n click A "https://example.invalid"\n```')
       ], 'g', 1);
@@ -65,7 +133,18 @@ struct LessonContentTests {
       const originalBadSource = 'not a diagram';
       await window.renderConversationDiagrams();
       const nodes = document.querySelectorAll('.diagram');
+      const config = window.mermaid.mermaidAPI.getConfig();
       return {
+        systemFont: config.fontFamily === 'system-ui, sans-serif' &&
+          config.themeVariables.fontFamily === 'system-ui, sans-serif',
+        flatTheme: config.themeVariables.dropShadow === 'none',
+        shadows: [...nodes[0].querySelectorAll('svg,svg *')].flatMap(node => {
+          const style = getComputedStyle(node);
+          return style.filter === 'none' && style.boxShadow === 'none' ? [] :
+            [`${node.tagName}.${node.getAttribute('class')}: ${style.filter}; ${style.boxShadow}`];
+        }),
+        systemLabels: [...nodes[0].querySelectorAll('text')].every(node =>
+          getComputedStyle(node).fontFamily === 'system-ui, sans-serif'),
         fragmentDidNotLoad,
         good: nodes[0].dataset.diagramState === 'rendered' && !!nodes[0].querySelector('svg'),
         fallback: nodes[1].dataset.diagramState === 'fallback' &&
@@ -78,9 +157,20 @@ struct LessonContentTests {
       };
       """#, arguments: [:], in: nil, contentWorld: .page)
     let values = try #require(result as? [String: Any])
-    for flag in ["fragmentDidNotLoad", "good", "fallback", "linksRendered", "inert", "local"] {
+    for flag in [
+      "systemFont",
+      "flatTheme",
+      "systemLabels",
+      "fragmentDidNotLoad",
+      "good",
+      "fallback",
+      "linksRendered",
+      "inert",
+      "local"
+    ] {
       #expect(values[flag] as? Bool == true, "\(flag)")
     }
+    #expect(values["shadows"] as? [String] == [])
     #expect(values["dark"] as? Bool == dark)
     #expect((values["height"] as? Double ?? 0) > 0)
   }
@@ -101,7 +191,7 @@ struct LessonContentTests {
         '  n0["Load"]',
         '  n1["Reserved #quot;word#quot; #lt;b#gt; C#35;"]',
         '  n0 --> n1',
-        '  classDef current stroke-width:4px,font-weight:bold',
+        '  classDef current stroke-width:2px,font-weight:500',
         '  class n1 current'
       ].join('\n');
       window.renderConversation([{id: 'map', expanded: false, blocks: [
@@ -113,6 +203,8 @@ struct LessonContentTests {
       return {
         rendered: figure.dataset.diagramState === 'rendered' && !!figure.querySelector('svg'),
         emphasised: current.length === 1,
+        stroke: getComputedStyle(current[0].querySelector('rect')).strokeWidth,
+        weight: getComputedStyle(current[0].querySelector('.nodeLabel')).fontWeight,
         label: figure.textContent.includes('Reserved "word" <b> C#'),
         nodes: figure.querySelectorAll('.node').length
       };
@@ -122,6 +214,8 @@ struct LessonContentTests {
       #expect(values[flag] as? Bool == true, "\(flag)")
     }
     #expect(values["nodes"] as? Int == 2)
+    #expect(values["stroke"] as? String == "2px")
+    #expect(values["weight"] as? String == "500")
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -291,6 +385,8 @@ struct LessonContentTests {
       window.renderConversation([section('Before.\n\n> [!IMPORTANT]\n> Shared reads.', false)], 'stream', 3);
       const settled = content.querySelector('.lesson-callout');
       window.renderConversation([section('Before.\n\n> [!IMPORTANT]\n> Shared reads.\n\nAfter.', true)], 'stream', 4);
+      const calloutStyle = getComputedStyle(settled);
+      const calloutSpacing = [calloutStyle.marginTop, calloutStyle.marginBottom];
       const stream = {
         partialIsQuote: partial.includes('[!IMPOR'),
         callout: streamed?.textContent.trim() ?? '',
@@ -306,7 +402,7 @@ struct LessonContentTests {
         multi: render('> [!IMPORTANT]\n> First the truth.\n>\n> Then the payoff.'),
         plain: render('> Just an ordinary quote.'),
         inline: render('> [!IMPORTANT] not a marker line'),
-        look, label, secondaryColor, fragmentLink, conversationLink, stream
+        look, label, secondaryColor, fragmentLink, conversationLink, stream, calloutSpacing
       };
       """#, arguments: [:], in: nil, contentWorld: .page)
     let values = try #require(result as? [String: Any])
@@ -351,6 +447,7 @@ struct LessonContentTests {
     #expect(stream["partialIsQuote"] as? Bool == true, "an unfinished marker stays visible text")
     #expect(stream["callout"] as? String == "Key ideaShared reads.")
     #expect(stream["reused"] as? Bool == true, "settling and appending keep the callout node")
+    #expect(values["calloutSpacing"] as? [String] == ["20px", "20px"])
   }
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func toolOutputIsCappedWithAShowAllPerStepAndLabelsAreLegible(dark: Bool) async throws {
