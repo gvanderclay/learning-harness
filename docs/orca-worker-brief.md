@@ -39,8 +39,19 @@ keeps project state in files (the current handoff in `docs/handoffs/`,
 - Read only: don't edit, stage, commit or change git state. `swift test
   --package-path app/Package --filter <name>` is fine.
 - Review the stated diff against the stated intent and the upstream files.
+- Run tests in the implementer's worktree named in the spec
+  (`cd <path> && swift test --package-path app/Package --filter …`); the
+  coordinator's worktree is on `main`.
 
 ## Report (`worker_done`)
+
+Use the Task ID from the **latest** task preamble you received: follow-ups
+from the coordinator are new tasks. If Orca rejects a `worker_done`, resend it
+once with the right ID; the coordinator needs no notice. Keep `worker_done`
+under about 10 lines; put a longer report in a file and pass `--report-path`.
+If the coordinator names a known baseline failure, report `succeeded` with
+evidence that it fails the same way on the base; any other non-zero
+`just check` is `failed`.
 
 Keep it short. For an implementer: what changed (commits), evidence (test names,
 command exit codes), what you did not check, open questions. For a reviewer:

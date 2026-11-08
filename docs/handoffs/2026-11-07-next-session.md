@@ -67,10 +67,22 @@ before 2026-11-07).
 - Every spec includes `docs/orca-worker-brief.md`: the owner's limits (no
   live model calls, no appearance changes, no focus, pointer or keyboard input
   on their desktop, offscreen tests first), gates and report format.
-- Set the workspace comment and status at checkpoints so progress shows on
-  mobile. Orca's task DAGs and decision gates have not been read yet
-  (`orca skills get orchestration --reference references/coordinator-loop.md`,
-  `references/messaging-and-gates.md`); read them before relying on them.
+- One Run (`orca orchestration run-create --objective …`) and one fresh
+  coordinator session per milestone; update this handoff before handing over.
+- Create dependent tasks up front with `--deps`; on each wake start what
+  `task-list --ready` shows.
+- Owner decisions: one short question with lettered options, a gate on the
+  blocked task (`gate-create`), and `worktree set --workspace-status in-review
+  --unread --comment 'Needs you: …'`. Whether gates show on Orca mobile is
+  unverified; check once. Chat the owner on merges, findings and decisions,
+  not every wake; plain words, few at a time (the owner reads on a phone).
+- Every commit merged to `main`, however small, gets the other lab's
+  confirmation. Label implementer cards: `worker-start … --comment "<task> ·
+  <agent> · review: <other>"`. Omit `--repo` for same-project worktrees.
+- Don't promise timed checks; Orca wakes you only on mail.
+- Read `orca skills get orchestration --reference references/coordinator-loop.md`
+  and `gate-create --help` before relying on them. Lessons from the
+  2026-11-07/08 run: `docs/orca-usage-review-2026-11-08.md`.
 - App checks: `orca computer` types into the app in the background (click the
   field by coordinates, then `type-text`; `hotkey Shift+Return` works).
   `agent-desktop` reads and presses but can't type without `--headed`. Details
