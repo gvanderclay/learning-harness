@@ -28,9 +28,25 @@ struct LabEntryViewTests {
           createdAt: 1, updatedAt: 2, title: "Understand replication")
   }
 
-  @Test func returningLearnerReadsResumeBeforeTheNewGoal() async throws {
+  /// The sidebar lists saved learning, so the start screen does not repeat its top row as a
+  /// Resume card (owner, 2026-11-08, "B"; decisions §14).
+  @Test func aCurrentLearningSessionIsResumedFromTheSidebarNotACard() async throws {
     let model = await loaded(saved: [try saved()])
-    #expect(model.current != nil)
+    #expect(model.current?.id.isLearning == true)
+    #expect(LabEntryView.sections(for: model) == [.newGoal, .savedLearning])
+  }
+
+  /// The sidebar does not list legacy probes, so a current probe keeps its Resume card first.
+  @Test func aCurrentLegacyProbeKeepsItsResumeCardBeforeTheNewGoal() async throws {
+    let probe = LabCatalog.SavedSession(
+      id: try .forCreation(lab: "cache", createID: UUID()), mechanics: .recall,
+      completed: false, createdAt: 1, updatedAt: 3
+    )
+    await backend.configure(labs: [
+      .init(id: "cache", name: "Cache", goal: "Concurrent misses", sessions: [probe])
+    ])
+    let model = await loaded(saved: [try saved()])
+    #expect(model.current?.id == probe.id)
     #expect(LabEntryView.sections(for: model) == [.resume, .newGoal, .savedLearning])
   }
 
