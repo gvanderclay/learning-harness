@@ -590,21 +590,41 @@ reasoning/cache counts when the provider returned them, with stopReason and
 rawStopReason. The default labs location matches the live launcher; an explicit
 record path needs no course lookup.
 
-**Offline evidence and limits.** Tests simulate adapter callbacks through Pi's
+**Offline evidence and limits.** Seam tests simulate adapter callbacks through Pi's
 faux response factory, covering the actual prober/teacher option wiring, unchanged
 payload return, redaction, file permissions, cap/restart, serialization and I/O
 failures, explicit launcher IPC and a paused-style timeline. Pi 1.4.0's faux
 provider does not itself call `onPayload` or `onProviderStreamEvent`: ordinary faux
 runs produce run/request markers but no provider payload/event rows. A test
-explicitly verifies this limitation; no claim of real adapter/network coverage is
-made. The installed `dist/types.d.ts` (1–689), `dist/providers/faux.js` (1–505) and
-`dist/api/openai-codex-responses.js` (1–1327) were read in full. The hooks are
-specified at types 69–71 / 119–125; the current explicitly selected SSE path
-observes its prepared body before JSON serialization/zstd compression (adapter
-174–185) and raw events before normalization (542–579). Raw `response.done` is
-included in the timeline too: that adapter normalizes it to `response.completed`
-after the hook. Assistant timestamps mark request start (types 391–398), so the
-timeline uses duration when returned and keeps each request before its response.
-The original private live record/report were not inspected for this implementation;
-no live calls, GUI acceptance, or explanation of the original provider behavior
+explicitly verifies this limitation.
+
+The app-live path is `chatgptModels` → `openai` provider → `openai-responses`
+adapter, not the separate Codex adapter. Rechecked in full on 2026-11-08:
+`node_modules/@earendil-works/pi-ai/dist/providers/openai.js` (1–33),
+`dist/api/openai-responses.js` (1–339), `dist/api/openai-responses-shared.js`
+(1–769), and `dist/api/simple-options.js` (1–74). The Responses adapter awaits
+`onPayload` before `client.responses.create` (140–152), forwards the raw-event
+observer (157–162), and the shared stream parser awaits that observer before
+normalizing events (543–545). Leading instructions are developer-role `input`
+messages; `additional_tools` items declare this model's tools (shared 125–140,
+175–203). The timeline extracts the exact prompt text/hash and those tool names,
+excluding system/tool declarations from conversation counts.
+
+The new adapter-driven regression uses the real `chatgpt` runtime with synthetic,
+unexpired OAuth and injected in-memory SSE responses, with global fetch forbidden.
+It verifies three requests through durable prober conclusion and automatic teacher
+wake, captured payloads equal to fake wire bodies, exact prompt/hash and tool
+summaries, and identical stop/usage with capture enabled or disabled. Scratch-only
+regressions refuse a symlinked session capture directory without changing its
+target and repair existing 0755 directories / 0644 files; file chmod uses the open
+descriptor. Root/course canonicalization and bounded tail-read cap detection remain.
+The compact timeline shows learner inputs/answers before each response, flags short
+text-only replies and totals reported reasoning/zero-reasoning requests separately
+from requests whose reasoning count was not reported.
+
+Assistant timestamps mark request start, so the timeline uses duration when
+returned and keeps each request before its response. The supplied incident record
+was inspected read-only in the fix round; it has 239 reasoning tokens and 23 of
+35 requests at zero, with three paused-style replies flagged. No live calls,
+real credentials, GUI acceptance, or explanation of the original provider behavior
 is claimed. A capture-enabled live run remains the coordinator's later step.

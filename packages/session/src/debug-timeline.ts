@@ -92,6 +92,21 @@ async function recordPath(
     "Session record not found; pass its record path or --labs DIRECTORY."
   );
 }
+// Responses content parts concatenate without injecting whitespace or JSON quotes.
+function contentText(content: unknown): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  return list(content)
+    .map((part) => {
+      const { text } = object(part);
+      return typeof text === "string" ? text : "";
+    })
+    .join("");
+}
+function inputItems(payload: Row): Row[] {
+  return list(payload.input ?? payload.messages).map(object);
+}
 function systemText(payload: Row): string {
   if (typeof payload.instructions === "string") {
     return payload.instructions;
@@ -100,35 +115,42 @@ function systemText(payload: Row): string {
     return payload.system;
   }
   if (Array.isArray(payload.system)) {
-    return payload.system.map((item) => object(item).text ?? "").join("\n");
+    return contentText(payload.system);
   }
-  return list(payload.messages)
-    .filter((item) =>
-      ["system", "developer"].includes(String(object(item).role))
-    )
-    .map((item) => {
-      const { content } = object(item);
-      return typeof content === "string"
-        ? content
-        : list(content)
-            .map((part) => object(part).text ?? "")
-            .join("\n");
-    })
-    .join("\n");
+  const item = inputItems(payload).find(
+    (candidate) =>
+      ["system", "developer"].includes(String(candidate.role)) &&
+      candidate.type !== "additional_tools"
+  );
+  return contentText(item?.content);
+}
+function toolNames(payload: Row): string[] {
+  const named = (value: unknown) => {
+    const tool = object(value);
+    return String(tool.name ?? object(tool.function).name ?? tool.type ?? "?");
+  };
+  return [
+    ...list(payload.tools).map(named),
+    ...inputItems(payload)
+      .filter((item) => item.type === "additional_tools")
+      .flatMap((item) => list(item.tools).map(named)),
+  ];
+}
+function conversationCount(payload: Row): number {
+  return inputItems(payload).filter(
+    (item) =>
+      item.role !== "system" &&
+      item.role !== "developer" &&
+      item.type !== "additional_tools"
+  ).length;
 }
 function requestSummary(row: Row, fullSystem: boolean): string {
   const payload = object(row.payload);
   const system = systemText(payload);
-  const tools = list(payload.tools).map(
-    (tool) => object(tool).name ?? object(object(tool).function).name ?? "?"
-  );
-  let count = row.messageCount;
-  if (Array.isArray(payload.messages)) {
-    count = payload.messages.length;
-  }
-  if (Array.isArray(payload.input)) {
-    count = payload.input.length;
-  }
+  const tools = toolNames(payload);
+  const count = Array.isArray(payload.input ?? payload.messages)
+    ? conversationCount(payload)
+    : row.messageCount;
   return [
     `### Request ${String(row.request)} · ${String(row.ctx)} · ${String(row.t)}`,
     `Model: ${String(row.provider)}/${String(payload.model ?? row.model)}; phase/role: ${String(row.ctx)}; message count: ${String(count)}.`,
@@ -141,30 +163,59 @@ function requestSummary(row: Row, fullSystem: boolean): string {
     ...(fullSystem ? ["System prompt:", block(system)] : []),
   ].join("\n\n");
 }
+function clip(text: string, limit: number): string {
+  const flat = text.replace(/\s+/gu, " ").trim();
+  return flat.length > limit
+    ? `${flat.slice(0, limit)}… (+${flat.length - limit} chars)`
+    : flat;
+}
 function responseSummary(entry: Row): string {
   const message = object(entry.message);
+  const content = list(message.content).map(object);
+  const usage = object(message.usage);
+  const text = content
+    .filter((part) => part.type === "text")
+    .map((part) => String(part.text ?? ""))
+    .join("")
+    .trim();
   return [
     `### Response ${String(entry.id)} · started ${String(message.timestamp)} · duration ${String(message.durationMs ?? "unknown")} ms`,
-    `Model: ${String(message.provider)}/${String(message.model)}.`,
-    ...list(message.content).map((content) => {
-      const part = object(content);
+    `Model: ${String(message.provider)}/${String(message.model)}; thinking: ${String(message.thinkingLevel ?? "unknown")}; responseId: ${String(message.responseId ?? "none")}.`,
+    `Usage: output: ${String(usage.output ?? "unknown")}; reasoning: ${String(usage.reasoning ?? "not reported")}; cacheRead: ${String(usage.cacheRead ?? "unknown")}; stopReason: ${String(message.stopReason)}; rawStopReason: ${String(message.rawStopReason ?? "none")}; input: ${String(usage.input ?? "unknown")}; cacheWrite: ${String(usage.cacheWrite ?? "unknown")}; total: ${String(usage.totalTokens ?? "unknown")}.`,
+    ...content.map((part) => {
       if (part.type === "text") {
-        return `Text:\n\n${block(part.text)}`;
+        return `Text:\n\n${block(clip(String(part.text ?? ""), 1200))}`;
       }
       if (part.type === "thinking") {
-        return `Reasoning summary:\n\n${block(part.thinking)}`;
+        return `Reasoning summary${part.redacted ? " (redacted)" : ""}:\n\n${block(clip(String(part.thinking ?? ""), 1200))}`;
       }
       if (part.type === "toolCall") {
-        return `Tool call ${String(part.name)} (${String(part.id)}):\n\n${block(part.arguments)}`;
+        return `Tool call ${String(part.name)} (${String(part.id)}):\n\n${block(clip(json(part.arguments), 300))}`;
       }
-      return `Content:\n\n${block(part)}`;
+      return `Content:\n\n${block(clip(json(part), 300))}`;
     }),
-    `Usage (including reasoning/cacheRead when returned): ${json(message.usage)}`,
-    `stopReason: ${String(message.stopReason)}; rawStopReason: ${json(message.rawStopReason)}`,
+    ...(!content.some((part) => part.type === "toolCall") && text.length < 80
+      ? [`⚠ SHORT TEXT-ONLY REPLY (${text.length} chars, no tool calls)`]
+      : []),
     ...(message.errorMessage
-      ? [`Provider error:\n\n${block(message.errorMessage)}`]
+      ? [`Provider error:\n\n${block(clip(String(message.errorMessage), 300))}`]
       : []),
   ].join("\n\n");
+}
+function inputSummary(entry: TranscriptEntry): string {
+  if (entry.kind === "probe-handoff") {
+    return `Handoff marker:\n\n${block(clip(entry.content, 300))}`;
+  }
+  if (entry.kind === "user") {
+    return `${entry.origin === "learner" ? "Learner" : `Input (${entry.origin})`}:\n\n${block(clip(contentText(entry.message.content), 1200))}`;
+  }
+  if (entry.kind === "tool") {
+    const details = object(entry.message.details);
+    const label =
+      details.kind === "learner-answer" ? "Answer to" : "Tool result from";
+    return `${label} ${entry.message.toolName}${entry.message.isError ? " (error)" : ""}:\n\n${block(clip(contentText(entry.message.content), 300))}`;
+  }
+  return "";
 }
 
 interface TimelineItem {
@@ -179,32 +230,32 @@ function responseItems(
 ): TimelineItem[] {
   const items: TimelineItem[] = [];
   let responseIndex = 0;
+  let inputs: TranscriptEntry[] = [];
   for (const entry of entries) {
-    if (!("turn" in entry) || entry.turn !== turn) {
+    if (entry.kind !== "assistant") {
+      inputs.push(entry);
       continue;
     }
-    if (entry.kind === "assistant") {
-      // Pi's timestamp is request START. Prefer the measured finish, and never
-      // sort a response before its corresponding captured outgoing request.
-      const started = Number(
-        requests[responseIndex]?.t ?? entry.message.timestamp
-      );
-      const finished =
-        entry.message.timestamp + (entry.message.durationMs ?? 0);
-      responseIndex += 1;
-      items.push({
-        order: 2,
-        t: Math.max(started, finished),
-        text: responseSummary(entry as unknown as Row),
-      });
+    const before = inputs;
+    inputs = [];
+    if (entry.turn !== turn) {
+      continue;
     }
-    if (entry.kind === "tool") {
-      items.push({
-        order: 3,
-        t: entry.message.timestamp,
-        text: `Tool result ${entry.message.toolName}:\n\n${block(entry.message)}`,
-      });
-    }
+    // Pi's timestamp is request START. Keep each response after its request;
+    // associate inputs by transcript order, including answers on the prior turn.
+    const started = Number(
+      requests[responseIndex]?.t ?? entry.message.timestamp
+    );
+    const finished = entry.message.timestamp + (entry.message.durationMs ?? 0);
+    responseIndex += 1;
+    items.push({
+      order: 2,
+      t: Math.max(started, finished),
+      text: [
+        ...before.map(inputSummary),
+        responseSummary(entry as unknown as Row),
+      ].join("\n\n"),
+    });
   }
   return items;
 }
@@ -276,6 +327,16 @@ function turnSection(
   return output;
 }
 
+function reasoningTotals(entries: readonly TranscriptEntry[]): string {
+  const assistants = entries.filter((entry) => entry.kind === "assistant");
+  const counts = assistants.flatMap((entry) =>
+    typeof entry.message.usage.reasoning === "number"
+      ? [entry.message.usage.reasoning]
+      : []
+  );
+  return `Reasoning tokens total: ${counts.reduce((total, count) => total + count, 0)}; zero-reasoning requests: ${counts.filter((count) => count === 0).length} / ${assistants.length}; reasoning not reported: ${assistants.length - counts.length}.`;
+}
+
 /** Read-only: validates the existing record, never opens its writer or repairs it. */
 export async function debugSession(input: {
   readonly target: string;
@@ -298,6 +359,7 @@ export async function debugSession(input: {
     `Record: ${path}`,
     `Captures: ${directory}`,
     "Private diagnostic timeline; review before sharing.",
+    reasoningTotals(record.entries),
   ];
   for (const capture of [requests, events]) {
     if (capture.warning) {
@@ -324,6 +386,16 @@ export async function debugSession(input: {
         events.rows,
         input.fullSystem ?? false
       )
+    );
+  }
+  const lastResponse = record.entries.findLastIndex(
+    (entry) => entry.kind === "assistant"
+  );
+  const trailing = record.entries.slice(lastResponse + 1);
+  if (trailing.length) {
+    output.push(
+      "## Inputs after the last response",
+      ...trailing.map(inputSummary)
     );
   }
   const uncorrelated = events.rows.filter(

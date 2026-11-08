@@ -6,7 +6,9 @@ import {
   chmodSync,
   closeSync,
   constants,
+  fchmodSync,
   fstatSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readSync,
@@ -60,6 +62,14 @@ const OPEN_FLAGS =
   constants.O_APPEND |
   constants.O_NOFOLLOW;
 
+function privateDirectory(path: string): void {
+  mkdirSync(path, { mode: 0o700, recursive: true });
+  if (!lstatSync(path).isDirectory()) {
+    throw new Error("Not a private directory");
+  }
+  chmodSync(path, 0o700);
+}
+
 /** Synchronous append, as upstream: no unbounded async queue or pending writes
  * at process exit. All serialization and I/O is inside the no-throw boundary. */
 function writer(root: string, directory: string, cap: number) {
@@ -70,13 +80,11 @@ function writer(root: string, directory: string, cap: number) {
     }
     let fd: number | undefined;
     try {
-      mkdirSync(root, { mode: 0o700, recursive: true });
-      chmodSync(root, 0o700);
-      mkdirSync(directory, { mode: 0o700, recursive: true });
-      chmodSync(directory, 0o700);
+      privateDirectory(root);
+      privateDirectory(directory);
       const path = join(directory, file);
       fd = openSync(path, OPEN_FLAGS, 0o600);
-      chmodSync(path, 0o600);
+      fchmodSync(fd, 0o600);
       const bytes = fstatSync(fd).size;
       if (alreadyTruncated(fd, bytes)) {
         capped.add(file);

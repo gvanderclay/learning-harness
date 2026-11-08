@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import {
+  chmod,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -194,5 +197,68 @@ test("cyclic, BigInt, throwing serialization and filesystem errors never fail th
     debugCapture(blocked, "session")
       ?.run({ ctx: "prober", turn: "turn:2" })
       .note("run start")
+  );
+});
+
+test("capture refuses a symlinked session directory without touching its target", async (t) => {
+  const root = await directory(t);
+  const captures = join(root, "captures");
+  const course = join(root, "course");
+  await mkdir(captures);
+  await mkdir(course, { mode: 0o755 });
+  await chmod(course, 0o755);
+  await symlink(course, join(captures, "session"));
+  assert.doesNotThrow(() =>
+    debugCapture(captures, "session")
+      ?.run({ ctx: "prober", turn: "one" })
+      .note("private")
+  );
+  assert.deepEqual(await readdir(course), []);
+  assert.equal((await stat(course)).mode % 0o1000, 0o755);
+});
+
+test("capture repairs pre-existing directory and file permissions", async (t) => {
+  const root = await directory(t);
+  await mkdir(join(root, "session"), { mode: 0o755 });
+  await Promise.all(
+    [root, join(root, "session")].map((path) => chmod(path, 0o755))
+  );
+  await Promise.all(
+    ["events.jsonl", "requests.jsonl"].map(async (name) => {
+      const path = join(root, "session", name);
+      await writeFile(path, "", { mode: 0o644 });
+      await chmod(path, 0o644);
+    })
+  );
+  const run = debugCapture(root, "session")?.run({
+    ctx: "prober",
+    turn: "one",
+  });
+  assert.ok(run);
+  run.note("private");
+  const { runtime } = faux([
+    async (_context, options, _state, model) => {
+      await options?.onPayload?.({ instructions: "private" }, model);
+      return fauxAssistantMessage("done");
+    },
+  ]);
+  await (
+    await run.stream(runtime.stream)(
+      runtime.model,
+      normalizeContext({ messages: [] })
+    )
+  ).result();
+  await Promise.all(
+    [root, join(root, "session")].map(async (path) => {
+      assert.equal((await stat(path)).mode % 0o1000, 0o700);
+    })
+  );
+  await Promise.all(
+    ["events.jsonl", "requests.jsonl"].map(async (name) => {
+      assert.equal(
+        (await stat(join(root, "session", name))).mode % 0o1000,
+        0o600
+      );
+    })
   );
 });

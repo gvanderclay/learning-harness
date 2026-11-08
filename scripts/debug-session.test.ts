@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,9 +10,15 @@ import {
   fauxAssistantMessage,
   fauxText,
   fauxThinking,
+  fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
 import { Sessions } from "@learning-harness/session";
+import {
+  answer,
+  pending,
+  probeArgs,
+} from "../packages/session/test/support.ts";
 import { debugSessionCommand } from "./debug-session.ts";
 import { settlePreviewCommand } from "./faux-preview.ts";
 
@@ -130,8 +137,8 @@ test("timeline CLI merges a faux paused turn with request settings and notable r
     result.indexOf("### Request") < result.indexOf("### Response"),
     "request summary must precede its response even when Pi stores request-start time"
   );
-  assert.ok(result.includes('"reasoning":0'));
-  assert.ok(result.includes('"output":10'));
+  assert.ok(result.includes("reasoning: 0"));
+  assert.ok(result.includes("output: 10"));
   assert.ok(!result.includes("PRIVATE SYSTEM"));
   assert.ok(
     (await debugSessionCommand([...args, "--full-system"])).includes(
@@ -158,4 +165,153 @@ test("timeline CLI merges a faux paused turn with request settings and notable r
   const partial = await debugSessionCommand([record, "--captures", captures]);
   assert.ok(partial.includes("capture truncated"));
   assert.ok(partial.includes("unreadable JSONL"));
+});
+
+test("Responses timeline extracts exact developer prompt and additional tools", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "lh-responses-timeline-"));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const labs = join(root, "labs");
+  const captures = join(root, "captures");
+  await mkdir(labs);
+  const sessions = await Sessions.start({
+    labsDirectory: labs,
+    models: faux([fauxAssistantMessage("Ready")]).runtime,
+    promptsDirectory: join(import.meta.dirname, "../packages/phases/prompts"),
+  });
+  t.after(() => sessions.close());
+  const session = await sessions.createLearning({
+    createId: "responses",
+    mechanics: "choice",
+  });
+  await settlePreviewCommand(session, {
+    kind: "message",
+    text: "Explain caches",
+  });
+  const { record } = session.view();
+  const assistant = record.entries.find((entry) => entry.kind === "assistant");
+  assert.ok(assistant?.kind === "assistant");
+  const prompt = "Exact prompt\nwith ``` fences and no added separator.";
+  const payload = {
+    input: [
+      {
+        role: "developer",
+        tools: [{ name: "probe" }, { function: { name: "probe_done" } }],
+        type: "additional_tools",
+      },
+      {
+        content: [
+          { text: prompt.slice(0, 12), type: "input_text" },
+          { text: prompt.slice(12), type: "input_text" },
+        ],
+        role: "developer",
+      },
+      { content: "Explain caches", role: "user" },
+    ],
+    tools: [{ name: "read", type: "function" }],
+  };
+  await mkdir(join(captures, session.id), { recursive: true });
+  await writeFile(
+    join(captures, session.id, "requests.jsonl"),
+    `${JSON.stringify({
+      ctx: "prober",
+      payload,
+      request: "one",
+      t: assistant.message.timestamp,
+      turn: assistant.turn,
+    })}\n`
+  );
+  const args = [session.id, "--labs", labs, "--captures", captures];
+  const result = await debugSessionCommand(args);
+  await t.test("exact prompt hash and safely fenced full text", async () => {
+    assert.ok(
+      result.includes(
+        `sha256 ${createHash("sha256").update(prompt).digest("hex")}; length: ${prompt.length} characters.`
+      )
+    );
+    assert.ok(!result.includes(prompt));
+    const full = await debugSessionCommand([...args, "--full-system"]);
+    assert.ok(full.includes(`\n\n\`\`\`\`\n${prompt}\n\`\`\`\``));
+  });
+  await t.test(
+    "top-level and additional tools, excluding pseudo-messages from count",
+    () => {
+      assert.ok(result.includes("Tools: read, probe, probe_done."));
+      assert.ok(result.includes("message count: 1."));
+    }
+  );
+});
+
+test("compact timeline shows learner inputs before responses and totals reasoning", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "lh-compact-timeline-"));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const labs = join(root, "labs");
+  await mkdir(labs);
+  const sessions = await Sessions.start({
+    labsDirectory: labs,
+    models: faux([
+      fauxAssistantMessage(fauxToolCall("probe", probeArgs), {
+        stopReason: "toolUse",
+      }),
+      fauxAssistantMessage("This session has been paused."),
+    ]).runtime,
+    promptsDirectory: join(import.meta.dirname, "../packages/phases/prompts"),
+  });
+  t.after(() => sessions.close());
+  const session = await sessions.createLearning({
+    createId: "compact",
+    mechanics: "choice",
+  });
+  await settlePreviewCommand(session, {
+    kind: "message",
+    text: "Explain caches with ``` fences",
+  });
+  const [question] = pending(session.view().record);
+  assert.ok(question);
+  await settlePreviewCommand(session, answer(question, ["many"]));
+  const record = join(labs, ".learning-harness/sessions", `${session.id}.json`);
+  const saved = JSON.parse(await readFile(record, "utf8"));
+  const assistants = saved.entries.filter(
+    (entry: { kind: string }) => entry.kind === "assistant"
+  );
+  assistants.forEach(
+    (
+      entry: { message: { usage: object; rawStopReason: string } },
+      index: number
+    ) => {
+      entry.message.usage = {
+        ...entry.message.usage,
+        cacheRead: 512,
+        output: 10,
+        reasoning: index === 0 ? 7 : 0,
+      };
+      entry.message.rawStopReason = "completed";
+    }
+  );
+  await writeFile(record, JSON.stringify(saved));
+  const result = await debugSessionCommand([
+    record,
+    "--captures",
+    join(root, "missing"),
+  ]);
+  assert.ok(
+    result.includes("Reasoning tokens total: 7; zero-reasoning requests: 1 / 2")
+  );
+  assert.ok(
+    result.includes(
+      "output: 10; reasoning: 0; cacheRead: 512; stopReason: stop; rawStopReason: completed"
+    )
+  );
+  assert.equal(result.split("⚠ SHORT TEXT-ONLY REPLY").length - 1, 1);
+  assert.ok(result.indexOf("Learner:") < result.indexOf("### Response"));
+  assert.ok(result.includes("Explain caches with ``` fences"));
+  const responsePositions = [...result.matchAll(/### Response/gu)].map(
+    (match) => match.index
+  );
+  const answerPosition = result.indexOf("Answer to probe");
+  assert.ok(answerPosition > (responsePositions[0] ?? 0));
+  assert.ok(answerPosition < (responsePositions[1] ?? 0));
+  assert.ok(
+    result.split("\n").length < 80,
+    "compact output must avoid multiline tool/usage dumps"
+  );
 });
