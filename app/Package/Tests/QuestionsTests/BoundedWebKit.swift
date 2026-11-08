@@ -102,6 +102,8 @@ final class OffscreenWebPage: NSObject, WKNavigationDelegate {
   /// Runs synchronously once a load has been issued and is waiting for WebKit, before any
   /// navigation callback can arrive: a test can act on a load known to be in flight.
   var loadIssued: (() -> Void)?
+  /// How a load ends when the web content process ends; the deadline reports differently.
+  static let processEnded = "Web content process ended"
 
   init(width: CGFloat = 600, height: CGFloat = 800) {
     let configuration = WKWebViewConfiguration()
@@ -149,6 +151,6 @@ final class OffscreenWebPage: NSObject, WKNavigationDelegate {
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    loading?.settle(.failure(WebKitWaitFailed(description: "Web content process ended")))
+    loading?.settle(.failure(WebKitWaitFailed(description: Self.processEnded)))
   }
 }

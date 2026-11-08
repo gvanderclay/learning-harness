@@ -55,7 +55,7 @@ struct BoundedWebKitTests {
     #expect(try await page.view.boundedJavaScript("return 2;") as? Int == 2)
   }
 
-  /// Termination settles a load already in flight at once, not at the 20 s deadline.
+  /// Termination settles a load already in flight, not the 20 s deadline.
   @Test(.timeLimit(.minutes(1)))
   func aLoadEndsWhenTheWebContentProcessEnds() async throws {
     let page = OffscreenWebPage()
@@ -67,8 +67,11 @@ struct BoundedWebKitTests {
       page.webViewWebContentProcessDidTerminate(page.view)
     }
     let started = ContinuousClock.now
-    await #expect(throws: WebKitWaitFailed.self) { try await page.load() }
+    let failure = await #expect(throws: WebKitWaitFailed.self) { try await page.load() }
     #expect(issued)
-    #expect(ContinuousClock.now - started < .seconds(2))
+    // The error names the settle: termination, not the deadline. Timing would be flaky
+    // under load; the bound is only a backstop well under the 20 s deadline.
+    #expect(failure?.description == OffscreenWebPage.processEnded)
+    #expect(ContinuousClock.now - started < .seconds(8))
   }
 }
