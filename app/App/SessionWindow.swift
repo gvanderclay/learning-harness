@@ -47,7 +47,6 @@ struct SessionWindow: View {
     .frame(minWidth: 480, minHeight: 420)
     .background(Color(nsColor: .textBackgroundColor))
     .navigationTitle(showingSession ? (model?.windowTitle ?? "Learning") : "Learning Harness")
-    .focusedSceneValue(\.learningSession, showingSession ? model : nil)
     .toolbar {
       if showingDevelopmentSession || entry?.showingSession == true {
         ToolbarItem(placement: .navigation) {

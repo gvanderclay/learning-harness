@@ -28,6 +28,62 @@ private actor RecoveryLatch {
 
 @MainActor
 struct LabEntryRecoveryGateTests {
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
+  func restoredWindowsLeaveOneOwnerOfThePendingStart(
+    learning: Bool,
+    cancelOwner: Bool
+  ) async throws {
+    let backend = EntryBackend()
+    let latch = RecoveryLatch()
+    let intent = LabEntryMemory.StartIntent(
+      lab: learning ? nil : "real-catalog-id", mechanics: .recall,
+      text: "Original saved opening", createID: UUID(), commandID: UUID()
+    )
+    var memory = LabEntryMemory(pending: intent)
+    let persistence = LabEntryPersistence(
+      read: { _ in memory },
+      write: { _, next in memory = next }
+    )
+    var transport = backend.transport
+    transport.accepted = { session, command, action in
+      await latch.suspend()
+      return try await backend.check(session, command, action)
+    }
+    var ownerOpened: [SessionID] = []
+    var otherOpened: [SessionID] = []
+    let owner = LabEntryModel(transport: transport, persistence: persistence,
+                              open: { ownerOpened.append($0) })
+    let other = LabEntryModel(transport: backend.transport, persistence: persistence,
+                              open: { otherOpened.append($0) })
+    let recovery = Task { await owner.load() }
+    await latch.waitUntilEntered()
+    await other.load()
+    #expect(other.error == nil)
+    #expect(other.showingSession == false)
+    #expect(other.hasPendingStart)
+    #expect(other.canUseDevelopmentControls == false)
+    #expect(otherOpened.isEmpty)
+    #expect(await backend.sends.isEmpty)
+    if cancelOwner { recovery.cancel() }
+    await latch.release()
+    await recovery.value
+    // After success the second window must refresh the completed intent instead of
+    // replaying it; after cancellation it must be able to recover the same IDs.
+    await other.start()
+    #expect(other.error == nil)
+    #expect(other.hasPendingStart == false)
+    #expect(other.showingSession == cancelOwner)
+    #expect(owner.showingSession == !cancelOwner)
+    #expect(otherOpened.count == (cancelOwner ? 1 : 0))
+    #expect(ownerOpened.count == (cancelOwner ? 0 : 1))
+    #expect(memory.pending == nil)
+    #expect(await backend.actualTurns == 1)
+    #expect(await backend.sends.count == 1)
+    #expect(await backend.creates.count + backend.learningCreates.count == 1)
+    #expect(await backend.sends.first?.0 == CommandID(intent.commandID))
+    #expect(await backend.sends.first?.1 == .message(intent.text))
+  }
+
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [0, 1, 2, 3])
   func developmentTransactionsCannotCompeteWithStartupRecovery(
     suspendBeforeOpen: Bool, variant: Int

@@ -19,6 +19,9 @@ public final class LabEntryModel {
   private let persistence: LabEntryPersistence
   private let transport: LabEntryTransport
   private let openSession: @MainActor (SessionID) async throws -> Void
+  /// Windows share one backend and durable entry file. A suspended Start retains ownership
+  /// across awaits so a restored/new window cannot recover the same intent concurrently.
+  private static var startsInFlight: Set<String> = []
 
   public var hasPendingStart: Bool { memory?.pending != nil }
   /// Set after loading the saved state, then held through Send and its retries so the
@@ -176,7 +179,25 @@ public final class LabEntryModel {
 
   private func finishStart() async throws {
     guard let catalog, var memory, var intent = memory.pending else { return }
+    let recoveryKey = catalog.storeID + ":" + intent.createID.uuidString
+    guard Self.startsInFlight.insert(recoveryKey).inserted else { return }
+    defer { Self.startsInFlight.remove(recoveryKey) }
     try intent.validate()
+    let latest = try persistence.read(catalog.storeID)
+    if latest.pending == nil, latest.current == (try intent.expectedSessionID()).value {
+      // Another window completed this exact Start while this one was on entry. Retire
+      // its stale recovery UI without sending again or offering the saved goal as new.
+      self.memory = latest
+      selected = nil
+      openingWords = ""
+      restoreCurrent()
+      choosing = current == nil
+      return
+    }
+    guard latest.pending?.createID == intent.createID else {
+      throw ConnectionFailure
+        .conflict("Another window changed the pending start. Reload learning to restore it.")
+    }
     if let lab = intent.lab, !catalog.labs.contains(where: { $0.id == lab }) {
       throw ConnectionFailure
         .invalid("The selected lab is no longer available. Your start is kept.")

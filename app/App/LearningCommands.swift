@@ -3,7 +3,7 @@ import SwiftUI
 
 struct LearningCommands: Commands {
   @Environment(\.openWindow) private var openWindow
-  @FocusedValue(\.learningSession) private var session
+  @FocusedValue(\.learningSessionCommands) private var session
 
   var body: some Commands {
     CommandGroup(replacing: .newItem) {
@@ -11,10 +11,10 @@ struct LearningCommands: Commands {
         .keyboardShortcut("n")
     }
     CommandMenu("Learning") {
-      Button("Stop") { run { try await $0.abort() } }
+      Button("Stop") { session?.stop() }
         .keyboardShortcut(".")
-        .disabled(session?.isRunning != true)
-      Button("Continue Stopped Reply") { run { try await $0.continueInterrupted() } }
+        .disabled(session?.canStop != true)
+      Button("Continue Stopped Reply") { session?.continueStoppedReply() }
         .disabled(session?.canContinueStoppedReply != true)
     }
     CommandGroup(replacing: .help) {
@@ -22,18 +22,4 @@ struct LearningCommands: Commands {
     }
   }
 
-  private func run(_ action: @escaping @MainActor (SessionModel) async throws -> Void) {
-    guard let session else { return }
-    let id = session.sessionID
-    Task { @MainActor in
-      guard session.sessionID == id else { return }
-      do {
-        try await action(session)
-      } catch is CancellationError {
-      } catch {
-        guard session.sessionID == id, session.error == nil else { return }
-        session.error = "The action could not finish. Reconnect to check saved state."
-      }
-    }
-  }
 }

@@ -145,6 +145,9 @@ is enabled only while the focused session runs. **Continue Stopped Reply** uses
 the button's Continue method and gates, and is offered only for an aborted reply.
 Settings retains ⌘,. These commands do not bind Return, Shift-Return, Tab or the
 text fields' editing shortcuts.
+The session view publishes enablement booleans as focused scene values when its
+observed state changes. Menu actions and buttons use one tracked task owner;
+another action replaces that task, and leaving the session cancels it.
 
 **Help → How the tutor works** opens a reusable nonmodal native window containing
 the start screen's disclosure text. This is useful from a session without leaving
@@ -153,17 +156,23 @@ the lesson, and replaces the default unavailable Help Book action.
 Start-screen titles read **Learning Harness**. Session titles use a single-line
 projection of the saved goal (at most 80 characters) or the legacy lab name; the
 saved text is unchanged. The default window is 1036 × 800 pt, with the existing
-480 × 420 pt content minimum. Native SwiftUI scene restoration retains window size
-and position across launches, subject to the macOS window-restoration setting;
-the separate help window does not restore at launch.
+480 × 420 pt content minimum. The WindowGroup keeps SwiftUI's existing defaults:
+automatic restoration (subject to the macOS window-restoration setting) and
+automatic resizing, which uses the content minimum for ordinary windows. The
+premium pass changes the default size, rather than adding frame persistence;
+the separate help window disables restoration at launch.
 Apple documents that [scene restoration saves size and position](https://developer.apple.com/videos/play/wwdc2024/10148/)
 and that [restored sizes take precedence over default sizes](https://developer.apple.com/documentation/swiftui/scene/defaultsize(width:height:)).
+The defaults are documented in [restorationBehavior](https://developer.apple.com/documentation/swiftui/scene/restorationbehavior(_:))
+and [windowResizability](https://developer.apple.com/documentation/swiftui/scene/windowresizability(_:)).
 
 `SessionWindowPresentationTests` checks goal/lab title projection and the stopped
 reply's recovery, running, connection, pending-command, question and assessment
 gates without ordering a window onscreen. Actual menu invocation, focus between
 multiple windows, shortcut handling in native text fields and quit/relaunch frame
 restoration still need owner-assisted verification; these tests do not prove them.
+`SessionCommandActionsTests` verifies observed enablement snapshots and shared-task
+cancellation/replacement for Stop and Continue without moving desktop focus.
 
 ## Durable initial Start (probe plan step 5)
 
@@ -195,6 +204,10 @@ discard is provided. A deleted/unavailable lab blocks recovery until available
 again rather than abandoning an uncertain command. Other windows cannot overwrite
 an intent changed since their last load. The launcher supports one app/backend
 process; cross-process entry-file coordination is not provided.
+Within that process only one window at a time recovers a given Start. Another
+restored window quietly keeps its pending entry state; retrying after the owner
+finishes refreshes that completed intent instead of sending it again, and a
+cancelled recovery releases ownership so another window can retry the exact IDs.
 
 Development create/open is gated by the same entry state in both native enablement
 and the programmatic transaction. Active recovery, any unfinished Start, unreadable

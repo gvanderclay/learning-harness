@@ -16,8 +16,6 @@ struct LearningHarnessApp: App {
     }
     // The 980 pt reading column plus its two 28 pt gutters. Narrow windows still shrink it.
     .defaultSize(width: 1036, height: 800)
-    .windowResizability(.contentMinSize)
-    .restorationBehavior(.automatic)
     .windowToolbarStyle(.unifiedCompact)
     .commands { LearningCommands() }
     Window("How the tutor works", id: "tutor-help") {

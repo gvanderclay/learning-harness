@@ -223,12 +223,15 @@ tables use 1 pt rules. No shadows or full-window tint.
   are a popover. No inert controls.
 - The start-screen window title is **Learning Harness**. New windows default
   to 1036 × 800 pt, fitting the 980 pt column and 28 pt gutters; the existing
-  480 × 420 pt minimum preserves narrow-window reading. SwiftUI scene restoration
-  owns size and position across launches.
+  480 × 420 pt minimum preserves narrow-window reading. The WindowGroup keeps
+  SwiftUI's defaults: automatic scene restoration owns size and position across
+  launches, and automatic resizing uses the content minimum. These behaviours
+  predate the premium pass; the wider default size is new.
 - The premium pass (decisions §14) adds only standard shortcuts: **New Learning**
   (⌘N) opens another learning window; **Stop** (⌘.) calls Abort while running;
   **Settings** keeps ⌘,. **Continue Stopped Reply** has no shortcut and shares
-  the existing Continue gate. Session commands follow the focused scene.
+  the existing Continue gate. Session commands follow the focused scene, publishing
+  enablement values when state changes and using the buttons' tracked task owner.
 - Help offers **How the tutor works** in a separate native window, using the
   entry disclosure's exact text. A reusable, nonmodal help window keeps the
   lesson available while explaining it; no empty Help Book command is shown.
