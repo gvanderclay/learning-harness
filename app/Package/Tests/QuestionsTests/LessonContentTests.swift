@@ -44,6 +44,39 @@ private final class TestPage: NSObject, WKNavigationDelegate {
 @MainActor
 struct LessonContentTests {
   @Test(.timeLimit(.minutes(1)))
+  func questionFragmentsUseTheReadingScaleAndBlockSpacing() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      window.renderLesson('# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n\n' +
+        'Paragraph.\n\n- Item\n\n| Key | Value |\n| --- | --- |\n| a | b |\n\n' +
+        '```text\nCode\n```\n\n> Quote');
+      const content = document.querySelector('#content');
+      const headings = [...content.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(heading => {
+        const style = getComputedStyle(heading);
+        return [style.fontSize, style.fontWeight];
+      });
+      const blocks = [...(content.querySelector('.lesson-markdown') ?? content).children];
+      const gaps = blocks.slice(1).map((block, index) =>
+        block.getBoundingClientRect().top - blocks[index].getBoundingClientRect().bottom);
+      window.renderLesson('> [!IMPORTANT]\n> ### Key heading');
+      const calloutHeading = getComputedStyle(content.querySelector('.lesson-callout h3'));
+      return {headings, gaps, calloutSize: calloutHeading.fontSize};
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["headings"] as? [[String]] == [
+      ["22px", "500"], ["16px", "500"], ["16px", "500"],
+      ["16px", "500"], ["16px", "500"], ["16px", "500"]
+    ])
+    let gaps = try #require(values["gaps"] as? [Double])
+    #expect(gaps.count == 10)
+    for gap in gaps { #expect(abs(gap - 12) < 0.5) }
+    #expect(values["calloutSize"] as? String == "18px")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func markdownHeadingsUseTheReadingTypeScale() async throws {
     let page = TestPage()
     try await page.load()
@@ -134,8 +167,13 @@ struct LessonContentTests {
     let result = try await page.view.callAsyncJavaScript(
       """
       window.renderConversation(JSON.parse(payload), 'output-spacing', 1);
-      await new Promise(r => setTimeout(r, 50));
       const [single, labelled] = document.querySelectorAll('.lesson-output-step');
+      const toggles = [single, labelled].map(node => node.querySelector('.output-toggle'));
+      const deadline = performance.now() + 8000;
+      while (toggles.some(toggle => toggle.hidden)) {
+        if (performance.now() >= deadline) { throw new Error('Timed out waiting for Show all'); }
+        await new Promise(r => setTimeout(r, 20));
+      }
       const output = node => node.querySelector('pre');
       const gap = (before, after) =>
         after.getBoundingClientRect().top - before.getBoundingClientRect().bottom;
@@ -146,9 +184,14 @@ struct LessonContentTests {
       };
       """, arguments: ["payload": payload], in: nil, contentWorld: .page)
     let values = try #require(result as? [String: Double])
-    #expect(values["summaryToOutput"] == 12)
-    #expect(values["labelToOutput"] == 12)
-    #expect(values["outputToToggle"] == 16)
+    for (name, expected) in [
+      "summaryToOutput": 12.0,
+      "labelToOutput": 12.0,
+      "outputToToggle": 16.0
+    ] {
+      let actual = try #require(values[name])
+      #expect(abs(actual - expected) < 0.5, "\(name)")
+    }
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -1108,11 +1151,14 @@ struct LessonContentTests {
     while clock.now < deadline {
       text = try? await view.evaluateJavaScript(
         "document.getElementById('content')?.textContent.trim()") as? String
-      if text == "Production renderer", height > 40 { break }
+      if text == "Production renderer", height != 40 { break }
       try await Task.sleep(for: .milliseconds(20))
     }
     #expect(text == "Production renderer")
-    #expect(height > 40)
+    let measurement = try await view.evaluateJavaScript("window.measureLesson()")
+    let measuredHeight = try #require(measurement as? Double)
+    #expect(height > 0)
+    #expect(abs(height - measuredHeight) < 0.5)
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])

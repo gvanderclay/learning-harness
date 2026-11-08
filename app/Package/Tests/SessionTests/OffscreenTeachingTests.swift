@@ -18,9 +18,10 @@ struct OffscreenTeachingTests {
       nodes: [.init(id: "load", title: "Load"),
               .init(id: "end", title: "Reserved \"word\" <b> C#")],
       edges: [.init(from: "load", to: "end")])
-    let source = LearningMapDiagram.source(map, current: "end")
     try await fixture.open(history: [
-      .text(id: "map", author: .tutor, text: "```mermaid\n\(source)\n```", failed: false)
+      .text(
+        id: "map", author: .tutor,
+        text: LearningMapDiagram.fenced(map, current: "end"), failed: false)
     ])
     let web = try await webView(fixture)
     try await poll("current map rendering", fixture) {
