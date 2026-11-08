@@ -1,5 +1,6 @@
 import AppKit
 import Connection
+import CoreGraphics
 import Testing
 
 @testable import Session
@@ -9,14 +10,15 @@ import Testing
 /// past the new bottom and the policy issues a bottom correction. The reader's move lands before
 /// SwiftUI has finished applying that correction, without the helper's main-queue drain.
 /// Before the native correction bridge, clipView and accessibilityScroll were pulled back to the
-/// bottom and resumed following in 10 of 10 runs each; pageUp and the Debug command, which land
-/// later, were kept.
+/// bottom and resumed following in 10 of 10 runs each; native pageUp and the Debug command,
+/// which land later, were kept. Unlocked runs retain the native Page Up animation; locked runs
+/// apply its destination synchronously on the next main-queue turn and log that coverage limit.
 extension OffscreenReadingTests {
   enum ShrinkRaceMove: String, CaseIterable, Sendable {
     /// Raw clip-view movement, as a scroll-bar drag produces.
     case clipView
-    /// Page Up's target, applied without AppKit's display-driven scroll animation, which can
-    /// stall in a locked session. A synthesized key event is ignored by the hosting scroll view.
+    /// The native Page Up action when unlocked, or its computed destination when locked.
+    /// A synthesized key event is ignored by the hosting scroll view.
     case pageUp
     /// The scroll area's native accessibility page scroll toward the top.
     case accessibilityScroll
@@ -53,6 +55,11 @@ extension OffscreenReadingTests {
   func scrollAwayDuringQuestionRemovalShrinkIsKept(
     move: ShrinkRaceMove, timing: ShrinkRaceTiming
   ) async throws {
+    // This undocumented flag was verified against foreground loginwindow on the locked Mac.
+    // Decide before starting the fixture; an action timeout must never select the fallback.
+    let sessionIsLocked =
+      (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool
+        == true
     if move == .debugScrollCommand { OffscreenReadingHost.requestAccessibilityTree() }
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
@@ -93,14 +100,22 @@ extension OffscreenReadingTests {
             native.contentView.scroll(to: NSPoint(x: 0, y: geometry.contentOffset.y - 1000))
             native.reflectScrolledClipView(native.contentView)
           case .pageUp:
-            // Match Page Up's viewport minus insets and retained page overlap. Apply its
-            // destination directly: the animation can stall while locked, and AppKit caches
-            // its animation preference before this case in a full-suite run.
-            let bounds = native.contentView.bounds
-            let page = bounds.height - native.contentInsets.top - native.contentInsets.bottom
-              - native.verticalPageScroll
-            native.contentView.scroll(to: NSPoint(x: bounds.minX, y: bounds.minY - page))
-            native.reflectScrolledClipView(native.contentView)
+            if sessionIsLocked {
+              let diagnostic =
+                "OffscreenShrinkRaceTests: session locked; using computed Page Up destination; "
+                  + "AppKit animated paging is not covered in this run.\n"
+              FileHandle.standardError.write(Data(diagnostic.utf8))
+              // Match Page Up's viewport minus both insets and retained page overlap.
+              // A native-action probe verified that an 80 pt bottom inset reduces travel
+              // by 80 pt under both legacy and overlay scroller styles.
+              let bounds = native.contentView.bounds
+              let page = bounds.height - native.contentInsets.top - native.contentInsets.bottom
+                - native.verticalPageScroll
+              native.contentView.scroll(to: NSPoint(x: bounds.minX, y: bounds.minY - page))
+              native.reflectScrolledClipView(native.contentView)
+            } else {
+              native.pageUp(nil)
+            }
           case .accessibilityScroll: try fixture.performScrollAction("AXScrollDownByPage")
           case .debugScrollCommand:
             _ = pageUpCommand?.perform(NSSelectorFromString("accessibilityPerformPress"))
