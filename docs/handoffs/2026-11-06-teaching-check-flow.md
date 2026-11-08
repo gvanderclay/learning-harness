@@ -37,12 +37,21 @@ investigation that led there.
    answer" on a recall card via a temporary `mechanics: "recall"` faux server,
    since deleted; the ask-without-options "Your answer" shares that code but was
    not reached). The learner's message rendering "line one line two" on one line
-   is fixed, and so is the same bug in answered cards (see "Done 2026-11-08"
-   below). VoiceOver checks are not wanted: owner
+   is fixed, and so is the same bug in answered cards (see "Done 2026-11-07
+   (Orca/Pi session)" below). VoiceOver checks are not wanted: owner
    wants accessibility work mainly where it lets agents drive the app
    (cua-driver).
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
    cadence variant, below.
+4. **Owner decision: the "Other" field takes several lines; upstream's is one
+   line.** Upstream's Other is a `singleLine` `PathInput` where every Enter,
+   with or without Shift, submits (`components/question-dock.tsx:697–730`).
+   Ours has been a vertical `TextField` (`lineLimit(1...8)`) since `ae6df89`,
+   and `8c44f02` made Shift-Return insert a newline there. No §11 row records
+   it. The answered card now keeps those newlines (`.plain`, pre-wrap), while
+   upstream's `<span>` would collapse them. Either copy upstream (single-line
+   field, Return submits) or record the deviation in §11. Unchanged until the
+   owner decides.
 
 **Moving to Orca (2026-11-07):** the Hermes session ended at `8c44f02` with a
 clean tree. The owner continues this work in an Orca workspace with Pi, which
@@ -53,7 +62,7 @@ system appearance changes. Don't take focus, pointer or keyboard input from
 the owner's desktop. Steps that need the real Open panel (Add Folder…) or a
 menu go to the owner.
 
-**Done 2026-11-08 (Orca/Pi session):**
+**Done 2026-11-07 (Orca/Pi session):**
 - Learner messages render as typed. Copied from LearnHarness `713377f`
   `components/chat.tsx:1495–1524` (`user-message` row: `whitespace-pre-wrap`,
   no markdown, no LaTeX, "$ stays $"). This copies upstream, so it adds no
@@ -69,15 +78,33 @@ menu go to the owner.
 - Answered cards, same fix (owner: yes): the learner's text in the card ("Your
   thinking while reading", "Your thinking", the recall and ask typed answer,
   "Other") now uses `.plain` in `QuestionCardDocument.swift`. Copied from
-  upstream `components/answered-card.tsx:157,163` (`text`/`other` through
-  `PathText`, pre-wrap) and `components/thinking-block.tsx:131` (both thinking
+  upstream `components/answered-card.tsx:157,163` (`text` and `other` through
+  `PathText`, no markdown; `text` is pre-wrap, `other` is a plain `<span>`,
+  see open item 4) and `components/thinking-block.tsx:131` (both thinking
   channels). Upstream sends recall answers as `text` (`question-dock.tsx:396`).
   Option labels, explanations and the committed answer stay markdown, as
   upstream. Not copied, and left as they were: upstream's curly quotes around
   `text`/`other` and its italic 50% thinking style. Verified offscreen:
   `OffscreenReadingTests.answeredCardLearnerTextKeepsLineBreaksAndIsNotMarkdown`
   (recall card with reading thinking, answer, thinking) failed before and
-  passes after; `just check` passed.
+  passes after; `just check` passed. Commit `4e5070a`.
+- Review follow-ups (owner: "do those things"):
+  - `OffscreenReadingTests.answeredAskLearnerTextKeepsLineBreaksAndIsNotMarkdown`
+    renders an ask card's typed answer and Other, and checks the tutor's
+    option label stays markdown. Putting both fields back on markdown makes it
+    fail.
+  - Deleted `CardResultView.swift`. It was the native view for an answered
+    card, which `decisions.md` §1 moved into the conversation document
+    (`c8aa503`). `QuestionCardView` is built only for `reading.pending`, which
+    holds only cards with no result, and the same `SessionReadingView` body
+    reads `card.result`, so an answered card leaves that view. Proved by
+    reading the code paths, not by a test.
+  - Worktree survey, read only (nothing removed): 14 of the 17 old worktrees
+    are merged into `main`. Not merged: `interrogate/06-a` (+1, failing-test
+    repros), `interrogate/06-b` (+1, failing-test repros) and `setup/pi-lens`
+    (+3, Lens/mise setup). Uncommitted files: `spike-pi-agent-ide`
+    (`BackendAddress.swift`, `.pi/pi-agent-ide/`) and `v1-09-live-probe`
+    (`scripts/live-app.ts`). The owner decides which to remove.
 
 **Done 2026-11-07 evening (Hermes session, owner: "do what you recommend"):**
 - Reads presentation (spec §11 row "Learner-file reads in the conversation"):
@@ -136,6 +163,7 @@ the Open panel needs the window visible and foreground input.
 
 Hermes session `local-5c1f759ff149e50b5ac7c50c836825127e16117d51e2927a28a058a6e5b20e0a`
 holds the earlier detail; search it with `chat_history_lookup` if this file is not enough.
+From 2026-11-07 the work runs in Orca: `orca search` searches its agent sessions.
 The owner chose to keep handoffs lightweight: this file is the record, no Kanban.
 
 **State before this session's work:** Pass 2 (read-only allowed folders) was built

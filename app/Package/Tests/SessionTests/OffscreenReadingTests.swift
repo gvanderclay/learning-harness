@@ -236,6 +236,53 @@ struct OffscreenReadingTests {
     #expect(fixture.window.isVisible == false)
   }
 
+  /// An ask card's typed answer and Other answer render as typed (LearnHarness
+  /// `components/answered-card.tsx`); the tutor's option label stays markdown.
+  @Test(.timeLimit(.minutes(1)))
+  func answeredAskLearnerTextKeepsLineBreaksAndIsNotMarkdown() async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    try await fixture.open(history: [
+      .question(
+        id: QuestionID("typed"),
+        content: .ask(id: QuestionID("typed"), text: "Say more", details: nil, choices: [],
+                      multiSelect: false),
+        answer: .ask(values: [], text: "typed one\ntyped **two**", other: nil, thinking: nil),
+        reveal: Optional.none
+      ),
+      .question(
+        id: QuestionID("other"),
+        content: .ask(id: QuestionID("other"), text: "Pick",
+                      details: nil, choices: [.init(value: "a", label: "**Alpha**")],
+                      multiSelect: false),
+        answer: .ask(values: [], text: nil, other: "other one\nother $x$", thinking: nil),
+        reveal: Optional.none
+      ),
+    ])
+    try await fixture.wait("Reader must exist") {
+      !fixture.descendants(of: WKWebView.self).isEmpty
+    }
+    let web = try #require(fixture.descendants(of: WKWebView.self).first)
+    var texts: [String] = []
+    let deadline = ContinuousClock.now + .seconds(8)
+    while texts.count < 2, ContinuousClock.now < deadline {
+      texts = try await web.evaluateJavaScript(
+        "[...document.querySelectorAll('.lesson-plain')].map((n) => n.innerText)"
+      ) as? [String] ?? []
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(texts == ["typed one\ntyped **two**", "other one\nother $x$"])
+    let marked = try await web.evaluateJavaScript(
+      "[...document.querySelectorAll('.lesson-plain')].filter((n) => n.querySelector('strong, .katex, p')).length"
+    ) as? Int
+    #expect(marked == 0)
+    let optionBold = try await web.evaluateJavaScript(
+      "[...document.querySelectorAll('.option-content strong')].map((n) => n.textContent).join('|')"
+    ) as? String
+    #expect(optionBold == "Alpha")
+    #expect(fixture.window.isVisible == false)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func productionReaderLaysOutWithoutAVisibleWindow() async throws {
     let fixture = OffscreenReadingHost()

@@ -88,12 +88,9 @@ public struct QuestionCardView: View {
       if let label = card.role.label { Text(label).foregroundStyle(.secondary) }
       LessonContent(markdown: card.content.text)
       if let details = card.content.details { LessonContent(markdown: details) }
-      if let result = card.result {
-        CardResultView(
-          content: card.content, result: result,
-          explanationExpanded: $card.explanationExpanded
-        )
-      } else {
+      // An answered card leaves this view for the conversation document
+      // (`QuestionCardDocument`), so only the open question's controls are native here.
+      if card.result == nil {
         answerControls
           .disabled(card.submissionPending)
         if let error = card.error {
