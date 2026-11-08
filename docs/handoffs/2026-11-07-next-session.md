@@ -34,6 +34,13 @@ before 2026-11-07).
   window for most screens (the window manager reverts it), real trackpad and
   real IME input, VoiceOver. Worth an owner look at the computer.
 - App-menu title stays "LearningHarness" (CFBundleName max 15 chars).
+- Premium pass (`decisions.md` §14): merged P1 motion, P2 menus/⌘N/⌘./Help/
+  window title+restoration (multi-window start recovery hardened), P3 first
+  launch/empty/loading states, app icon "Page card" (Icon Composer; amber line
+  kept distinct in tinted/clear). Running: font B (New York body), P1
+  follow-up (unbounded offscreen test waits, likely the one 20-min hang).
+  Waiting on owner: narrower text column (reopens the 980 pt shared width,
+  §3), optional About window / code colouring / saved-learning list.
 - `main` is the only branch; there are no extra worktrees. The tree is clean
   after the commit that adds this file. `just check` passed on the last code
   change.
