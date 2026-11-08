@@ -542,3 +542,10 @@ are now separate lines, because one joined line truncated the date at the defaul
 ("Updated 33 sec…") and both at 200 pt; the empty and unavailable messages now wrap. The
 faint selected-row highlight is the system's selection in an inactive window (the owner's
 shots were of a background window; the app adds no row background or tint) and is unchanged.
+
+**Resume card (owner, 2026-11-08, "B").** The start screen's "Resume learning" card is
+removed when the current saved session is a learning session, because the sidebar's top
+row already offers it; this matches "sidebar only, no saved list on the start screen".
+The card stays unchanged when the current session is a legacy v1 lab probe, which the
+sidebar does not list. With the sidebar hidden, the toolbar toggle or ⌃⌘S brings it back
+in one step.

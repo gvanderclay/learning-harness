@@ -131,7 +131,7 @@ controls.
 ### Primary
 - **System accent** (AccentColor): only on the one prominent action per
   screen, via the bordered-prominent button style: Submit answer in a
-  session; Resume (or Retry start) on entry. Nothing is tinted by hand.
+  session; a legacy probe's Resume (or Retry start) on entry. Nothing is tinted by hand.
 
 ### Neutral
 - **Canvas** (Canvas; natively the text background colour): the whole
@@ -397,11 +397,12 @@ tables use 1 pt rules. No shadows or full-window tint.
   an ordinary failure offers explicit Retry. Only a cancelled owner hands recovery
   to another window. Closing the window stops waiting and leaves the owner's
   recovery running.
-- With saved learning, **Resume learning** comes first: headline, the
-  session title in medium weight, a quiet one-line note and a prominent
-  Resume. "What do you want to learn?" follows, then the legacy probes as a
-  closed disclosure. Saved learning is listed only in the sidebar (below); the
-  start screen has no saved list (owner, 2026-11-08).
+- "What do you want to learn?" comes first, then the legacy probes as a closed
+  disclosure. Saved learning is resumed from the sidebar (below); the start
+  screen has no saved list and no Resume card for it (owner, 2026-11-08, "B").
+  Only when the current saved session is a legacy probe, which the sidebar does
+  not list, does **Resume learning** come first: headline, the probe's title in
+  medium weight, a quiet one-line note and a prominent Resume.
 - The goal field is a rounded-border field with the composer's icon-only Send
   beside it; Return sends, Shift-Return inserts a newline. A pending start
   hides Send and shows a named, prominent Retry start.

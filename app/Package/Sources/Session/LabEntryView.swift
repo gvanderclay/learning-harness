@@ -62,12 +62,16 @@ public struct LabEntryView: View {
 
   enum Section: Hashable { case resume, newGoal, savedLearning }
 
-  /// What the goal-first entry shows, top to bottom. A returning learner reads Resume first
-  /// (PRODUCT.md: "Preserve an easy way to resume"); a pending start shows only its recovery.
+  /// What the goal-first entry shows, top to bottom; a pending start shows only its recovery.
+  /// Saved learning is resumed from the sidebar, so only a current legacy probe, which the
+  /// sidebar does not list, gets a Resume card first (owner, 2026-11-08, "B"; decisions §14).
   static func sections(for model: LabEntryModel) -> [Section] {
     guard model.selected == nil, model.catalog != nil else { return [] }
     if model.hasPendingStart { return [.newGoal] }
-    return model.current == nil ? [.newGoal, .savedLearning] : [.resume, .newGoal, .savedLearning]
+    guard let current = model.current, !current.id.isLearning else {
+      return [.newGoal, .savedLearning]
+    }
+    return [.resume, .newGoal, .savedLearning]
   }
 
   private func resumeSection(_ current: LabCatalog.SavedSession) -> some View {
@@ -76,8 +80,8 @@ public struct LabEntryView: View {
       Text(current.title ?? model.currentLab?.name ?? "Learning")
         .fontWeight(.medium)
         .textSelection(.enabled)
-      // Only a legacy probe ends at its assessment; learning continues with the tutor.
-      Text(current.completed && !current.id.isLearning
+      // Only legacy probes reach this card; a completed one ends at its assessment.
+      Text(current.completed
         ? "Your saved starting-point assessment is ready to read."
         : "Return to your saved conversation.")
         .foregroundStyle(.secondary)
