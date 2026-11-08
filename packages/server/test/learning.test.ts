@@ -16,7 +16,9 @@ import {
   lab,
   probeArgs,
   promptsDirectory,
+  snapshot as readSnapshot,
   settled,
+  command as submitCommand,
   token,
 } from "./support.ts";
 
@@ -35,6 +37,48 @@ async function listen(
   const address = app.server.address();
   assert.ok(address && typeof address !== "string");
   return `http://127.0.0.1:${address.port}`;
+}
+
+for (const stopReason of ["aborted", "error", "stop"] as const) {
+  test(`/v1/labs carries waiting for a ${stopReason} learning reply`, async (t) => {
+    const f = await fixture(t, [
+      fauxAssistantMessage("Saved reply.", { stopReason }),
+    ]);
+    const creation = await f.app.inject({
+      headers,
+      method: "POST",
+      payload: { createId: "reply-status", mechanics: "choice" },
+      url: "/v1/learning-sessions",
+    });
+    assert.equal(creation.statusCode, 201);
+    const { id } = creation.json<{ id: string }>();
+    assert.equal(
+      (
+        await submitCommand(f.app, id, "opening", {
+          kind: "message",
+          text: "Learn caching.",
+        })
+      ).statusCode,
+      202
+    );
+    await settled(f.sessions, id);
+    const response = await f.app.inject({ headers, url: "/v1/labs" });
+    assert.equal(response.statusCode, 200);
+    const [summary] = response.json<LabsWire>().learningSessions;
+    assert.ok(summary);
+    const opened = await readSnapshot(f.app, id);
+    if (stopReason === "aborted") {
+      assert.equal(summary.waiting, "reply");
+      assert.equal(opened.recovery.kind, "reply-aborted");
+    } else {
+      assert.ok(!("waiting" in summary));
+      assert.equal(
+        opened.recovery.kind,
+        stopReason === "error" ? "reply-failed" : "none"
+      );
+    }
+    assert.equal(f.core.state.callCount, 1, "discovery and open never infer");
+  });
 }
 
 async function request(base: string, path: string, payload?: unknown) {
@@ -225,6 +269,7 @@ for (const mechanics of ["choice", "recall"] as const) {
     assert.equal(listing.learningSessions[0]?.id, id);
     assert.equal(listing.learningSessions[0]?.mechanics, mechanics);
     assert.equal(listing.learningSessions[0]?.title, snapshot.title);
+    assert.equal(listing.learningSessions[0]?.waiting, "answer");
     assert.equal(
       await readFile(path, "utf8"),
       before,
@@ -258,6 +303,11 @@ for (const mechanics of ["choice", "recall"] as const) {
       await request(nextBase, `/v1/sessions/${id}`)
     ).json()) as SnapshotWire;
     assert.equal(final.phase, "plan");
+    const finalListing = (await (
+      await request(nextBase, "/v1/labs")
+    ).json()) as LabsWire;
+    assert.ok(finalListing.learningSessions[0]);
+    assert.ok(!("waiting" in finalListing.learningSessions[0]));
     assert.equal(final.continuation, "teacher");
     assert.deepEqual(final.recovery, { kind: "none" });
     assert.ok(final.history.some((item) => item.kind === "handoff"));

@@ -1,8 +1,8 @@
-import type {
-  CommandReceipt,
-  DurableInput,
-  RecordView,
-  TranscriptEntry,
+import {
+  type CommandReceipt,
+  canContinue,
+  type DurableInput,
+  type RecordView,
 } from "@learning-harness/record";
 import type { CommandOutcome } from "./index.ts";
 
@@ -13,43 +13,9 @@ export type Decision =
   | { readonly kind: "accept"; readonly startsRun: boolean }
   | { readonly kind: "refuse"; readonly reason: Refusal };
 
-function endsAtUnansweredInput(entries: readonly TranscriptEntry[]): boolean {
-  for (const entry of entries.toReversed()) {
-    switch (entry.kind) {
-      case "assistant":
-        if (
-          entry.message.stopReason !== "error" &&
-          entry.message.stopReason !== "aborted"
-        ) {
-          return false;
-        }
-        break;
-      case "tool":
-      case "user":
-      case "probe-handoff":
-        return true;
-      default: {
-        const exhaustive: never = entry;
-        return exhaustive;
-      }
-    }
-  }
-  return false;
-}
-
 /** The legacy selected-lab tracer ends at its assessment; new learning continues to the teacher. */
 function pastTeacherBoundary(view: RecordView): boolean {
   return view.kind !== "learning" && view.phaseEvents.length > 0;
-}
-
-export function canContinue(view: RecordView): boolean {
-  return (
-    !(
-      pastTeacherBoundary(view) ||
-      view.questions.some((state) => state.kind === "pending")
-    ) &&
-    (view.turn.kind === "interrupted" || endsAtUnansweredInput(view.entries))
-  );
 }
 
 function decideAction(view: RecordView, action: DurableInput): Decision {
