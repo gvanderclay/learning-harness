@@ -46,7 +46,16 @@ before 2026-11-07).
 - Deferred by the owner: prose width (~70 ch with wide tables/diagrams;
   `decisions.md` §14). Owner's call, unasked: New York at weight 500 looks
   near-semibold in Key idea/stems. Optional ideas not started: About window,
-  code colouring, saved-learning list with titles/dates.
+  saved-learning list with titles/dates.
+- Done 2026-11-08 (Run `run_11848ca54ac1`): code colouring in lessons with
+  highlight.js 11.12.0, common set, explicit fence language only (858e3f9;
+  Claude-built, Codex review clean after a nested-fence cache fix). Owner:
+  code style need not match LearnHarness (`decisions.md` §14, spec §11).
+  Research: `docs/design/code-colouring-research-2026-11-08.md`. Not checked:
+  light-mode pixels, WKWebView CPU on long streams. Owner said not now to the
+  live teacher session (2026-11-08).
+- `docs/research/orca-harness-improvements-2026-11-08.md` is untracked and
+  not the coordinator's; left alone.
 - An Orca-usage review session (pi chat in this workspace) is writing
   `docs/orca-usage-review-2026-11-08.md`; read it before the next coordinator
   run.
