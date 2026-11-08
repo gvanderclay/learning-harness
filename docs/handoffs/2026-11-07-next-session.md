@@ -1,4 +1,4 @@
-# Handoff: next session (as of 2026-11-08, after sidebar follow-ups)
+# Handoff: next session (as of 2026-11-08, after debug capture and flaky tests)
 
 Resume in `~/workspace/learning-harness`, in Orca. This is the
 current state; the history behind it is in
@@ -9,62 +9,107 @@ before 2026-11-07).
 
 ## State
 
-- `main` at 69b8bab (plus this handoff commit), the only branch; no extra
-  worktrees. `just check` exit 0 twice on 22a60ea (same tree as 69b8bab).
-- Merged 2026-11-08, sidebar follow-ups (Run `run_9269a0cb4b4e`, Claude-built,
-  Codex-reviewed):
-  - e722401 (97cdf2f): sidebar row shows status and "Updated <relative>" on
-    separate lines, no truncation at 260 or 200 pt; empty/unavailable
-    sidebar messages wrap. The faint selected row was native inactive-window
-    selection; unchanged.
-  - 69b8bab: start screen's "Resume learning" card only for a current legacy
-    probe (owner chose B; 67083d0, wording f3c3b85; `decisions.md` §14,
-    DESIGN.md Entry). 22a60ea: `ReadingFieldKeyTests` OCR fixtures render on
-    the real canvas with Aqua and DarkAqua pinned. They failed after the Mac
-    auto-switched to Light (transparent capture, not a contrast problem).
-    `revealingACheckKeepsItsLeadingEdge` now measures with a pixel scan.
-- Checked offscreen: light, dark, narrow, wide. Checked live in background:
-  View menu ⌃⌘S and toolbar toggle. Not checked: real full screen,
-  key-window selection pixels, `@SceneStorage` sidebar visibility after a
-  restored relaunch ("Close windows when quitting" is on; ⌥⌘Q can't be sent
-  in the background), keyboard/VoiceOver traversal.
-- Other OCR tests are not yet appearance-pinned; they may flip with the
-  Mac's auto light/dark switch.
+- `main` at 2a028ae (plus this handoff commit), the only branch; no extra
+  worktrees. `just check` exit 0 three times in a row on 2a028ae (load 6–11).
+  Untracked `.impeccable/` (Impeccable skill state) is the owner's; leave it.
+- Merged 2026-11-08 (Run `run_8a552dd103c3`):
+  - 7910e6d: last OCR test (`collapsedCheckKeepsOpenBesideItsTitle`) pinned
+    to Aqua and DarkAqua; every Vision OCR test is now appearance-pinned.
+  - 0b66fb4: opt-in debug capture. `just app-live --debug-capture` (or
+    `just app --debug-capture`) writes `requests.jsonl` and `events.jsonl`
+    (0600) to `~/Library/Application Support/dev.learningharness.app/debug/<session id>/`;
+    `just debug-session <id> --labs <dir>` renders a timeline. Codex build
+    picked from four; `decisions.md` §15, spec §11, `app/README.md`.
+  - e4e11b7, 5a15057: answer options, "I don't know", "Other" and the Why
+    key's option labels in system sans; lesson prose and stems stay New York
+    (`decisions.md` §16, DESIGN.md §Hierarchy). Multi-select "I don't know"
+    is a native row like single-select.
+  - 2a028ae: flaky `just check` fixed. Tests wait on real conditions; the faux
+    launcher sends the background reopen only after `finishedLaunching`;
+    `open -W` ESRCH on a fast-exiting app maps to exit 0; loading-spinner
+    delay has a test-controlled clock (`ControlledLoadingDelay`). Opus build
+    plus two Sol ports.
+- Two live Sol sessions (owner-approved one-offs, no lab, simulated learner):
+  reports `/tmp/lh-reports/task_d0915ef6bd8c.md` and
+  `/tmp/lh-reports/task_24c13577950b.md`; captures for run 2 in the debug
+  folder (session `learning_53f4a8ee230813aa757a4e3ec5e3e6f0`). Findings:
+  method followed; 4 empty or "This session has been paused." teacher
+  replies, each right after a learner answer, 0 reasoning tokens; reasoning
+  near zero on most calls at `medium` (real, not a reporting artefact);
+  cache hit 94.5 %.
+- Empty reply after an answer is an upstream LearnHarness bug too (issue
+  #482, #455); unmerged PR #480 proposes one auto-continue then Retry.
+  Comparison: `/tmp/lh-reports/task_a915f08a7c88.md`. Owner: leave it unless
+  the PR gets traction.
+- Launch Services had 55 stale `dev.learningharness.app` registrations from
+  deleted worktrees; unregistered. The Dock icon now shows for `just app-live`.
 
 ## In flight
 
-- None. Run `run_9269a0cb4b4e` is complete (one failed task was a refused
-  terminal reuse, redone as task_9a7482c31cd4).
+- None. Run `run_8a552dd103c3` has no running tasks (failed tasks there are
+  cancelled competitors or refused launches).
 
 ## Waiting on the owner
 
-- Sidebar acceptance at the Mac: full screen, active-window selection,
-  hidden sidebar after relaunch (optional; owner said "Lgtm" to screenshots).
-- A failed reply shows no sidebar status; add a `retry` status later? (FYI only)
+- Sidebar acceptance at the Mac (full screen, active-window selection, hidden
+  sidebar after relaunch): optional.
+- Their own session at the Mac (option C) to judge the teaching: whenever
+  they are there.
+- Small fixes, unapproved: Send arrow looked disabled after agent typing
+  (unchecked with real typing); VoiceOver label for the one-item multi-select
+  "I don't know" radio group; `decisions.md` §16 cites a `/tmp` evidence
+  path; sidebar status for a failed reply; New York at weight 500 looks
+  near-semibold.
 
 ## Next
 
-No milestone is approved. Ask the owner: A pin appearance in the remaining
-OCR tests (small, tests only), B build steps and measured runs (paused;
-needs the owner's five choices in `docs/build-measured-runs-plan.md`), C live
-teacher session at the computer, D something else.
+**Build steps and measured runs, approved with the plan's recommended
+defaults** (owner, 2026-11-08: "Handoff A with defaults"). Plan:
+`docs/build-measured-runs-plan.md`; the five choices are its recommendations:
+1 one measured run plus build-help doctrine, no agent-written code;
+2 typed outcome + confidence % + because, no new tool;
+3 tutor's number kept private by doctrine, not stored;
+4 pasted results, plus `read` of learner-named run files in already-granted
+folders (update spec §11's stale "no result-file reads" row);
+5 learner writes predictions/observations and runs; tutor explains; no code
+changes; owner adds the cache-stampede `## Who writes` section by hand.
+
+First tasks (plan "Worker split"): record the approval and the five choices in
+`decisions.md` and the plan's status line; then W1 (lab doctrine and docs) and
+W2 (faux measured-run path) in parallel; W3 (Swift journey and owner runbook)
+after W2; review per diff. Re-check the plan's file:line citations against
+current code first (written 2026-11-07, before debug capture and the flaky
+fixes).
+
+Notes for the coordinator, from 2026-11-08:
+- Owner's rule for agents: use the best tool for the job; every merge still
+  gets a review by a model that did not write it. Owner added (same day):
+  Codex/Sol implement and Claude reviews is a fine default.
+- Pi workers on a chosen model: `orca agent launch --agent pi --worktree
+  name:<wt> --surface terminal`, then `orca terminal send` `/model
+  <provider/id>` (Shift+Tab for thinking level), then `worker-start --task
+  … --terminal <handle>`. Orca refuses `--model` for pi and hermes. Don't
+  start Pi from `terminal create`: it skips the pi-orca config.
+- Hermes terminals fail Orca's readiness check; the owner stopped Hermes
+  (Kimi uses their OpenCode Go quota). DeepSeek on Go is fine (cheap).
+- Claude Code workers end their turn while a background job runs; tell them
+  to poll their job output without ending the turn. Add this to
+  `docs/orca-worker-brief.md`.
+- Several builders on one Mac push load past 400; cap stressors and verify
+  the winner's `just check` on a quiet machine.
+- Before removing a worktree, unregister its app:
+  `lsregister -u <wt>/app/.build/xcode/Build/Products/Debug/LearningHarness.app`.
+- Watch LearnHarness PR #480 / issue #482 each session; `../learnharness`
+  pulls only over HTTPS while the SSH agent fails.
 
 ## Later (unchanged backlog)
 
-- **Build steps and measured runs** (spec §3, §4.5–4.6, §12): draft plan in
-  `docs/build-measured-runs-plan.md`, five owner choices. Paused by the owner;
-  don't start without approval.
-- **Live teacher session at the computer** (owner said not now, 2026-11-08):
-  doubles as increment 4's experiment. Needs the owner to agree the
-  cache-stampede `## Who writes` section (assistant must not fill it), select
-  Sol explicitly, and inspect map, check and lab chooser in light, dark and
-  narrow.
 - **Watch (copy rule):** teacher reply ending in prose where a check was due
-  (twice, no `quiz` call); prober asking a scope question before reading a
-  file the learner named.
+  (seen in live run 1, twice); prober asking a scope question before reading
+  a file the learner named; probabilistic early refresh not taught (both
+  live runs).
 - Deferred: prose width (~70 ch); grouping the reading field with the check
-  (`decisions.md` §13); About window. Owner's call, unasked: New York at
-  weight 500 looks near-semibold.
+  (`decisions.md` §13); About window.
 
 ## How work runs
 
