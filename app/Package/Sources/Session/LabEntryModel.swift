@@ -17,6 +17,10 @@ public final class LabEntryModel {
   public var openingWords = ""
   private var memory: LabEntryMemory?
   private var entryStateKnown = false
+  /// The session this window opened from entry or the sidebar; selected while it shows.
+  private var opened: SessionID?
+  /// Bumped by each full load, so an older background refetch cannot replace its catalog.
+  private var catalogGeneration = 0
   private let persistence: LabEntryPersistence
   private let transport: LabEntryTransport
   private let openSession: @MainActor (SessionID) async throws -> Void
@@ -33,6 +37,13 @@ public final class LabEntryModel {
   public var canUseDevelopmentControls: Bool {
     entryStateKnown && memory != nil && !busy && !hasPendingStart
   }
+  /// Saved learning for the sidebar, newest first. Legacy probes stay on the start screen.
+  public var savedRows: [SavedLearningRow] { SavedLearningRow.rows(catalog) }
+  /// This window's open session, the sidebar's selection; nil on the start screen.
+  public var openSessionID: SessionID? { showingSession ? opened : nil }
+  /// Sidebar rows share the switching gate: disabled while a session opens or a start is
+  /// unfinished.
+  public var canOpenSaved: Bool { canUseDevelopmentControls }
   public var canStart: Bool {
     guard catalog != nil, memory != nil, entryStateKnown, !busy else { return false }
     // Recovery always uses the saved request, even if the editable draft changes.
@@ -60,6 +71,7 @@ public final class LabEntryModel {
     guard !busy else { return }
     loadingMessage = "Loading learning and labs…"
     isFirstLearning = false
+    catalogGeneration += 1
     busy = true
     error = nil
     catalog = nil
@@ -106,6 +118,7 @@ public final class LabEntryModel {
     selected = nil
     choosing = true
     showingSession = false
+    opened = nil
     error = nil
   }
 
@@ -127,16 +140,48 @@ public final class LabEntryModel {
   public func showEntry() async {
     guard !busy else { return }
     showingSession = false
+    opened = nil
     selected = nil
     choosing = false
     await load()
   }
 
   public func resume(_ saved: LabCatalog.SavedSession) async {
+    _ = await open(saved)
+  }
+
+  /// Opens a sidebar row in this window through the same path as Resume. The previous
+  /// session is closed, not aborted: a running turn keeps running on the backend.
+  public func openSaved(_ id: SessionID) async {
+    guard canOpenSaved, id != openSessionID,
+          let saved = catalog?.learningSessions.first(where: { $0.id == id }) else { return }
+    if await open(saved) == false, showingSession, !Task.isCancelled {
+      // The earlier session is already closed; show the failure on the start screen.
+      showingSession = false
+      opened = nil
+    }
+  }
+
+  /// Refetches the list in the background so the sidebar's statuses stay current. A failure
+  /// keeps the existing rows; the page's own state is untouched.
+  public func refreshSaved() async {
+    guard let catalog, entryStateKnown, !busy else { return }
+    try? await refetchCatalog(scope: catalog.storeID)
+  }
+
+  private func refetchCatalog(scope: String) async throws {
+    let generation = catalogGeneration
+    let fresh = try await transport.catalog()
+    guard generation == catalogGeneration, fresh.storeID == scope, catalog != nil else { return }
+    catalog = fresh
+    restoreCurrent()
+  }
+
+  private func open(_ saved: LabCatalog.SavedSession) async -> Bool {
     guard entryStateKnown, !busy, !hasPendingStart, let catalog, var memory,
           (catalog.learningSessions.contains(where: { $0.id == saved.id }) ||
             catalog.labs.contains(where: { $0.sessions.contains(where: { $0.id == saved.id }) }))
-    else { return }
+    else { return false }
     loadingMessage = "Opening your session…"
     busy = true
     error = nil
@@ -146,11 +191,14 @@ public final class LabEntryModel {
       try save(memory, scope: catalog.storeID)
       try await openSession(saved.id)
       try Task.checkCancellation()
+      opened = saved.id
       showingSession = true
+      return true
     } catch {
       if !Task
         .isCancelled {
         self.error = "Could not open the saved session. \(failureReason(error)) Retry Resume." }
+      return false
     }
   }
 
@@ -262,7 +310,10 @@ public final class LabEntryModel {
     try save(memory, scope: catalog.storeID)
     // The saved start now owns these words; entry must not offer them as a new goal.
     openingWords = ""
+    opened = id
     showingSession = true
+    // New learning joins the sidebar now rather than when its first turn ends.
+    try? await refetchCatalog(scope: catalog.storeID)
   }
 
   /// A settled owner's waiters inspect the saved result; only cancellation hands ownership on.
@@ -341,6 +392,8 @@ public final class LabEntryModel {
     }
     busy = true
     defer { busy = false }
+    // Whatever the development action opens replaces the session this window had selected.
+    opened = nil
     try Task.checkCancellation()
     try await action()
     try Task.checkCancellation()

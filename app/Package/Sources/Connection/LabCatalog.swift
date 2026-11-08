@@ -51,6 +51,15 @@ public struct LabCatalog: Sendable {
     public let updatedAt: Double
     public let title: String?
     public let revision: Int
+    /// What a saved learning session waits for while idle, from the list endpoint. Absent for
+    /// legacy probes and for sessions with nothing to answer or continue.
+    public let waiting: Waiting?
+    public enum Waiting: String, Sendable, Equatable {
+      /// An unanswered question.
+      case answer
+      /// A stopped or interrupted reply, or a teacher start, that only Continue resumes.
+      case reply
+    }
     public init(
       id: SessionID,
       mechanics: Mechanics,
@@ -58,7 +67,8 @@ public struct LabCatalog: Sendable {
       createdAt: Double,
       updatedAt: Double,
       title: String? = nil,
-      revision: Int = 0
+      revision: Int = 0,
+      waiting: Waiting? = nil
     ) {
       self.id = id
       self.mechanics = mechanics
@@ -67,6 +77,7 @@ public struct LabCatalog: Sendable {
       self.updatedAt = updatedAt
       self.title = title
       self.revision = revision
+      self.waiting = waiting
     }
   }
 

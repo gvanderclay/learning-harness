@@ -27,13 +27,6 @@ public struct LabEntryView: View {
             case .newGoal:
               LearningIntroductionView(model: model, send: start)
             case .savedLearning:
-              if model.isFirstLearning {
-                VStack(alignment: .leading, spacing: 8) {
-                  Text("Saved learning").fontWeight(.medium)
-                  Text("Your conversations will be saved here. Start with a goal above.")
-                    .foregroundStyle(.secondary)
-                }
-              }
               SavedLearningView(catalog: catalog, resume: resume, select: model.select)
               Button("Reload learning", action: reload)
             }

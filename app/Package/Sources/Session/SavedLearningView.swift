@@ -1,6 +1,8 @@
 import Connection
 import SwiftUI
 
+/// The start screen's legacy lab probes. Saved learning is listed in the sidebar only
+/// (owner, 2026-11-08; decisions §14).
 struct SavedLearningView: View {
   let catalog: LabCatalog
   let resume: (LabCatalog.SavedSession) -> Void
@@ -8,20 +10,6 @@ struct SavedLearningView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 28) {
-      if catalog.unavailableLearningSessions > 0 {
-        Text("\(catalog.unavailableLearningSessions) saved learning session(s) could not be listed. Existing files were left unchanged.")
-          .font(.system(size: 14)).foregroundStyle(.secondary)
-      }
-      if !catalog.learningSessions.isEmpty {
-        DisclosureGroup("Saved learning") {
-          VStack(alignment: .leading, spacing: 12) {
-            ForEach(catalog.learningSessions) { saved in
-              Button(saved.title ?? "Learning") { resume(saved) }
-            }
-          }
-          .padding(.top, 8)
-        }
-      }
       if !catalog.labs.isEmpty {
         DisclosureGroup("Legacy lab probes") {
           VStack(alignment: .leading, spacing: 28) {

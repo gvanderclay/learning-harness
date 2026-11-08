@@ -99,7 +99,8 @@ no lab choice or spec is required, even when the configured directory has no lab
 The exact nonblank opening is required and capped at 4,000 characters. Merely
 browsing or typing creates nothing. Resume remains available for the remembered
 session (otherwise the most recently saved, with deterministic ties), and the
-saved-learning/legacy-probe lists preserve access to earlier records. Browsing and
+saved-learning sidebar and the start screen's legacy-probe list preserve access to
+earlier records. Browsing and
 Resume never send a tutor command. Legacy assessments reopen read-only;
 new learning restores its saved plan/questions and explicit Continue/Retry when
 interrupted, without sending a tutor request on open.
@@ -173,6 +174,21 @@ text fields' editing shortcuts.
 The session view publishes enablement booleans as focused scene values when its
 observed state changes. Menu actions and buttons use one tracked task owner;
 another action replaces that task, and leaving the session cancels it.
+
+**Saved-learning sidebar.** Each window is a two-column split view whose sidebar
+lists saved learning newest first: the title (two lines, then truncated; the
+full title is the row's accessibility label and help tag), then a secondary line
+with the status (**Waiting for your answer**, **Reply stopped**, or none) and
+**Updated** with the system's relative date. The sidebar is shown by default and
+hidden with **View → Hide Sidebar** (⌃⌘S, from `SidebarCommands`) or the toolbar
+toggle; each window remembers its choice (`@SceneStorage`). The selected row is
+the session this window shows. Choosing another row uses Resume's path: the
+current session's watch closes (its draft is kept and a running turn keeps
+running on the backend) and the row opens. Rows are disabled while a session
+opens or a start is unfinished. The list is refetched when a turn ends, when a
+question appears and after new learning is created; other windows refresh on
+their own next trigger. Legacy lab probes stay in the start screen's disclosure.
+There is no Open Recent menu.
 
 **Help → How the tutor works** opens a reusable nonmodal native window containing
 the start screen's disclosure text. This is useful from a session without leaving
