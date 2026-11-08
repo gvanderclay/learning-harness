@@ -200,6 +200,42 @@ struct OffscreenReadingTests {
     #expect(fixture.window.isVisible == false)
   }
 
+  /// Answered-card learner text renders as typed too (LearnHarness
+  /// `components/answered-card.tsx`, `components/thinking-block.tsx`: pre-wrap, no markdown).
+  @Test(.timeLimit(.minutes(1)))
+  func answeredCardLearnerTextKeepsLineBreaksAndIsNotMarkdown() async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    try await fixture.open(history: [.question(
+      id: QuestionID("q"), content: .recall(id: QuestionID("q"), text: "Explain", details: nil),
+      answer: .recall(text: "answer one\nanswer **two**", thinking: "after one\nafter two",
+                      readingThinking: "before one\nbefore $x$"),
+      reveal: .recall(committedAnswer: "Committed")
+    )])
+    try await fixture.wait("Reader must exist") {
+      !fixture.descendants(of: WKWebView.self).isEmpty
+    }
+    let web = try #require(fixture.descendants(of: WKWebView.self).first)
+    var texts: [String] = []
+    let deadline = ContinuousClock.now + .seconds(8)
+    while texts.count < 3, ContinuousClock.now < deadline {
+      texts = try await web.evaluateJavaScript(
+        "[...document.querySelectorAll('.lesson-plain')].map((n) => n.innerText)"
+      ) as? [String] ?? []
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(texts == [
+      "before one\nbefore $x$",
+      "answer one\nanswer **two**",
+      "after one\nafter two"
+    ])
+    let marked = try await web.evaluateJavaScript(
+      "[...document.querySelectorAll('.lesson-plain')].filter((n) => n.querySelector('strong, .katex, p')).length"
+    ) as? Int
+    #expect(marked == 0)
+    #expect(fixture.window.isVisible == false)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func productionReaderLaysOutWithoutAVisibleWindow() async throws {
     let fixture = OffscreenReadingHost()

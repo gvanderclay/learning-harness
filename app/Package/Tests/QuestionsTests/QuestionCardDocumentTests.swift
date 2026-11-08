@@ -45,7 +45,7 @@ struct QuestionCardDocumentTests {
         .init(.option, "", children: [.init(.markdown, "Alpha")], state: .correct),
         .init(.option, "", children: [.init(.markdown, "Beta")], state: .selectedIncorrect),
         .init(.label, "Confidence 70%"),
-        .init(.thinking, "Your thinking", children: [.init(.markdown, "My reasoning")]),
+        .init(.thinking, "Your thinking", children: [.init(.plain, "My reasoning")]),
       ], state: .incorrect),
       .init(.disclosure, "Why", children: [
         .init(.subheading, "Correct answer"), .init(.markdown, "Alpha"),
@@ -79,15 +79,17 @@ struct QuestionCardDocumentTests {
                             restored: .recall(
                               answer: "Recall",
                               committed: "Committed",
-                              thinking: "Thought"
+                              thinking: "Thought",
+                              readingThinking: "Before"
                             ))
     let block = try review(card)
     #expect(block.text == "Recall")
     #expect(block.children == [
       .init(.markdown, "Explain"),
+      .init(.thinking, "Your thinking while reading", children: [.init(.plain, "Before")]),
       .init(.response, "Your answer", children: [
-        .init(.markdown, "Recall"),
-        .init(.thinking, "Your thinking", children: [.init(.markdown, "Thought")]),
+        .init(.plain, "Recall"),
+        .init(.thinking, "Your thinking", children: [.init(.plain, "Thought")]),
       ]),
       .init(.disclosure, "Tutor's committed answer",
             children: [.init(.markdown, "Committed")]),
@@ -114,9 +116,9 @@ struct QuestionCardDocumentTests {
       ]),
       .init(.option, "", children: [.init(.markdown, "Beta")], state: .selected),
       .init(.option, "", children: [.init(.markdown, "unknown")], state: .selected),
-      .init(.markdown, "Free text"),
-      .init(.option, "", children: [.init(.markdown, "My own option")], state: .selected),
-      .init(.thinking, "Your thinking", children: [.init(.markdown, "Why")]),
+      .init(.plain, "Free text"),
+      .init(.option, "", children: [.init(.plain, "My own option")], state: .selected),
+      .init(.thinking, "Your thinking", children: [.init(.plain, "Why")]),
     ])
     #expect(block.children.contains { $0.kind == .disclosure } == false)
   }

@@ -7,10 +7,12 @@ extension QuestionCard {
     var blocks = [LessonBlock(.markdown, content.text)]
     if let details = content.details { blocks.append(.init(.markdown, details)) }
 
+    // The learner's own words (thinking, typed answers, Other) render as typed, as
+    // LearnHarness `components/answered-card.tsx` and `thinking-block.tsx` do.
     // Keep the two thinking channels distinct and in their original chronology.
     if let reading = result.readingThinking {
       blocks.append(.init(.thinking, "Your thinking while reading",
-                          children: [.init(.markdown, reading)]))
+                          children: [.init(.plain, reading)]))
     }
 
     func label(_ value: String) -> LessonBlock {
@@ -18,7 +20,7 @@ extension QuestionCard {
     }
     func thinking(_ text: String?) -> [LessonBlock] {
       guard let text else { return [] }
-      return [.init(.thinking, "Your thinking", children: [.init(.markdown, text)])]
+      return [.init(.thinking, "Your thinking", children: [.init(.plain, text)])]
     }
     func options(selected: [String], correct: [String]? = nil) -> [LessonBlock] {
       // Preserve the backend's displayed order, including historical values whose
@@ -69,14 +71,14 @@ extension QuestionCard {
           + [.init(.markdown, explanation)]))
     case .recall(let answer, let committed, let thought, _):
       blocks.append(.init(.response, "Your answer",
-                          children: [.init(.markdown, answer)] + thinking(thought)))
+                          children: [.init(.plain, answer)] + thinking(thought)))
       blocks.append(.init(.disclosure, "Tutor's committed answer",
                           children: [.init(.markdown, committed)]))
     case .ask(let selected, let text, let other, let thought, _):
       var response = options(selected: selected)
-      if let text { response.append(.init(.markdown, text)) }
+      if let text { response.append(.init(.plain, text)) }
       if let other {
-        response.append(.init(.option, "", children: [.init(.markdown, other)], state: .selected))
+        response.append(.init(.option, "", children: [.init(.plain, other)], state: .selected))
       }
       response += thinking(thought)
       blocks.append(.init(.response, "Your answer", children: response))

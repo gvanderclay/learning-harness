@@ -47,10 +47,10 @@ struct CardRoleTests {
     #expect(review?.text == "Check")
     let reading = review?.children.first { $0.kind == .thinking }
     #expect(reading == .init(.thinking, "Your thinking while reading",
-                             children: [.init(.markdown, "before")]))
+                             children: [.init(.plain, "before")]))
     let response = review?.children.first { $0.kind == .response }
     #expect(response?.children.last == .init(.thinking, "Your thinking",
-                                             children: [.init(.markdown, "after")]))
+                                             children: [.init(.plain, "after")]))
     let without = card(.check, restored: .recall(answer: "A", committed: "Key", thinking: nil))
     #expect(without.documentSection(id: "q")?.blocks.first?.children
       .contains { $0.kind == .thinking } == false)

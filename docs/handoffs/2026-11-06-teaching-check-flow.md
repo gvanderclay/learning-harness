@@ -37,13 +37,8 @@ investigation that led there.
    answer" on a recall card via a temporary `mechanics: "recall"` faux server,
    since deleted; the ask-without-options "Your answer" shares that code but was
    not reached). The learner's message rendering "line one line two" on one line
-   is fixed (see "Done 2026-11-08" below). **Open, same bug:** answered-card
-   learner text ("Your thinking", free-text answer, "Other" answer) still goes
-   through markdown in `QuestionCardDocument.swift`, so its newlines collapse too.
-   Upstream renders these plain with `whitespace-pre-wrap` as well
-   (`components/thinking-block.tsx:131`, `components/answered-card.tsx:157,163`).
-   Copying that means using the new `.plain` block, but the cards are not changed
-   yet: the owner kept this session to the message. VoiceOver checks are not wanted: owner
+   is fixed, and so is the same bug in answered cards (see "Done 2026-11-08"
+   below). VoiceOver checks are not wanted: owner
    wants accessibility work mainly where it lets agents drive the app
    (cua-driver).
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
@@ -70,7 +65,19 @@ menu go to the owner.
   (this app has no chips anywhere).
 - Verified offscreen only (no running app): `OffscreenReadingTests.learnerMessageKeepsLineBreaksAndIsNotMarkdown`
   failed before the fix ("line one line two", bold rendered) and passes after.
-  `just check` passed.
+  `just check` passed. Commit `220cb48`.
+- Answered cards, same fix (owner: yes): the learner's text in the card ("Your
+  thinking while reading", "Your thinking", the recall and ask typed answer,
+  "Other") now uses `.plain` in `QuestionCardDocument.swift`. Copied from
+  upstream `components/answered-card.tsx:157,163` (`text`/`other` through
+  `PathText`, pre-wrap) and `components/thinking-block.tsx:131` (both thinking
+  channels). Upstream sends recall answers as `text` (`question-dock.tsx:396`).
+  Option labels, explanations and the committed answer stay markdown, as
+  upstream. Not copied, and left as they were: upstream's curly quotes around
+  `text`/`other` and its italic 50% thinking style. Verified offscreen:
+  `OffscreenReadingTests.answeredCardLearnerTextKeepsLineBreaksAndIsNotMarkdown`
+  (recall card with reading thinking, answer, thinking) failed before and
+  passes after; `just check` passed.
 
 **Done 2026-11-07 evening (Hermes session, owner: "do what you recommend"):**
 - Reads presentation (spec §11 row "Learner-file reads in the conversation"):
