@@ -5,7 +5,10 @@ commands and write observations; the tutor explains and interprets. No code
 changes are needed for this trial.
 
 1. **Agree who writes first.** By hand, add this to
-   `~/workspace/legacy-labs/cache-stampede/spec.md`:
+   `~/workspace/software-learning/cache-stampede/spec.md`. That folder is a
+   clean labs folder for this trial (owner, 2026-11-08): a copy of the lab
+   without its old `sessions/` or `results/` files; `legacy-labs` keeps
+   the originals.
 
    ```markdown
    ## Who writes
@@ -17,15 +20,16 @@ changes are needed for this trial.
 2. **Launch with Sol explicitly**, from the learning-harness repo:
 
    ```sh
-   just app-live --model gpt-6.1-sol --mechanics choice
+   just app-live --labs ~/workspace/software-learning --model gpt-6.1-sol --mechanics choice
    ```
 
-   The default stays Luna. Use `--mechanics recall` if preferred. Optionally add
+   Without `--labs` the app opens `~/workspace/legacy-labs` and its old
+   sessions. The default stays Luna. Use `--mechanics recall` if preferred. Optionally add
    `--debug-capture`; captures contain private conversation and file contents
    ([details](../app/README.md#private-model-diagnostics)).
 
-3. **Resume learning or start from your goal.** Resume a suitable saved learning
-   session, or ask to understand single-flight through one cache-stampede run.
+3. **Start from your goal.** The new folder has no saved sessions; ask to
+   understand single-flight through one cache-stampede run.
    Legacy lab probes end at assessment; use new learning for teaching. Review
    and approve the proposed route in chat.
 
@@ -44,7 +48,9 @@ changes are needed for this trial.
    **Predictions**. Old entries are history. The tutor should keep its expected
    number private until yours is written.
 
-7. **Run externally**, from the cache-stampede directory. Start the stack first:
+7. **Run externally**, from `~/workspace/software-learning/cache-stampede`.
+   Stop any stack still running from the `legacy-labs` copy first; both use
+   ports 3000, 5432 and 6379. Start the stack first:
 
    ```sh
    just api-start
