@@ -13,6 +13,9 @@ keeps project state in files (the current handoff in `docs/handoffs/`,
   `--headed`, no `--restore-window`, no AeroSpace commands. `orca computer`
   acts in the background by default; `agent-desktop` is read-only for typing
   without `--headed` (`.pi/skills/agent-desktop/app-notes.md`).
+- `just app` launches the faux app in the background (`open -g`); don't set
+  `LH_FAUX_FOREGROUND=1`, which is for the owner. Check `lsappinfo front`
+  before and after any launch; if the app comes to the front, stop it and ask.
 - Prefer offscreen tests (`OffscreenReadingTests`, `ReadingFieldKeyTests`,
   `LessonContentTests` in `app/Package/Tests`). Use the running app only for
   what needs pixels, in your own faux instance; stop it when done.
