@@ -9,12 +9,12 @@ import WebKit
 struct LessonContentTests {
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
   func lessonSerifKeepsLearnerVoiceAndControlsInSystemSans(dark: Bool, width: Int) async throws {
-    let page = TestPage()
+    let page = OffscreenWebPage()
     page.view.frame.size.width = CGFloat(width)
     page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     try await page.load()
     defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
+    let result = try await page.view.boundedJavaScript(
       #"""
       const text = '# Heading\n\nA paragraph with **emphasis**, `code` and $x^2$.\n\n' +
         '- List item\n\n> Quote\n\n> [!IMPORTANT]\n> Key idea text\n\n' +
