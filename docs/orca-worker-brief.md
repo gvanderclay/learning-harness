@@ -45,14 +45,6 @@ keeps project state in files (the current handoff in `docs/handoffs/`,
 
 ## Report (`worker_done`)
 
-Use the Task ID from the **latest** task preamble you received: follow-ups
-from the coordinator are new tasks. If Orca rejects a `worker_done`, resend it
-once with the right ID; the coordinator needs no notice. Keep `worker_done`
-under about 10 lines; put a longer report in a file and pass `--report-path`.
-If the coordinator names a known baseline failure, report `succeeded` with
-evidence that it fails the same way on the base; any other non-zero
-`just check` is `failed`.
-
 Write the full report to `/tmp/lh-reports/<task id>.md` (`mkdir -p` the
 folder). For an implementer: what changed (commits), evidence (test names,
 command exit codes), what you did not check, open questions. For a reviewer:
@@ -63,8 +55,13 @@ The `worker_done` body is at most three sentences, as Orca's preamble asks, and
 starts with one verdict line, e.g.
 `Verdict: DONE · SHA a1b2c3d · just check 0 · report /tmp/lh-reports/task_x.md`
 or `Verdict: FINDINGS bug=1 risk=0 nit=2 · SHA a1b2c3d · report …`. Pass the
-file with `--report-path`. Use the Task and Dispatch IDs from the latest
-preamble you received; each follow-up is a new task.
+file with `--report-path`.
 
-A review with findings is a successful task; a non-zero `just check` is a
-failed one unless the spec says capturing it is the deliverable.
+Use the Task and Dispatch IDs from the **latest** preamble you received:
+follow-ups from the coordinator are new tasks. If Orca rejects a `worker_done`,
+resend it once with the right IDs; the coordinator needs no notice.
+
+A review with findings is a successful task. If the coordinator names a known
+baseline failure, report `succeeded` with evidence that it fails the same way
+on the base; any other non-zero `just check` is `failed`, unless the spec says
+capturing it is the deliverable.
