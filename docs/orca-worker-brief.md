@@ -30,6 +30,7 @@ keeps project state in files (the current handoff in `docs/handoffs/`,
 
 - Work only in your own worktree and only on the files the spec allows.
 - Write the failing test first when the change has behaviour; show it failing.
+- Claude Code workers that start a background job (e.g. `just check`) must poll its output with sleeps without ending their turn, since nothing wakes them when it finishes.
 - Gate: `just fmt`, then `just check` must pass. Commit on your branch with a
   message that says why. Don't merge or push; the coordinator merges after a
   review.

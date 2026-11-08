@@ -104,6 +104,49 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   assert.match(learning[7] ?? "", patterns.noInitialLab);
 });
 
+test("teacher lab help follows the Crux ladder and answers tooling directly", async () => {
+  const prompt = await loadTeacherPrompt(directory);
+  assert.ok(
+    prompt.includes(
+      "On the lab's Crux: hints, then a question that surfaces the wrong belief, then the answer in one sentence only when asked. On tooling: direct answers."
+    ),
+    "the lab help ladder must distinguish Crux from tooling"
+  );
+});
+
+test("teacher waits for the learner's gap explanation before a tagged transfer check", async () => {
+  const prompt = await loadTeacherPrompt(directory);
+  const gap = prompt.indexOf(
+    "Ask him to explain the gap between his prediction and the result, and wait for his reply."
+  );
+  const transfer = prompt.indexOf(
+    'Then pose one transfer check with `quiz` or `explain`, tagged with `nodeId` and `type: "check"`'
+  );
+  assert.ok(gap >= 0, "the learner explains the gap in a separate exchange");
+  assert.ok(transfer > gap, "the transfer check follows that exchange");
+  assert.ok(prompt.includes("If there is no gap, ask why the result matched."));
+  assert.ok(prompt.includes("Repair a miss before continuing."));
+});
+
+test("teacher measured runs require complete predictions and bounded evidence", async () => {
+  const prompt = await loadTeacherPrompt(directory);
+  for (const instruction of [
+    "You write no code and edit no files",
+    "a number or yes/no outcome, confidence %, and because",
+    "Ask for any missing part before the run",
+    "keep your own expected numbers private until his prediction is written",
+    "conversationally with `ask_user_question`, without grading it",
+    "pasted summary/logs or `read` of a learner-named run file inside an allowed folder",
+    "Ask which run and time window the evidence covers",
+    "a filename does not establish freshness",
+    "Historical spec Results are not a fresh run",
+    "Ask for missing evidence before interpreting the result",
+    "a latency summary alone cannot establish fetch coalescing",
+  ]) {
+    assert.ok(prompt.includes(instruction), instruction);
+  }
+});
+
 test("teacher registry: the mechanic's tagged question tool, ask_user_question and plan_init", () => {
   for (const [mechanics, quizzing] of [
     ["choice", "quiz"],

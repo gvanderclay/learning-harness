@@ -82,8 +82,20 @@ Adaptations (reasons for `docs/spec.md` §11):
   `grep` over the learner's allowed folders only (text only; outside or no
   folders → ask him to add one in Settings or paste an excerpt), and no
   execution/PDF/image/web/research/cross-session knowledge-graph tools
-  (`plan_init` is the session map). Its "Working in a chosen lab" section states the lab adaptation
-  from `docs/teaching-methodology.md` §§12–13.
+  (`plan_init` is the session map). Its "Working in a chosen lab" section applies
+  `docs/teaching-methodology.md` §§12–13: Crux hints → wrong-belief question →
+  one-sentence answer only when asked; direct tooling help; a complete numeric
+  or yes/no outcome/confidence %/because before running; private tutor numbers;
+  learner gap explanation before one tagged applied check, repairing misses.
+  The bounded experiment (`docs/decisions.md` §17) uses existing code, external
+  commands and learner-written Predictions/Results, with no tutor code or file
+  edits. Evidence is pasted summary/logs or existing allowed-folder `read` of a
+  learner-named run file, with run identity/time window requested; missing
+  evidence, historical Results and filenames cannot establish a fresh outcome.
+  A denied read keeps the paste/Settings fallback. Conversational run forecasts
+  use ungraded `ask_user_question`, not the copied conceptual prediction cycle.
+  Tests check this instruction contract and unchanged upstream bytes, not live
+  tutor compliance, durable hidden commitments or learning quality.
 - `learning-prober/10-probe-doctrine.md` now matches upstream except its
   grounding section, which keeps upstream's `read` sentence and drops the
   unarmed `pdf`/`research` clauses: the temporary assessment-only
