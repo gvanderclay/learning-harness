@@ -88,11 +88,17 @@ before 2026-11-07).
   coordinator session per milestone; update this handoff before handing over.
 - Create dependent tasks up front with `--deps`; on each wake start what
   `task-list --ready` shows.
-- Owner decisions: one short question with lettered options, a gate on the
-  blocked task (`gate-create`), and `worktree set --workspace-status in-review
-  --unread --comment 'Needs you: …'`. Whether gates show on Orca mobile is
-  unverified; check once. Chat the owner on merges, findings and decisions,
-  not every wake; plain words, few at a time (the owner reads on a phone).
+- Owner decisions: end your turn with the question as the first line, under
+  180 characters, with lettered options ("Needs you — font: A system,
+  B New York, C both?"); that line is the phone notification. Also run
+  `worktree set --worktree current --workspace-status in-review --unread
+  --comment 'Needs you: …'`, and clear it with `--read` once answered. Gates
+  don't show on the phone or desktop and are refused while a worker is on the
+  task, so use `gate-create` only as a record on a task that hasn't started.
+  Other messages start with "FYI:" and cover merges, findings, failures and
+  milestones, not every wake; plain words, few at a time (the owner reads on a
+  phone). Whether the notification shows this text for pi is untested; check
+  once.
 - Every commit merged to `main`, however small, gets the other lab's
   confirmation. Label implementer cards: `worker-start … --comment "<task> ·
   <agent> · review: <other>"`. Omit `--repo` for same-project worktrees.
