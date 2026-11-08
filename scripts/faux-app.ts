@@ -1,8 +1,10 @@
-import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { execFile, spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import {
   type FauxResponseFactory,
   fauxAssistantMessage,
@@ -17,31 +19,159 @@ import { prepareScrollPreview, scrollResponse } from "./faux-scroll.ts";
 import { teachingResponse } from "./faux-teaching.ts";
 import { previewControlPath, writePreviewControl } from "./preview-append.ts";
 
-const mode = fauxLaunchMode(process.argv.slice(2));
-const root = join(import.meta.dirname, "..");
-await mkdir(join(root, ".scratch/tmp"), { recursive: true });
-const scratch = await realpath(join(root, ".scratch/tmp"));
-const requested = process.env.LH_FAUX_LABS;
-const labs = requested
-  ? await realpath(resolve(requested))
-  : await mkdtemp(join(scratch, "swift-faux-"));
-if (!labs.startsWith(`${scratch}/`)) {
-  throw new Error("LH_FAUX_LABS must be inside this checkout's .scratch/tmp.");
-}
-await mkdir(join(labs, "cache-stampede"), { recursive: true });
-await writeFile(
-  join(labs, "cache-stampede/spec.md"),
-  "# Cache stampede\n\n## Goal\nExplain concurrent cache misses.\n"
-);
+const execute = promisify(execFile);
+const whitespace = /\s+/u;
 
-const testing = mode === "test";
-const recoveryFailures = new Set<string>();
-const response: FauxResponseFactory = async (
-  context,
-  options,
-  state,
-  model
-) => {
+/** `open` inherits its environment; secret values must never become --env arguments. */
+export function fauxAppLaunch(
+  bundle: string,
+  environment: NodeJS.ProcessEnv,
+  marker: string,
+  logsDirectory: string
+) {
+  return {
+    args: [
+      ...(environment.LH_FAUX_FOREGROUND === "1" ? [] : ["-g"]),
+      "-n",
+      "-W",
+      bundle,
+      "--stdout",
+      join(logsDirectory, "stdout.log"),
+      "--stderr",
+      join(logsDirectory, "stderr.log"),
+      ...[
+        "LH_BASE_URL",
+        "LH_FAUX_PREVIEW_SESSION",
+        "LH_SWIFT_INTEGRATION",
+        "LH_SCROLL_TRACE",
+      ]
+        .filter((key) => environment[key] !== undefined)
+        .flatMap((key) => ["--env", `${key}=${environment[key]}`]),
+      "--args",
+      marker,
+    ],
+    command: "/usr/bin/open",
+    env: environment,
+  };
+}
+
+function signalApp(pid: number, signal: NodeJS.Signals | 0): boolean {
+  try {
+    process.kill(pid, signal);
+    return true;
+  } catch (error) {
+    if (
+      !(error instanceof Error && "code" in error && error.code === "ESRCH")
+    ) {
+      throw new Error("Could not stop the faux app.", { cause: error });
+    }
+    return false;
+  }
+}
+
+/** LaunchServices owns the app, so killing open alone would leave it running. */
+export async function launchFauxApp(
+  bundle: string,
+  environment: NodeJS.ProcessEnv,
+  signal: AbortSignal
+): Promise<number> {
+  signal.throwIfAborted();
+  const marker = `LH-Faux-Launch-${randomUUID()}`;
+  const logsDirectory = await mkdtemp(
+    join(import.meta.dirname, "../.scratch/tmp/faux-app-logs-")
+  );
+  console.log(`Faux app logs: ${logsDirectory}`);
+  const launch = fauxAppLaunch(bundle, environment, marker, logsDirectory);
+  const child = spawn(launch.command, launch.args, {
+    env: launch.env,
+    stdio: "inherit",
+  });
+  let exited = false;
+  const done = new Promise<number>((finish) => {
+    child.once("error", () => {
+      exited = true;
+      finish(1);
+    });
+    child.once("exit", (code) => {
+      exited = true;
+      finish(code ?? 1);
+    });
+  });
+  let onAbort: () => void = () => undefined;
+  const aborted = new Promise<"aborted">((finish) => {
+    onAbort = () => finish("aborted");
+    signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) {
+      onAbort();
+    }
+  });
+  try {
+    const result = await Promise.race([done, aborted]);
+    if (result === 0) {
+      return 0;
+    }
+    // A unique, nonsecret app argument scopes cleanup to this launch, even if
+    // another instance of the same bundle is already running. Never pkill by name.
+    const deadline = Date.now() + 15_000;
+    let pid: number | undefined;
+    do {
+      try {
+        // biome-ignore lint/performance/noAwaitInLoops: LaunchServices may not have created the app yet; query sequentially until its PID exists.
+        const { stdout } = await execute("/usr/bin/pgrep", ["-f", marker]);
+        pid = stdout
+          .trim()
+          .split(whitespace)
+          .map(Number)
+          .find((value) => value !== child.pid && value > 0);
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === 1)) {
+          throw new Error("Could not locate the faux app for shutdown.", {
+            cause: error,
+          });
+        }
+      }
+      if (pid || exited) {
+        break;
+      }
+      await delay(25);
+    } while (Date.now() < deadline);
+    if (pid) {
+      signalApp(pid, "SIGTERM");
+    }
+    const timer = setTimeout(() => {
+      if (pid) {
+        signalApp(pid, "SIGKILL");
+      }
+      child.kill("SIGKILL");
+    }, 5000);
+    try {
+      await done;
+      // LaunchServices can release its wait before the app process has been reaped.
+      // Keep ownership until the app is gone, even when open itself exited first.
+      const stoppedDeadline = Date.now() + 6000;
+      while (pid && signalApp(pid, 0)) {
+        if (Date.now() >= stoppedDeadline) {
+          throw new Error("The faux app did not stop.");
+        }
+        // biome-ignore lint/performance/noAwaitInLoops: Wait for macOS to reap this app before releasing launcher ownership.
+        await delay(25);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    return result === "aborted" ? 130 : result;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+async function fauxResponse(
+  mode: ReturnType<typeof fauxLaunchMode>,
+  recoveryFailures: Set<string>,
+  ...[context, options, state, model]: Parameters<FauxResponseFactory>
+) {
+  const testing = mode === "test";
+
   if (!testing) {
     await delay(
       1500,
@@ -148,77 +278,115 @@ const response: FauxResponseFactory = async (
     }),
     { stopReason: "toolUse" }
   );
-};
-const models = faux(Array.from({ length: 256 }, () => response)).runtime;
-const sessions = await Sessions.start({
-  labsDirectory: labs,
-  models,
-  promptsDirectory: join(root, "packages/phases/prompts"),
-});
-const token = randomBytes(32).toString("hex");
-const server = await serve({ bearerToken: token, sessions });
-if (!testing) {
-  console.log(`Faux records: ${labs}`);
 }
-const command = testing
-  ? "swift"
-  : join(
-      root,
-      "app/.build/xcode/Build/Products/Debug/LearningHarness.app/Contents/MacOS/LearningHarness"
-    );
-const args = testing
-  ? [
-      "test",
-      "--package-path",
-      join(root, "app/Package"),
-      "--filter",
-      "LiveBackendTests",
-    ]
-  : [];
-let previewSession = "";
-let removePreviewControl: (() => Promise<void>) | undefined;
-try {
-  if (mode === "question") {
-    previewSession = await prepareQuestionPreview(sessions);
-  } else if (mode === "scroll") {
-    previewSession = await prepareScrollPreview(sessions);
-    removePreviewControl = await writePreviewControl(previewControlPath, {
-      port: server.port,
-      session: previewSession,
-      token,
-    });
-    console.log(
-      "Scroll preview ready. Append from another terminal with: just preview-append"
+
+async function runFauxCommand(): Promise<void> {
+  const mode = fauxLaunchMode(process.argv.slice(2));
+  const root = join(import.meta.dirname, "..");
+  await mkdir(join(root, ".scratch/tmp"), { recursive: true });
+  const scratch = await realpath(join(root, ".scratch/tmp"));
+  const requested = process.env.LH_FAUX_LABS;
+  const labs = requested
+    ? await realpath(resolve(requested))
+    : await mkdtemp(join(scratch, "swift-faux-"));
+  if (!labs.startsWith(`${scratch}/`)) {
+    throw new Error(
+      "LH_FAUX_LABS must be inside this checkout's .scratch/tmp."
     );
   }
-} catch (error) {
-  await server.close();
-  throw error;
-}
-const child = spawn(command, args, {
-  env: {
+  await mkdir(join(labs, "cache-stampede"), { recursive: true });
+  await writeFile(
+    join(labs, "cache-stampede/spec.md"),
+    "# Cache stampede\n\n## Goal\nExplain concurrent cache misses.\n"
+  );
+
+  const testing = mode === "test";
+  const recoveryFailures = new Set<string>();
+  const response: FauxResponseFactory = (...args) =>
+    fauxResponse(mode, recoveryFailures, ...args);
+  const models = faux(Array.from({ length: 256 }, () => response)).runtime;
+  const sessions = await Sessions.start({
+    labsDirectory: labs,
+    models,
+    promptsDirectory: join(root, "packages/phases/prompts"),
+  });
+  const token = randomBytes(32).toString("hex");
+  const server = await serve({ bearerToken: token, sessions });
+  if (!testing) {
+    console.log(`Faux records: ${labs}`);
+  }
+  let previewSession = "";
+  let removePreviewControl: (() => Promise<void>) | undefined;
+  try {
+    if (mode === "question") {
+      previewSession = await prepareQuestionPreview(sessions);
+    } else if (mode === "scroll") {
+      previewSession = await prepareScrollPreview(sessions);
+      removePreviewControl = await writePreviewControl(previewControlPath, {
+        port: server.port,
+        session: previewSession,
+        token,
+      });
+      console.log(
+        "Scroll preview ready. Append from another terminal with: just preview-append"
+      );
+    }
+  } catch (error) {
+    await server.close();
+    throw error;
+  }
+  const environment = {
     ...process.env,
     LH_BASE_URL: `http://127.0.0.1:${server.port}`,
     LH_FAUX_PREVIEW_SESSION: previewSession,
     LH_SWIFT_INTEGRATION: "1",
     LH_TOKEN: token,
-  },
-  stdio: "inherit",
-});
-const stop = () => child.kill("SIGTERM");
-process.once("SIGINT", stop);
-process.once("SIGTERM", stop);
-try {
-  process.exitCode = await new Promise<number>((finish, reject) => {
-    child.once("error", reject);
-    child.once("exit", (code) => finish(code ?? 1));
-  });
-} finally {
+  };
+  const cancel = new AbortController();
+  const stop = () => cancel.abort();
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
   try {
-    await server.close();
+    if (testing) {
+      const child = spawn(
+        "swift",
+        [
+          "test",
+          "--package-path",
+          join(root, "app/Package"),
+          "--filter",
+          "LiveBackendTests",
+        ],
+        { env: environment, stdio: "inherit" }
+      );
+      const stopTest = () => child.kill("SIGTERM");
+      cancel.signal.addEventListener("abort", stopTest, { once: true });
+      try {
+        process.exitCode = await new Promise<number>((finish, reject) => {
+          child.once("error", reject);
+          child.once("exit", (code) => finish(code ?? 1));
+        });
+      } finally {
+        cancel.signal.removeEventListener("abort", stopTest);
+      }
+    } else {
+      process.exitCode = await launchFauxApp(
+        join(root, "app/.build/xcode/Build/Products/Debug/LearningHarness.app"),
+        environment,
+        cancel.signal
+      );
+    }
   } finally {
-    await removePreviewControl?.();
+    try {
+      await server.close();
+    } finally {
+      await removePreviewControl?.();
+    }
+    process.removeListener("SIGINT", stop);
+    process.removeListener("SIGTERM", stop);
   }
-  process.removeListener("SIGINT", stop);
-  process.removeListener("SIGTERM", stop);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await runFauxCommand();
 }

@@ -7,7 +7,29 @@ mise exec -- pnpm install --frozen-lockfile
 just app
 ```
 
-The launcher creates a lab under `.scratch/tmp/swift-faux-*`, binds the backend to loopback, and passes a fresh bearer token to the app without logging it. Quitting the app stops the backend. The launcher does not contact a provider or modify the course repo.
+The launcher opens a new app instance in the background by default, keeping the
+current app frontmost. For the owner's foreground launch, use:
+
+```sh
+LH_FAUX_FOREGROUND=1 just app
+```
+
+The same flag applies to `just app-preview`. `just app-live` is unchanged.
+The launcher creates a lab under `.scratch/tmp/swift-faux-*`, binds the backend
+to loopback, and passes a fresh bearer token without logging it or putting it
+in process arguments. It uses `open -g -n -W`, explicitly passes the nonsecret
+app settings with `--env`, and passes the token in the `open` child's environment,
+which macOS inherits into the app. **Do not use `--env LH_TOKEN=…`: `open --env`
+values are visible in its process arguments.** No token file is needed.
+
+Quitting the app stops the backend. Stopping the launcher with SIGINT or SIGTERM
+stops its own app instance and backend; a unique nonsecret launch argument keeps
+cleanup scoped to that instance, including when another copy is running. A stuck
+app receives SIGKILL after five seconds. The launcher does not contact a provider
+or modify the course repo. App stdout/stderr go to `stdout.log` and `stderr.log`
+in the printed `Faux app logs` directory under `.scratch/tmp/faux-app-logs-*`
+(mode 0700); `open` does not forward them to the launcher's terminal. These logs
+remain after exit for inspection.
 
 ## Live backend (probe plan step 3)
 
@@ -201,8 +223,9 @@ Records use the same scratch-directory restrictions as the ordinary faux launche
 
 This is the real rendering surface, not a mock UI or a screenshot framework.
 It bypasses creation UI and does not prove physical label hit-testing. The default faux options are plain strings, so neither preview exercises long Markdown, math or descriptions inside native option labels; their wrapping and label hit-testing need a fixture that adds them.
-Initial launch may affect focus/window-manager placement; background validation
-must not move, resize or focus the window, inject keys, or change AeroSpace.
+The default background launch preserves the frontmost app; macOS may still
+change window placement. Background validation must not move, resize or focus
+the window, inject keys, or change AeroSpace.
 Inspect exact-window screenshots and report unsupported background actions.
 
 ### Long scrolling preview
@@ -384,9 +407,11 @@ momentum, appearance and all possible asynchronous reflows remain outside this f
 To trace reading-surface scrolling, quit the old preview and launch:
 
 ```sh
-LH_SCROLL_TRACE=1 just app-preview scroll > .scratch/tmp/scroll-follow-trace.log 2>&1
+LH_SCROLL_TRACE=1 just app-preview scroll
 ```
 
+Read `stdout.log` in the printed `Faux app logs` directory for the trace;
+`stderr.log` holds native runtime diagnostics.
 The Debug app traces only when both `LH_SCROLL_TRACE=1` and
 `LH_SWIFT_INTEGRATION=1` (set by the faux launcher) are present.
 Lines prefixed `[reading-scroll]` record a reader-instance identifier, sequence,
