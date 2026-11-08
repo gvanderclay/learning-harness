@@ -161,13 +161,11 @@ public struct QuestionCardView: View {
           .textFieldStyle(.roundedBorder)
           .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
         } else if card.otherSelected {
-          TextField(
-            "Your other answer", text: $card.draft.other, selection: $otherSelection,
-            axis: .vertical
-          )
-          .lineLimit(1...8)
-          .textFieldStyle(.roundedBorder)
-          .shiftReturnInsertsLineBreak($card.draft.other, selection: $otherSelection)
+          // Upstream's Other is one line and every Return, with or without Shift, submits
+          // (LearnHarness `components/question-dock.tsx`, the Other `PathInput`).
+          TextField("Your other answer", text: $card.draft.other, selection: $otherSelection)
+            .textFieldStyle(.roundedBorder)
+            .onSubmit { if card.canSubmit { send(card.submission()) } }
         }
       }
       TextField(

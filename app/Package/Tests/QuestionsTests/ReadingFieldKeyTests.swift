@@ -41,22 +41,58 @@ struct ReadingFieldKeyTests {
     #expect(card.draft.thinkingWhileReading == "First\nx", "opening keeps the thought")
   }
 
+  /// Upstream's Other is a single-line input where every Enter, with or without Shift,
+  /// submits (LearnHarness `components/question-dock.tsx`, the Other `PathInput`).
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func returnInTheOtherFieldSubmitsWithoutANewLine(shift: Bool) async throws {
+    let card = QuestionCard(
+      id: CardID("a"), content: .ask(
+        text: "Which would you use?", details: nil,
+        options: [.init(value: "lock", markdown: "A lock", description: nil)],
+        multiSelect: false),
+      restored: nil)
+    card.toggleOther()
+    var submissions: [CardSubmission] = []
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { submissions.append($0) })
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer {
+      window.contentView = nil
+      window.close()
+    }
+
+    let field = try await textField("Your other answer", in: host)
+    #expect(window.makeFirstResponder(field))
+    try await type("Mine", into: window)
+    try await key(shift ? .shift : [], into: window)
+    #expect(card.draft.other == "Mine", "Return never adds a line to Other")
+    #expect(submissions == [.answer(
+      values: [], dontKnow: false, text: nil, other: "Mine",
+      confidence: nil, thinking: nil, thinkingWhileReading: nil)])
+  }
+
   private func readingField(in host: NSView) async throws -> NSTextField {
+    try await textField("Whatever comes to mind as you read", in: host)
+  }
+
+  private func textField(_ placeholder: String, in host: NSView) async throws -> NSTextField {
     func visit(_ view: NSView) -> [NSTextField] {
       ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(visit)
     }
     let deadline = ContinuousClock.now + .seconds(5)
     while ContinuousClock.now < deadline {
       host.layoutSubtreeIfNeeded()
-      if let field = visit(host).first(where: {
-        $0.placeholderString == "Whatever comes to mind as you read"
-      }) {
+      if let field = visit(host).first(where: { $0.placeholderString == placeholder }) {
         return field
       }
       try await Task.sleep(for: .milliseconds(10))
     }
     throw NSError(domain: "ReadingFieldKeyTests", code: 1, userInfo: [
-      NSLocalizedDescriptionKey: "No reading field; text fields: \(visit(host).map(\.placeholderString))",
+      NSLocalizedDescriptionKey: "No \(placeholder) field; text fields: \(visit(host).map(\.placeholderString))",
     ])
   }
 

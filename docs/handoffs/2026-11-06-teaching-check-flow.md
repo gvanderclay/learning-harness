@@ -31,8 +31,8 @@ investigation that led there.
    With HID-tap key events (`.pi/skills/agent-desktop/scripts/keys.swift`) in the
    faux app, the goal field kept `"line one\nline two"` and plain Return then
    submitted it (saved record has the `\n`). The same bug in "Your thinking
-   (optional)", "Your answer", "Your other answer" and "Your goal for this lab"
-   is fixed with the shared `shiftReturnInsertsLineBreak` modifier
+   (optional)", "Your answer", "Your other answer" (since made single-line, see
+   item 4) and "Your goal for this lab" is fixed with the shared `shiftReturnInsertsLineBreak` modifier
    (`LineBreak.swift`); each was checked the same way in the faux app ("Your
    answer" on a recall card via a temporary `mechanics: "recall"` faux server,
    since deleted; the ask-without-options "Your answer" shares that code but was
@@ -43,15 +43,17 @@ investigation that led there.
    (cua-driver).
 3. **Watch (copy rule):** prober asks before reading (unchanged); and a teacher
    cadence variant, below.
-4. **Owner decision: the "Other" field takes several lines; upstream's is one
-   line.** Upstream's Other is a `singleLine` `PathInput` where every Enter,
+4. **Closed: the "Other" field is one line, copied from upstream** (owner
+   impartial, so the copy rule decided). Return and Shift-Return now submit
+   when the answer can be sent (`QuestionCardView.swift`, `onSubmit`); tested
+   with real key events in `ReadingFieldKeyTests.returnInTheOtherFieldSubmitsWithoutANewLine`.
+   Saved answers that already have newlines still render them (`.plain`).
+   Background: upstream's Other is a `singleLine` `PathInput` where every Enter,
    with or without Shift, submits (`components/question-dock.tsx:697–730`).
    Ours has been a vertical `TextField` (`lineLimit(1...8)`) since `ae6df89`,
    and `8c44f02` made Shift-Return insert a newline there. No §11 row records
    it. The answered card now keeps those newlines (`.plain`, pre-wrap), while
-   upstream's `<span>` would collapse them. Either copy upstream (single-line
-   field, Return submits) or record the deviation in §11. Unchanged until the
-   owner decides.
+   upstream's `<span>` would collapse them.
 
 **Moving to Orca (2026-11-07):** the Hermes session ended at `8c44f02` with a
 clean tree. The owner continues this work in an Orca workspace with Pi, which
@@ -113,10 +115,17 @@ menu go to the owner.
     Discarded uncommitted files: a deliberate `lensUndefinedSymbol` diagnostic
     probe and a spike config (`spike-pi-agent-ide`), and an older
     `scripts/live-app.ts` draft that `main`'s version replaces
-    (`v1-09-live-probe`). Branches without worktrees were left alone:
-    `v1/02-questions`, `v1/03-record` and `v1/05-models` (merged), and
-    `interrogate/03-a` and `interrogate/03-b2` (+1 each, record repro tests;
-    not checked against `main`).
+    (`v1-09-live-probe`). The remaining branches went too (owner: "up to
+    you"); only `main` is left:
+    - `v1/02-questions`, `v1/03-record` and `v1/05-models` were merged.
+    - `interrogate/03-a` `61ef49c` and `interrogate/03-b2` `5c1c3c8` held record
+      repro tests, run against `main` before deletion. F1 asserted the bug (a
+      question still pending after a conclusion) and now fails because it is
+      fixed. F2–F4 are refused at save time ("would save a session record that
+      cannot be read back"); the repros fail on today's record shape. The
+      directory-fsync repro expects the prior disk state to be kept, but `main`
+      deliberately reports an unknown outcome and refuses further commits
+      (`write-failure.test.ts:79`). The other four passed.
 
 **Done 2026-11-07 evening (Hermes session, owner: "do what you recommend"):**
 - Reads presentation (spec §11 row "Learner-file reads in the conversation"):
