@@ -1417,18 +1417,27 @@ struct LessonContentTests {
     }
     view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
     let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(5))
+    let deadline = clock.now.advanced(by: .seconds(15))
+    var rendererReady = false
     var text: String?
     while clock.now < deadline {
-      text = try? await view.evaluateJavaScript(
-        "document.getElementById('content')?.textContent.trim()") as? String
-      if text == "Production renderer", height > 0 { break }
+      // A busy WebKit process may still be loading the deferred renderer script. Probe
+      // without invoking it, and require readiness before measuring below.
+      let state = try? await view.evaluateJavaScript(
+        """
+        ({ ready: typeof window.measureLesson === 'function',
+           text: document.getElementById('content')?.textContent.trim() ?? '' })
+        """) as? [String: Any]
+      rendererReady = state?["ready"] as? Bool == true
+      text = state?["text"] as? String
+      if rendererReady, text == "Production renderer", height > 0 { break }
       try await Task.sleep(for: .milliseconds(20))
     }
-    #expect(text == "Production renderer")
+    try #require(rendererReady, "Bundled renderer script did not load before the deadline")
+    try #require(text == "Production renderer", "Coordinator did not render the expected markdown")
+    try #require(height > 0, "Coordinator did not report a positive rendered height")
     let measurement = try await view.evaluateJavaScript("window.measureLesson()")
     let measuredHeight = try #require(measurement as? Double)
-    #expect(height > 0)
     #expect(abs(height - measuredHeight) < 0.5)
   }
 
