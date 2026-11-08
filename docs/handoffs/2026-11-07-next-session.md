@@ -71,8 +71,11 @@ before 2026-11-07).
   and reports. It keeps its own context small and starts fresh per milestone.
 - Implementers: `orca orchestration worker-start --worktree new-top-level`,
   one task each, gated on `just check`.
-- Every diff gets a Codex review before merge (`worker-start --agent codex`);
-  fix real findings, then report them to the owner.
+- Every diff gets a review by the other lab before merge (Claude-built →
+  `--agent codex`, Codex-built → `--agent claude`). One fix round: send the
+  findings to the same implementer, then the same reviewer checks the fix. If
+  the reviewer still has findings, stop and ask the owner one short question
+  instead of starting a second round. Report real findings to the owner.
 - Every spec includes `docs/orca-worker-brief.md`: the owner's limits (no
   live model calls, no appearance changes, no focus, pointer or keyboard input
   on their desktop, offscreen tests first), gates and report format.
