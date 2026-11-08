@@ -16,7 +16,11 @@ final class OffscreenReadingHost {
   /// Runs inside the geometry callback, so a test can act at an exact point in SwiftUI's update.
   var geometryChanged: ((ScrollGeometry) -> Void)?
 
-  init() {
+  init(
+    submit: @escaping @Sendable (SessionID, CommandID, SessionAction) async throws -> Acceptance = {
+      _, _, _ in throw ConnectionFailure.invalidResponse
+    }
+  ) {
     window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 587, height: 1114),
       styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true
@@ -26,7 +30,7 @@ final class OffscreenReadingHost {
     self.sink = sink
     model = SessionModel(transport: .init(
       watch: { _ in stream },
-      submit: { _, _, _ in throw ConnectionFailure.invalidResponse },
+      submit: submit,
       abort: { _ in }
     ))
     host = NSHostingView(rootView: AnyView(EmptyView()))

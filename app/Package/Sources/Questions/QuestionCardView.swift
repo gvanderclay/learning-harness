@@ -44,13 +44,13 @@ public struct QuestionCardView: View {
       .lineLimit(1...6)
       .textFieldStyle(.roundedBorder)
       .disabled(card.submissionPending)
+      .shiftReturnInsertsLineBreak(
+        $card.draft.thinkingWhileReading, selection: $readingSelection,
+        excluding: [.command, .control]
+      )
       // Upstream: while the check waits closed, Return opens it; Shift-Return is a new line.
       // Once open, Return keeps the field's ordinary behavior.
       .onKeyPress(.return, phases: [.down, .repeat]) { press in
-        if !CheckInvitation.returnOpensCheck(press.modifiers) {
-          LineBreak.insert(into: &card.draft.thinkingWhileReading, selection: &readingSelection)
-          return .handled
-        }
         guard card.needsReveal, CheckInvitation.returnOpensCheck(press.modifiers) else {
           return .ignored
         }

@@ -111,11 +111,9 @@ public struct SessionView: View {
           TextField(composerPrompt, text: $model.draft, selection: $composerSelection,
                     axis: .vertical)
             .lineLimit(1...6)
+            .shiftReturnInsertsLineBreak($model.draft, selection: $composerSelection)
             .onKeyPress(.return, phases: [.down, .repeat]) { press in
-              if press.modifiers.contains(.shift) {
-                LineBreak.insert(into: &model.draft, selection: &composerSelection)
-                return .handled
-              }
+              guard !press.modifiers.contains(.shift) else { return .ignored }
               if press.phase == .down { sendMessage() }
               return .handled
             }

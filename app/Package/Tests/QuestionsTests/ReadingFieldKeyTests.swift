@@ -112,8 +112,10 @@ struct ReadingFieldKeyTests {
 
   /// Synthetic key events reach the reading field's key handler, which inserts Shift-Return's
   /// newline itself (a vertical SwiftUI TextField would otherwise end editing).
-  @Test(.timeLimit(.minutes(1)))
-  func shiftReturnAddsALineAndReturnOpensTheCheck() async throws {
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    NSEvent.ModifierFlags(), .command, .control, [.command, .shift], [.control, .shift],
+  ])
+  func shiftReturnAddsALineAndReturnOpensTheCheck(modifiers: NSEvent.ModifierFlags) async throws {
     let card = QuestionCard(
       id: CardID("c"), content: .recall(text: "Which scope does the guard cover?", details: nil),
       restored: nil, role: .check)
@@ -145,8 +147,8 @@ struct ReadingFieldKeyTests {
       inputHasSettled("First")
     }
     send("\r", keyCode: 36, modifiers: .shift, to: window)
-    // The binding can change before SwiftUI applies the text and TextSelection to AppKit's
-    // field editor. Wait for both before sending the next character.
+    // Confirm both the model and editor; the separate back-to-back test sends the next key
+    // without waiting, exercising typing before SwiftUI can apply a view update.
     try await waitUntil("Shift-Return's newline and caret to reach the field editor") {
       inputHasSettled("First\n")
     }
@@ -158,10 +160,106 @@ struct ReadingFieldKeyTests {
     #expect(card.draft.thinkingWhileReading == "First\nx", "typing continues after the new line")
     #expect(card.needsReveal, "Shift-Return leaves the check closed")
 
-    send("\r", keyCode: 36, modifiers: [], to: window)
+    send("\r", keyCode: 36, modifiers: modifiers, to: window)
     try await waitUntil("Return to open the check") { !card.needsReveal }
     #expect(!card.needsReveal, "Return opens the check")
     #expect(card.draft.thinkingWhileReading == "First\nx", "opening keeps the thought")
+  }
+
+  /// No run-loop turn between the keys: the next edit must use the newline immediately,
+  /// before SwiftUI has a chance to copy its binding back into AppKit's field editor.
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    "Whatever comes to mind as you read", "Type your answer…",
+    "Why this answer? Whatever comes to mind.",
+  ])
+  func typingImmediatelyAfterShiftReturnKeepsTheNewline(placeholder: String) async throws {
+    let card = QuestionCard(
+      id: CardID("c"), content: .recall(text: "What does the guard cover?", details: nil),
+      restored: nil, role: .check)
+    if placeholder != "Whatever comes to mind as you read" { card.reveal() }
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 600),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer {
+      window.contentView = nil
+      window.close()
+    }
+    let field = try await textField(placeholder, in: host)
+    try #require(window.makeFirstResponder(field))
+    try await waitUntil("the field editor to take focus") {
+      field.currentEditor() === window.firstResponder && field.currentEditor() != nil
+    }
+    for character in "First" { send(String(character), keyCode: 0, modifiers: [], to: window) }
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    try await waitUntil("the initial text and caret") {
+      field.stringValue == "First" && editor.string == "First" &&
+        editor.selectedRange() == NSRange(location: 5, length: 0)
+    }
+
+    send("\r", keyCode: 36, modifiers: .shift, to: window)
+    send("x", keyCode: 0, modifiers: [], to: window)
+
+    try await settle()
+    #expect(editor.string == "First\nx")
+    #expect(editor.selectedRange() == NSRange(location: 7, length: 0))
+    let draft = switch placeholder {
+    case "Whatever comes to mind as you read": card.draft.thinkingWhileReading
+    case "Type your answer…": card.draft.text
+    default: card.draft.thinking
+    }
+    #expect(draft == "First\nx")
+    if placeholder == "Whatever comes to mind as you read" { #expect(card.needsReveal) }
+  }
+
+  /// A composed input's Return belongs to AppKit's input context. Compare real key events
+  /// with an ordinary vertical TextField, rather than assuming how an IME commits its text.
+  @Test(.timeLimit(.minutes(1)))
+  func shiftReturnWithMarkedTextKeepsTheNativeInputPath() async throws {
+    func outcome(withHandler: Bool) async throws -> (String, NSRange, Bool) {
+      let card = QuestionCard(
+        id: CardID("ime"), content: .recall(text: "Input", details: nil), restored: nil)
+      let input = TextField("IME input", text: Binding(
+        get: { card.draft.text }, set: { card.draft.text = $0 }), axis: .vertical)
+      let view = withHandler
+        ? AnyView(input.shiftReturnInsertsLineBreak(
+          Binding(get: { card.draft.text }, set: { card.draft.text = $0 }),
+          selection: .constant(nil)))
+        : AnyView(input)
+      let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 200),
+        styleMask: [.titled], backing: .buffered, defer: true)
+      window.isReleasedWhenClosed = false
+      let host = NSHostingView(rootView: view)
+      host.frame = window.contentRect(forFrameRect: window.frame)
+      window.contentView = host
+      defer {
+        window.contentView = nil
+        window.close()
+      }
+      let field = try await textField("IME input", in: host)
+      try #require(window.makeFirstResponder(field))
+      try await waitUntil("IME field focus") {
+        field.currentEditor() === window.firstResponder && field.currentEditor() != nil
+      }
+      let editor = try #require(field.currentEditor() as? NSTextView)
+      editor.setMarkedText(
+        "かな", selectedRange: NSRange(location: 2, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+      try #require(editor.hasMarkedText())
+
+      send("\r", keyCode: 36, modifiers: .shift, to: window)
+
+      return (editor.string, editor.selectedRange(), editor.hasMarkedText())
+    }
+    let native = try await outcome(withHandler: false)
+    let handled = try await outcome(withHandler: true)
+    #expect(handled.0 == native.0)
+    #expect(handled.1 == native.1)
+    #expect(handled.2 == native.2)
   }
 
   /// Upstream's Other is an option row with an inline single-line input, always shown, where
@@ -234,9 +332,16 @@ struct ReadingFieldKeyTests {
     let other = try await textField("Type your own answer…", in: host)
     let thinking = try await textField("Why this answer? Whatever comes to mind.", in: host)
     #expect(window.makeFirstResponder(other))
+    try await waitUntil("Other's editor to take focus") {
+      other.currentEditor() === window.firstResponder && other.currentEditor() != nil
+    }
     try await type("Mine", into: window)
     send("\t", keyCode: 48, modifiers: [], to: window)
-    try await settle()
+    try await waitUntil("Tab to focus Your thinking") {
+      let responder = window.firstResponder
+      return responder === thinking || ((responder as? NSText)?.delegate as? NSTextField) ===
+        thinking
+    }
     let responder = window.firstResponder
     let editing = (responder as? NSText)?.delegate as? NSTextField
     #expect(

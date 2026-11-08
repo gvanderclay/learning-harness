@@ -1,59 +1,49 @@
-import SwiftUI
+import AppKit
 import Testing
 
 @testable import Questions
 
 @MainActor
 struct LineBreakTests {
-  @Test func insertsAtTheCaretAndMovesItPastTheNewline() {
-    var text = "abcd"
-    var selection: TextSelection? = TextSelection(insertionPoint: text.index(
-      text.startIndex,
-      offsetBy: 2
-    ))
-    LineBreak.insert(into: &text, selection: &selection)
-    #expect(text == "ab\ncd")
-    #expect(selection?.indices == .selection(
-      text.index(text.startIndex, offsetBy: 3)..<text.index(text.startIndex, offsetBy: 3)
-    ))
+  @Test(arguments: [
+    ("abcd", NSRange(location: 2, length: 0), "ab\ncd", 3),
+    ("keep this out", NSRange(location: 4, length: 5), "keep\n out", 5),
+    ("end", NSRange(location: 3, length: 0), "end\n", 4),
+    ("\r", NSRange(location: 1, length: 0), "\r\n", 2),
+    ("a\r", NSRange(location: 2, length: 0), "a\r\n", 3),
+    ("a\rbc", NSRange(location: 2, length: 0), "a\r\nbc", 3),
+    ("🙂界tail", NSRange(location: 2, length: 1), "🙂\ntail", 3),
+  ])
+  func insertsAtTheNativeSelectionAndMovesTheCaret(
+    text: String, range: NSRange, expected: String, caret: Int
+  ) {
+    let editor = NSTextView()
+    editor.string = text
+    editor.setSelectedRange(range)
+
+    #expect(LineBreak.insert(in: editor) == .handled)
+
+    #expect(editor.string == expected)
+    #expect(editor.selectedRange() == NSRange(location: caret, length: 0))
   }
 
-  @Test func replacesASelectedRange() {
-    var text = "keep this out"
-    let start = text.index(text.startIndex, offsetBy: 4)
-    var selection: TextSelection? = TextSelection(range: start..<text.index(start, offsetBy: 5))
-    LineBreak.insert(into: &text, selection: &selection)
-    #expect(text == "keep\n out")
-  }
+  @Test func leavesMarkedTextAndItsSelectionUntouched() throws {
+    let editor = NSTextView()
+    editor.string = "First"
+    editor.setSelectedRange(NSRange(location: 5, length: 0))
+    editor.setMarkedText(
+      "かな", selectedRange: NSRange(location: 1, length: 0),
+      replacementRange: NSRange(location: NSNotFound, length: 0))
+    try #require(editor.hasMarkedText())
+    let text = editor.string
+    let marked = editor.markedRange()
+    let selection = editor.selectedRange()
 
-  @Test func appendsWhenTheCaretIsUnknown() {
-    var text = "end"
-    var selection: TextSelection?
-    LineBreak.insert(into: &text, selection: &selection)
-    #expect(text == "end\n")
-    #expect(selection?.indices == .selection(text.endIndex..<text.endIndex))
-  }
+    #expect(LineBreak.insert(in: editor) == .ignored)
 
-  /// "\r" before the caret merges with the inserted newline into one CRLF character; the
-  /// caret must still land after it rather than past the end of the text.
-  @Test(arguments: ["\r", "a\r"])
-  func aCarriageReturnBeforeTheCaretDoesNotTrap(text start: String) {
-    var text = start
-    var selection: TextSelection?
-    LineBreak.insert(into: &text, selection: &selection)
-    #expect(text == start + "\n")
-    #expect(selection?.indices == .selection(text.endIndex..<text.endIndex))
-  }
-
-  @Test func aCarriageReturnBeforeAMidTextCaretKeepsTheSuffix() {
-    var text = "a\rbc"
-    var selection: TextSelection? = TextSelection(insertionPoint: text.index(
-      text.startIndex,
-      offsetBy: 2
-    ))
-    LineBreak.insert(into: &text, selection: &selection)
-    #expect(text == "a\r\nbc")
-    let caret = text.index(text.endIndex, offsetBy: -2)
-    #expect(selection?.indices == .selection(caret..<caret))
+    #expect(editor.string == text)
+    #expect(editor.hasMarkedText())
+    #expect(editor.markedRange() == marked)
+    #expect(editor.selectedRange() == selection)
   }
 }
