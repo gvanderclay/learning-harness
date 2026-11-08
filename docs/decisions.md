@@ -477,3 +477,11 @@ asks for; not a shortcut for every action); first-launch, empty and loading
 states; window size/position memory and a window title naming the goal.
 App icon and a lesson reading font (e.g. New York) are drafted for the owner's
 choice, not shipped.
+
+**App icon and lesson font (owner, 2026-11-07).** App icon: reading-column
+concept in the Keystone palette, variant **b "Page card"** (a warm off-white page
+on sage, grey-sage lines, one amber line; `docs/design/drafts-2026-11-07/v2/`).
+Lesson font: **B**, New York (`ui-serif`) for lesson body text, headings kept in
+the system sans; DESIGN.md sizes unchanged. Native SwiftUI controls stay system.
+Line length (~125 characters at the 980 pt column) is noted, not changed; the
+shared 980 pt width (§3) stands unless the owner reopens it.
