@@ -92,6 +92,23 @@ struct ConnectionTests {
     #expect(object["lab"] == nil)
   }
 
+  @Test func generatedLearningCatalogMapsWaitingStatus() async throws {
+    let scope = String(repeating: "c", count: 64)
+    func row(_ suffix: String, _ waiting: String?) -> String {
+      let field = waiting.map { ",\"waiting\":\"\($0)\"" } ?? ""
+      return """
+      {"id":"learning_\(String(repeating: suffix, count: 32))","mechanics":"recall","phase":"plan","createdAt":1,"updatedAt":2,"revision":3,"title":"Goal"\(field)}
+      """
+    }
+    let response = """
+    {"config":{"mechanics":"choice","storeId":"\(scope)"},"labs":[],"unavailableLearningSessions":0,"learningSessions":[\(row("a", "answer")),\(row("b", "reply")),\(row("c", nil))]}
+    """
+    let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
+                        transport: StubTransport(response: response))
+    let catalog = try await BackendConnection(client: client).catalog()
+    #expect(catalog.learningSessions.map(\.waiting) == [.answer, .reply, nil])
+  }
+
   @Test func generatedLearningCatalogAndLablessSnapshotMapSavedTitleWithoutInventingLab(
   ) async throws {
     let learningID = "learning_" + id

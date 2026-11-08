@@ -399,18 +399,18 @@ tables use 1 pt rules. No shadows or full-window tint.
   recovery running.
 - With saved learning, **Resume learning** comes first: headline, the
   session title in medium weight, a quiet one-line note and a prominent
-  Resume. "What do you want to learn?" follows, then Saved learning and the
-  legacy probes as closed disclosures.
+  Resume. "What do you want to learn?" follows, then the legacy probes as a
+  closed disclosure. Saved learning is listed only in the sidebar (below); the
+  start screen has no saved list (owner, 2026-11-08).
 - The goal field is a rounded-border field with the composer's icon-only Send
   beside it; Return sends, Shift-Return inserts a newline. A pending start
   hides Send and shows a named, prominent Retry start.
 - Under the field, one quiet 14 pt line says what the tutor can read (text
   files in folders allowed in Settings, no execution or research tools); the
   full account sits in a closed "How the tutor works" disclosure.
-- Only when there is no saved learning, legacy probe or current session, say
-  that conversations will be saved here and point to the goal field. Use the
-  same loaded-state test as the first-use introduction; keep unavailable-record
-  warnings distinct.
+- The sidebar, not the start screen, says where learning is saved: when it has
+  no saved learning it shows one quiet line pointing to the goal field. Loading
+  shows nothing and unavailable-record warnings stay distinct from empty.
 - Loading learning and labs, opening a saved session, and restoring a start use
   a small native progress indicator only after half a second; completion or
   leaving the state cancels it. Entry progress overlays the top reading inset,
@@ -422,6 +422,26 @@ tables use 1 pt rules. No shadows or full-window tint.
 - An idle session with no messages invites the learner to send the first
   message. Connecting, tutor work and recovery keep their existing composer
   feedback; the reading area adds no duplicate status or scroll behavior.
+
+### Sidebar
+- Saved learning (owner, 2026-11-08; decisions §14). Each window is a native
+  two-column `NavigationSplitView`; the detail column is the unchanged entry or
+  lesson column (980 pt maximum, 28 pt gutters). The sidebar is **shown by
+  default**, hideable with View › Show/Hide Sidebar (⌃⌘S, `SidebarCommands`) and
+  the system toolbar toggle, and remembered per window (`@SceneStorage`).
+  Sidebar width 200–360 pt (ideal 260); with it shown, the window's minimum is expected to be
+  the sidebar plus the existing 480 pt content minimum (not yet measured).
+- One "Saved learning" section, newest first. A row is the title in the
+  system sidebar font (two lines, tail-truncated; the help tag and accessibility
+  label carry the full title) above one secondary `.subheadline` line: status ·
+  **Updated** with the system's named relative date ("Updated 2 hours ago",
+  "Updated yesterday"). Status is text, never colour: **Waiting for your
+  answer**, **Reply stopped**, or none (date only).
+- The selection is this window's open session; the start screen selects
+  nothing. Choosing a row opens it in this window through Resume's path: the
+  previous session's view disconnects and its draft is kept; a running turn
+  keeps running. Rows are disabled while a session opens or a start is
+  unfinished. Legacy lab probes are not listed; there is no Open Recent menu.
 
 ### Assessment
 - "Your starting point" as a page section: headline, then each strand as a

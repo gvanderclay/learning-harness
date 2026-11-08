@@ -16,6 +16,9 @@ struct SessionWindow: View {
   @State private var createID = UUID()
   @State private var createRequest: CreateRequest?
   @State private var actionTask: Task<Void, Never>?
+  /// Shown by default and remembered per window (owner, 2026-11-08; HIG Sidebars: avoid
+  /// hiding the sidebar by default). View › Show/Hide Sidebar (⌃⌘S) and the toolbar toggle.
+  @SceneStorage("savedLearningSidebarShown") private var sidebarShown = true
 
   private struct CreateRequest {
     let lab: String
@@ -24,6 +27,45 @@ struct SessionWindow: View {
   }
 
   var body: some View {
+    NavigationSplitView(columnVisibility: columnVisibility) {
+      Group {
+        if let entry {
+          SavedLearningSidebar(model: entry, selection: selection)
+            .disabled(!canSwitchDevelopmentSession)
+        } else {
+          List {}
+        }
+      }
+      .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 360)
+    } detail: {
+      detail
+    }
+    // A turn ending or a question appearing can change a row's status.
+    .task(id: model?.savedStatusChanges) { await entry?.refreshSaved() }
+    .task { await configure() }
+    .onDisappear {
+      actionTask?.cancel()
+      model?.close()
+    }
+  }
+
+  private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+    Binding(
+      get: { sidebarShown ? .all : .detailOnly },
+      set: { sidebarShown = $0 != .detailOnly }
+    )
+  }
+
+  /// This window's open session. Choosing another row closes it (a running turn keeps
+  /// running) and opens the row through Resume's path.
+  private var selection: Binding<SessionID?> {
+    Binding(
+      get: { showingDevelopmentSession ? model?.sessionID : entry?.openSessionID },
+      set: { id in if let id { openSaved(id) } }
+    )
+  }
+
+  private var detail: some View {
     VStack(spacing: 0) {
       if let error {
         Label(error, systemImage: "exclamationmark.triangle")
@@ -64,10 +106,14 @@ struct SessionWindow: View {
         }
       }
     }
-    .task { await configure() }
-    .onDisappear {
-      actionTask?.cancel()
-      model?.close()
+  }
+
+  private func openSaved(_ id: SessionID) {
+    guard canSwitchDevelopmentSession, let entry else { return }
+    actionTask = Task {
+      await entry.openSaved(id)
+      // The row replaced any development session, or failed back to the start screen.
+      showingDevelopmentSession = false
     }
   }
 

@@ -510,3 +510,30 @@ whenever a sibling item changes, but its colouring comes from a small cache
 Colours follow GitHub's light and dark palettes on the existing code surface,
 with a few adjusted values where contrast needed them (`lesson.css`). Line
 numbers, a copy button and a language label are not included.
+
+**Saved-learning sidebar (owner, 2026-11-08).** Saved learning is listed only
+in a hideable sidebar, modelled on ChatGPT and Claude for Mac plus a status line;
+the start screen gets no saved list and its former closed "Saved learning"
+disclosure is removed. Legacy v1 lab probes stay in the start screen's existing
+disclosure only. There is no Open Recent menu. The owner said yes to the HIG
+answers (`/tmp/lh-specs/saved-list-hig-report.md`, from the HIG pages it cites):
+the sidebar is **shown by default** and remembered per window, because HIG
+Sidebars says "Avoid hiding the sidebar by default to ensure that it remains
+discoverable" (a hideable sidebar still meets "no required sidebar" above);
+**⌃⌘S** Show/Hide Sidebar in the View menu plus the toolbar toggle, because HIG
+Toolbars asks for menu equivalents and the View menu entry is the standard one
+(⌃⌘S as in Mail); dates use the **system relative formatter** labelled
+"Updated", because the backend's `updatedAt` changes on every record write, so
+"last opened" would not be accurate (HIG Writing). Status wording: `waiting:
+"answer"` reads "Waiting for your answer"; `waiting: "reply"` reads "Reply
+stopped", matching the session's "Continue stopped reply" and the Learning
+menu's Continue Stopped Reply (it also covers an interrupted turn and a pending
+teacher start, which Continue resumes the same way). Selection is the window's
+open session (HIG Split views). Switching closes the window's watch only: the
+app's `SessionModel.close()` cancels its feed without calling Abort, and the
+backend's feed close only removes a subscriber (`packages/session/src/feed.ts`
+`close`, `packages/session/src/index.ts` `#subscribe`); a run stops only
+through `abort()` or shutdown. The list is refetched when a turn ends, a
+question appears, or new learning is created; other windows refresh on their own
+next trigger. Narrow and full-screen windows, light mode and restoration are
+owner-assisted checks.

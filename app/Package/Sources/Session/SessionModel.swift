@@ -23,6 +23,9 @@ public final class SessionModel {
   public private(set) var entries: [Entry] = []
   public var draft = ""
   public var error: String?
+  /// Counts the moments the saved-learning list's status for this session may change: a turn
+  /// ended or a new question appeared. Opening or reconnecting alone does not count.
+  public private(set) var savedStatusChanges = 0
   private var state = SessionState()
   private var connected = false
   private var observation: Task<Void, Never>?
@@ -382,6 +385,16 @@ public final class SessionModel {
   }
 
   func apply(_ update: SessionUpdate) {
+    let wasRunning = state.isRunning
+    let hadOpenQuestion = hasOpenQuestion
+    defer {
+      var restoring = false
+      if case .restored = update { restoring = true }
+      if !restoring,
+         (wasRunning && !state.isRunning) || (!hadOpenQuestion && hasOpenQuestion) {
+        savedStatusChanges += 1
+      }
+    }
     state.apply(update)
     if case .failed = update {
       error = "The tutor could not finish the reply. Your saved input is kept."

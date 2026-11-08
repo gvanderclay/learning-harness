@@ -55,7 +55,8 @@ public actor BackendConnection {
           .init(id: SessionID(saved.id),
                 mechanics: saved.mechanics.value1 != nil ? .choice : .recall,
                 completed: saved.phase.value1 == nil, createdAt: saved.createdAt,
-                updatedAt: saved.updatedAt, title: saved.title, revision: saved.revision)
+                updatedAt: saved.updatedAt, title: saved.title, revision: saved.revision,
+                waiting: saved.waiting.map { $0.value1 != nil ? .answer : .reply })
         }, unavailableLearningSessions: wire.unavailableLearningSessions
       )
     case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
