@@ -113,6 +113,25 @@ final class OffscreenReadingHost {
     }
   }
 
+  /// Waits until `predicate` holds and no geometry callback arrives for `quietPolls` polls in a
+  /// row. A geometry that only just satisfies the predicate can still have a scroll correction
+  /// in flight (an overscroll after a shrink is "at bottom" before the policy's bottom request
+  /// lands); a native scroll issued then is undone by that request.
+  func settle(
+    _ description: String, quietPolls: Int = 5, until predicate: () -> Bool
+  ) async throws {
+    var seen = -1
+    var quiet = 0
+    try await wait(description) {
+      guard predicate() else {
+        quiet = 0
+        return false
+      }
+      if geometries.count == seen { quiet += 1 } else { seen = geometries.count; quiet = 0 }
+      return quiet >= quietPolls
+    }
+  }
+
   static let passages = (1...32).map {
     "### Passage \($0)\n\nReading marker \($0). "
       + String(repeating: "Independent cache readers share an in-flight result. ", count: 6)

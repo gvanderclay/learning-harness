@@ -99,16 +99,20 @@ struct OffscreenReadingTests {
       .text(id: "lesson", author: .tutor, text: OffscreenReadingHost.passages, failed: false),
       .question(id: question.id, content: question, answer: nil, reveal: nil),
     ])
-    try await fixture.wait("Native question must finish layout at the bottom") {
+    // Exactly at the bottom, not overscrolled: under parallel load the first long geometry can
+    // sit past the bottom after the content shrinks, with the bottom correction still
+    // queued. Scrolling away then was undone by that correction (9 of 40 full-suite runs).
+    try await fixture.settle("Native question must finish layout at the bottom") {
       fixture.geometries.last.map {
-        $0.contentSize.height > 2000 && ReadingScrollGeometry.measure($0).atBottom
+        $0.contentSize.height > 2000 && abs($0.contentSize.height - $0.visibleRect.maxY) < 1
       } ?? false
     }
     let initial = try #require(fixture.geometries.last)
     let readingOffset = initial.contentOffset.y - (scrollAway ? 1000 : 0)
     if scrollAway {
       try await fixture.scrollNatively(to: readingOffset)
-      try await fixture.wait("Reader must move away before answering") {
+      // Settled, so a late snap back to the bottom fails here instead of passing unnoticed.
+      try await fixture.settle("Reader must move away before answering") {
         fixture.geometries.last.map { abs($0.contentOffset.y - readingOffset) < 1 } ?? false
       }
     }
