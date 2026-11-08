@@ -1119,6 +1119,7 @@ struct LessonContentTests {
     var failure: String?
     var expanded = false
     var layouts: [ConversationLayout] = []
+    var awaited: (count: Int, wait: WebKitWait)?
     func update(_ text: String) {
       coordinator.update(
         sections: [.init(id: "a", blocks: [.init(.review, "Probe", children: [
@@ -1128,18 +1129,31 @@ struct LessonContentTests {
         height: Binding(get: { height }, set: { height = $0 }),
         failure: Binding(get: { failure }, set: { failure = $0 }), retry: 0,
         disclosureChanged: { _, value in expanded = value },
-        layoutChanged: { layouts.append($0) }, view: view)
+        layoutChanged: { layout in
+          layouts.append(layout)
+          if let awaited, layouts.count >= awaited.count {
+            awaited.wait.settle(.success(WebKitValue(value: nil)))
+          }
+        }, view: view)
     }
-    func waitFor(_ text: String) async throws {
-      let clock = ContinuousClock()
-      let deadline = clock.now.advanced(by: .seconds(8))
-      while clock.now < deadline {
-        let found = try? await view.boundedEvaluateJavaScript(
-          "document.querySelector('.lesson-markdown')?.textContent.trim()") as? String
-        if found == text, height > 0 { return }
-        try await Task.sleep(for: .milliseconds(20))
+    // The coordinator reports a layout only for an accepted measurement of its current revision
+    // with the content applied: after the page load and the render it awaits. Wait for those
+    // reports under the same deadline as any page load, not by polling the page on a shorter
+    // clock that a load alone exceeded when the whole suite ran in parallel.
+    func waitForLayouts(
+      _ count: Int, _ what: String, after start: (WebKitWait) -> Void
+    ) async throws {
+      _ = try await waitForWebKit(what) { wait in
+        awaited = (count, wait)
+        start(wait)
       }
-      Issue.record("Document did not settle on expected content")
+      awaited = nil
+    }
+    func waitFor(_ text: String, after start: () -> Void) async throws {
+      try await waitForLayouts(layouts.count + 1, "Rendering \(text)") { _ in start() }
+      #expect(height > 0)
+      #expect(try await view.boundedEvaluateJavaScript(
+        "document.querySelector('.lesson-markdown')?.textContent.trim()") as? String == text)
     }
     defer {
       coordinator.cancel()
@@ -1149,13 +1163,16 @@ struct LessonContentTests {
       configuration.userContentController
         .removeScriptMessageHandler(forName: "conversationDisclosure")
     }
-    update("First")
-    view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
-    try await waitFor("First")
+    try await waitFor("First") {
+      update("First")
+      view.loadFileURL(
+        LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
+    }
     _ = try await view.boundedEvaluateJavaScript("window.keptPage = 123")
-    update("Intermediate")
-    update("Latest")
-    try await waitFor("Latest")
+    try await waitFor("Latest") {
+      update("Intermediate")
+      update("Latest")
+    }
     #expect(failure == nil)
     #expect(try await view.boundedEvaluateJavaScript("window.keptPage") as? Int == 123)
     _ = try await view.boundedJavaScript(
@@ -1171,16 +1188,19 @@ struct LessonContentTests {
     // A Show less anchor reported with an older revision carries over to the next accepted
     // measurement, once.
     layouts.removeAll()
-    _ = try await view.boundedJavaScript(
-      """
-      const stale = window.measureConversation();
-      window.webkit.messageHandlers.conversationHeight.postMessage({...stale, revision: stale.revision - 1, keep: stale.anchors[0].id});
-      window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
-      window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
-      """, arguments: [:], in: nil, contentWorld: .page)
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(4))
-    while layouts.count < 2, clock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    try await waitForLayouts(2, "Two current measurements") { wait in
+      view.callAsyncJavaScript(
+        """
+        const stale = window.measureConversation();
+        window.webkit.messageHandlers.conversationHeight.postMessage({...stale, revision: stale.revision - 1, keep: stale.anchors[0].id});
+        window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
+        window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
+        """, arguments: [:], in: nil, in: .page) { result in
+          if case let .failure(error) = result {
+            MainActor.assumeIsolated { wait.settle(.failure(error)) }
+          }
+        }
+    }
     #expect(layouts.count == 2)
     #expect(layouts.first?.keep != nil)
     #expect(layouts.first?.keep == layouts.first?.anchors.first?.id)
@@ -1460,8 +1480,11 @@ struct LessonContentTests {
       configuration.userContentController.removeScriptMessageHandler(forName: "lessonHeight")
     }
     view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
+    // The page's own height reports arrive before any render, so poll for the rendered state.
+    // The poll includes the page load: give it the same deadline as every bounded page load
+    // (`waitForWebKit`), which a load alone exceeded when the whole suite ran in parallel.
     let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(15))
+    let deadline = clock.now.advanced(by: .seconds(20))
     var rendererReady = false
     var text: String?
     while clock.now < deadline {
