@@ -51,13 +51,24 @@ struct LabEntryRecoveryGateTests {
     }
     var ownerOpened: [SessionID] = []
     var otherOpened: [SessionID] = []
+    let otherRead = AsyncStream<Void>.makeStream()
+    defer { otherRead.continuation.finish() }
+    let otherPersistence = LabEntryPersistence(read: { _ in
+      otherRead.continuation.yield(())
+      return memory
+    }, write: { _, next in memory = next })
     let owner = LabEntryModel(transport: transport, persistence: persistence,
                               open: { ownerOpened.append($0) })
-    let other = LabEntryModel(transport: backend.transport, persistence: persistence,
+    let other = LabEntryModel(transport: backend.transport, persistence: otherPersistence,
                               open: { otherOpened.append($0) })
     let recovery = Task { await owner.load() }
     await latch.waitUntilEntered()
-    await other.load()
+    let waiting = Task { await other.load() }
+    for await _ in otherRead.stream { break }
+    #expect(other.busy)
+    #expect(other.waitingForStartRecovery)
+    #expect(other.loadingMessage == "Another window is restoring this start…")
+    #expect(other.canStart == false)
     #expect(other.error == nil)
     #expect(other.showingSession == false)
     #expect(other.hasPendingStart)
@@ -67,10 +78,13 @@ struct LabEntryRecoveryGateTests {
     if cancelOwner { recovery.cancel() }
     await latch.release()
     await recovery.value
-    // After success the second window must refresh the completed intent instead of
-    // replaying it; after cancellation it must be able to recover the same IDs.
-    await other.start()
+    // Waiting must settle by itself: refresh a successful completion, or take over
+    // the exact saved intent when the owner cancels, without another button press.
+    await waiting.value
     #expect(other.error == nil)
+    #expect(other.busy == false)
+    #expect(other.waitingForStartRecovery == false)
+    #expect(other.loadingMessage == "Restoring your start…")
     #expect(other.hasPendingStart == false)
     #expect(other.showingSession == cancelOwner)
     #expect(owner.showingSession == !cancelOwner)
@@ -82,6 +96,73 @@ struct LabEntryRecoveryGateTests {
     #expect(await backend.creates.count + backend.learningCreates.count == 1)
     #expect(await backend.sends.first?.0 == CommandID(intent.commandID))
     #expect(await backend.sends.first?.1 == .message(intent.text))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func cancellingAWaitingWindowDoesNotReleaseTheOwnerOrStrandOtherWaiters() async throws {
+    let backend = EntryBackend()
+    let latch = RecoveryLatch()
+    let intent = LabEntryMemory.StartIntent(mechanics: .recall, text: "Keep this saved goal",
+                                            createID: UUID(), commandID: UUID())
+    var memory = LabEntryMemory(pending: intent)
+    let persistence = LabEntryPersistence(
+      read: { _ in memory },
+      write: { _, next in memory = next }
+    )
+    var transport = backend.transport
+    transport.accepted = { session, command, action in
+      await latch.suspend()
+      return try await backend.check(session, command, action)
+    }
+    let owner = LabEntryModel(transport: transport, persistence: persistence, open: { _ in })
+    let recovery = Task { await owner.load() }
+    await latch.waitUntilEntered()
+    let reads = AsyncStream<Void>.makeStream()
+    defer { reads.continuation.finish() }
+    let waitingPersistence = LabEntryPersistence(read: { _ in
+      reads.continuation.yield(())
+      return memory
+    }, write: { _, next in memory = next })
+    let cancelled = LabEntryModel(transport: backend.transport, persistence: waitingPersistence,
+                                  open: { _ in Issue.record("A cancelled waiter must not open") })
+    let closing = Task { await cancelled.load() }
+    for await _ in reads.stream { break }
+    #expect(cancelled.waitingForStartRecovery)
+    closing.cancel()
+    await closing.value
+    #expect(cancelled.busy == false)
+    #expect(cancelled.waitingForStartRecovery == false)
+    #expect(cancelled.error == nil)
+    #expect(cancelled.hasPendingStart)
+
+    var opened: [SessionID] = []
+    let waiting = (0..<2).map { _ in
+      LabEntryModel(transport: backend.transport, persistence: waitingPersistence,
+                    open: { opened.append($0) })
+    }
+    let tasks = waiting.map { model in Task { await model.load() } }
+    var signals = reads.stream.makeAsyncIterator()
+    for _ in waiting { _ = await signals.next() }
+    #expect(waiting.allSatisfy { $0.busy && $0.waitingForStartRecovery && !$0.canStart })
+    #expect(owner.busy)
+    #expect(
+      await backend.sends.isEmpty,
+      "Cancelling a waiter cannot release another window's ownership"
+    )
+    // All live waiters wake on release, but only one can acquire recovery at a time.
+    recovery.cancel()
+    await latch.release()
+    await recovery.value
+    for task in tasks { await task.value }
+    #expect(waiting
+      .allSatisfy {
+        !$0.busy && !$0.waitingForStartRecovery && $0.error == nil && !$0.hasPendingStart })
+    #expect(waiting.filter(\.showingSession).count == 1)
+    #expect(opened == [try intent.expectedSessionID()])
+    #expect(await backend.actualTurns == 1)
+    #expect(await backend.sends.count == 1)
+    #expect(await backend.learningCreates.count == 1)
+    #expect(memory.pending == nil)
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [0, 1, 2, 3])

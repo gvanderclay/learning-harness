@@ -12,6 +12,7 @@ public final class LabEntryModel {
   public private(set) var choosing = false
   public private(set) var busy = false
   private(set) var loadingMessage = "Loading learning and labs…"
+  public private(set) var waitingForStartRecovery = false
   public private(set) var error: String?
   public var openingWords = ""
   private var memory: LabEntryMemory?
@@ -22,6 +23,7 @@ public final class LabEntryModel {
   /// Windows share one backend and durable entry file. A suspended Start retains ownership
   /// across awaits so a restored/new window cannot recover the same intent concurrently.
   private static var startsInFlight: Set<String> = []
+  private static var startWaiters: [String: [UUID: AsyncStream<Void>.Continuation]] = [:]
 
   public var hasPendingStart: Bool { memory?.pending != nil }
   /// Set after loading the saved state, then held through Send and its retries so the
@@ -180,8 +182,8 @@ public final class LabEntryModel {
   private func finishStart() async throws {
     guard let catalog, var memory, var intent = memory.pending else { return }
     let recoveryKey = catalog.storeID + ":" + intent.createID.uuidString
-    guard Self.startsInFlight.insert(recoveryKey).inserted else { return }
-    defer { Self.startsInFlight.remove(recoveryKey) }
+    try await acquireStart(recoveryKey)
+    defer { Self.releaseStart(recoveryKey) }
     try intent.validate()
     let latest = try persistence.read(catalog.storeID)
     if latest.pending == nil, latest.current == (try intent.expectedSessionID()).value {
@@ -194,10 +196,16 @@ public final class LabEntryModel {
       choosing = current == nil
       return
     }
-    guard latest.pending?.createID == intent.createID else {
+    guard let latestIntent = latest.pending, latestIntent.createID == intent.createID else {
       throw ConnectionFailure
         .conflict("Another window changed the pending start. Reload learning to restore it.")
     }
+    // The previous owner may have saved the session ID before being cancelled. Continue
+    // from that durable progress while retaining the exact original request and IDs.
+    memory = latest
+    intent = latestIntent
+    self.memory = latest
+    try intent.validate()
     if let lab = intent.lab, !catalog.labs.contains(where: { $0.id == lab }) {
       throw ConnectionFailure
         .invalid("The selected lab is no longer available. Your start is kept.")
@@ -238,6 +246,35 @@ public final class LabEntryModel {
     // The saved start now owns these words; entry must not offer them as a new goal.
     openingWords = ""
     showingSession = true
+  }
+
+  private func acquireStart(_ key: String) async throws {
+    let originalMessage = loadingMessage
+    defer {
+      waitingForStartRecovery = false
+      loadingMessage = originalMessage
+    }
+    try Task.checkCancellation()
+    while !Self.startsInFlight.insert(key).inserted {
+      waitingForStartRecovery = true
+      loadingMessage = "Another window is restoring this start…"
+      let waiter = UUID()
+      let wake = AsyncStream<Void>.makeStream()
+      Self.startWaiters[key, default: [:]][waiter] = wake.continuation
+      // Finishing wakes a waiter on release; task cancellation also ends this wait.
+      // Registration and ownership checks are on the main actor, without a polling gap.
+      var signal = wake.stream.makeAsyncIterator()
+      _ = await signal.next()
+      Self.startWaiters[key]?[waiter] = nil
+      if Self.startWaiters[key]?.isEmpty == true { Self.startWaiters[key] = nil }
+      try Task.checkCancellation()
+    }
+  }
+
+  private static func releaseStart(_ key: String) {
+    startsInFlight.remove(key)
+    let waiters = startWaiters.removeValue(forKey: key) ?? [:]
+    for signal in waiters.values { signal.finish() }
   }
 
   private func save(_ next: LabEntryMemory, scope: String) throws {

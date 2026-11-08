@@ -205,9 +205,12 @@ again rather than abandoning an uncertain command. Other windows cannot overwrit
 an intent changed since their last load. The launcher supports one app/backend
 process; cross-process entry-file coordination is not provided.
 Within that process only one window at a time recovers a given Start. Another
-restored window quietly keeps its pending entry state; retrying after the owner
-finishes refreshes that completed intent instead of sending it again, and a
-cancelled recovery releases ownership so another window can retry the exact IDs.
+restored window keeps its controls disabled and shows **Another window is restoring
+this start…** while waiting. When the owner releases recovery, waiting windows wake:
+a successful completion refreshes the completed intent without sending again;
+otherwise one window takes over the exact saved request and IDs. Closing a waiting
+window cancels its wait without releasing the owner's recovery or blocking other
+waiters. Recovery resumes from the release signal.
 
 Development create/open is gated by the same entry state in both native enablement
 and the programmatic transaction. Active recovery, any unfinished Start, unreadable

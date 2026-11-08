@@ -338,6 +338,10 @@ tables use 1 pt rules. No shadows or full-window tint.
   Unavailable records and previously unfinished starts do not count as first
   use. Latch the introduction after loading so Send and its retries keep the
   same copy while the fresh start is in progress.
+- A window waiting for another window's Start recovery keeps entry controls
+  disabled and uses the existing native progress indicator with **Another window
+  is restoring this start…**. It refreshes or takes over when recovery is released;
+  closing the waiting window cancels only its own wait.
 - With saved learning, **Resume learning** comes first: headline, the
   session title in medium weight, a quiet one-line note and a prominent
   Resume. "What do you want to learn?" follows, then Saved learning and the
