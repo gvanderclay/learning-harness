@@ -52,8 +52,10 @@ struct LessonContentTests {
         fragmentFonts, fragmentNumerals, fragmentHeading, fragmentHeight, fragmentActual,
         tableNumerals: [...content.querySelectorAll('td,th')].map(node =>
           getComputedStyle(node).fontVariantNumeric),
-        serif: [...content.querySelectorAll('.lesson-markdown p,.lesson-markdown li,td,th')].map(family),
+        serif: [...content.querySelectorAll('.lesson-markdown p,.lesson-markdown li,td,th')]
+          .filter(node => !node.closest('.option-content')).map(family),
         sans: [...content.querySelectorAll('h1,h2,h3,.callout-label,.lesson-label,.lesson-plain,' +
+          '.option-content p,' +
           '.thinking-label,.review-kind,.answer-verdict,.option-state,summary,.output-toggle,.file-path-chip')].map(family),
         code: [...content.querySelectorAll('pre,code')].map(family),
         math: family(content.querySelector('.katex')),

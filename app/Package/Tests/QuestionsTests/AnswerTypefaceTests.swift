@@ -1,0 +1,153 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+import WebKit
+
+@testable import Questions
+
+/// What the learner answers with is system sans, like the native "I don't know" row; what
+/// they read (stems, prose) stays in the reading serif (owner, 2026-11-08, `decisions.md` §16).
+@Suite(.serialized)
+@MainActor
+struct AnswerTypefaceTests {
+  /// Plain words whose native and web widths are compared: the same family and size draw
+  /// the same advance widths, and the reading serif's differ by several points.
+  nonisolated static let plain = "Every later request waits"
+  nonisolated static let stem = "Which request should wait for the first fetch?"
+  nonisolated static let options = [
+    CardOption(value: "a", markdown: plain, description: "Only the **first** caller fetches."),
+    CardOption(value: "b", markdown: "Each calls `fetch()` with $x^2$ retries", description: nil),
+  ]
+  nonisolated static let sans = "system-ui, sans-serif"
+
+  /// The native "I don't know" row's width for `plain`, in points.
+  static var nativeWidth: Double {
+    Double((plain as NSString).size(withAttributes: [
+      .font: NSFont.systemFont(ofSize: QuestionCardView.answerTextSize),
+    ]).width)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    CardContent.probe(text: stem, details: nil, options: options, multiSelect: false),
+    .probe(text: stem, details: nil, options: options, multiSelect: true),
+    .ask(text: stem, details: nil, options: options, multiSelect: false),
+  ], [NSAppearance.Name.aqua, .darkAqua])
+  func liveOptionsShareTheNativeSansWhileTheStemStaysSerif(
+    content: CardContent, appearance: NSAppearance.Name
+  ) async throws {
+    let card = QuestionCard(id: CardID("c"), content: content, restored: nil)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 700),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    host.appearance = NSAppearance(named: appearance)
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer {
+      for web in webViews(in: host) { web.stopLoading() }
+      window.contentView = nil
+      window.close()
+    }
+
+    // Stem, two option labels and one description.
+    var styles: [[String: Any]] = []
+    let deadline = ContinuousClock.now + .seconds(20)
+    while ContinuousClock.now < deadline {
+      host.layoutSubtreeIfNeeded()
+      styles = []
+      for web in webViews(in: host) {
+        let value = try? await web.boundedJavaScript(
+          #"""
+          const node = document.querySelector('#content .lesson-markdown');
+          if (!node || !node.textContent) return null;
+          await document.fonts.ready;
+          const style = getComputedStyle(node.querySelector('p') ?? node);
+          const range = document.createRange();
+          range.selectNodeContents(node.querySelector('p') ?? node);
+          return {text: node.textContent, family: style.fontFamily, size: style.fontSize,
+                  line: style.lineHeight, width: range.getBoundingClientRect().width};
+          """#)
+        if let style = value as? [String: Any] { styles.append(style) }
+      }
+      if styles.count == 4 { break }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    try #require(styles.count == 4, "rendered fragments: \(styles)")
+    func style(_ prefix: String) throws -> [String: Any] {
+      try #require(styles.first { ($0["text"] as? String)?.hasPrefix(prefix) == true })
+    }
+    let stem = try style("Which request")
+    #expect((stem["family"] as? String)?.hasPrefix("ui-serif") == true)
+    for prefix in [Self.plain, "Each calls", "Only the"] {
+      let option = try style(prefix)
+      #expect(option["family"] as? String == Self.sans, "\(prefix)")
+      #expect(option["size"] as? String == "16px", "\(prefix)")
+      #expect(option["line"] as? String == "24px", "\(prefix)")
+    }
+    let width = try #require(try style(Self.plain)["width"] as? Double)
+    #expect(abs(width - Self.nativeWidth) < 1, "web \(width) vs native \(Self.nativeWidth)")
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
+  func answeredOptionsShareTheNativeSansWhileTheStemStaysSerif(
+    dark: Bool, width: Int
+  ) async throws {
+    let probe = QuestionCard(
+      id: CardID("p"),
+      content: .probe(text: Self.stem, details: nil, options: Self.options, multiSelect: false),
+      restored: .probe(selected: ["a"], dontKnow: false, correct: true, correctValues: ["a"],
+                       explanation: "One fetch serves them all.", confidence: 80,
+                       thinking: nil))
+    let ask = QuestionCard(
+      id: CardID("q"),
+      content: .ask(text: Self.stem, details: nil, options: Self.options, multiSelect: true),
+      restored: .ask(selected: ["a", "b"], text: nil, other: "Neither", thinking: nil))
+    let sections = try [probe, ask].map { try #require($0.documentSection(id: $0.id.value)) }
+    let payload = String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
+
+    let page = OffscreenWebPage()
+    page.view.frame.size.width = CGFloat(width)
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.boundedJavaScript(
+      #"""
+      window.renderConversation(JSON.parse(payload), 'answers', 1);
+      await document.fonts.ready;
+      const content = document.querySelector('#content');
+      const family = node => getComputedStyle(node).fontFamily;
+      const rows = [...content.querySelectorAll('.lesson-option .option-content p')];
+      const plain = rows.find(node => node.textContent === text);
+      const range = document.createRange();
+      range.selectNodeContents(plain);
+      return {
+        stems: [...content.querySelectorAll('.lesson-review > .lesson-markdown p')].map(family),
+        options: rows.map(family),
+        sizes: [...content.querySelectorAll('.option-content > .lesson-markdown:first-child p')]
+          .map(node => [getComputedStyle(node).fontSize, getComputedStyle(node).lineHeight]),
+        dontKnowOther: [...content.querySelectorAll('.lesson-response .lesson-plain')].map(family),
+        width: range.getBoundingClientRect().width
+      };
+      """#, arguments: ["payload": payload, "text": Self.plain], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    let stems = try #require(values["stems"] as? [String])
+    #expect(stems.count == 2)
+    for font in stems { #expect(font.hasPrefix("ui-serif"), "stem: \(font)") }
+    // Two cards × (two labels + one description).
+    let options = try #require(values["options"] as? [String])
+    #expect(options.count == 6)
+    for font in options { #expect(font == Self.sans, "option: \(font)") }
+    let sizes = try #require(values["sizes"] as? [[String]])
+    #expect(sizes.count == 4)
+    for size in sizes { #expect(size == ["16px", "24px"]) }
+    #expect(values["dontKnowOther"] as? [String] == [Self.sans])
+    let measured = try #require(values["width"] as? Double)
+    #expect(abs(measured - Self.nativeWidth) < 1, "web \(measured) vs native \(Self.nativeWidth)")
+  }
+
+  private func webViews(in view: NSView) -> [WKWebView] {
+    (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(webViews)
+  }
+}

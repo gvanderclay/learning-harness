@@ -72,6 +72,13 @@ body {
 .diagram {
   font-family: system-ui, sans-serif;
 }
+/* What the learner answers with is a control, not reading (owner, 2026-11-08,
+   decisions §16): option labels and descriptions, live and answered, share the
+   native rows' system sans, like "I don't know". Code and maths keep their faces. */
+.lesson-markdown.answer-text,
+.option-content > .lesson-markdown {
+  font-family: system-ui, sans-serif;
+}
 .lesson-markdown > :not(.lesson-callout) {
   margin: 0;
 }
