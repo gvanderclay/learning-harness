@@ -1,4 +1,4 @@
-Status: draft, awaiting owner approval (2026-11-07). Drafted by a read-only Codex planning worker; the five owner choices below are open.
+Status: approved 2026-11-08 with the five recommended defaults (`decisions.md` §17, "Handoff A with defaults"); the planning review below is retained as written.
 
 # Draft: build assistance and one measured run
 

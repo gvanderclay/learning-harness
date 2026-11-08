@@ -687,3 +687,72 @@ settled snapshot. No production
 math/CSS change: this evidence establishes a capture-time font artifact, not
 answered-row clipping. Evidence and all eight follow-up captures are in
 `/tmp/lh-specs/answer-followups/`; native-window acceptance was not repeated.
+
+## 17. Build steps and measured runs (owner, 2026-11-08, "Handoff A with defaults")
+
+**Approval.** The owner approved `build-measured-runs-plan.md` with all five
+recommended defaults. This resumes the bounded build/measure work paused in
+§14, using the ongoing teacher and optional explicit lab choice; it does not
+reopen phase architecture or the settled interaction choices.
+
+1. **Size:** build-help doctrine and one measured run on the existing
+   cache-stampede single-flight code. No agent-written code, write/shell tools
+   or Podman integration. Existing code suffices for a useful cycle; the full
+   §4.5 ownership/build implementation needs a separate container/write plan.
+2. **Prediction:** collect a number or yes/no outcome, typed confidence % and
+   because conversationally with existing ungraded tools; the learner records
+   the complete forecast in Predictions before running. Ask for missing parts;
+   add no new tool or hard validation. This exercises the lab method without
+   a run schema/form; a graded conceptual prediction would reveal a known
+   answer before the measurement.
+3. **Tutor expectation:** keep the tutor's expected number private by doctrine
+   until the learner's prediction is written; store it nowhere durable. A
+   dedicated commitment tool is unnecessary for this pilot; prompt privacy
+   is not an immutable or auditable pre-answer commitment.
+4. **Results:** accept pasted summary/logs and the teacher's existing `read`
+   of learner-named run files inside already-granted folders. This corrects
+   spec §11's stale no-result-file-reads row without expanding access. Request
+   run identity/time window; filenames and historical Results cannot establish
+   freshness, and latency alone cannot establish fetch coalescing. No auto-grant,
+   watcher or JSON importer; a denied read falls back to paste or Settings.
+5. **Who writes for this experiment:** the learner writes predictions and
+   observations and runs commands externally; the tutor explains/interprets,
+   writes no code and edits no files. Agree the split first; the owner adds
+   cache-stampede's Who writes section by hand. This uses existing code without
+   inventing scaffolding work or replacing the future full-lab ownership split;
+   workers do not edit the real course repo.
+
+**Teaching sources and scope.** `teaching-methodology.md` §12 (109–118) supplies
+the Crux help ladder (hints → wrong-belief question → one-sentence answer only
+when asked) and direct tooling answers; §13 (120–132) supplies measured forecasts,
+private tutor numbers, the learner's gap explanation before a transfer check and
+repair before continuing. Ask why a matching result matched, request missing
+evidence before interpreting, and wait for the learner's explanation before one
+new-case `quiz`/`explain` tagged with `nodeId` and `type: "check"`.
+Read in full at LearnHarness `713377f`: `src/agent/prompts/teacher/28-predictions.md`
+(3–11) distinguishes conceptual predictions; `20-teaching.md` (5–12) and
+`30-question-principles.md` (5–10) supply applied checks/repair;
+`src/agent/prompts/shared/30-learner-files.md` (1–3) supplies read-only inspection.
+Adapt only the lab-capability fragment and record reasons in spec §11; copied
+core/shared fragments and legacy prompts keep their provenance tests.
+
+**Acceptance and deferrals.** Offline completion means the scripted app/client
+loop restores durably, prompt provenance holds and full checks pass; it is
+readiness evidence, not real tutor compliance or learning quality. Owner
+acceptance is separate: agree Who writes, explicitly select Sol (Luna remains
+the default), inspect map/check/chooser under the already-requested appearances
+and window width, then run one experiment externally. The learner records a
+fresh forecast and Results, supplies summary plus relevant fetch-log window,
+explains match/gap and answers a new-case check; the tutor requests missing
+evidence, bounds claims and repairs misses. Stop after one useful cycle; do not
+require all lab checkpoints. Saved v2 learning can resume; legacy v1 stays terminal.
+
+Agent-written scaffolding, shell/file mutation tools and Podman; durable hidden
+commitments, run schema/form/dashboard, hard numeric validation and automatic
+result watching/extraction remain deferred. Research, practice/drill,
+debrief/notes editing, course migration/catalog changes, multi-lab scheduling,
+compaction and provider/renderer redesign remain outside this milestone.
+Omitted-check/prober cadence remains a watch item, with no opportunistic prompt
+fix. Cache-read token measurement stays pending for an owner-authorized real
+teacher run, using saved per-turn usage if available; no extra live calls are
+authorized by offline implementation.
