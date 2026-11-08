@@ -76,6 +76,145 @@ struct LessonContentTests {
     #expect(values["calloutSize"] as? String == "18px")
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    "- First\n- Last", "```text\nOnly code\n```", "> [!IMPORTANT]\n> Only a callout."
+  ])
+  func questionFragmentEdgesHaveNoExtraMargins(text: String) async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      """
+      window.renderLesson(text);
+      await document.fonts.ready;
+      const content = document.querySelector('#content').getBoundingClientRect();
+      const markdown = document.querySelector('.lesson-markdown');
+      const first = markdown.firstElementChild, last = markdown.lastElementChild;
+      return {
+        top: first.getBoundingClientRect().top - content.top,
+        bottom: content.bottom - last.getBoundingClientRect().bottom,
+        margins: [getComputedStyle(first).marginTop, getComputedStyle(last).marginBottom],
+        reported: window.measureLesson(), actual: Math.ceil(content.height)
+      };
+      """, arguments: ["text": text], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["top"] as? Double == 0)
+    #expect(values["bottom"] as? Double == 0)
+    #expect(values["margins"] as? [String] == ["0px", "0px"])
+    #expect(values["reported"] as? Double == values["actual"] as? Double)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
+  func learnerPathsAndThinkingKeepTheirLiteralPresentation(dark: Bool, width: Int) async throws {
+    let page = TestPage()
+    page.view.frame.size.width = CGFloat(width)
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let text = "**literal** $x$ <script>bad</script>\nRead `/tmp/one.md` and `~/notes/`."
+    let card = QuestionCard(id: CardID("paths"), content: .ask(
+      text: "Choose", details: nil, options: [], multiSelect: false), restored: .ask(
+      selected: [], text: text, other: text, thinking: text, readingThinking: text))
+    let longPath = "/tmp/" + String(repeating: "long-filename-", count: 20) + ".md"
+    let sections = [LessonSection(id: "message", blocks: [.init(.plain, text),
+                                                          .init(.plain, "`\(longPath)`")])] +
+      [try #require(card.documentSection(id: "answer"))]
+    let payload = String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
+    let result = try await page.view.callAsyncJavaScript(
+      """
+      window.renderConversation(JSON.parse(payload), 'learner-paths', 1);
+      await document.fonts.ready;
+      const content = document.querySelector('#content');
+      const plains = [...content.querySelectorAll('.lesson-plain')].filter(p => !p.textContent.startsWith('long-filename-'));
+      const longChip = content.querySelector('section > .lesson-plain:nth-child(2) .file-path-chip');
+      const thoughts = [...content.querySelectorAll('.lesson-thinking')];
+      return {
+        counts: plains.map(p => p.querySelectorAll('.file-path-chip').length),
+        literals: plains.every(p => p.textContent.startsWith('**literal** $x$ <script>bad</script>\\n') ||
+          p.textContent.startsWith('“**literal** $x$ <script>bad</script>\\n')),
+        unsafe: !!content.querySelector('a,button,input,script,strong,.katex'),
+        labels: [...content.querySelectorAll('.file-path-chip')].every(chip =>
+          chip.title === chip.getAttribute('aria-label') && chip.getAttribute('role') === 'img' &&
+          chip.querySelector('svg[aria-hidden="true"]') &&
+          (['one.md', 'notes'].includes(chip.textContent) || chip === longChip)),
+        fits: [...content.querySelectorAll('.file-path-chip')].every(chip =>
+          chip.getBoundingClientRect().right <= innerWidth),
+        thoughts: thoughts.length === 2 && thoughts.every(thought => {
+          const plain = thought.querySelector('.lesson-plain');
+          const style = getComputedStyle(plain);
+          return style.fontStyle === 'italic' && style.opacity === '1' &&
+            style.color === getComputedStyle(content).color &&
+            parseFloat(getComputedStyle(thought).borderLeftWidth) > 0 &&
+            !thought.closest('details') && plain.getBoundingClientRect().height > 0;
+        }),
+        upright: getComputedStyle(plains[0]).fontStyle === 'normal',
+        truncated: longChip.querySelector('.file-path-label').scrollWidth >
+          longChip.querySelector('.file-path-label').clientWidth,
+        height: window.measureConversation().height
+      };
+      """, arguments: ["payload": payload], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["counts"] as? [Int] == [2, 2, 2, 2, 2])
+    for flag in ["literals", "labels", "fits", "thoughts", "upright", "truncated"] {
+      #expect(values[flag] as? Bool == true, "\(flag), width \(width)")
+    }
+    #expect(values["unsafe"] as? Bool == false)
+    // Reuse the existing disposable production-WebKit capture convention.
+    page.view.frame.size.height = try #require(values["height"] as? Double)
+    let snapshot = try await page.view.takeSnapshot(configuration: nil)
+    let tiff = try #require(snapshot.tiffRepresentation)
+    let bitmap = try #require(NSBitmapImageRep(data: tiff))
+    let png = try #require(bitmap.representation(using: .png, properties: [:]))
+    let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../.scratch/tmp/answer-review", isDirectory: true)
+      .standardizedFileURL
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try png
+      .write(to: directory
+        .appendingPathComponent("learner-\(dark ? "dark" : "light")-\(width).png"))
+  }
+
+  /// LearnHarness src/core/file-paths.ts: complete equal-width backtick runs,
+  /// rooted syntax only, one-space padding, and no nested-span reinterpretation.
+  @Test(.timeLimit(.minutes(1)))
+  func learnerPathDetectionCopiesUpstreamBoundaries() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let examples: [(String, [String])] = [
+      (#"`/tmp/file.md` `~/notes/` `C:\work\code.ts` `\\host\share\file`"#,
+       ["/tmp/file.md", "~/notes/", #"C:\work\code.ts"#, #"\\host\share\file"#]),
+      (#"before`/tmp/file`after `` /tmp/a`b ``"#, ["/tmp/file", "/tmp/a`b"]),
+      ("` /tmp/padded ` `/tmp/double\\\"quote`", ["/tmp/padded", "/tmp/double\\\"quote"]),
+      ("`/` `~/` `C:\\` `\\\\host\\share\\`", ["/", "~/", "C:\\", "\\\\host\\share\\"]),
+      (
+        #"/tmp/bare '/tmp/single' "/tmp/double" `relative/file` `./file` `../file` `~user/file` `K:/file` `ſ:/file`"#,
+        []
+      ),
+      (#"``code `/tmp/inside` code`` `/tmp/outside`"#, ["/tmp/outside"]),
+      (#"``/tmp/mismatched`"#, []),
+      ("`/tmp/line\nbreak` `/tmp/tab\tbreak` `/tmp/control\u{7F}` `/tmp/\u{2028}`", []),
+      ("`  /tmp/two-spaces  ` `   ` `\\\\host`", []),
+      (#"`/tmp/<img src=x>.md` `/tmp/it's.md`"#, ["/tmp/<img src=x>.md", "/tmp/it's.md"]),
+    ]
+    for (source, paths) in examples {
+      let result = try await page.view.callAsyncJavaScript(
+        """
+        window.renderConversation([{id: 'paths', blocks: [{kind: 'plain', text, children: []}]}], 'paths', 1);
+        const plain = document.querySelector('.lesson-plain');
+        return {
+          paths: [...plain.querySelectorAll('.file-path-chip')].map(chip => chip.title),
+          literal: plain.textContent,
+          unsafe: !!plain.querySelector('img,script,a,button,input')
+        };
+        """, arguments: ["text": source], in: nil, contentWorld: .page)
+      let values = try #require(result as? [String: Any])
+      #expect(values["paths"] as? [String] == paths, "\(source)")
+      if paths.isEmpty { #expect(values["literal"] as? String == source) }
+      #expect(values["unsafe"] as? Bool == false)
+    }
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func markdownHeadingsUseTheReadingTypeScale() async throws {
     let page = TestPage()
@@ -1134,7 +1273,7 @@ struct LessonContentTests {
     let view = WKWebView(
       frame: .init(x: 0, y: 0, width: 600, height: 200), configuration: configuration)
     view.navigationDelegate = coordinator
-    var height: CGFloat = 40
+    var height: CGFloat = -1
     coordinator.update(
       markdown: "# Production renderer", height: Binding(get: { height }, set: { height = $0 }),
       view: view)
@@ -1151,7 +1290,7 @@ struct LessonContentTests {
     while clock.now < deadline {
       text = try? await view.evaluateJavaScript(
         "document.getElementById('content')?.textContent.trim()") as? String
-      if text == "Production renderer", height != 40 { break }
+      if text == "Production renderer", height > 0 { break }
       try await Task.sleep(for: .milliseconds(20))
     }
     #expect(text == "Production renderer")

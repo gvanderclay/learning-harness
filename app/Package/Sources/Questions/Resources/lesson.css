@@ -102,6 +102,13 @@ blockquote {
 .lesson-callout > :last-child {
   margin-bottom: 0;
 }
+/* Native question fragments own their outer spacing, including callouts. */
+#content:not(.conversation) > .lesson-markdown > :first-child {
+  margin-top: 0;
+}
+#content:not(.conversation) > .lesson-markdown > :last-child {
+  margin-bottom: 0;
+}
 .diagram {
   margin: 0;
   overflow-x: auto;
@@ -149,6 +156,32 @@ html {
 /* Learner text as typed, as upstream's user-message row (whitespace-pre-wrap, no markdown). */
 .lesson-plain {
   white-space: pre-wrap;
+}
+/* Inert path references, copied from LearnHarness FilePathChip. */
+.file-path-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 6px;
+  font-size: 0.875rem;
+  vertical-align: middle;
+  background: var(--code-background);
+  border: 1px solid var(--review-rule);
+  border-radius: 4px;
+}
+.file-path-chip svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.5;
+}
+.file-path-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lesson-label {
   font-size: 0.875rem;
@@ -317,7 +350,14 @@ html {
 }
 .lesson-thinking {
   padding-top: 12px;
+  padding-left: 14px;
   border-top: 1px solid var(--review-rule);
+  border-left: 3px solid var(--review-rule);
+}
+/* Upstream thinking-block.tsx 113/131; full ink and visible per decisions §13. */
+.lesson-thinking > .lesson-plain {
+  font-style: italic;
+  color: CanvasText;
 }
 .thinking-label {
   margin-bottom: 4px;
