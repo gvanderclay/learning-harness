@@ -207,10 +207,12 @@ process; cross-process entry-file coordination is not provided.
 Within that process only one window at a time recovers a given Start. Another
 restored window keeps its controls disabled and shows **Another window is restoring
 this start…** while waiting. When the owner releases recovery, waiting windows wake:
-a successful completion refreshes the completed intent without sending again;
-otherwise one window takes over the exact saved request and IDs. Closing a waiting
-window cancels its wait without releasing the owner's recovery or blocking other
-waiters. Recovery resumes from the release signal.
+a successful completion refetches the catalog so Resume names the completed
+learning, without sending again. An ordinary failure preserves the pending Start
+and offers explicit Retry; it does not make each waiting window retry the failed
+operation. Only a cancelled owner hands recovery to another window, using the
+exact saved request and IDs. Closing the window stops waiting and leaves the
+owner's recovery running. Recovery resumes from the release signal.
 
 Development create/open is gated by the same entry state in both native enablement
 and the programmatic transaction. Active recovery, any unfinished Start, unreadable

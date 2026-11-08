@@ -341,8 +341,10 @@ tables use 1 pt rules. No shadows or full-window tint.
   has completed that saved Start.
 - A window waiting for another window's Start recovery keeps entry controls
   disabled and uses the existing native progress indicator with **Another window
-  is restoring this start…**. It refreshes or takes over when recovery is released;
-  closing the waiting window cancels only its own wait.
+  is restoring this start…**. A completed Start refreshes the catalog and Resume;
+  an ordinary failure offers explicit Retry. Only a cancelled owner hands recovery
+  to another window. Closing the window stops waiting and leaves the owner's
+  recovery running.
 - With saved learning, **Resume learning** comes first: headline, the
   session title in medium weight, a quiet one-line note and a prominent
   Resume. "What do you want to learn?" follows, then Saved learning and the

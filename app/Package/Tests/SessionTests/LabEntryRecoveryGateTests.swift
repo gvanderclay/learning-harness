@@ -54,6 +54,11 @@ struct LabEntryRecoveryGateTests {
     await other.load()
     try #require(other.showingSession)
     try #require(memory.pending == nil)
+    let completed = LabCatalog.SavedSession(
+      id: try intent.expectedSessionID(), mechanics: .recall, completed: false,
+      createdAt: 1, updatedAt: 2, title: intent.text
+    )
+    await backend.configure(learningSessions: [completed])
     // This window still holds the unfinished Start from its first-use load. The retry
     // discovers the other window's completion and retires the first-use presentation.
     await first.start()
@@ -62,10 +67,125 @@ struct LabEntryRecoveryGateTests {
     #expect(first.isFirstLearning == false)
     #expect(first.openingWords.isEmpty)
     #expect(first.showingSession == false)
+    #expect(first.current?.id == completed.id)
     #expect(memory.current == (try intent.expectedSessionID()).value)
     #expect(await backend.learningCreates.count == 1)
     #expect(await backend.sends.count == 1)
     #expect(await backend.actualTurns == 1)
+  }
+
+  @Test func completedStartRefreshesResumeInsteadOfOverwritingItWithAnOlderSession() async throws {
+    let backend = EntryBackend()
+    let older = LabCatalog.SavedSession(
+      id: try .forLearningCreation(createID: UUID()), mechanics: .recall, completed: false,
+      createdAt: 1, updatedAt: 1000, title: "Older learning"
+    )
+    await backend.configure(labs: [], learningSessions: [older])
+    var memory = LabEntryMemory(current: older.id.value)
+    let persistence = LabEntryPersistence(
+      read: { _ in memory },
+      write: { _, next in memory = next }
+    )
+    var opened: [SessionID] = []
+    let first = LabEntryModel(transport: backend.transport, persistence: persistence,
+                              open: { opened.append($0) })
+    await first.load()
+    #expect(first.current?.id == older.id)
+    first.openingWords = "New learning"
+    await backend.configure(.beforeSend)
+    await first.start()
+    let intent = try #require(memory.pending)
+    let other = LabEntryModel(
+      transport: backend.transport,
+      persistence: persistence,
+      open: { _ in }
+    )
+    await other.load()
+    try #require(other.showingSession)
+    let completed = LabCatalog.SavedSession(
+      id: try intent.expectedSessionID(), mechanics: .recall, completed: false,
+      createdAt: 2, updatedAt: 2, title: intent.text
+    )
+    await backend.configure(learningSessions: [older, completed])
+    await first.start()
+    #expect(first.error == nil)
+    #expect(
+      first.current?.id == completed.id,
+      "Remembered completion wins even over an older record's later timestamp"
+    )
+    let resume = try #require(first.current)
+    await first.resume(resume)
+    #expect(opened == [completed.id])
+    #expect(memory.current == completed.id.value)
+    #expect(await backend.sends.count == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func ordinaryOwnerFailureOffersExplicitRetryWithoutAutomaticWaiterRetries(
+    acceptedBeforeFailure: Bool
+  ) async throws {
+    let backend = EntryBackend()
+    let latch = RecoveryLatch()
+    let intent = LabEntryMemory.StartIntent(mechanics: .recall, text: "Preserve my exact goal",
+                                            createID: UUID(), commandID: UUID())
+    var memory = LabEntryMemory(pending: intent)
+    let persistence = LabEntryPersistence(
+      read: { _ in memory },
+      write: { _, next in memory = next }
+    )
+    var transport = backend.transport
+    transport.accepted = { session, command, action in
+      let accepted = try await backend.check(session, command, action)
+      if !acceptedBeforeFailure {
+        await latch.suspend()
+        throw URLError(.networkConnectionLost)
+      }
+      return accepted
+    }
+    let owner = LabEntryModel(transport: transport, persistence: persistence, open: { _ in
+      await latch.suspend()
+      throw URLError(.networkConnectionLost)
+    })
+    let recovery = Task { await owner.load() }
+    await latch.waitUntilEntered()
+    let reads = AsyncStream<Void>.makeStream()
+    defer { reads.continuation.finish() }
+    let waitingPersistence = LabEntryPersistence(read: { _ in
+      reads.continuation.yield(())
+      return memory
+    }, write: { _, next in memory = next })
+    var opened: [SessionID] = []
+    let waiting = (0..<3).map { _ in
+      LabEntryModel(transport: backend.transport, persistence: waitingPersistence,
+                    open: { opened.append($0) })
+    }
+    let tasks = waiting.map { model in Task { await model.load() } }
+    var signals = reads.stream.makeAsyncIterator()
+    for _ in waiting { _ = await signals.next() }
+    #expect(waiting.allSatisfy { $0.waitingForStartRecovery })
+    await latch.release()
+    await recovery.value
+    for task in tasks { await task.value }
+    #expect(owner.error != nil)
+    #expect(waiting
+      .allSatisfy {
+        !$0.busy && !$0.waitingForStartRecovery && $0.error != nil && $0.hasPendingStart && $0
+          .canStart })
+    #expect(waiting.allSatisfy { $0.openingWords == intent.text && !$0.showingSession })
+    #expect(opened.isEmpty)
+    #expect(memory.pending?.commandID == intent.commandID)
+    #expect(
+      await backend.checks.count == 1,
+      "Wakeup must not retry a failed owner's network operation"
+    )
+    #expect(await backend.sends.count == (acceptedBeforeFailure ? 1 : 0))
+    await waiting[0].start() // A deliberate retry can still recover the original request.
+    #expect(waiting[0].showingSession)
+    #expect(opened == [try intent.expectedSessionID()])
+    #expect(memory.pending == nil)
+    #expect(await backend.actualTurns == 1)
+    #expect(await backend.sends.count == 1)
+    #expect(await backend.learningCreates.count == 1)
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])

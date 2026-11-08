@@ -23,7 +23,8 @@ public final class LabEntryModel {
   /// Windows share one backend and durable entry file. A suspended Start retains ownership
   /// across awaits so a restored/new window cannot recover the same intent concurrently.
   private static var startsInFlight: Set<String> = []
-  private static var startWaiters: [String: [UUID: AsyncStream<Void>.Continuation]] = [:]
+  private enum StartRelease: Sendable { case cancelled, settled }
+  private static var startWaiters: [String: [UUID: AsyncStream<StartRelease>.Continuation]] = [:]
 
   public var hasPendingStart: Bool { memory?.pending != nil }
   /// Set after loading the saved state, then held through Send and its retries so the
@@ -182,13 +183,21 @@ public final class LabEntryModel {
   private func finishStart() async throws {
     guard let catalog, var memory, var intent = memory.pending else { return }
     let recoveryKey = catalog.storeID + ":" + intent.createID.uuidString
-    try await acquireStart(recoveryKey)
-    defer { Self.releaseStart(recoveryKey) }
+    let ownsStart = try await acquireStart(recoveryKey)
+    defer {
+      if ownsStart {
+        Self.releaseStart(recoveryKey, reason: Task.isCancelled ? .cancelled : .settled)
+      }
+    }
     try intent.validate()
     let latest = try persistence.read(catalog.storeID)
     if latest.pending == nil, latest.current == (try intent.expectedSessionID()).value {
       // Another window completed this exact Start while this one was on entry. Retire
       // its stale recovery UI without sending again or offering the saved goal as new.
+      let refreshed = try await transport.catalog()
+      try Task.checkCancellation()
+      guard refreshed.storeID == catalog.storeID else { throw ConnectionFailure.invalidResponse }
+      self.catalog = refreshed
       self.memory = latest
       selected = nil
       openingWords = ""
@@ -207,6 +216,11 @@ public final class LabEntryModel {
     intent = latestIntent
     self.memory = latest
     try intent.validate()
+    guard ownsStart else {
+      throw ConnectionFailure.unavailable(
+        "Another window could not restore this start. Retry to check its saved state."
+      )
+    }
     if let lab = intent.lab, !catalog.labs.contains(where: { $0.id == lab }) {
       throw ConnectionFailure
         .invalid("The selected lab is no longer available. Your start is kept.")
@@ -223,7 +237,9 @@ public final class LabEntryModel {
     try Task.checkCancellation()
     guard id == (try intent.expectedSessionID()) else {
       throw ConnectionFailure
-        .invalid("The saved session does not match this start's creation identity. Your start is kept.")
+        .invalid(
+          "The saved session does not match this start's creation identity. Your start is kept."
+        )
     }
     if intent.session == nil {
       intent.session = id.value
@@ -249,7 +265,8 @@ public final class LabEntryModel {
     showingSession = true
   }
 
-  private func acquireStart(_ key: String) async throws {
+  /// A settled owner's waiters inspect the saved result; only cancellation hands ownership on.
+  private func acquireStart(_ key: String) async throws -> Bool {
     let originalMessage = loadingMessage
     defer {
       waitingForStartRecovery = false
@@ -260,22 +277,28 @@ public final class LabEntryModel {
       waitingForStartRecovery = true
       loadingMessage = "Another window is restoring this start…"
       let waiter = UUID()
-      let wake = AsyncStream<Void>.makeStream()
+      let wake = AsyncStream<StartRelease>.makeStream()
       Self.startWaiters[key, default: [:]][waiter] = wake.continuation
-      // Finishing wakes a waiter on release; task cancellation also ends this wait.
+      // The release reason wakes a waiter; task cancellation also ends this wait.
       // Registration and ownership checks are on the main actor, without a polling gap.
       var signal = wake.stream.makeAsyncIterator()
-      _ = await signal.next()
+      let reason = await signal.next()
       Self.startWaiters[key]?[waiter] = nil
       if Self.startWaiters[key]?.isEmpty == true { Self.startWaiters[key] = nil }
       try Task.checkCancellation()
+      if case .cancelled? = reason { continue }
+      return false
     }
+    return true
   }
 
-  private static func releaseStart(_ key: String) {
+  private static func releaseStart(_ key: String, reason: StartRelease) {
     startsInFlight.remove(key)
     let waiters = startWaiters.removeValue(forKey: key) ?? [:]
-    for signal in waiters.values { signal.finish() }
+    for signal in waiters.values {
+      signal.yield(reason)
+      signal.finish()
+    }
   }
 
   private func save(_ next: LabEntryMemory, scope: String) throws {
