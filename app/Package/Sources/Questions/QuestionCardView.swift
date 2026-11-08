@@ -36,7 +36,7 @@ public struct QuestionCardView: View {
   /// its own saved channel, never merged into "Your thinking".
   private var readingThinking: some View {
     VStack(alignment: .leading, spacing: 4) {
-      fieldLabel("Thinking while reading")
+      FieldLabel("Thinking while reading")
       TextField(
         "Whatever comes to mind as you read", text: $card.draft.thinkingWhileReading,
         selection: $readingSelection, axis: .vertical
@@ -180,7 +180,7 @@ public struct QuestionCardView: View {
   /// `components/question-dock.tsx` 849–851, 876).
   private func typedAnswer(lines: ClosedRange<Int>) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      fieldLabel("Your answer")
+      FieldLabel("Your answer")
       TextField(
         "Your answer", text: $card.draft.text, selection: $answerSelection,
         prompt: Text("Type your answer…"), axis: .vertical
@@ -192,17 +192,12 @@ public struct QuestionCardView: View {
     }
   }
 
-  /// A learner field's persistent label: DESIGN.md's 14 pt label rung in the quiet colour.
-  private func fieldLabel(_ text: LocalizedStringKey) -> some View {
-    Text(text).font(.system(size: 14)).foregroundStyle(.secondary)
-  }
-
   /// The learner's half of the question, labelled and never called optional (LearnHarness
   /// `components/question-dock.tsx` 44–55, 849–851, 905–911). Teaching invites depth with a
   /// taller field; probing stays one line.
   private var thinking: some View {
     VStack(alignment: .leading, spacing: 4) {
-      fieldLabel("Your thinking")
+      FieldLabel("Your thinking")
       TextField(
         "Your thinking", text: $card.draft.thinking, selection: $thinkingSelection,
         prompt: Text("Why this answer? Whatever comes to mind."), axis: .vertical
@@ -318,5 +313,18 @@ public struct QuestionCardView: View {
 
   private func send(_ submission: CardSubmission) {
     submissionTask.start { await submit(submission) }
+  }
+}
+
+/// A learner field's persistent label: DESIGN.md's 14 pt label rung in the quiet colour.
+struct FieldLabel: View {
+  let text: LocalizedStringKey
+
+  init(_ text: LocalizedStringKey) {
+    self.text = text
+  }
+
+  var body: some View {
+    Text(text).font(.system(size: 14)).foregroundStyle(.secondary)
   }
 }
