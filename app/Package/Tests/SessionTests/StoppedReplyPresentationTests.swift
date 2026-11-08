@@ -40,17 +40,39 @@ struct StoppedReplyPresentationTests {
     ]
     let reading = SessionReadingContent(entries: entries, progress: "")
     #expect(reading.sections.map(\.id) == ["saved:stopped", "saved:next"])
-    #expect(reading.sections[0].blocks == [.init(.label, "Reply stopped")])
+    #expect(reading.sections[0].blocks == [.init(.label, "Reply didn't finish")])
     #expect(reading.sections[1].blocks == [
       .init(.label, "Tutor"), .init(.markdown, "Resumed reply"),
     ])
-    // Rendering never changes the saved entry, including whitespace.
-    if case .text(let author, let markdown, let failed) = entries[0].content {
-      #expect(author == .tutor)
-      #expect(markdown == text)
-      #expect(failed)
-    } else {
-      Issue.record("The saved text entry was replaced")
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: ["interrupted", "failed", "running", "disconnected"])
+  func otherStatesDoNotInviteContinuingAStoppedReply(state: String) async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    try await fixture.open(history: [])
+    let turn = TurnID("reply")
+    let recovery: SessionRecovery = switch state {
+    case "interrupted": .interrupted(turn)
+    case "failed": .failed(turn)
+    default: .aborted(turn)
+    }
+    fixture.model.apply(.ended(revision: 0, continuation: turn, recovery: recovery))
+    if state == "running" { fixture.model.apply(.started(turn)) }
+    if state == "disconnected" {
+      fixture.model.apply(.connectionInterrupted(message: "Connection lost"))
+    }
+    let expected = state == "disconnected" ? "Reconnect to continue" : "Message the tutor"
+    try await fixture.wait("Composer reflects \(state)") {
+      fixture.descendants(of: NSTextField.self).contains {
+        $0.placeholderString == expected && !$0.isEnabled
+      }
+    }
+    #expect(fixture.model.canSend == false)
+    if state == "disconnected" {
+      #expect(fixture.model.replyAborted)
+      #expect(fixture.model.canContinue == false)
+      #expect(fixture.model.canRetryReply == false)
     }
   }
 

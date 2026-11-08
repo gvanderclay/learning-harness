@@ -33,7 +33,7 @@ struct SessionReadingContent {
       case .text(let author, let markdown, let failed):
         if author == .tutor && failed
           && markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-          sections.append(.init(id: entry.id, blocks: [.init(.label, "Reply stopped")]))
+          sections.append(.init(id: entry.id, blocks: [.init(.label, "Reply didn't finish")]))
           continue
         }
         // The learner's own words render as typed (LearnHarness `components/chat.tsx`).

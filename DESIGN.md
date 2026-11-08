@@ -225,7 +225,7 @@ tables use 1 pt rules. No shadows or full-window tint.
 - One persistent web page holding all history. Prose turns start with a quiet
   authorship label. Streaming and saved tutor prose share their message identity
   and label; unchanged Markdown blocks/diagrams keep their DOM nodes.
-- An empty interrupted tutor reply is one quiet “Reply stopped” history marker;
+- An empty interrupted tutor reply is one quiet “Reply didn't finish” history marker;
   a partial reply keeps its prose and “Incomplete reply” label.
 - A completed question is one 1 pt bordered group with 16 pt padding (12 pt
   below 540 pt page width). Its kind distinguishes Probe, Recall, Prediction,
@@ -292,11 +292,12 @@ tables use 1 pt rules. No shadows or full-window tint.
   reconnect to continue.") appears once, in the quiet colour, above the
   field. The placeholder says why sending is unavailable.
 - After Abort, the disabled field says “Continue the stopped reply first”.
+  While disconnected, “Reconnect to continue” takes precedence.
 
 ### Lab chooser
 - Keep the explanation and any availability note above the catalog. The catalog
   scrolls within a maximum 360 pt height, shrinking for short lists; each lab
-  retains its Goal and explicit “Use this lab” action.
+  retains its goal text and explicit “Use this lab” action.
 
 ### Entry
 - With saved learning, **Resume learning** comes first: headline, the
