@@ -55,7 +55,7 @@ Practice and drills are future destinations only. Their entry points and interna
 
 ### Learning entry
 
-Make saved learning easy to resume. A new session starts from the learner's goal; choosing a lab is not a mandatory first action. Do not turn this into a course dashboard or assume the learner already knows which activity will help. Exact controls and layout are not yet designed.
+Make saved learning easy to resume. A new session starts from the learner's goal; choosing a lab is not a mandatory first action. Do not turn this into a course dashboard or assume the learner already knows which activity will help. Exact controls and layout are not yet designed. Polish pass (decisions §14, 2026-11-07): with saved learning, Resume comes first and is the prominent action; the goal field follows (DESIGN.md "Entry").
 
 ### Learning session
 

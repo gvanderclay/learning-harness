@@ -123,8 +123,9 @@ The palette is the system's, so light and dark come free and match native
 controls.
 
 ### Primary
-- **System accent** (AccentColor): only on the one prominent action, Submit
-  answer, via the bordered-prominent button style. Nothing is tinted by hand.
+- **System accent** (AccentColor): only on the one prominent action per
+  screen, via the bordered-prominent button style: Submit answer in a
+  session; Resume (or Retry start) on entry. Nothing is tinted by hand.
 
 ### Neutral
 - **Canvas** (Canvas; natively the text background colour): the whole
@@ -271,6 +272,18 @@ tables use 1 pt rules. No shadows or full-window tint.
 - Status ("Writing a question…", "Tutor is working…", "Disconnected —
   reconnect to continue.") appears once, in the quiet colour, above the
   field. The placeholder says why sending is unavailable.
+
+### Entry
+- With saved learning, **Resume learning** comes first: headline, the
+  session title in medium weight, a quiet one-line note and a prominent
+  Resume. "What do you want to learn?" follows, then Saved learning and the
+  legacy probes as closed disclosures.
+- The goal field is a rounded-border field with the composer's icon-only Send
+  beside it; Return sends, Shift-Return inserts a newline. A pending start
+  hides Send and shows a named, prominent Retry start.
+- Under the field, one quiet 14 pt line says what the tutor can read (text
+  files in folders allowed in Settings, no execution or research tools); the
+  full account sits in a closed "How the tutor works" disclosure.
 
 ### Assessment
 - "Your starting point" as a page section: headline, then each strand as a
