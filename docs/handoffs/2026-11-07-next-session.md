@@ -1,4 +1,4 @@
-# Handoff: next session (as of 2026-11-08, after the sidebar)
+# Handoff: next session (as of 2026-11-08, after sidebar follow-ups)
 
 Resume in `~/workspace/learning-harness`, in Orca. This is the
 current state; the history behind it is in
@@ -9,52 +9,45 @@ before 2026-11-07).
 
 ## State
 
-- `main` at d2f9a20 (plus this handoff commit), the only branch; no extra
-  worktrees. `just check` on d2f9a20: exit 0 on the second run; the first run
-  failed once in `AllowedFoldersViewTests.settingsLoadUsesDelayedProgressAndClearsItForAnEmptyList`
-  (progress indicator still present at AllowedFoldersViewTests.swift:29), which
-  passed 3/3 alone: a timing flake under load, unrelated to the sidebar.
-- Merged 2026-11-08, saved-learning sidebar (Run `run_04117cafff48`):
-  - 8014f3d: optional `waiting` (`answer` | `reply`) on saved-learning
-    summaries, from shared `packages/record/src/recovery.ts` (Codex; Claude
-    review clean). No plan-approval marker exists in the record.
-  - d2f9a20: native `NavigationSplitView` sidebar, shown by default, ⌃⌘S /
-    View menu / toolbar toggle, `@SceneStorage` visibility; rows "Waiting for
-    your answer" / "Reply stopped" · "Updated <relative>"; selection = open
-    session (switching doesn't abort a turn, verified by Codex); start
-    screen's closed "Saved learning" disclosure removed; refresh races fixed
-    in two fix rounds (second approved by the owner). `decisions.md` §14 and
-    DESIGN.md amended. Claude-built, Codex review PASS on fb91728.
-- Owner looked at dark-mode screenshots
-  (`.scratch/tmp/ui-validation/sidebar-dark-*.png`, seeded faux records, from
-  55a9d53) and said "Lgtm".
-- Not checked anywhere: light mode, narrow and full-screen windows, the View
-  menu and ⌃⌘S, sidebar visibility after relaunch, real trackpad and IME
-  input, VoiceOver.
+- `main` at 69b8bab (plus this handoff commit), the only branch; no extra
+  worktrees. `just check` exit 0 twice on 22a60ea (same tree as 69b8bab).
+- Merged 2026-11-08, sidebar follow-ups (Run `run_9269a0cb4b4e`, Claude-built,
+  Codex-reviewed):
+  - e722401 (97cdf2f): sidebar row shows status and "Updated <relative>" on
+    separate lines, no truncation at 260 or 200 pt; empty/unavailable
+    sidebar messages wrap. The faint selected row was native inactive-window
+    selection; unchanged.
+  - 69b8bab: start screen's "Resume learning" card only for a current legacy
+    probe (owner chose B; 67083d0, wording f3c3b85; `decisions.md` §14,
+    DESIGN.md Entry). 22a60ea: `ReadingFieldKeyTests` OCR fixtures render on
+    the real canvas with Aqua and DarkAqua pinned. They failed after the Mac
+    auto-switched to Light (transparent capture, not a contrast problem).
+    `revealingACheckKeepsItsLeadingEdge` now measures with a pixel scan.
+- Checked offscreen: light, dark, narrow, wide. Checked live in background:
+  View menu ⌃⌘S and toolbar toggle. Not checked: real full screen,
+  key-window selection pixels, `@SceneStorage` sidebar visibility after a
+  restored relaunch ("Close windows when quitting" is on; ⌥⌘Q can't be sent
+  in the background), keyboard/VoiceOver traversal.
+- Other OCR tests are not yet appearance-pinned; they may flip with the
+  Mac's auto light/dark switch.
 
 ## In flight
 
-- None. Run `run_04117cafff48` (saved-learning sidebar) is complete; all ten
-  tasks completed.
+- None. Run `run_9269a0cb4b4e` is complete (one failed task was a refused
+  terminal reuse, redone as task_9a7482c31cd4).
 
 ## Waiting on the owner
 
-- Sidebar acceptance at the Mac (⌃⌘S, narrow/full-screen, light, relaunch):
-  asked A now / B later / C skip; owner answered "Lgtm" to the screenshots
-  only.
-- Start screen still shows the "Resume learning" card, duplicating the
-  sidebar's top row: keep or remove? (unasked beyond an FYI)
-- Selected-row highlight is faint; the selected row's date truncates
-  ("Updated 33 sec…"). Change? (FYI only)
-- A failed reply shows no sidebar status; add a `retry` status later? (FYI
-  only; additive enum.)
+- Sidebar acceptance at the Mac: full screen, active-window selection,
+  hidden sidebar after relaunch (optional; owner said "Lgtm" to screenshots).
+- A failed reply shows no sidebar status; add a `retry` status later? (FYI only)
 
 ## Next
 
-No milestone is approved. Ask the owner which to start: A sidebar follow-ups
-above (small app task, Claude, review Codex), B build steps and measured runs
-(paused; needs the owner's five choices in `docs/build-measured-runs-plan.md`),
-C live teacher session at the computer, D something else.
+No milestone is approved. Ask the owner: A pin appearance in the remaining
+OCR tests (small, tests only), B build steps and measured runs (paused;
+needs the owner's five choices in `docs/build-measured-runs-plan.md`), C live
+teacher session at the computer, D something else.
 
 ## Later (unchanged backlog)
 
