@@ -4,7 +4,7 @@ import SwiftUI
 
 public struct SessionView: View {
   @Bindable private var model: SessionModel
-  @State private var actionTask: Task<Void, Never>?
+  @State private var actions = SessionActions()
   @State private var showingLabs = false
   @State private var composerSelection: TextSelection?
   /// Set once an open has taken longer than `connectingDelay`, so a quick open shows no flash.
@@ -30,6 +30,8 @@ public struct SessionView: View {
         .frame(maxWidth: .infinity)
     }
     .background(Color(nsColor: .textBackgroundColor))
+    .focusedSceneValue(\.learningSessionCommands,
+                       SessionCommandActions(model: model, actions: actions))
     .toolbar {
       ToolbarItem(placement: .automatic) {
         Text(phaseLabel)
@@ -71,7 +73,7 @@ public struct SessionView: View {
       if !Task.isCancelled { connectingShown = true }
     }
     .onDisappear {
-      actionTask?.cancel()
+      actions.cancel()
       model.close()
     }
   }
@@ -184,19 +186,6 @@ public struct SessionView: View {
   }
 
   private func run(_ action: @escaping @MainActor () async throws -> Void) {
-    actionTask?.cancel()
-    let session = model.sessionID
-    actionTask = Task {
-      guard !Task.isCancelled, model.sessionID == session else { return }
-      do {
-        try await action()
-      } catch is CancellationError {
-      } catch {
-        guard !Task.isCancelled, model.sessionID == session else { return }
-        if model.error == nil {
-          model.error = "The action could not finish. Reconnect to check saved state."
-        }
-      }
-    }
+    actions.run(model: model, action)
   }
 }

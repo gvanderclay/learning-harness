@@ -217,9 +217,24 @@ tables use 1 pt rules. No shadows or full-window tint.
 
 ### Toolbar
 - One compact unified toolbar (`.unifiedCompact`) showing the lab slug as
-  the title, the phase ("Probe", "Probe complete") in the quiet colour, and
+  the title for legacy probes and the saved goal for new learning (one line,
+  at most 80 characters), the phase ("Probe", "Probe complete") in the quiet colour, and
   Reconnect and Abort as icon buttons with help text. Development controls
   are a popover. No inert controls.
+- The start-screen window title is **Learning Harness**. New windows default
+  to 1036 × 800 pt, fitting the 980 pt column and 28 pt gutters; the existing
+  480 × 420 pt minimum preserves narrow-window reading. The WindowGroup keeps
+  SwiftUI's defaults: automatic scene restoration owns size and position across
+  launches, and automatic resizing uses the content minimum. These behaviours
+  predate the premium pass; the wider default size is new.
+- The premium pass (decisions §14) adds only standard shortcuts: **New Learning**
+  (⌘N) opens another learning window; **Stop** (⌘.) calls Abort while running;
+  **Settings** keeps ⌘,. **Continue Stopped Reply** has no shortcut and shares
+  the existing Continue gate. Session commands follow the focused scene, publishing
+  enablement values when state changes and using the buttons' tracked task owner.
+- Help offers **How the tutor works** in a separate native window, using the
+  entry disclosure's exact text. A reusable, nonmodal help window keeps the
+  lesson available while explaining it; no empty Help Book command is shown.
 
 ### Conversation page
 - One persistent web page holding all history. Prose turns start with a quiet
@@ -322,7 +337,14 @@ tables use 1 pt rules. No shadows or full-window tint.
   the learner to type a goal; no carousel, modal or persisted onboarding flag.
   Unavailable records and previously unfinished starts do not count as first
   use. Latch the introduction after loading so Send and its retries keep the
-  same copy while the fresh start is in progress.
+  same copy while the fresh start is in progress. Retire it when another window
+  has completed that saved Start.
+- A window waiting for another window's Start recovery keeps entry controls
+  disabled and uses the existing native progress indicator with **Another window
+  is restoring this start…**. A completed Start refreshes the catalog and Resume;
+  an ordinary failure offers explicit Retry. Only a cancelled owner hands recovery
+  to another window. Closing the window stops waiting and leaves the owner's
+  recovery running.
 - With saved learning, **Resume learning** comes first: headline, the
   session title in medium weight, a quiet one-line note and a prominent
   Resume. "What do you want to learn?" follows, then Saved learning and the

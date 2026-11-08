@@ -46,8 +46,7 @@ struct SessionWindow: View {
     }
     .frame(minWidth: 480, minHeight: 420)
     .background(Color(nsColor: .textBackgroundColor))
-    .navigationTitle((showingDevelopmentSession || entry?.showingSession == true) ?
-      (model?.title ?? "Learning") : "Learning")
+    .navigationTitle(showingSession ? (model?.windowTitle ?? "Learning") : "Learning Harness")
     .toolbar {
       if showingDevelopmentSession || entry?.showingSession == true {
         ToolbarItem(placement: .navigation) {
@@ -70,6 +69,10 @@ struct SessionWindow: View {
       actionTask?.cancel()
       model?.close()
     }
+  }
+
+  private var showingSession: Bool {
+    showingDevelopmentSession || entry?.showingSession == true
   }
 
   private var developmentControls: some View {

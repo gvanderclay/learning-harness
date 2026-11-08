@@ -45,6 +45,11 @@ public final class SessionModel {
   public var lab: String? { state.lab }
   /// A learning session keeps its saved goal as title even after a lab is chosen.
   public var title: String { state.title ?? state.lab ?? "Learning" }
+  /// A bounded, single-line window label; the saved goal and conversation stay intact.
+  public var windowTitle: String {
+    let line = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return line.count > 80 ? String(line.prefix(79)) + "…" : line
+  }
   /// The lab explicitly chosen within a learning session. Legacy probes are not associations.
   public var associatedLab: String? { state.mode == .teacher ? state.lab : nil }
   public var isRunning: Bool { state.isRunning }
@@ -111,6 +116,8 @@ public final class SessionModel {
     isConnected && !isRunning && !assessmentOnly && state.recovery.allowsContinue
       && !hasPendingCommand && !isSubmitting && !hasOpenQuestion
   }
+  /// The menu's specific stopped-reply action shares all of the ordinary Continue gates.
+  public var canContinueStoppedReply: Bool { replyAborted && canContinue }
   public var canRetryReply: Bool {
     isConnected && !isRunning && !assessmentOnly && replyFailed && !hasOpenQuestion
       && !hasPendingCommand && !isSubmitting

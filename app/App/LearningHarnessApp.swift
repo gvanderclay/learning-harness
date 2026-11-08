@@ -11,11 +11,19 @@ struct LearningHarnessApp: App {
   ).map { AllowedFoldersModel(connection: BackendConnection(address: $0)) }
 
   var body: some Scene {
-    WindowGroup {
+    WindowGroup("Learning Harness", id: "learning") {
       SessionWindow()
     }
-    .defaultSize(width: 900, height: 800)
+    // The 980 pt reading column plus its two 28 pt gutters. Narrow windows still shrink it.
+    .defaultSize(width: 1036, height: 800)
     .windowToolbarStyle(.unifiedCompact)
+    .commands { LearningCommands() }
+    Window("How the tutor works", id: "tutor-help") {
+      TutorHelpView()
+    }
+    .windowResizability(.contentSize)
+    .restorationBehavior(.disabled)
+    .defaultLaunchBehavior(.suppressed)
     Settings {
       SettingsWindow(model: allowedFolders)
     }
