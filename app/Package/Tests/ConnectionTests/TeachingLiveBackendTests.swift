@@ -189,10 +189,9 @@ struct TeachingLiveBackendTests {
     try await expectReopen(backend, waiting)
     #expect(try await backend.commandAccepted(id, id: predictionCommand, action: predictionAction))
     _ = try await backend.submit(id, id: predictionCommand, action: predictionAction)
-    #expect(
-      try await backend.open(id).history == waiting.history,
-      "replay adds no second answer or turn"
-    )
+    let replayed = try await settled(backend, id)
+    #expect(replayed.history == waiting.history, "replay adds no second answer or turn")
+    #expect(replayed.revision == waiting.revision)
 
     let summary = "Synthetic fixture run: p50 6 ms, p99 12 ms, errors 0%. Fetch logs not supplied yet."
     _ = try await backend.submit(id, id: .init(UUID()), action: .message(summary))

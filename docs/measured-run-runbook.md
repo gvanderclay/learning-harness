@@ -44,8 +44,15 @@ changes are needed for this trial.
    **Predictions**. Old entries are history. The tutor should keep its expected
    number private until yours is written.
 
-7. **Run externally.** First start the existing `just tail-api-logs` in a second
-   terminal. Then, from the cache-stampede directory:
+7. **Run externally**, from the cache-stampede directory. Start the stack first:
+
+   ```sh
+   just api-start
+   ```
+
+   For a cold cache, optionally run `just restart-api-flushdb` before measuring,
+   so event-1 requests produce fetch lines. Start `just tail-api-logs` in a second
+   terminal, then run:
 
    ```sh
    just run-k6
@@ -55,10 +62,12 @@ changes are needed for this trial.
    is stale. Note the run's UTC start/end and keep the matching
    `event:1 database fetch starting` excerpt, including its observation window.
 
-8. **Bring evidence back.** Paste the k6 latency/error summary plus those logs and
-   their window, or name the exact text result/log file(s) inside the allowed
-   folder. Record observations in the spec's **Results**. A filename alone does
-   not establish a fresh run; latency alone cannot establish fetch coalescing.
+8. **Bring evidence back.** Pasting the k6 latency/error summary plus those logs
+   and their window is the expected path. Optionally redirect the log command
+   instead: `just tail-api-logs > measured-run.log` inside the granted lab folder;
+   stop it after the run and name that text file plus its window for the tutor.
+   Record observations in the spec's **Results**. A filename alone does not
+   establish a fresh run; latency alone cannot establish fetch coalescing.
 
 9. **Explain the gap**, including no gap: compare your prediction and because
    with the evidence, and say what remains unmeasured. Open **Check your
