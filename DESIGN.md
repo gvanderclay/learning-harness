@@ -23,6 +23,11 @@ typography:
     fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.5
+  learner-text:
+    fontFamily: "system-ui, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: 1.5
   headline:
     fontFamily: "system-ui, sans-serif"
     fontSize: "22px"
@@ -168,11 +173,12 @@ unchanged. Native SwiftUI controls keep the default system font.
 labels; hierarchy still comes from size and medium weight. Key idea text,
 question stems, details and options (including rich fragments inside native
 cards), explanations and table cells use the reading serif. Tables keep one
-face across header and body cells, with the existing header weight.
+face across header and body cells, with the existing header weight and tabular
+numerals for comparing numeric values.
 
-Learner messages, typed answers, Other and saved thinking keep system sans
-(`system-ui, sans-serif`): it matches the native typing fields and distinguishes
-the learner's voice from the tutor's lesson. “Renders as typed” still means
+Learner messages, typed answers, Other and saved thinking use the `learner-text`
+token (system sans, `system-ui, sans-serif`). It matches the native typing fields
+and distinguishes the learner's voice from the tutor's lesson. “Renders as typed” still means
 literal text, with the existing path-chip exception and italic saved thinking.
 All headings, the Key idea label, authorship/review/thinking labels, file-read
 labels, disclosure controls and path chips remain system sans. Code stays

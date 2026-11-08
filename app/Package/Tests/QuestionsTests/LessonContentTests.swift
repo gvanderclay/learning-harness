@@ -54,12 +54,15 @@ struct LessonContentTests {
       #"""
       const text = '# Heading\n\nA paragraph with **emphasis**, `code` and $x^2$.\n\n' +
         '- List item\n\n> Quote\n\n> [!IMPORTANT]\n> Key idea text\n\n' +
-        '| Key | Value |\n| --- | --- |\n| Reader | Shared |\n\n```text\nCode\n```';
+        '| Reader | Requests | p99 (ms) |\n| --- | ---: | ---: |\n' +
+        '| Shared | 11 | 88 |\n| Independent | 88 | 111 |\n\n```text\nCode\n```';
       window.renderLesson(text);
       await document.fonts.ready;
       const family = node => getComputedStyle(node).fontFamily;
       const fragment = document.querySelector('.lesson-markdown');
       const fragmentFonts = [...fragment.querySelectorAll('p,li,td,th')].map(family);
+      const fragmentNumerals = [...fragment.querySelectorAll('td,th')].map(node =>
+        getComputedStyle(node).fontVariantNumeric);
       const fragmentHeading = family(fragment.querySelector('h1'));
       const fragmentHeight = window.measureLesson();
       const fragmentActual = Math.ceil(document.querySelector('#content').getBoundingClientRect().height);
@@ -82,7 +85,9 @@ struct LessonContentTests {
       await document.fonts.ready;
       const content = document.querySelector('#content');
       return {
-        fragmentFonts, fragmentHeading, fragmentHeight, fragmentActual,
+        fragmentFonts, fragmentNumerals, fragmentHeading, fragmentHeight, fragmentActual,
+        tableNumerals: [...content.querySelectorAll('td,th')].map(node =>
+          getComputedStyle(node).fontVariantNumeric),
         serif: [...content.querySelectorAll('.lesson-markdown p,.lesson-markdown li,td,th')].map(family),
         sans: [...content.querySelectorAll('h1,h2,h3,.callout-label,.lesson-label,.lesson-plain,' +
           '.thinking-label,.review-kind,.answer-verdict,.option-state,summary,.output-toggle,.file-path-chip')].map(family),
@@ -99,6 +104,9 @@ struct LessonContentTests {
       let fonts = try #require(values[key] as? [String])
       #expect(fonts.isEmpty == false)
       for font in fonts { #expect(font.hasPrefix("ui-serif"), "\(key): \(font)") }
+    }
+    for key in ["fragmentNumerals", "tableNumerals"] {
+      #expect(values[key] as? [String] == Array(repeating: "tabular-nums", count: 9))
     }
     #expect(values["fragmentHeading"] as? String == "system-ui, sans-serif")
     let sans = try #require(values["sans"] as? [String])

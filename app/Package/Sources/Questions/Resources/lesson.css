@@ -140,6 +140,7 @@ blockquote {
 td,
 th {
   padding: 4px;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: normal;
   border: 1px solid var(--table-border);
 }
