@@ -129,10 +129,7 @@ public struct QuestionCardView: View {
                 .tag(Selection.dontKnow)
             }
             if case .ask = card.content {
-              Text("Other…")
-                .font(.system(size: 16))
-                .frame(minHeight: 24, alignment: .leading)
-                .tag(Selection.other)
+              otherField.tag(Selection.other)
             }
           }
           .pickerStyle(.radioGroup)
@@ -160,22 +157,38 @@ public struct QuestionCardView: View {
           .lineLimit(1...8)
           .textFieldStyle(.roundedBorder)
           .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
-        } else if card.otherSelected {
-          // Upstream's Other is one line and every Return, with or without Shift, submits
-          // (LearnHarness `components/question-dock.tsx`, the Other `PathInput`).
-          TextField("Your other answer", text: $card.draft.other, selection: $otherSelection)
-            .textFieldStyle(.roundedBorder)
-            .onSubmit { if card.canSubmit { send(card.submission()) } }
         }
       }
+      thinking
+    }
+  }
+
+  /// The learner's half of the question, labelled and never called optional (LearnHarness
+  /// `components/question-dock.tsx` 44–55, 849–851, 905–911). Teaching invites depth with a
+  /// taller field; probing stays one line.
+  private var thinking: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text("Your thinking").foregroundStyle(.secondary)
       TextField(
-        "Your thinking (optional)", text: $card.draft.thinking, selection: $thinkingSelection,
-        axis: .vertical
+        "Your thinking", text: $card.draft.thinking, selection: $thinkingSelection,
+        prompt: Text("Why this answer? Whatever comes to mind."), axis: .vertical
       )
-      .lineLimit(1...6)
+      .lineLimit(card.role == .none ? 1...6 : 3...6)
       .textFieldStyle(.roundedBorder)
       .shiftReturnInsertsLineBreak($card.draft.thinking, selection: $thinkingSelection)
     }
+  }
+
+  /// Upstream's Other is an option row: the radio or checkbox with an inline one-line field,
+  /// always shown. Typing selects the row, and every Return, with or without Shift, submits
+  /// (LearnHarness `components/question-dock.tsx` 669–735, the Other `PathInput`).
+  private var otherField: some View {
+    TextField(
+      "Other", text: Binding(get: { card.draft.other }, set: card.editOther),
+      selection: $otherSelection, prompt: Text("Type your own answer…")
+    )
+    .textFieldStyle(.roundedBorder)
+    .onSubmit { if card.canSubmit { send(card.submission()) } }
   }
 
   private var multipleChoices: some View {
@@ -197,12 +210,14 @@ public struct QuestionCardView: View {
           .accessibilityValue(card.draft.dontKnow ? "Selected" : "Not selected")
       }
       if case .ask = card.content {
-        Toggle("Other…", isOn: Binding(
+        Toggle(isOn: Binding(
           get: { card.otherSelected },
           set: { selected in
             if selected != card.otherSelected { card.toggleOther() }
           }
-        ))
+        )) {
+          otherField
+        }
         .toggleStyle(.checkbox)
       }
     }

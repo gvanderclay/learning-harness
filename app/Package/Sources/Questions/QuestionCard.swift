@@ -95,6 +95,14 @@ public final class QuestionCard: Identifiable {
     }
   }
 
+  /// Typing in the inline Other field selects its row, as upstream
+  /// (`components/question-dock.tsx` 701–706): displacing in single select, beside the
+  /// options in multi select. Typing again never deselects it.
+  public func editOther(_ text: String) {
+    draft.other = text
+    if !otherSelected { toggleOther() }
+  }
+
   public func markSubmitting() {
     submissionPending = true
     error = nil
