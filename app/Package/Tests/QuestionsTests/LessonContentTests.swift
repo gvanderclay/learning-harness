@@ -1630,11 +1630,12 @@ struct LessonContentTests {
       }
       const highlight = window.hljs.highlight;
       window.hljs.highlight = () => { throw new Error('broken grammar'); };
+      // A language not coloured above, so no cached colouring applies.
       try {
-        window.renderLesson('```javascript\n' + hostile + '\n```');
+        window.renderLesson('```typescript\n' + hostile + '\n```');
         results.thrown = check();
         window.renderConversation([{id: 'throw', expanded: false, blocks: [
-          {kind: 'markdown', text: '```javascript\n' + hostile + '\n```', children: []}
+          {kind: 'markdown', text: '```typescript\n' + hostile + '\n```', children: []}
         ]}], 'throw', 1);
         results.thrownConversation = check();
       } finally {
@@ -1842,5 +1843,45 @@ struct LessonContentTests {
     #expect((values["font"] as? String)?.contains("monospace") == true)
     #expect(values["keyword"] as? String != values["plain"] as? String)
     #expect(values["plain"] as? String == values["ink"] as? String)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func unchangedNestedFenceIsNotHighlightedAgainWhileASiblingStreams() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      #"""
+      const source = 'const nestedAnswer = 42;';
+      const calls = [];
+      const highlight = window.hljs.highlight;
+      window.hljs.highlight = (code, options) => {
+        calls.push(code);
+        return highlight.call(window.hljs, code, options);
+      };
+      const reply = tail => [{id: 'saved:nested', expanded: false, streaming: true, blocks: [
+        {kind: 'markdown', text: '- Static example:\n\n  ```ts\n  ' + source + '\n  ```\n\n- Tail' + tail,
+          children: []}
+      ]}];
+      try {
+        window.renderConversation(reply(''), 'nested', 1);
+        window.renderConversation(reply(' grows'), 'nested', 2);
+        window.renderConversation(reply(' grows more'), 'nested', 3);
+      } finally {
+        window.hljs.highlight = highlight;
+      }
+      const code = document.querySelector('li pre > code');
+      return {
+        calls: calls.filter(code => code === source).length,
+        keyword: code.querySelector('.hljs-keyword')?.textContent,
+        text: code.textContent,
+        tail: document.querySelectorAll('li')[1]?.textContent.trim()
+      };
+      """#)
+    // Nested blocks re-render with their list (decisions §14); the colouring is cached.
+    #expect(values["calls"] as? Int == 1)
+    #expect(values["keyword"] as? String == "const")
+    #expect(values["text"] as? String == "const nestedAnswer = 42;\n")
+    #expect(values["tail"] as? String == "Tail grows more")
   }
 }

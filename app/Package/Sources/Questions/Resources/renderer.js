@@ -62,6 +62,11 @@ const isMermaid = (token) =>
 // (decisions.md §14). An unknown, missing or plain-text language, and any
 // colouring failure, keep Marked's own escaped code. highlight.js escapes the
 // source and emits only its own spans; the text is Marked's, newline included.
+// A list or blockquote is re-rendered whole while any of its items streams
+// (renderMarkdown keys only top-level tokens), so its unchanged fences are
+// coloured from this small cache instead of highlighted again.
+const colouredSourceLimit = 64;
+const colouredSources = new Map();
 const colouredCode = (token) => {
   const { hljs } = window;
   const [lang] = firstWord.exec(token.lang ?? "");
@@ -74,15 +79,26 @@ const colouredCode = (token) => {
   ) {
     return false;
   }
-  try {
-    const { value } = hljs.highlight(token.text.replace(trailingNewline, ""), {
-      ignoreIllegals: true,
-      language: lang,
-    });
-    return `<pre><code class="language-${escapeHTML(lang)}">${value}\n</code></pre>\n`;
-  } catch {
-    return false;
+  const source = token.text.replace(trailingNewline, "");
+  const key = JSON.stringify([lang, source]);
+  let value = colouredSources.get(key);
+  if (value === undefined) {
+    try {
+      ({ value } = hljs.highlight(source, {
+        ignoreIllegals: true,
+        language: lang,
+      }));
+    } catch {
+      return false;
+    }
   }
+  // Most recently used last; the oldest entry goes once the cache is full.
+  colouredSources.delete(key);
+  colouredSources.set(key, value);
+  if (colouredSources.size > colouredSourceLimit) {
+    colouredSources.delete(colouredSources.keys().next().value);
+  }
+  return `<pre><code class="language-${escapeHTML(lang)}">${value}\n</code></pre>\n`;
 };
 // GitHub alert markers, copied from LearnHarness components/md-blocks.tsx
 // (ALERT_MARKER_RE): the prompt teaches only [!IMPORTANT], but all five render
