@@ -7,7 +7,8 @@ enum ReadingScrollGeometry {
     .init(
       offset: geometry.visibleRect.minY,
       content: geometry.contentSize.height,
-      viewport: geometry.visibleRect.height
+      viewport: geometry.visibleRect.height,
+      topInset: geometry.contentInsets.top
     )
   }
 }

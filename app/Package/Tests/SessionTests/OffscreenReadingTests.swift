@@ -204,6 +204,83 @@ struct OffscreenReadingTests {
     #expect(fixture.window.isVisible == false)
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func collapsingReadOutputNearTopPreservesTheToolbarTopSpace(alreadyAtTop: Bool) async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    try await fixture.open(history: [
+      .sourceRead(id: "source", source: .init(
+        tool: .read, target: "/allowed/notes.txt",
+        text: String(repeating: "A line from the learner's reference file.\n", count: 160)
+      )),
+      .text(id: "lesson", author: .tutor, text: OffscreenReadingHost.passages, failed: false),
+    ])
+    try await fixture.wait("Initial long reader must reach the bottom") {
+      fixture.geometries.last.map {
+        $0.contentSize.height > 2000 && ReadingScrollGeometry.measure($0).atBottom
+      } ?? false
+    }
+    fixture.model.setDisclosure("saved:source", expanded: true)
+    let web = try #require(fixture.descendants(of: WKWebView.self).first)
+    var ready = false
+    let deadline = ContinuousClock.now + .seconds(8)
+    while !ready, ContinuousClock.now < deadline {
+      ready = try await web.evaluateJavaScript(
+        "document.querySelector('details')?.open && document.querySelector('.output-toggle')?.hidden === false"
+      ) as? Bool ?? false
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(ready)
+    let collapsed = try #require(fixture.geometries.last)
+    // Hidden WebKit does not reliably run requestAnimationFrame; report the real
+    // DOM measurement through the same bridge the production resize observer uses.
+    _ = try await web.evaluateJavaScript("""
+    document.querySelector('.output-toggle').click();
+    window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
+    null;
+    """)
+    try await fixture.wait("Show all must expand the reference output") {
+      fixture.geometries.last.map {
+        $0.contentSize.height > collapsed.contentSize.height + 1000
+          && ReadingScrollGeometry.measure($0).atBottom
+      } ?? false
+    }
+    let expanded = try #require(fixture.geometries.last)
+    try #require(expanded.contentInsets.top > 0)
+    let top = -expanded.contentInsets.top
+    let readingOffset = alreadyAtTop ? top : 100
+    try await fixture.scrollNatively(to: readingOffset)
+    try await fixture.wait("Reader must reach the top area before collapsing") {
+      fixture.geometries.last.map { abs($0.contentOffset.y - readingOffset) < 1 } ?? false
+    }
+    // The pressed control moves far above its old position. Its requested correction
+    // exceeds the native top boundary, so the column must clamp to the true inset top.
+    _ = try await web.evaluateJavaScript("""
+    document.querySelector('.output-toggle').click();
+    window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
+    null;
+    """)
+    try await fixture.wait("Show less must collapse the reference output") {
+      fixture.geometries.last.map {
+        $0.contentSize.height < expanded.contentSize.height - 1000
+      } ?? false
+    }
+    try await fixture.wait("A top-clamped anchor correction must preserve the reading top space") {
+      fixture.geometries.last.map { abs($0.contentOffset.y - top) < 1 } ?? false
+    }
+    let beforeAppend = try #require(fixture.geometries.last)
+    fixture.sink.yield(.saved(revision: 1, item: .text(
+      id: "later", author: .tutor, text: OffscreenReadingHost.passages, failed: false
+    )))
+    try await fixture.wait("Appending below must leave the reader at the true top") {
+      fixture.geometries.last.map {
+        $0.contentSize.height > beforeAppend.contentSize.height + 1000
+          && abs($0.contentOffset.y - top) < 1
+      } ?? false
+    }
+    #expect(fixture.window.isVisible == false)
+  }
+
   /// Regression for the intermittent growth test. A reader scroll queued on the main queue
   /// before the layout pass that applies our bottom request runs after that request lands but
   /// ahead of SwiftUI's queued re-application of the same target. Scrolling the clip view

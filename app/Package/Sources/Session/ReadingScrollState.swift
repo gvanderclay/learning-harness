@@ -13,7 +13,9 @@ final class ReadingScrollState {
     var offset: Double
     var content: Double
     var viewport: Double
+    var topInset: Double = 0
 
+    var minimum: Double { -topInset }
     var maximum: Double { max(0, content - viewport) }
     var atBottom: Bool { content <= viewport || maximum - offset <= 2 }
   }
@@ -31,9 +33,12 @@ final class ReadingScrollState {
   func observe(_ next: Geometry) -> Destination? {
     let previous = geometry
     geometry = next
+    let resized = previous == nil || previous?.content != next.content
+      || previous?.viewport != next.viewport
+    if resized { pendingShrinkClamp = nil }
     // A destination we issued owns its completion. Other movement at unchanged
     // dimensions is navigation, including native/AX scrolling without gesture flags.
-    let expected = pendingOffset.map { min(next.maximum, max(0, $0)) }
+    let expected = pendingOffset.map { min(next.maximum, max(next.minimum, $0)) }
       ?? (pendingBottom ? next.maximum : nil)
     let acknowledged = expected.map { abs(next.offset - $0) <= 1 } ?? false
     let shrinkClamped = pendingBottom && !interacting
@@ -61,8 +66,6 @@ final class ReadingScrollState {
     if let pendingOffset, !interacting {
       return .offset(pendingOffset)
     }
-    let resized = previous == nil || previous?.content != next.content
-      || previous?.viewport != next.viewport
     // Removing native controls can leave the old offset beyond the new bottom.
     // Correct that shrink before native clamping becomes a separate movement callback.
     let overscrolled = next.maximum > 0 && next.offset > next.maximum + 1
@@ -100,7 +103,7 @@ final class ReadingScrollState {
     let offset = pendingOffset ?? geometry.offset
     let delta = previous.displacement(to: next, at: offset - Self.readingPadding)
     guard abs(delta) >= 0.5 else { return nil }
-    let target = max(0, offset + delta)
+    let target = max(geometry.minimum, offset + delta)
     pendingOffset = target
     return .offset(target)
   }
