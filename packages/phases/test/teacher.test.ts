@@ -126,6 +126,7 @@ test("teacher waits for the learner's gap explanation before a tagged transfer c
   assert.ok(transfer > gap, "the transfer check follows that exchange");
   assert.ok(prompt.includes("If there is no gap, ask why the result matched."));
   assert.ok(prompt.includes("Repair a miss before continuing."));
+  assert.ok(!prompt.includes("discuss the gap, then pose one check"));
 });
 
 test("teacher measured runs require complete predictions and bounded evidence", async () => {
@@ -136,15 +137,23 @@ test("teacher measured runs require complete predictions and bounded evidence", 
     "Ask for any missing part before the run",
     "keep your own expected numbers private until his prediction is written",
     "conversationally with `ask_user_question`, without grading it",
+    'A run forecast is not a `type: "predict"` question; its answer is not known yet.',
+    "If `## Who writes` is missing, propose this split and get his agreement before work",
+    "he writes predictions and observations and runs the existing code; no code changes",
     "pasted summary/logs or `read` of a learner-named run file inside an allowed folder",
+    "a denied read falls back to paste or Settings",
+    "Have him record observations in `## Results`",
     "Ask which run and time window the evidence covers",
     "a filename does not establish freshness",
+    "as supplied at selection are earlier records",
     "Historical spec Results are not a fresh run",
     "Ask for missing evidence before interpreting the result",
-    "a latency summary alone cannot establish fetch coalescing",
+    "A summary metric alone cannot establish the mechanism behind it",
+    "latency alone does not show fetch coalescing); ask for the evidence that does",
   ]) {
     assert.ok(prompt.includes(instruction), instruction);
   }
+  assert.ok(!prompt.includes("this one-run experiment"));
 });
 
 test("teacher registry: the mechanic's tagged question tool, ask_user_question and plan_init", () => {
