@@ -153,6 +153,7 @@ public struct SessionView: View {
 
   private var composerPrompt: String {
     if model.assessmentOnly { return "Probe complete — your starting point is saved." }
+    if model.replyAborted { return "Continue the stopped reply first" }
     if model.phase == .plan && model.mode == .teacher && model.hasMap {
       return "Approve the route or ask for changes"
     }

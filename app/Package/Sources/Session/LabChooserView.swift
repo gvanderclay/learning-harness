@@ -22,15 +22,24 @@ struct LabChooserView: View {
       if labs.isEmpty {
         Text("No labs were found in your course folder.")
       }
-      ForEach(labs) { lab in
-        VStack(alignment: .leading, spacing: 4) {
-          Text(lab.name).font(.body.weight(.medium))
-          Text(lab.goal).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-          Button("Use this lab") { choose(lab.id) }
-            .disabled(block != nil || !LabCatalog.isStartableLabID(lab.id))
-            .accessibilityLabel("Use the \(lab.name) lab")
+      if !labs.isEmpty {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 16) {
+            ForEach(labs) { lab in
+              VStack(alignment: .leading, spacing: 4) {
+                Text(lab.name).font(.body.weight(.medium))
+                Text(lab.goal).foregroundStyle(.secondary)
+                  .fixedSize(horizontal: false, vertical: true)
+                Button("Use this lab") { choose(lab.id) }
+                  .disabled(block != nil || !LabCatalog.isStartableLabID(lab.id))
+                  .accessibilityLabel("Use the \(lab.name) lab")
+              }
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxHeight: 360)
+        .fixedSize(horizontal: false, vertical: true)
       }
     }
     .padding()
