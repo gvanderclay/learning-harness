@@ -9,6 +9,50 @@ import Vision
 @Suite(.serialized)
 @MainActor
 struct ReadingFieldKeyTests {
+  /// At narrow and full reading widths, Open belongs with its title rather than at the far edge.
+  @Test(.timeLimit(.minutes(3)), arguments: [480.0, 980.0])
+  func collapsedCheckKeepsOpenBesideItsTitle(width: Double) async throws {
+    let card = QuestionCard(
+      id: CardID("c"), content: .recall(text: "Which scope does the guard cover?", details: nil),
+      restored: nil, role: .check)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: width, height: 200),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in }
+      .background(Color(nsColor: .textBackgroundColor)))
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer {
+      window.contentView = nil
+      window.close()
+    }
+    _ = try await readingField(in: host)
+    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
+    func bounds(of text: String) throws -> CGRect {
+      for observation in request.results ?? [] {
+        guard let candidate = observation.topCandidates(1).first,
+              let range = candidate.string.range(of: text)
+        else { continue }
+        let box = try candidate.boundingBox(for: range)
+        return try #require(box).boundingBox
+      }
+      throw NSError(domain: "ReadingFieldKeyTests", code: 2, userInfo: [
+        NSLocalizedDescriptionKey: "No visible \(text)",
+      ])
+    }
+    let title = try bounds(of: "Check your understanding")
+    let open = try bounds(of: "Open")
+    let gap = (open.minX - title.maxX) * host.bounds.width
+    #expect(gap >= 0 && gap < 32, "Open should sit beside its title; gap \(gap) pt")
+    #expect(abs(open.midY - title.midY) * host.bounds.height < 8)
+    #expect(card.needsReveal, "rendering the invitation leaves the check closed")
+  }
+
   /// Synthetic key events reach the reading field's key handler, which inserts Shift-Return's
   /// newline itself (a vertical SwiftUI TextField would otherwise end editing).
   @Test(.timeLimit(.minutes(1)))

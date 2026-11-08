@@ -8,6 +8,7 @@ public struct QuestionCardView: View {
   @State private var answerSelection: TextSelection?
   @State private var otherSelection: TextSelection?
   @State private var thinkingSelection: TextSelection?
+  @State private var checkHovered = false
   @FocusState private var thinkingFocused: Bool
 
   private enum Selection: Hashable {
@@ -60,27 +61,48 @@ public struct QuestionCardView: View {
   }
 
   /// Collapsed check: the invitation and a one-line teaser, so reading the teaching comes
-  /// first while the learner can see what the check is about.
+  /// first while the learner can see what the check is about. The disc and accent copy
+  /// LearnHarness `components/question-dock.tsx` 217–227; Open stays beside the title.
   private var checkInvitation: some View {
     Button { card.reveal() } label: {
-      HStack(spacing: 8) {
+      HStack(spacing: 12) {
+        Image(systemName: "play.fill")
+          .font(.system(size: 14))
+          .foregroundStyle(Color.accentColor)
+          .frame(width: 28, height: 28)
+          .background(Color.accentColor.opacity(0.15), in: .circle)
+          .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
-          Text("Check your understanding").font(.body.weight(.medium))
+          HStack(spacing: 8) {
+            Text("Check your understanding").font(.system(size: 14, weight: .medium))
+            HStack(spacing: 4) {
+              Text("Open")
+              Image(systemName: "chevron.right").accessibilityHidden(true)
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Color.accentColor)
+            .fixedSize()
+          }
           let teaser = CheckInvitation.teaser(card.content.text)
           if !teaser.isEmpty {
             Text(teaser)
+              .font(.system(size: 13))
               .foregroundStyle(.secondary)
               .lineLimit(1)
               .truncationMode(.tail)
           }
         }
-        Spacer(minLength: 12)
-        Text("Open").foregroundStyle(.secondary)
-        Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
+      .foregroundStyle(.primary)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 12)
+      .background(.quaternary.opacity(checkHovered ? 1 : 0), in: .rect(cornerRadius: 6))
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.borderless)
+    .onHover { checkHovered = $0 }
+    .accessibilityLabel("Open check: Check your understanding")
     .accessibilityHint("Shows the question")
   }
 

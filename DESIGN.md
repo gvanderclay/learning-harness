@@ -261,8 +261,10 @@ tables use 1 pt rules. No shadows or full-window tint.
   small spinner while pending.
 - A teaching check waits collapsed below **Thinking while reading**: **Check
   your understanding** in medium weight, a one-line truncated teaser of the
-  question in the quiet colour, and Open with a chevron. Return in the reading
-  field opens it; Shift-Return adds a line.
+  question in the quiet colour, a leading accent play-icon disc, and accent
+  Open with a chevron beside the title. The whole row is one native borderless
+  button with a quiet semantic hover fill and a clear accessibility label.
+  Return in the reading field opens it; Shift-Return adds a line.
 
 ### Composer
 - A plain text field on the quaternary fill (6 pt, 10 pt inset) with an
