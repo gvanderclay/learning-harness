@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 public struct AllowedFoldersView: View {
   @Bindable var model: AllowedFoldersModel
   @State private var choosing = false
+  @State private var loadingShown = false
 
   public init(model: AllowedFoldersModel) {
     self.model = model
@@ -20,20 +21,27 @@ public struct AllowedFoldersView: View {
           Button("Clear Allowed Folders") { Task { await model.reset() } }
         } else if let folders = model.folders?.folders {
           if folders.isEmpty {
-            Text("No folders. The tutor can't read any of your files.")
+            VStack(alignment: .leading, spacing: 8) {
+              Label("No folders allowed", systemImage: "folder")
+              Text(
+                "The tutor has no access to your reference folders. Use Add Folder… to share one."
+              )
               .foregroundStyle(.secondary)
+            }
           }
           ForEach(folders) { folder in
             row(folder)
           }
-        } else if model.error == nil {
-          ProgressView().controlSize(.small)
         }
         if let error = model.error {
           Label(error, systemImage: "exclamationmark.triangle")
             .foregroundStyle(.red)
         }
         HStack {
+          if model.busy && loadingShown {
+            ProgressView(model.folders == nil ? "Loading folders…" : "Updating folders…")
+              .controlSize(.small)
+          }
           Spacer()
           if model.folders == nil, model.error != nil {
             Button("Try Again") { Task { await model.load() } }
@@ -65,6 +73,12 @@ public struct AllowedFoldersView: View {
       Task { await model.add(urls) }
     }
     .task { await model.load() }
+    .task(id: model.busy) {
+      loadingShown = false
+      guard model.busy else { return }
+      try? await Task.sleep(for: .milliseconds(500))
+      if !Task.isCancelled { loadingShown = true }
+    }
   }
 
   private func row(_ folder: AllowedFolders.Folder) -> some View {

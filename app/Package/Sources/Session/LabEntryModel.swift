@@ -20,6 +20,13 @@ public final class LabEntryModel {
   private let openSession: @MainActor (SessionID) async throws -> Void
 
   public var hasPendingStart: Bool { memory?.pending != nil }
+  /// A missing or unreadable record is not evidence of a first launch. Legacy probes
+  /// count as saved learning too; a recovered start keeps its existing instructions.
+  var isFirstLearning: Bool {
+    guard entryStateKnown, let catalog, !hasPendingStart else { return false }
+    return catalog.learningSessions.isEmpty && catalog.unavailableLearningSessions == 0 &&
+      catalog.labs.allSatisfy { $0.sessions.isEmpty && $0.unavailableSessions == 0 }
+  }
   public var canUseDevelopmentControls: Bool {
     entryStateKnown && memory != nil && !busy && !hasPendingStart
   }

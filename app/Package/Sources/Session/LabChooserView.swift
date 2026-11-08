@@ -20,7 +20,13 @@ struct LabChooserView: View {
         Label(block, systemImage: "info.circle").foregroundStyle(.secondary)
       }
       if labs.isEmpty {
-        Text("No labs were found in your course folder.")
+        ContentUnavailableView(
+          "No labs available", systemImage: "books.vertical",
+          description: Text(
+            "You can keep learning without a lab. Add a lab to your course folder to choose it here."
+          )
+        )
+        .fixedSize(horizontal: false, vertical: true)
       }
       if !labs.isEmpty {
         ScrollView {

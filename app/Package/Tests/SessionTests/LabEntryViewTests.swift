@@ -37,6 +37,7 @@ struct LabEntryViewTests {
   @Test func newLearnerStartsAtTheGoal() async {
     let model = await loaded(saved: [])
     #expect(LabEntryView.sections(for: model) == [.newGoal, .savedLearning])
+    #expect(model.isFirstLearning)
   }
 
   @Test func pendingStartShowsOnlyItsRecovery() async throws {
@@ -44,7 +45,43 @@ struct LabEntryViewTests {
                                              createID: UUID(), commandID: UUID())
     let model = await loaded(saved: [try saved()], memory: .init(pending: pending))
     #expect(model.hasPendingStart)
+    #expect(model.isFirstLearning == false)
     #expect(LabEntryView.sections(for: model) == [.newGoal])
+  }
+
+  @Test func returningLearnerDoesNotGetTheFirstLaunchIntroduction() async throws {
+    let model = await loaded(saved: [try saved()])
+    #expect(model.isFirstLearning == false)
+  }
+
+  @Test func aSavedLegacyProbeCountsAsPreviousLearning() async throws {
+    let probe = LabCatalog.SavedSession(
+      id: try .forCreation(lab: "cache", createID: UUID()), mechanics: .recall,
+      completed: true, createdAt: 1, updatedAt: 2
+    )
+    await backend.configure(labs: [
+      .init(id: "cache", name: "Cache", goal: "Concurrent misses", sessions: [probe])
+    ])
+    let model = await loaded(saved: [])
+    #expect(model.isFirstLearning == false)
+  }
+
+  @Test(arguments: [true, false])
+  func unavailableRecordsAreNotMistakenForFirstLaunch(learning: Bool) async {
+    var transport = backend.transport
+    transport.catalog = {
+      .init(storeID: String(repeating: "a", count: 64), mechanics: .recall,
+            labs: [.init(id: "cache", name: "Cache", goal: "Concurrent misses", sessions: [],
+                         unavailableSessions: learning ? 0 : 1)],
+            unavailableLearningSessions: learning ? 1 : 0)
+    }
+    let model = LabEntryModel(
+      transport: transport,
+      persistence: .init(read: { _ in .init() }, write: { _, _ in }), open: { _ in }
+    )
+    #expect(model.isFirstLearning == false, "Loading has not established an empty store")
+    await model.load()
+    #expect(model.isFirstLearning == false)
   }
 
   @Test func capabilitySummaryIsOneSentenceAndKeepsTheFullDetails() {

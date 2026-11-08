@@ -4,6 +4,7 @@ import SwiftUI
 public struct LabEntryView: View {
   @Bindable private var model: LabEntryModel
   @State private var action: Task<Void, Never>?
+  @State private var loadingShown = false
 
   public init(model: LabEntryModel) { self.model = model }
 
@@ -16,8 +17,10 @@ public struct LabEntryView: View {
             .textSelection(.enabled)
           Button("Retry", action: reload)
         }
-        if model.busy {
-          ProgressView(model.hasPendingStart ? "Restoring your start…" : "Loading…")
+        if model.busy && loadingShown {
+          ProgressView(model.hasPendingStart ? "Restoring your start…" :
+            model.catalog == nil ? "Loading learning and labs…" : "Opening your session…")
+            .controlSize(.small)
         }
         if let lab = model.selected {
           LabIntroductionView(model: model, lab: lab, start: start)
@@ -29,6 +32,13 @@ public struct LabEntryView: View {
             case .newGoal:
               LearningIntroductionView(model: model, send: start)
             case .savedLearning:
+              if catalog.learningSessions.isEmpty && catalog.unavailableLearningSessions == 0 {
+                VStack(alignment: .leading, spacing: 8) {
+                  Text("Saved learning").fontWeight(.medium)
+                  Text("Your conversations will be saved here. Start with a goal above.")
+                    .foregroundStyle(.secondary)
+                }
+              }
               SavedLearningView(catalog: catalog, resume: resume, select: model.select)
               Button("Reload learning", action: reload)
             }
@@ -41,6 +51,12 @@ public struct LabEntryView: View {
       .padding(.vertical, 32)
       .frame(maxWidth: .infinity, alignment: .top)
       .disabled(model.busy)
+    }
+    .task(id: model.busy) {
+      loadingShown = false
+      guard model.busy else { return }
+      try? await Task.sleep(for: .milliseconds(500))
+      if !Task.isCancelled { loadingShown = true }
     }
     .onDisappear { action?.cancel() }
   }

@@ -57,6 +57,15 @@ Practice and drills are future destinations only. Their entry points and interna
 
 Make saved learning easy to resume. A new session starts from the learner's goal; choosing a lab is not a mandatory first action. Do not turn this into a course dashboard or assume the learner already knows which activity will help. Exact controls and layout are not yet designed. Polish pass (decisions §14, 2026-11-07): with saved learning, Resume comes first and is the prominent action; the goal field follows (DESIGN.md "Entry").
 
+Premium pass: with no saved learning at all, the entry itself briefly introduces
+goal → questions → a plan the learner approves → teaching, then points to typing
+a goal. The capability line and closed “How the tutor works” disclosure remain.
+An empty saved-learning area explains that conversations will appear there;
+unavailable records retain their warning instead of being treated as first use.
+An empty lab chooser explains that learning can continue without a lab and how
+to make a lab available. Settings with no allowed folders points to Add Folder…
+and makes clear that no learner-file access has been granted.
+
 ### Learning session
 
 A readable central column holds conversation and question cards together, with a quiet composer and secondary session controls. The learning goal, current activity and next action remain understandable; lab identity becomes relevant when a lab is chosen.
@@ -84,6 +93,13 @@ Distinguish learner-supplied information from files or results the tutor actuall
 ## Session states
 
 Normal return, interrupted replies, uncertain submissions and provider failures belong within the session, not separate destinations. Their preservation and recovery requirements are recorded in `../PRODUCT.md`.
+
+Passive entry/catalog and Settings loads show native progress only after half a
+second, with no indicator for quick waits. Opening a saved session and restoring
+a start use the same delay; the existing session “Connecting…” behavior remains.
+Tutor work and question preparation remain immediate action feedback after Send
+or Answer. An idle empty conversation invites a first message; loading, tutor
+work and recovery use their existing feedback without another reading-area status.
 
 ## Existing lab-scoped probe interaction flow
 
