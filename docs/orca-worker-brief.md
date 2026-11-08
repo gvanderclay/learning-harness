@@ -53,9 +53,18 @@ If the coordinator names a known baseline failure, report `succeeded` with
 evidence that it fails the same way on the base; any other non-zero
 `just check` is `failed`.
 
-Keep it short. For an implementer: what changed (commits), evidence (test names,
+Write the full report to `/tmp/lh-reports/<task id>.md` (`mkdir -p` the
+folder). For an implementer: what changed (commits), evidence (test names,
 command exit codes), what you did not check, open questions. For a reviewer:
 findings with severity (bug / risk / nit), file:line, evidence and a suggested
-fix, plus what you did not verify. A review with findings is a successful task;
-a non-zero `just check` is a failed one unless the spec says capturing it is the
-deliverable.
+fix, plus what you did not verify.
+
+The `worker_done` body is at most three sentences, as Orca's preamble asks, and
+starts with one verdict line, e.g.
+`Verdict: DONE · SHA a1b2c3d · just check 0 · report /tmp/lh-reports/task_x.md`
+or `Verdict: FINDINGS bug=1 risk=0 nit=2 · SHA a1b2c3d · report …`. Pass the
+file with `--report-path`. Use the Task and Dispatch IDs from the latest
+preamble you received; each follow-up is a new task.
+
+A review with findings is a successful task; a non-zero `just check` is a
+failed one unless the spec says capturing it is the deliverable.

@@ -67,6 +67,9 @@ before 2026-11-07).
 - Every spec includes `docs/orca-worker-brief.md`: the owner's limits (no
   live model calls, no appearance changes, no focus, pointer or keyboard input
   on their desktop, offscreen tests first), gates and report format.
+- Workers report a one-line verdict and put the full report in
+  `/tmp/lh-reports/<task id>.md`; read that file only when the verdict has
+  findings or a failure.
 - One Run (`orca orchestration run-create --objective …`) and one fresh
   coordinator session per milestone; update this handoff before handing over.
 - Create dependent tasks up front with `--deps`; on each wake start what
