@@ -21,12 +21,17 @@ struct AllowedFoldersViewTests {
       for await folders in stream { return folders }
       throw CancellationError()
     }))
-    fixture.host.rootView = AnyView(AllowedFoldersView(model: model))
-    try await fixture.wait("Allowed folders loading") { model.busy }
+    let delay = ControlledLoadingDelay()
+    defer { delay.cancel() }
+    fixture.host.rootView = AnyView(AllowedFoldersView(model: model, delayLoading: delay.sleep))
+    try await fixture.wait("Allowed folders loading before the delay") {
+      model.busy && delay.pendingCount == 1
+    }
+    #expect(delay.durations.allSatisfy { $0 == .milliseconds(500) })
     #expect(model.loadingMessage == "Loading folders…")
-    try await Task.sleep(for: .milliseconds(100))
     fixture.host.layoutSubtreeIfNeeded()
     #expect(fixture.descendants(of: NSProgressIndicator.self).isEmpty)
+    delay.advance()
     try await fixture.wait("Delayed settings progress") {
       fixture.descendants(of: NSProgressIndicator.self).isEmpty == false
     }
@@ -39,6 +44,9 @@ struct AllowedFoldersViewTests {
     try await fixture.wait("Previously loaded folders reloading") { model.busy }
     #expect(model.folders != nil)
     #expect(model.loadingMessage == "Loading folders…", "Reloading is still a load")
+    try await fixture.wait("Reload delay armed") { delay.pendingCount == 1 }
+    #expect(delay.durations.allSatisfy { $0 == .milliseconds(500) })
+    delay.advance()
     try await fixture.wait("Delayed reload progress") {
       fixture.descendants(of: NSProgressIndicator.self).isEmpty == false
     }

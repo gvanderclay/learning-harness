@@ -25,7 +25,9 @@ the scroll preview control file described below.
 
 Quitting the app stops the backend. `open -W` does not relay the app's exit
 status, so launcher exit 0 cannot distinguish a clean quit from a crash or
-force-quit. Stopping the launcher with SIGINT or SIGTERM
+force-quit. An app that exits before `open` starts waiting makes `open` print
+"initial call to kevent() failed: No such process" and exit 1; the launcher
+reports that as the same exit 0. Stopping the launcher with SIGINT or SIGTERM
 stops its own app instance and backend; a unique nonsecret launch argument keeps
 cleanup scoped to that instance, including when another copy is running. A stuck
 app receives SIGKILL after five seconds. The launcher does not contact a provider
@@ -35,12 +37,15 @@ in the printed `Faux app logs` directory under `.scratch/tmp/faux-app-logs-*`
 remain after exit for inspection.
 
 After a background launch, the launcher finds its new PID through the unique
-launch argument and sends that PID `kAEReopenApplication` using Foundation through
-`osascript` (JXA). The event requests no reply or user interaction and does not
-permit switching the active application. On macOS 27.0.1, `open -g` launched a
-windowless process when restoration was ignored; adding SwiftUI's
-`.defaultLaunchBehavior(.presented)` did not resolve it. Reopen created the main
-window while `lsappinfo front` stayed unchanged. App scene/restoration behavior
+launch argument, waits (up to 15 seconds) until `NSRunningApplication` reports
+it finished launching, and sends that PID `kAEReopenApplication` using Foundation
+through `osascript` (JXA). A running PID is not a ready app: reports went missing
+while other instances of the same bundle launched concurrently, and a reopen sent
+before launch finished is the suspected, unproved cause. The event requests no
+reply or user interaction and does not permit switching the active application.
+On macOS 27.0.1, `open -g` launched a windowless process when restoration was
+ignored; adding SwiftUI's `.defaultLaunchBehavior(.presented)` did not resolve
+it. Reopen created the main window while `lsappinfo front` stayed unchanged. App scene/restoration behavior
 is unchanged. A reopen-send failure stops the owned instance and reports an error,
 rather than leaving a windowless run.
 On macOS 27, no Automation prompt was seen: `AEDeterminePermissionToAutomateTarget` returned `-1744`, yet reopen delivery succeeded and no permission was stored; other macOS versions remain unverified.

@@ -73,13 +73,18 @@ struct LabEntryLoadingTests {
     let model = LabEntryModel(transport: transport,
                               persistence: .init(read: { _ in .init() }, write: { _, _ in }),
                               open: { _ in })
-    fixture.host.rootView = AnyView(LabEntryView(model: model))
+    let delay = ControlledLoadingDelay()
+    defer { delay.cancel() }
+    fixture.host.rootView = AnyView(LabEntryView(model: model, delayLoading: delay.sleep))
     let load = Task { await model.load() }
-    try await fixture.wait("Catalog request started") { model.busy }
-    try await Task.sleep(for: .milliseconds(100))
+    try await fixture.wait("Catalog request started before the delay") {
+      model.busy && delay.pendingCount == 1
+    }
+    #expect(delay.durations.allSatisfy { $0 == .milliseconds(500) })
     fixture.host.layoutSubtreeIfNeeded()
     #expect(fixture.descendants(of: NSProgressIndicator.self).isEmpty,
             "A quick catalog wait must not flash a spinner")
+    delay.advance()
     try await fixture.wait("Delayed catalog progress") {
       fixture.descendants(of: NSProgressIndicator.self).isEmpty == false
     }
@@ -89,14 +94,20 @@ struct LabEntryLoadingTests {
       fixture.descendants(of: NSProgressIndicator.self).isEmpty
     }
     let nextLoad = Task { await model.load() }
-    try await fixture.wait("Next catalog request started") { model.busy }
-    try await Task.sleep(for: .milliseconds(100))
+    try await fixture.wait("Next catalog request started before the delay") {
+      model.busy && delay.pendingCount == 1
+    }
+    #expect(delay.durations.allSatisfy { $0 == .milliseconds(500) })
     fixture.host.layoutSubtreeIfNeeded()
     #expect(fixture.descendants(of: NSProgressIndicator.self).isEmpty,
             "Each request gets its own quiet interval")
+    let cancelledBeforeFinish = delay.cancellations
     await gate.finish()
     await nextLoad.value
-    try await Task.sleep(for: .milliseconds(550))
+    try await fixture.wait("Quick catalog request cancelled its delay") {
+      delay.cancellations > cancelledBeforeFinish && delay.pendingCount == 0
+    }
+    delay.advance()
     fixture.host.layoutSubtreeIfNeeded()
     #expect(fixture.descendants(of: NSProgressIndicator.self).isEmpty,
             "Finishing a quick request cancels its delayed spinner")

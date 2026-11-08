@@ -5,13 +5,21 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { fauxAppLaunch, launchFauxApp } from "./faux-app.ts";
+import {
+  fauxAppLaunch,
+  fauxAppReopenMs,
+  fauxAppStartupMs,
+  launchFauxApp,
+  reopenFauxApp,
+} from "./faux-app.ts";
 
 const exec = promisify(execFile);
 const root = join(import.meta.dirname, "..");
 const token = "private-token-not-for-argv";
 const whitespace = /\s+/u;
 const windowLaunchError = /Could not open the background faux app window/u;
+const notLaunchedError = /The faux app did not finish launching/u;
+const frontPID = /\bpid = (?<pid>\d+)/u;
 const environment = {
   ...process.env,
   LH_BASE_URL: "http://127.0.0.1:12345",
@@ -187,7 +195,16 @@ ${wait ? "setInterval(() => {}, 1000);" : `process.exit(${exitCode});`}
   };
 }
 
-async function report(path: string): Promise<{
+// A launched app reports within the launcher's own limits: LaunchServices may take up to
+// fauxAppStartupMs to create the process, then reopen may take up to fauxAppReopenMs. Waiting
+// on `launcher` also fails fast with its outcome; before, the cleanup's abort made a failed
+// launcher return 130 and hid it. Tests that wait for two launches allow for two such reports.
+const reportMs = fauxAppStartupMs + fauxAppReopenMs + 2000;
+
+async function report(
+  path: string,
+  launcher?: Promise<number>
+): Promise<{
   pid: number;
   argv: string[];
   token: string;
@@ -195,14 +212,31 @@ async function report(path: string): Promise<{
   preview: string;
   reopenCount?: number;
 }> {
-  const deadline = Date.now() + 10_000;
+  let ended: { cause?: unknown; status?: number } | undefined;
+  launcher?.then(
+    (status) => {
+      ended = { status };
+    },
+    (cause: unknown) => {
+      ended = { cause };
+    }
+  );
+  const deadline = Date.now() + reportMs;
   while (Date.now() < deadline) {
+    const settled = ended;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: Wait for this background process to publish its startup report.
       return JSON.parse(await readFile(path, "utf8"));
     } catch {
-      await delay(25);
+      // Not written yet, or written in part; the launcher's outcome decides below.
     }
+    if (settled !== undefined) {
+      throw new Error(
+        `The launcher ended (status ${settled.status ?? "none"}) before its app reported.`,
+        { cause: settled.cause }
+      );
+    }
+    await delay(25);
   }
   throw new Error("Background app did not report startup.");
 }
@@ -217,13 +251,19 @@ final class Receiver: NSObject, NSApplicationDelegate {
   var count = 0
   func writeReport() {
     let report: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier, "reopenCount": count]
-    try! JSONSerialization.data(withJSONObject: report).write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]!))
+    try! JSONSerialization.data(withJSONObject: report).write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]!), options: .atomic)
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
     count += 1
     writeReport()
     return false
   }
+}
+// A launch held open by a file gate: the PID is visible, but AppKit has not started.
+if let gate = ProcessInfo.processInfo.environment["LH_TEST_STARTUP_GATE"] {
+  let output = ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]! + ".starting"
+  try! JSONSerialization.data(withJSONObject: ["pid": ProcessInfo.processInfo.processIdentifier]).write(to: URL(fileURLWithPath: output), options: .atomic)
+  while !FileManager.default.fileExists(atPath: gate) { Thread.sleep(forTimeInterval: 0.02) }
 }
 let app = NSApplication.shared
 let receiver = Receiver()
@@ -242,7 +282,7 @@ app.run()
 
 test("background launcher sends reopen to each owned PID without reopening the other instance", {
   skip: process.platform !== "darwin",
-  timeout: 30_000,
+  timeout: 90_000,
 }, async (t) => {
   const f = await nativeFixture(t);
   const other = new AbortController();
@@ -255,14 +295,14 @@ test("background launcher sends reopen to each owned PID without reopening the o
   );
   let second: Promise<number> | undefined;
   try {
-    const original = await report(f.output);
+    const original = await report(f.output, first);
     second = launchFauxApp(
       f.bundle,
       { ...f.env, LH_TEST_OUTPUT: otherOutput },
       other.signal,
       f.logsDirectory
     );
-    const reopened = await report(otherOutput);
+    const reopened = await report(otherOutput, second);
     assert.notEqual(reopened.pid, original.pid);
     assert.equal(reopened.reopenCount, 1);
     assert.equal((await report(f.output)).reopenCount, 1);
@@ -276,12 +316,41 @@ test("background launcher sends reopen to each owned PID without reopening the o
   }
 });
 
-test("the foreground opt-in skips reopening without activating the background-only fixture", {
+test("a visible PID is not ready to receive reopen until AppKit finishes launching", {
   skip: process.platform !== "darwin",
-  timeout: 20_000,
+  timeout: 60_000,
 }, async (t) => {
   const f = await nativeFixture(t);
-  const before = (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim();
+  const gate = `${f.output}.release`;
+  const done = launchFauxApp(
+    f.bundle,
+    { ...f.env, LH_TEST_STARTUP_GATE: gate },
+    f.cancel.signal,
+    f.logsDirectory
+  );
+  try {
+    const starting = await report(`${f.output}.starting`, done);
+    // The file gate holds startup: this PID cannot finish launching before the rejection,
+    // however the machine schedules it. A sender that only needs the PID returns instead.
+    await assert.rejects(
+      reopenFauxApp(starting.pid, undefined, 100),
+      notLaunchedError
+    );
+    await writeFile(gate, "ready");
+    // The launcher's own wait is still running and sends exactly one reopen after launch.
+    assert.equal((await report(f.output, done)).reopenCount, 1);
+  } finally {
+    await writeFile(gate, "ready");
+    f.cancel.abort();
+    assert.equal(await done, 130);
+  }
+});
+
+test("the foreground opt-in skips reopening without activating the background-only fixture", {
+  skip: process.platform !== "darwin",
+  timeout: 60_000,
+}, async (t) => {
+  const f = await nativeFixture(t);
   const done = launchFauxApp(
     f.bundle,
     {
@@ -293,13 +362,21 @@ test("the foreground opt-in skips reopening without activating the background-on
     f.logsDirectory
   );
   try {
-    await report(f.output);
+    const app = await report(f.output, done);
     await delay(500);
     assert.equal((await report(f.output)).reopenCount, 0);
-    assert.equal(
-      (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim(),
-      before
-    );
+    // Ask whether the fixture is in front, not whether the front app changed: the owner may
+    // switch between their own apps meanwhile, which once failed this test.
+    const front = (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim();
+    const { stdout } = await exec("/usr/bin/lsappinfo", [
+      "info",
+      "-only",
+      "pid",
+      front,
+    ]);
+    const pid = frontPID.exec(stdout)?.groups?.pid;
+    assert.ok(pid, `lsappinfo named no front pid: ${stdout}`);
+    assert.notEqual(Number(pid), app.pid);
   } finally {
     f.cancel.abort();
     assert.equal(await done, 130);
@@ -340,11 +417,11 @@ test("open inherits the token privately and app exit ends the wait", {
 
 test("stopping the launcher stops only its new app, and token stays out of running argv", {
   skip: process.platform !== "darwin",
-  timeout: 20_000,
+  timeout: 60_000,
 }, async (t) => {
   const f = await fixture(t, true);
   const done = launchFauxApp(f.bundle, f.env, f.cancel.signal, f.logsDirectory);
-  const app = await report(f.output);
+  const app = await report(f.output, done);
   const { stdout } = await exec("/bin/ps", ["-ww", "-axo", "pid=,command="]);
   assert.ok(!stdout.includes(token));
   f.cancel.abort();
@@ -433,7 +510,7 @@ test("cancellation during app startup still stops the launched app", {
 
 test("stopping one launcher leaves an existing instance of the same bundle running", {
   skip: process.platform !== "darwin",
-  timeout: 20_000,
+  timeout: 90_000,
 }, async (t) => {
   const f = await fixture(t, true);
   const other = new AbortController();
@@ -446,9 +523,9 @@ test("stopping one launcher leaves an existing instance of the same bundle runni
     other.signal,
     join(f.logsDirectory, "other")
   );
-  const survivor = await report(otherOutput);
+  const survivor = await report(otherOutput, otherDone);
   const done = launchFauxApp(f.bundle, f.env, f.cancel.signal, f.logsDirectory);
-  const app = await report(f.output);
+  const app = await report(f.output, done);
   f.cancel.abort();
   assert.equal(await done, 130);
   assert.throws(() => process.kill(app.pid, 0), { code: "ESRCH" });
@@ -468,6 +545,49 @@ test("open status cannot distinguish an app's nonzero exit from a clean quit", {
   );
   await report(f.output);
 });
+
+// open -W loses a race with an app that exits before open starts watching it: it prints this
+// message and exits 1, though the app has already ended as if open had waited for it.
+for (const [name, message, expected] of [
+  [
+    "an app that exits before open starts waiting is an ordinary app exit",
+    "Unable to block on applications (initial call to kevent() failed: No such process)",
+    0,
+  ],
+  [
+    "other open failures keep open's status",
+    "Unable to block on applications (initial call to kevent() failed: Bad file descriptor)",
+    1,
+  ],
+] as const) {
+  test(name, { timeout: 20_000 }, async (t) => {
+    const f = await fixture(t, false);
+    const opener = join(f.logsDirectory, "open.mjs");
+    await writeFile(
+      opener,
+      `process.stderr.write(${JSON.stringify(`${message}\n`)}); process.exitCode = 1;`
+    );
+    const written: string[] = [];
+    t.mock.method(process.stderr, "write", (chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    });
+    const status = await launchFauxApp(
+      f.bundle,
+      f.env,
+      f.cancel.signal,
+      f.logsDirectory,
+      () => ({ args: [opener], command: process.execPath, env: f.env })
+    );
+    t.mock.restoreAll();
+    assert.equal(status, expected);
+    assert.equal(
+      written.join(""),
+      `${message}\n`,
+      "open's message stays visible"
+    );
+  });
+}
 
 test("faux capture flag is explicit and defaults off", async () => {
   const { fauxOptions } = await import("./faux-app.ts");

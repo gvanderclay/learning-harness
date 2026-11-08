@@ -42,16 +42,17 @@ struct BoundedWebKitTests {
     let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
+    // The script answers only when released, so its answer cannot beat the deadline however
+    // long the parallel suite keeps the main actor from running the deadline's settle.
     await #expect(throws: WebKitWaitFailed.self) {
       _ = try await page.view.boundedJavaScript(
-        "await new Promise(resolve => setTimeout(resolve, 1500)); return 1;",
+        "await new Promise(resolve => { window.release = resolve; }); return 1;",
         within: .milliseconds(100)
       )
     }
-    // The script's answer arrives after the deadline already settled the wait.
-    _ = try await page.view.boundedJavaScript(
-      "await new Promise(resolve => setTimeout(resolve, 2000));"
-    )
+    // The script's answer arrives after the deadline already settled the wait: it is sent while
+    // this release runs, so before this call's own answer.
+    _ = try await page.view.boundedJavaScript("window.release();")
     #expect(try await page.view.boundedJavaScript("return 2;") as? Int == 2)
   }
 
@@ -66,12 +67,12 @@ struct BoundedWebKitTests {
       guard let page else { return }
       page.webViewWebContentProcessDidTerminate(page.view)
     }
-    let started = ContinuousClock.now
     let failure = await #expect(throws: WebKitWaitFailed.self) { try await page.load() }
     #expect(issued)
-    // The error names the settle: termination, not the deadline. Timing would be flaky
-    // under load; the bound is only a backstop well under the 20 s deadline.
+    // The error names the settle: termination, not the deadline. A wait settles exactly once
+    // and the deadline's error says "did not finish", so this alone shows the deadline did not
+    // end the load. An elapsed-time bound measured only how long the parallel suite kept the
+    // main actor busy before this test resumed, and failed at 8 s under load.
     #expect(failure?.description == OffscreenWebPage.processEnded)
-    #expect(ContinuousClock.now - started < .seconds(8))
   }
 }

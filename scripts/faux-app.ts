@@ -21,6 +21,17 @@ import { previewControlPath, writePreviewControl } from "./preview-append.ts";
 
 const execute = promisify(execFile);
 const whitespace = /\s+/u;
+/** How long the launcher waits for LaunchServices to create the app process. */
+export const fauxAppStartupMs = 15_000;
+/** How long reopen waits for the app to finish launching once its process exists. */
+export const fauxAppLaunchingMs = 15_000;
+// The send itself: osascript's startup plus the event's own five-second timeout.
+const reopenSendMs = 6000;
+/** How long the launcher waits for reopen: the app finishing launching, then the send. */
+export const fauxAppReopenMs = fauxAppLaunchingMs + reopenSendMs;
+// What open -W prints, before exiting 1, when the app exits before open starts watching it.
+const appAlreadyExited =
+  /Unable to block on applications \(initial call to kevent\(\) failed: No such process\)/u;
 
 /** `open` inherits its environment; secret values must never become --env arguments. */
 export function fauxAppLaunch(
@@ -55,8 +66,17 @@ export function fauxAppLaunch(
   };
 }
 
-/** Reopen only this PID; never activate it or allow Apple-event interaction. */
-export async function reopenFauxApp(pid: number): Promise<void> {
+/**
+ * Reopen only this PID once it has finished launching; never activate it or allow Apple-event
+ * interaction. A running PID and an accepted no-reply event do not show the app is ready. Reports
+ * went missing while other instances of the same bundle launched concurrently; that a reopen sent
+ * before launch finished was lost there is a suspected delivery race, not an observed one.
+ */
+export async function reopenFauxApp(
+  pid: number,
+  signal?: AbortSignal,
+  launchingMs = fauxAppLaunchingMs
+): Promise<void> {
   if (!Number.isSafeInteger(pid) || pid <= 0) {
     throw new Error("Invalid faux app PID.");
   }
@@ -66,9 +86,18 @@ export async function reopenFauxApp(pid: number): Promise<void> {
       "-l",
       "JavaScript",
       "-e",
-      `ObjC.import("Foundation");
+      `ObjC.import("AppKit");
 function run(argv) {
-  const target = $.NSAppleEventDescriptor.descriptorWithProcessIdentifier(Number(argv[0]));
+  const pid = Number(argv[0]);
+  const deadline = Date.now() + Number(argv[1]);
+  // The run loop keeps NSRunningApplication's launch state current.
+  for (;;) {
+    const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+    if (!app.isNil() && app.finishedLaunching) break;
+    if (Date.now() > deadline) throw Error("The faux app did not finish launching.");
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.02));
+  }
+  const target = $.NSAppleEventDescriptor.descriptorWithProcessIdentifier(pid);
   // kCoreEventClass ('aevt'), kAEReopenApplication ('rapp').
   const event = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
     0x61657674, 0x72617070, target, -1, 0);
@@ -78,8 +107,9 @@ function run(argv) {
   if (!error[0].isNil()) throw Error(ObjC.unwrap(error[0].localizedDescription));
 }`,
       String(pid),
+      String(launchingMs),
     ],
-    { timeout: 6000 }
+    { signal, timeout: launchingMs + reopenSendMs }
   );
 }
 
@@ -121,7 +151,7 @@ async function waitForFauxApp(
   openPID: number | undefined,
   exited: () => boolean
 ): Promise<number | undefined> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + fauxAppStartupMs;
   do {
     // biome-ignore lint/performance/noAwaitInLoops: LaunchServices may not have created the app yet.
     const [pid] = await fauxAppPIDs(marker, openPID);
@@ -197,19 +227,33 @@ export async function launchFauxApp(
     ));
   console.log(`Faux app logs: ${logs}`);
   const launch = buildLaunch(bundle, environment, marker, logs);
+  // The app's own output goes to the log files; this stderr is open's alone.
   const child = spawn(launch.command, launch.args, {
     env: launch.env,
-    stdio: "inherit",
+    stdio: ["inherit", "inherit", "pipe"],
+  });
+  let openErrors = "";
+  child.stderr?.on("data", (chunk: Buffer) => {
+    process.stderr.write(chunk);
+    openErrors += chunk.toString();
   });
   let exited = false;
+  const appEnded = new AbortController();
   const done = new Promise<number>((finish) => {
     child.once("error", () => {
       exited = true;
+      appEnded.abort();
       finish(1);
     });
-    child.once("exit", (code) => {
+    child.once("exit", () => {
       exited = true;
-      finish(code ?? 1);
+    });
+    // After exit, once open's stderr has been read in full.
+    child.once("close", (code) => {
+      appEnded.abort();
+      // An app that exits before open starts waiting loses open's race, not its launch:
+      // report it as the exit open would have waited for.
+      finish(code === 1 && appAlreadyExited.test(openErrors) ? 0 : (code ?? 1));
     });
   });
   let onAbort: () => void = () => undefined;
@@ -228,13 +272,20 @@ export async function launchFauxApp(
     if (!(exited || signal.aborted) && environment.LH_FAUX_FOREGROUND !== "1") {
       try {
         if (!pid) {
-          throw new Error("The faux app did not start within 15 seconds.");
+          throw new Error(
+            `The faux app did not start within ${fauxAppStartupMs / 1000} seconds.`
+          );
         }
         // open -g can suppress the initial scene when there is no window to
         // restore. Reopen creates it without changing the frontmost app.
-        await reopenFauxApp(pid);
+        // Cancellation stops the wait for a launch that has not finished; the abort result
+        // below then takes over. An app that has already exited needs no window: open's
+        // status is the result.
+        await reopenFauxApp(pid, AbortSignal.any([signal, appEnded.signal]));
       } catch (error) {
-        reopenError = error;
+        if (!(appEnded.signal.aborted || signal.aborted)) {
+          reopenError = error;
+        }
       }
     }
     const result = reopenError ? 1 : await Promise.race([done, aborted]);
