@@ -1,4 +1,4 @@
-# Handoff: next session (as of 2026-11-08)
+# Handoff: next session (as of 2026-11-08, after the sidebar)
 
 Resume in `~/workspace/learning-harness`, in Orca. This is the
 current state; the history behind it is in
@@ -9,68 +9,52 @@ before 2026-11-07).
 
 ## State
 
-- `main` at be14fff, the only branch; no extra worktrees; tree clean before
-  this commit. Last `just check`: passed on the code-colouring branch
-  (cbdb05a); merged as 858e3f9 alongside a docs-only change, not rerun.
-- Merged 2026-11-08: code colouring in lessons, highlight.js 11.12.0 common
-  set, explicit fence language only, 64-entry highlight cache (858e3f9;
-  Claude-built, Codex review clean). Owner: code style need not match
-  LearnHarness (`decisions.md` §14, spec §11). Research:
-  `docs/design/code-colouring-research-2026-11-08.md`. Not checked:
-  light-mode pixels, WKWebView CPU on long streams.
-- Earlier passes (polish, premium, Key idea sample) are merged; details in
-  `decisions.md` §14 and git log. Demo: `docs/design/demo-2026-11-08/`.
-- Not checked anywhere: light mode, narrow windows for most screens, real
-  trackpad and IME input, VoiceOver.
-- `main`'s `node_modules` now has highlight.js (a worker ran
-  `pnpm install --frozen-lockfile`); `just app` failed before that.
+- `main` at d2f9a20 (plus this handoff commit), the only branch; no extra
+  worktrees. `just check` on d2f9a20: exit 0 on the second run; the first run
+  failed once in `AllowedFoldersViewTests.settingsLoadUsesDelayedProgressAndClearsItForAnEmptyList`
+  (progress indicator still present at AllowedFoldersViewTests.swift:29), which
+  passed 3/3 alone: a timing flake under load, unrelated to the sidebar.
+- Merged 2026-11-08, saved-learning sidebar (Run `run_04117cafff48`):
+  - 8014f3d: optional `waiting` (`answer` | `reply`) on saved-learning
+    summaries, from shared `packages/record/src/recovery.ts` (Codex; Claude
+    review clean). No plan-approval marker exists in the record.
+  - d2f9a20: native `NavigationSplitView` sidebar, shown by default, ⌃⌘S /
+    View menu / toolbar toggle, `@SceneStorage` visibility; rows "Waiting for
+    your answer" / "Reply stopped" · "Updated <relative>"; selection = open
+    session (switching doesn't abort a turn, verified by Codex); start
+    screen's closed "Saved learning" disclosure removed; refresh races fixed
+    in two fix rounds (second approved by the owner). `decisions.md` §14 and
+    DESIGN.md amended. Claude-built, Codex review PASS on fb91728.
+- Owner looked at dark-mode screenshots
+  (`.scratch/tmp/ui-validation/sidebar-dark-*.png`, seeded faux records, from
+  55a9d53) and said "Lgtm".
+- Not checked anywhere: light mode, narrow and full-screen windows, the View
+  menu and ⌃⌘S, sidebar visibility after relaunch, real trackpad and IME
+  input, VoiceOver.
 
 ## In flight
 
-- None. Run `run_04117cafff48` (saved learning) has two completed read-only
-  tasks: `task_b78ab574f598` design check (Claude) and `task_d86ad92c6352`
-  HIG check (Codex). Run `run_11848ca54ac1` (code colouring) is complete.
-- Their reports are in `/tmp/lh-specs/saved-list-shape-report.md` and
-  `/tmp/lh-specs/saved-list-hig-report.md` (may vanish on reboot; the
-  decisions they led to are below).
+- None. Run `run_04117cafff48` (saved-learning sidebar) is complete; all ten
+  tasks completed.
 
 ## Waiting on the owner
 
-- Saved-learning sidebar details not yet asked (HIG view in brackets):
-  ⌃⌘S as a standard command (HIG: yes, with View menu and toolbar toggle);
-  date as system relative "Updated 2 hours ago" (HIG: system formatting);
-  legacy lab probes stay in the start-screen disclosure only (HIG silent).
-  Ask one at a time, or propose the HIG answers as one yes/no.
+- Sidebar acceptance at the Mac (⌃⌘S, narrow/full-screen, light, relaunch):
+  asked A now / B later / C skip; owner answered "Lgtm" to the screenshots
+  only.
+- Start screen still shows the "Resume learning" card, duplicating the
+  sidebar's top row: keep or remove? (unasked beyond an FYI)
+- Selected-row highlight is faint; the selected row's date truncates
+  ("Updated 33 sec…"). Change? (FYI only)
+- A failed reply shows no sidebar status; add a `retry` status later? (FYI
+  only; additive enum.)
 
 ## Next
 
-Milestone: **saved-learning sidebar** (Run `run_04117cafff48`). Owner chose
-(2026-11-08) a sidebar only, no start-screen list, modelled on ChatGPT and
-Claude for Mac plus a status line; apply the HIG fixes:
-
-- Native two-column `NavigationSplitView`, sidebar **shown by default**,
-  hideable (View › Show/Hide Sidebar, toolbar toggle), visibility remembered
-  per window (`@SceneStorage`). Lesson column unchanged.
-- Rows: title (full title accessible), second line in secondary text:
-  status · "Updated <relative date>"; newest first. Status wording: "Waiting
-  for your answer", "Reply stopped" (match existing app wording), none;
-  "Plan to approve" only if the record holds plan-approval state (unchecked).
-- Selection = this window's open session. Switching uses today's close and
-  resume path (doesn't abort a turn; unchecked in `packages/session`);
-  disable rows while opening. Refetch the list when a turn ends or a
-  question appears.
-- Empty sidebar points to starting new learning. No Open Recent menu.
-- Record the owner's choice and the HIG reasons in `decisions.md` §14 and a
-  DESIGN.md Entry/sidebar amendment.
-
-First tasks:
-1. Backend (Codex): a `waiting` status field on saved-learning summaries
-   (record store + contract + regenerated OpenAPI, tests). Review: Claude.
-2. App (Claude), `--deps` on 1: the sidebar per above, row-format and model
-   tests first. Review: Codex. Then owner-assisted checks: narrow and
-   full-screen, light and dark, restoration.
-Optional first: a worker checks the current ChatGPT and Claude for Mac
-sidebars (the coordinator described them from memory).
+No milestone is approved. Ask the owner which to start: A sidebar follow-ups
+above (small app task, Claude, review Codex), B build steps and measured runs
+(paused; needs the owner's five choices in `docs/build-measured-runs-plan.md`),
+C live teacher session at the computer, D something else.
 
 ## Later (unchanged backlog)
 
