@@ -73,15 +73,18 @@ function signalApp(pid: number, signal: NodeJS.Signals | 0): boolean {
 export async function launchFauxApp(
   bundle: string,
   environment: NodeJS.ProcessEnv,
-  signal: AbortSignal
+  signal: AbortSignal,
+  logsDirectory?: string
 ): Promise<number> {
   signal.throwIfAborted();
   const marker = `LH-Faux-Launch-${randomUUID()}`;
-  const logsDirectory = await mkdtemp(
-    join(import.meta.dirname, "../.scratch/tmp/faux-app-logs-")
-  );
-  console.log(`Faux app logs: ${logsDirectory}`);
-  const launch = fauxAppLaunch(bundle, environment, marker, logsDirectory);
+  const logs =
+    logsDirectory ??
+    (await mkdtemp(
+      join(import.meta.dirname, "../.scratch/tmp/faux-app-logs-")
+    ));
+  console.log(`Faux app logs: ${logs}`);
+  const launch = fauxAppLaunch(bundle, environment, marker, logs);
   const child = spawn(launch.command, launch.args, {
     env: launch.env,
     stdio: "inherit",
@@ -108,6 +111,9 @@ export async function launchFauxApp(
   try {
     const result = await Promise.race([done, aborted]);
     if (result === 0) {
+      // open -W reports its launch/wait result, not the app's exit status.
+      // Without app-side clean-quit IPC, zero also covers crashes and force-quits;
+      // backend cleanup still runs, but callers cannot infer a clean app exit.
       return 0;
     }
     // A unique, nonsecret app argument scopes cleanup to this launch, even if

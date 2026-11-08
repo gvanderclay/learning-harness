@@ -20,9 +20,12 @@ to loopback, and passes a fresh bearer token without logging it or putting it
 in process arguments. It uses `open -g -n -W`, explicitly passes the nonsecret
 app settings with `--env`, and passes the token in the `open` child's environment,
 which macOS inherits into the app. **Do not use `--env LH_TOKEN=…`: `open --env`
-values are visible in its process arguments.** No token file is needed.
+values are visible in its process arguments.** No token file is needed except
+the scroll preview control file described below.
 
-Quitting the app stops the backend. Stopping the launcher with SIGINT or SIGTERM
+Quitting the app stops the backend. `open -W` does not relay the app's exit
+status, so launcher exit 0 cannot distinguish a clean quit from a crash or
+force-quit. Stopping the launcher with SIGINT or SIGTERM
 stops its own app instance and backend; a unique nonsecret launch argument keeps
 cleanup scoped to that instance, including when another copy is running. A stuck
 app receives SIGKILL after five seconds. The launcher does not contact a provider

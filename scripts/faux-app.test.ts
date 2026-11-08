@@ -62,7 +62,7 @@ test("the owner's explicit foreground flag omits only background activation", ()
   assert.ok(!JSON.stringify(launch.args).includes(token));
 });
 
-async function fixture(t: TestContext, wait: boolean) {
+async function fixture(t: TestContext, wait: boolean, exitCode = 0) {
   await mkdir(join(root, ".scratch/tmp"), { recursive: true });
   const directory = await mkdtemp(join(root, ".scratch/tmp/faux-launch-test-"));
   t.after(() => rm(directory, { force: true, recursive: true }));
@@ -73,6 +73,8 @@ async function fixture(t: TestContext, wait: boolean) {
     join(bundle, "Contents/Info.plist"),
     `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>probe</string><key>CFBundleIdentifier</key><string>dev.learningharness.faux-launch-test</string><key>CFBundlePackageType</key><string>APPL</string><key>LSBackgroundOnly</key><true/></dict></plist>`
   );
+  const logsDirectory = join(directory, "logs");
+  await mkdir(logsDirectory);
   const output = join(directory, "output.json");
   const script = join(directory, "probe.mjs");
   await writeFile(
@@ -81,7 +83,7 @@ async function fixture(t: TestContext, wait: boolean) {
 console.log("fixture stdout");
 console.error("fixture stderr");
 writeFileSync(process.env.LH_TEST_OUTPUT, JSON.stringify({pid:process.pid,argv:process.argv,token:process.env.LH_TOKEN,baseURL:process.env.LH_BASE_URL,preview:process.env.LH_FAUX_PREVIEW_SESSION}));
-${wait ? "setInterval(() => {}, 1000);" : ""}
+${wait ? "setInterval(() => {}, 1000);" : `process.exit(${exitCode});`}
 `
   );
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -96,6 +98,7 @@ ${wait ? "setInterval(() => {}, 1000);" : ""}
     bundle,
     cancel,
     env: { ...environment, LH_TEST_OUTPUT: output },
+    logsDirectory,
     output,
     script,
   };
@@ -129,8 +132,14 @@ test("open inherits the token privately and app exit ends the wait", {
   t.mock.method(console, "log", (line: string) => {
     logsDirectory = line.replace("Faux app logs: ", "");
   });
-  const done = launchFauxApp(f.bundle, f.env, f.cancel.signal);
+  t.after(async () => {
+    if (logsDirectory) {
+      await rm(logsDirectory, { force: true, recursive: true });
+    }
+  });
+  const done = launchFauxApp(f.bundle, f.env, f.cancel.signal, f.logsDirectory);
   assert.equal(await done, 0);
+  assert.equal(logsDirectory, f.logsDirectory);
   const app = await report(f.output);
   assert.equal(app.token, token);
   assert.equal(app.baseURL, environment.LH_BASE_URL);
@@ -151,7 +160,7 @@ test("stopping the launcher stops only its new app, and token stays out of runni
   timeout: 20_000,
 }, async (t) => {
   const f = await fixture(t, true);
-  const done = launchFauxApp(f.bundle, f.env, f.cancel.signal);
+  const done = launchFauxApp(f.bundle, f.env, f.cancel.signal, f.logsDirectory);
   const app = await report(f.output);
   const { stdout } = await exec("/bin/ps", ["-ww", "-axo", "pid=,command="]);
   assert.ok(!stdout.includes(token));
@@ -165,7 +174,7 @@ test("cancellation during app startup still stops the launched app", {
   timeout: 20_000,
 }, async (t) => {
   const f = await fixture(t, true);
-  const done = launchFauxApp(f.bundle, f.env, f.cancel.signal);
+  const done = launchFauxApp(f.bundle, f.env, f.cancel.signal, f.logsDirectory);
   f.cancel.abort();
   assert.equal(await done, 130);
   await assert.rejects(exec("/usr/bin/pgrep", ["-f", f.script]), { code: 1 });
@@ -179,13 +188,15 @@ test("stopping one launcher leaves an existing instance of the same bundle runni
   const other = new AbortController();
   t.after(() => other.abort());
   const otherOutput = `${f.output}.other`;
+  await mkdir(join(f.logsDirectory, "other"));
   const otherDone = launchFauxApp(
     f.bundle,
     { ...f.env, LH_TEST_OUTPUT: otherOutput },
-    other.signal
+    other.signal,
+    join(f.logsDirectory, "other")
   );
   const survivor = await report(otherOutput);
-  const done = launchFauxApp(f.bundle, f.env, f.cancel.signal);
+  const done = launchFauxApp(f.bundle, f.env, f.cancel.signal, f.logsDirectory);
   const app = await report(f.output);
   f.cancel.abort();
   assert.equal(await done, 130);
@@ -193,4 +204,16 @@ test("stopping one launcher leaves an existing instance of the same bundle runni
   assert.doesNotThrow(() => process.kill(survivor.pid, 0));
   other.abort();
   assert.equal(await otherDone, 130);
+});
+
+test("open status cannot distinguish an app's nonzero exit from a clean quit", {
+  skip: process.platform !== "darwin",
+  timeout: 20_000,
+}, async (t) => {
+  const f = await fixture(t, false, 23);
+  assert.equal(
+    await launchFauxApp(f.bundle, f.env, f.cancel.signal, f.logsDirectory),
+    0
+  );
+  await report(f.output);
 });
