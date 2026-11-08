@@ -69,6 +69,11 @@ struct ReadingFieldKeyTests {
     #expect(window.makeFirstResponder(field))
     try await type("Mine", into: window)
     try await key(shift ? .shift : [], into: window)
+    // The submission runs in a task; wait for it, bounded, rather than for a fixed delay.
+    let deadline = ContinuousClock.now + .seconds(5)
+    while submissions.isEmpty, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(10))
+    }
     #expect(card.draft.other == "Mine", "Return never adds a line to Other")
     #expect(submissions == [.answer(
       values: [], dontKnow: false, text: nil, other: "Mine",

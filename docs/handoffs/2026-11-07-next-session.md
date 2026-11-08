@@ -1,0 +1,66 @@
+# Handoff: next session (as of 2026-11-07, night)
+
+Resume in `~/workspace/learning-harness`, in Orca. This is the
+current state; the history behind it is in
+`2026-11-06-teaching-check-flow.md`, and older sessions are searchable with
+`orca search` (Hermes session
+`local-5c1f759ff149e50b5ac7c50c836825127e16117d51e2927a28a058a6e5b20e0a`
+before 2026-11-07).
+
+## State
+
+- `main` is the only branch; there are no extra worktrees. The tree is clean
+  after the commit that adds this file. `just check` passed on the last code
+  change.
+- The owner is often away from the computer (Orca mobile). Anything that
+  needs them goes to them as a question; the rest continues.
+
+## How work runs
+
+- One coordinator session plans, writes worker specs, starts workers, merges
+  and reports. It keeps its own context small and starts fresh per milestone.
+- Implementers: `orca orchestration worker-start --worktree new-top-level`,
+  one task each, gated on `just check`.
+- Every diff gets a Codex review before merge (`worker-start --agent codex`);
+  fix real findings, then report them to the owner.
+- Every spec includes `docs/orca-worker-brief.md`: the owner's limits (no
+  live model calls, no appearance changes, no focus, pointer or keyboard input
+  on their desktop, offscreen tests first), gates and report format.
+- Set the workspace comment and status at checkpoints so progress shows on
+  mobile. Orca's task DAGs and decision gates have not been read yet
+  (`orca skills get orchestration --reference references/coordinator-loop.md`,
+  `references/messaging-and-gates.md`); read them before relying on them.
+- App checks: `orca computer` types into the app in the background (click the
+  field by coordinates, then `type-text`; `hotkey Shift+Return` works).
+  `agent-desktop` reads and presses but can't type without `--headed`. Details
+  in `.pi/skills/agent-desktop/app-notes.md`; use your own faux instance
+  (`just app`) and stop it after.
+
+## Decided; don't reopen without new evidence
+
+- No idle timeout for a silent model stream (owner, 2026-11-07); the learner
+  uses Abort, then Continue, as upstream.
+- The learner's own text renders as typed (messages, thinking, typed answers,
+  Other), copied from LearnHarness; tutor text stays markdown.
+- The Other answer is one line and Return submits, copied from LearnHarness.
+- Accessibility work is for agent operability, not VoiceOver.
+
+## Open
+
+1. **Plan the next milestone: build steps and measured runs** (spec §3,
+   §4.5–4.6, §12). Start with a planning session that reads the spec,
+   `teaching-methodology.md` and the relevant LearnHarness files, then splits
+   the work into worker tasks. Needs the owner's approval of the plan.
+2. **Owner-run, at the computer:** a live teacher session. It covers both watch
+   items below and can double as increment 4's experiment
+   (`goal-first-learning-plan.md`: real owner-run experiment and usefulness
+   verdict pending). The coordinator can prepare scratch state and a run
+   script beforehand.
+3. **Watch (copy rule; change nothing until they recur):**
+   - Teacher cadence: twice the teacher wrote a check as prose and stopped
+     instead of calling `quiz`, so the learner got the composer, not a check.
+     Upstream has the same exposure; owner decision is to watch.
+   - The prober asks a scope question before reading a file the learner named.
+4. **Not checked:** today's rendering changes in light mode; upstream's
+   `PathText` file-path chips, curly quotes around typed answers and italic
+   thinking were not copied.

@@ -1,5 +1,9 @@
 # Handoff: teaching → reading thoughts → check
 
+**History only.** The current state and next steps are in
+`2026-11-07-next-session.md`. This file keeps the record of how they were
+reached.
+
 Resume in `~/workspace/learning-harness`.
 Prepared 2026-11-06. This is a continuation checkpoint, not approval of a new flow.
 
@@ -10,9 +14,9 @@ non-adopted ideas and the Pi→Hermes tooling change are in `decisions.md` §13
 ("Teaching-to-check flow", "Agent tooling"). The sections below are the
 investigation that led there.
 
-## Next session (as of 2026-11-07, evening)
+## Next session (as of 2026-11-07, evening; superseded)
 
-**Start here.** Decided and open items:
+Decided and open items at the time:
 1. **Idle timeout for a silent model stream: declined (owner, 2026-11-07).** Keep
    upstream's behaviour (no watchdog; learner uses Abort, then Continue). Do not
    re-propose without new evidence. Background: live run
@@ -126,6 +130,12 @@ menu go to the owner.
       directory-fsync repro expects the prior disk state to be kept, but `main`
       deliberately reports an unknown outcome and refuses further commits
       (`write-failure.test.ts:79`). The other four passed.
+
+- Codex review of `2216d05` (Other one line): no production bug. One low
+  risk: the new key test waited a fixed 20 ms for an asynchronous submission;
+  it now waits until the submission arrives, up to 5 s. Added
+  `docs/orca-worker-brief.md` (referenced from `AGENTS.md`) and moved the
+  current state to `2026-11-07-next-session.md`.
 
 **Done 2026-11-07 evening (Hermes session, owner: "do what you recommend"):**
 - Reads presentation (spec §11 row "Learner-file reads in the conversation"):
