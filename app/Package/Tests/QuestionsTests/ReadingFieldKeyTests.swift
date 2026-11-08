@@ -9,6 +9,63 @@ import Vision
 @Suite(.serialized)
 @MainActor
 struct ReadingFieldKeyTests {
+  /// The collapsed disc and revealed question share the reading column's leading edge.
+  @Test(.timeLimit(.minutes(3)), arguments: [480.0, 980.0])
+  func revealingACheckKeepsItsLeadingEdge(width: Double) async throws {
+    let card = QuestionCard(
+      id: CardID("c"), content: .recall(text: "Which scope does the guard cover?", details: nil),
+      restored: nil, role: .check)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: width, height: 600),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in }
+      .padding(.horizontal, 28)
+      .background(Color(nsColor: .textBackgroundColor)))
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer {
+      window.contentView = nil
+      window.close()
+    }
+    _ = try await readingField(in: host)
+    func capture() throws -> (NSBitmapImageRep, [VNRecognizedTextObservation]) {
+      host.layoutSubtreeIfNeeded()
+      let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      let request = VNRecognizeTextRequest()
+      request.recognitionLevel = .accurate
+      try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
+      return (bitmap, request.results ?? [])
+    }
+    func bounds(_ text: String, in observations: [VNRecognizedTextObservation]) throws -> CGRect {
+      try #require(observations.first {
+        $0.topCandidates(1).first?.string.contains(text) == true
+      }).boundingBox
+    }
+    let (closed, observations) = try capture()
+    let title = try bounds("Check your understanding", in: observations)
+    let teaser = try bounds("Which scope", in: observations)
+    let y = Int((1 - (title.midY + teaser.midY) / 2) * Double(closed.pixelsHigh))
+    let background = try #require(closed.colorAt(x: 0, y: y)?.usingColorSpace(.deviceRGB))
+    // Scan across the disc's centre, before any text: this finds its visible leading edge.
+    let firstPixel = try #require((0..<Int(title.minX * Double(closed.pixelsWide))).first { x in
+      guard let color = closed.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB)
+      else { return false }
+      return max(abs(color.redComponent - background.redComponent),
+                 abs(color.greenComponent - background.greenComponent),
+                 abs(color.blueComponent - background.blueComponent)) > 0.03
+    })
+    let closedLeading = Double(firstPixel) * width / Double(closed.pixelsWide)
+    card.reveal()
+    try await settle()
+    let (_, revealed) = try capture()
+    let label = try #require(revealed.first { $0.topCandidates(1).first?.string == "Check" })
+    let openLeading = label.boundingBox.minX * width
+    #expect(abs(closedLeading - openLeading) < 2,
+            "leading edge moved from \(closedLeading) to \(openLeading) pt")
+  }
+
   /// At narrow and full reading widths, Open belongs with its title rather than at the far edge.
   @Test(.timeLimit(.minutes(3)), arguments: [480.0, 980.0])
   func collapsedCheckKeepsOpenBesideItsTitle(width: Double) async throws {

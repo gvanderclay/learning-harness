@@ -61,32 +61,33 @@ public struct QuestionCardView: View {
   }
 
   /// Collapsed check: the invitation and a one-line teaser, so reading the teaching comes
-  /// first while the learner can see what the check is about. The disc and accent copy
-  /// LearnHarness `components/question-dock.tsx` 217–227; Open stays beside the title.
+  /// first while the learner can see what the check is about. The disc and ordinary ink copy
+  /// LearnHarness `components/question-dock.tsx` 217–227 and `app/globals.css` 36–41, 74–79;
+  /// Open stays beside the title.
   private var checkInvitation: some View {
-    Button { card.reveal() } label: {
+    let teaser = CheckInvitation.teaser(card.content.text)
+    return Button { card.reveal() } label: {
       HStack(spacing: 12) {
         Image(systemName: "play.fill")
           .font(.system(size: 14))
-          .foregroundStyle(Color.accentColor)
+          .foregroundStyle(.primary)
           .frame(width: 28, height: 28)
-          .background(Color.accentColor.opacity(0.15), in: .circle)
+          .background(.primary.opacity(0.15), in: .circle)
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
-          HStack(spacing: 8) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("Check your understanding").font(.system(size: 14, weight: .medium))
-            HStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
               Text("Open")
               Image(systemName: "chevron.right").accessibilityHidden(true)
             }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Color.accentColor)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(.primary)
             .fixedSize()
           }
-          let teaser = CheckInvitation.teaser(card.content.text)
           if !teaser.isEmpty {
             Text(teaser)
-              .font(.system(size: 13))
+              .font(.system(size: 14))
               .foregroundStyle(.secondary)
               .lineLimit(1)
               .truncationMode(.tail)
@@ -95,15 +96,18 @@ public struct QuestionCardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       .foregroundStyle(.primary)
-      .padding(.horizontal, 16)
+      .padding(.horizontal, 8)
       .padding(.vertical, 12)
       .background(.quaternary.opacity(checkHovered ? 1 : 0), in: .rect(cornerRadius: 6))
       .contentShape(Rectangle())
     }
     .buttonStyle(.borderless)
     .onHover { checkHovered = $0 }
-    .accessibilityLabel("Open check: Check your understanding")
-    .accessibilityHint("Shows the question")
+    .accessibilityLabel("Check your understanding")
+    .accessibilityValue(teaser)
+    .accessibilityHint("Opens the question")
+    // Keep the disc on the reading edge while the hover surface extends into the gutter.
+    .padding(.horizontal, -8)
   }
 
   private var question: some View {

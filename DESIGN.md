@@ -146,7 +146,8 @@ controls.
 - **Code surface**: background of code blocks; the dark value applies under
   `prefers-color-scheme: dark`.
 - **Rule**: table borders and the blockquote marker; dark value likewise.
-- **Composer fill** (SwiftUI `.quaternary`): the composer field only.
+- **Quiet fill** (SwiftUI `.quaternary`): the composer field and the collapsed
+  check's hover fill.
 - **Error** (system red): native error labels with a warning symbol. Saved
   incorrect answers use the separate answer-status tokens above.
 
@@ -261,9 +262,15 @@ tables use 1 pt rules. No shadows or full-window tint.
   small spinner while pending.
 - A teaching check waits collapsed below **Thinking while reading**: **Check
   your understanding** in medium weight, a one-line truncated teaser of the
-  question in the quiet colour, a leading accent play-icon disc, and accent
-  Open with a chevron beside the title. The whole row is one native borderless
-  button with a quiet semantic hover fill and a clear accessibility label.
+  question in the quiet colour, a leading play icon in a 15% ink disc, and Open
+  with a chevron beside the title, all in ordinary ink. The title, Open and
+  teaser use the 14 pt label rung; the title and Open have medium weight and
+  share a baseline. The disc stays on the revealed question's leading edge,
+  with the hover fill extending 8 pt into the gutter. The whole row is one
+  native borderless button named “Check your understanding”, with the teaser
+  as its accessibility value and a quiet semantic hover fill. This copies
+  upstream's monochrome affordance (`components/question-dock.tsx` 217–227;
+  `app/globals.css` 36–41, 74–79), under the owner's polish pass (decisions §14).
   Return in the reading field opens it; Shift-Return adds a line.
 
 ### Composer
