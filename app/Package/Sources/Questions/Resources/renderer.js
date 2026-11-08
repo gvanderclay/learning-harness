@@ -199,9 +199,11 @@ const resizeObserver = new ResizeObserver(() => {
 resizeObserver.observe(content);
 
 // Small, current-question fragments keep the existing renderer entry point.
-window.renderLesson = (text) => {
+// An "answer" fragment (an option the learner picks) is set in the system sans.
+window.renderLesson = (text, face) => {
   const markdown = document.createElement("div");
-  markdown.className = "lesson-markdown";
+  markdown.className =
+    face === "answer" ? "lesson-markdown answer-text" : "lesson-markdown";
   markdown.innerHTML = parser.parse(text, { async: false });
   content.replaceChildren(markdown);
   return window.measureLesson();

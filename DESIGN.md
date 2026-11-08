@@ -171,8 +171,12 @@ unchanged. Native SwiftUI controls keep the default system font.
 
 **Character:** serif reading text with system sans headings and interface
 labels; hierarchy still comes from size and medium weight. Key idea text,
-question stems, details and options (including rich fragments inside native
-cards), explanations and table cells use the reading serif. Tables keep one
+question stems, details, explanations and table cells use the reading serif
+(including rich fragments inside native cards). What the learner answers with
+is system sans: tutor-authored options and their descriptions, live and in
+the answered card, like the native "I don't know", Other, buttons and fields
+(owner, 2026-11-08, `docs/decisions.md` §16). Code and maths inside an option
+keep their own faces. Tables keep one
 face across header and body cells, with the existing header weight and tabular
 numerals for comparing numeric values.
 
@@ -191,9 +195,10 @@ installed fonts, with no added font files.
 - **Title** (500, 16px): system sans for "Your answer" and assessment
   strand names; serif for saved question stems. Correctness is a 14 px chip
   attached to the answer heading, not a detached title.
-- **Body** (400, 16px, 1.5 / 24px): serif lesson prose and tutor-authored
-  options; system sans for typed learner answers. The native "I don't know"
-  row remains system sans at 16 pt.
+- **Body** (400, 16px, 1.5 / 24px): serif lesson prose and question stems;
+  system sans for tutor-authored options, typed learner answers and the
+  native "I don't know" row (16 pt), so every row in a choice list shares one
+  face. Answered-card option descriptions keep their 14 px label size.
 - **Label** (400, 14px, quiet label colour): authorship and field labels.
   Natively, slider stop numbers use `.caption`.
 - **Key idea** (serif, 500, 18px, 1.45): a tutor's `> [!IMPORTANT]` callout, under a

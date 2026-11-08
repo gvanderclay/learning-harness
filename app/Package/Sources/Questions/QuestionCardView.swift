@@ -11,6 +11,10 @@ public struct QuestionCardView: View {
   @State private var checkHovered = false
   @FocusState private var thinkingFocused: Bool
 
+  /// The native answer rows' size: DESIGN.md's 16 pt body, which tutor-authored option
+  /// fragments match in system sans (`lesson.css` `.answer-text`).
+  static let answerTextSize: CGFloat = 16
+
   private enum Selection: Hashable {
     case option(String), dontKnow, other
   }
@@ -151,7 +155,7 @@ public struct QuestionCardView: View {
             }
             if case .probe = card.content {
               Text("I don't know")
-                .font(.system(size: 16))
+                .font(.system(size: Self.answerTextSize))
                 .frame(minHeight: 24, alignment: .leading)
                 .tag(Selection.dontKnow)
             }
@@ -264,8 +268,10 @@ public struct QuestionCardView: View {
 
   private func optionLabel(_ option: CardOption) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      LessonContent(markdown: option.markdown)
-      if let description = option.description { LessonContent(markdown: description) }
+      LessonContent(markdown: option.markdown, face: .answer)
+      if let description = option.description {
+        LessonContent(markdown: description, face: .answer)
+      }
     }
   }
 

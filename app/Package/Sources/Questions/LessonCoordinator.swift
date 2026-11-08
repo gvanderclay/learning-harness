@@ -4,16 +4,21 @@ import WebKit
 @MainActor
 final class LessonCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   static let directory = Bundle.module.resourceURL!.appendingPathComponent(
-    "Resources", isDirectory: true)
+    "Resources", isDirectory: true
+  )
   static let document = directory.appendingPathComponent("index.html")
   private var ready = false
   private var markdown = ""
+  private var face = LessonFace.reading
   private var height: Binding<CGFloat>?
   private var renderTask: Task<Void, Never>?
 
-  func update(markdown: String, height: Binding<CGFloat>, view: WKWebView) {
-    let changed = self.markdown != markdown
+  func update(
+    markdown: String, face: LessonFace = .reading, height: Binding<CGFloat>, view: WKWebView
+  ) {
+    let changed = self.markdown != markdown || self.face != face
     self.markdown = markdown
+    self.face = face
     self.height = height
     if ready && changed { render(view) }
   }
@@ -51,11 +56,17 @@ final class LessonCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHa
   private func render(_ view: WKWebView) {
     renderTask?.cancel()
     let text = markdown
+    let face = face.rawValue
     renderTask = Task { [weak self] in
       do {
         let value = try await view.callAsyncJavaScript(
-          "window.renderLesson(text); await document.fonts.ready; return window.measureLesson();",
-          arguments: ["text": text], in: nil, contentWorld: .page)
+          """
+          window.renderLesson(text, face);
+          await document.fonts.ready;
+          return window.measureLesson();
+          """,
+          arguments: ["text": text, "face": face], in: nil, contentWorld: .page
+        )
         guard !Task.isCancelled, let number = value as? Double, number.isFinite else { return }
         self?.height?.wrappedValue = max(24, number)
       } catch {

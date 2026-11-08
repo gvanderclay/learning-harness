@@ -628,3 +628,31 @@ was inspected read-only in the fix round; it has 239 reasoning tokens and 23 of
 35 requests at zero, with three paused-style replies flagged. No live calls,
 real credentials, GUI acceptance, or explanation of the original provider behavior
 is claimed. A capture-enabled live run remains the coordinator's later step.
+
+## 16. Answer options in system sans (owner, 2026-11-08, "A")
+
+Amends §14 "App icon and lesson font": New York (`ui-serif`) is for reading,
+meaning lesson prose and question stems. Everything the learner answers with
+is system sans: tutor-authored options (single and multi-select, with their
+descriptions), "I don't know", Other, buttons and fields, in the live
+question card and in the answered card in the conversation history. The
+owner's reason: options in serif beside the native sans "I don't know" mixed
+two fonts in one choice list by author, which looked like a bug; option rows
+are controls.
+
+Implementation: option fragments keep the lesson renderer (inline maths, code,
+emphasis and links still render) with only the face changed. The live card
+passes `LessonFace.answer`, which adds `.answer-text` to the fragment; the
+answered card's `.option-content > .lesson-markdown` gets the same
+`system-ui, sans-serif` rule (`lesson.css`). Size and line height are
+unchanged (16 px / 24 px, matching the native row's 16 pt and 24 pt minimum).
+Stems, details, explanations, the "Why" disclosure's correct answer, headings,
+Key idea callouts, code and maths are unchanged. `AnswerTypefaceTests` checks
+the computed families and that an option's rendered width matches
+`NSFont.systemFont(ofSize: 16)` within 1 pt.
+
+LearnHarness sets stems, options and descriptions all in one sans (Source
+Sans 3, via `lh-prose`: `components/ai-elements/message.tsx` 379,
+`app/globals.css` 122 and 188–195, `components/question-dock.tsx` 580–632 at
+`713377f`), so this moves options closer to upstream; the serif stem remains
+the deviation (spec §11).
