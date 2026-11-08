@@ -76,6 +76,20 @@ nonsecret probe confirmed `open` environment inheritance on macOS 27.0.1;
 `LH_FAUX_FOREGROUND` unset; `LH_FAUX_FOREGROUND=1 just app` is the owner's explicit
 foreground opt-in. `just app-live` remains unchanged.
 
+**Window creation (macOS 27.0.1, 2026-11-07):** `open -g` can leave the app
+running with no window when there is no window to restore. Reproduced with
+`-ApplePersistenceIgnoreState YES`: `CGWindowList` returned no windows for the
+new PID, while `lsappinfo front` stayed unchanged. Explicit SwiftUI
+`.defaultLaunchBehavior(.presented)` still left it windowless. The faux launcher
+now sends `kAEReopenApplication` to its unique launch PID through Foundation/JXA,
+with no-reply/never-interact options and without allowing an application switch.
+This creates the main window without activation; agents need no manual reopen
+step. A real faux run (launcher PID 90933, app PID 90940) had main window 52931;
+`lsappinfo front` stayed `ASN:0x0-0xd8e18d4:` before launch, after launch and after
+stopping the launcher, which stopped its app and loopback backend. The
+native-window regression command is in `app/README.md`. Other macOS
+versions and owner-driven foreground launches were not checked in this fix.
+
 Verified with Orca 1.4.251 on 2026-11-07: `lsappinfo front` stayed Orca
 (`ASN:0x0-0xe4083fa:`) before launch, after launch and after stopping the owned
 instance. App PID 13509 used launcher PID 13420; SIGTERM to that launcher exited

@@ -55,6 +55,34 @@ export function fauxAppLaunch(
   };
 }
 
+/** Reopen only this PID; never activate it or allow Apple-event interaction. */
+export async function reopenFauxApp(pid: number): Promise<void> {
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    throw new Error("Invalid faux app PID.");
+  }
+  await execute(
+    "/usr/bin/osascript",
+    [
+      "-l",
+      "JavaScript",
+      "-e",
+      `ObjC.import("Foundation");
+function run(argv) {
+  const target = $.NSAppleEventDescriptor.descriptorWithProcessIdentifier(Number(argv[0]));
+  // kCoreEventClass ('aevt'), kAEReopenApplication ('rapp').
+  const event = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
+    0x61657674, 0x72617070, target, -1, 0);
+  const error = Ref();
+  event.sendEventWithOptionsTimeoutError(
+    $.NSAppleEventSendNoReply | $.NSAppleEventSendNeverInteract, 5, error);
+  if (!error[0].isNil()) throw Error(ObjC.unwrap(error[0].localizedDescription));
+}`,
+      String(pid),
+    ],
+    { timeout: 6000 }
+  );
+}
+
 function signalApp(pid: number, signal: NodeJS.Signals | 0): boolean {
   try {
     process.kill(pid, signal);
@@ -67,6 +95,37 @@ function signalApp(pid: number, signal: NodeJS.Signals | 0): boolean {
     }
     return false;
   }
+}
+
+async function waitForFauxApp(
+  marker: string,
+  openPID: number | undefined,
+  exited: () => boolean
+): Promise<number | undefined> {
+  const deadline = Date.now() + 15_000;
+  let pid: number | undefined;
+  do {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: LaunchServices may not have created the app yet; query sequentially until its PID exists.
+      const { stdout } = await execute("/usr/bin/pgrep", ["-f", marker]);
+      pid = stdout
+        .trim()
+        .split(whitespace)
+        .map(Number)
+        .find((value) => value !== openPID && value > 0);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === 1)) {
+        throw new Error("Could not locate the faux app.", {
+          cause: error,
+        });
+      }
+    }
+    if (pid || exited()) {
+      break;
+    }
+    await delay(25);
+  } while (Date.now() < deadline);
+  return pid;
 }
 
 /** LaunchServices owns the app, so killing open alone would leave it running. */
@@ -109,38 +168,29 @@ export async function launchFauxApp(
     }
   });
   try {
-    const result = await Promise.race([done, aborted]);
+    // A unique, nonsecret app argument scopes cleanup to this launch, even if
+    // another instance of the same bundle is already running. Never pkill by name.
+    const pid = await waitForFauxApp(marker, child.pid, () => exited);
+    let reopenError: unknown;
+    if (!(exited || signal.aborted) && environment.LH_FAUX_FOREGROUND !== "1") {
+      try {
+        if (!pid) {
+          throw new Error("The faux app did not start within 15 seconds.");
+        }
+        // open -g can suppress the initial scene when there is no window to
+        // restore. Reopen creates it without changing the frontmost app.
+        await reopenFauxApp(pid);
+      } catch (error) {
+        reopenError = error;
+      }
+    }
+    const result = reopenError ? 1 : await Promise.race([done, aborted]);
     if (result === 0) {
       // open -W reports its launch/wait result, not the app's exit status.
       // Without app-side clean-quit IPC, zero also covers crashes and force-quits;
       // backend cleanup still runs, but callers cannot infer a clean app exit.
       return 0;
     }
-    // A unique, nonsecret app argument scopes cleanup to this launch, even if
-    // another instance of the same bundle is already running. Never pkill by name.
-    const deadline = Date.now() + 15_000;
-    let pid: number | undefined;
-    do {
-      try {
-        // biome-ignore lint/performance/noAwaitInLoops: LaunchServices may not have created the app yet; query sequentially until its PID exists.
-        const { stdout } = await execute("/usr/bin/pgrep", ["-f", marker]);
-        pid = stdout
-          .trim()
-          .split(whitespace)
-          .map(Number)
-          .find((value) => value !== child.pid && value > 0);
-      } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === 1)) {
-          throw new Error("Could not locate the faux app for shutdown.", {
-            cause: error,
-          });
-        }
-      }
-      if (pid || exited) {
-        break;
-      }
-      await delay(25);
-    } while (Date.now() < deadline);
     if (pid) {
       signalApp(pid, "SIGTERM");
     }
@@ -164,6 +214,14 @@ export async function launchFauxApp(
       }
     } finally {
       clearTimeout(timer);
+    }
+    if (signal.aborted) {
+      return 130;
+    }
+    if (reopenError) {
+      throw new Error("Could not open the background faux app window.", {
+        cause: reopenError,
+      });
     }
     return result === "aborted" ? 130 : result;
   } finally {

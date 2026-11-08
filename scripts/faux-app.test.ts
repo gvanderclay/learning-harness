@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { fauxAppLaunch, launchFauxApp } from "./faux-app.ts";
+import { fauxAppLaunch, launchFauxApp, reopenFauxApp } from "./faux-app.ts";
 
 const exec = promisify(execFile);
 const root = join(import.meta.dirname, "..");
 const token = "private-token-not-for-argv";
+const whitespace = /\s+/u;
 const environment = {
   ...process.env,
   LH_BASE_URL: "http://127.0.0.1:12345",
@@ -17,6 +19,88 @@ const environment = {
   LH_SWIFT_INTEGRATION: "1",
   LH_TOKEN: token,
 };
+
+// Opt in after app-build: this orders a real native window in the background.
+test("reopen creates a background window without saved restoration state or activation", {
+  skip: process.platform !== "darwin" || !process.env.LH_TEST_APP_BUNDLE,
+  timeout: 30_000,
+}, async (t) => {
+  const f = await fixture(t, true);
+  const bundle = process.env.LH_TEST_APP_BUNDLE;
+  assert.ok(bundle);
+  const marker = `LH-Window-Test-${randomUUID()}`;
+  const front = async () =>
+    (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim();
+  const before = await front();
+  const launch = fauxAppLaunch(bundle, environment, marker, f.logsDirectory);
+  const child = spawn(
+    launch.command,
+    [...launch.args, "-ApplePersistenceIgnoreState", "YES"],
+    { env: launch.env }
+  );
+  const done = new Promise<void>((accept) =>
+    child.once("exit", () => accept())
+  );
+  let pid: number | undefined;
+  t.after(async () => {
+    if (pid) {
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch (error) {
+        assert.equal((error as NodeJS.ErrnoException).code, "ESRCH");
+      }
+    }
+    child.kill("SIGTERM");
+    await done;
+  });
+  const deadline = Date.now() + 10_000;
+  while (!pid && Date.now() < deadline) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: LaunchServices creates the process asynchronously.
+      const { stdout } = await exec("/usr/bin/pgrep", ["-f", marker]);
+      pid = stdout
+        .trim()
+        .split(whitespace)
+        .map(Number)
+        .find((value) => value !== child.pid);
+    } catch (error) {
+      assert.equal((error as NodeJS.ErrnoException).code, 1);
+    }
+    await delay(25);
+  }
+  assert.ok(pid, "LaunchServices must create the app process");
+  await reopenFauxApp(pid);
+  const query = join(f.logsDirectory, "windows.swift");
+  await writeFile(
+    query,
+    `import CoreGraphics
+import Foundation
+let pid = Int32(CommandLine.arguments[1])!
+let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+let owned = windows.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
+print(owned.count)
+`
+  );
+  let count = 0;
+  while (Date.now() < deadline) {
+    // biome-ignore lint/performance/noAwaitInLoops: Wait for the native scene, checking focus on every poll.
+    const { stdout } = await exec("/usr/bin/swift", [query, String(pid)]);
+    assert.equal(
+      await front(),
+      before,
+      "Background launch must preserve the frontmost app"
+    );
+    count = Number(stdout.trim());
+    if (count > 0) {
+      break;
+    }
+    await delay(100);
+  }
+  assert.ok(
+    count > 0,
+    "Background launch must create a main window without restoration"
+  );
+});
 
 test("faux app defaults to a new background instance and waits without putting its token in argv", () => {
   const launch = fauxAppLaunch(
@@ -110,6 +194,7 @@ async function report(path: string): Promise<{
   token: string;
   baseURL: string;
   preview: string;
+  reopenCount?: number;
 }> {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
@@ -122,6 +207,66 @@ async function report(path: string): Promise<{
   }
   throw new Error("Background app did not report startup.");
 }
+
+test("background launcher sends reopen to each owned PID without reopening the other instance", {
+  skip: process.platform !== "darwin",
+  timeout: 30_000,
+}, async (t) => {
+  const f = await fixture(t, true);
+  const source = join(f.logsDirectory, "receiver.swift");
+  await writeFile(
+    source,
+    `import AppKit
+final class Receiver: NSObject, NSApplicationDelegate {
+  var count = 0
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    count += 1
+    let report: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier, "reopenCount": count]
+    try! JSONSerialization.data(withJSONObject: report).write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]!))
+    return false
+  }
+}
+let app = NSApplication.shared
+let receiver = Receiver()
+app.delegate = receiver
+app.run()
+`
+  );
+  await exec("/usr/bin/swiftc", [
+    source,
+    "-o",
+    join(f.bundle, "Contents/MacOS/probe"),
+  ]);
+  const other = new AbortController();
+  const otherOutput = `${f.output}.other`;
+  const first = launchFauxApp(
+    f.bundle,
+    f.env,
+    f.cancel.signal,
+    f.logsDirectory
+  );
+  let second: Promise<number> | undefined;
+  try {
+    const original = await report(f.output);
+    second = launchFauxApp(
+      f.bundle,
+      { ...f.env, LH_TEST_OUTPUT: otherOutput },
+      other.signal,
+      f.logsDirectory
+    );
+    const reopened = await report(otherOutput);
+    assert.notEqual(reopened.pid, original.pid);
+    assert.equal(reopened.reopenCount, 1);
+    assert.equal((await report(f.output)).reopenCount, 1);
+  } finally {
+    f.cancel.abort();
+    other.abort();
+    assert.equal(await first, 130);
+    if (second !== undefined) {
+      assert.equal(await second, 130);
+    }
+  }
+});
 
 test("open inherits the token privately and app exit ends the wait", {
   skip: process.platform !== "darwin",

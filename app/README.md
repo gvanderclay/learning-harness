@@ -34,6 +34,29 @@ in the printed `Faux app logs` directory under `.scratch/tmp/faux-app-logs-*`
 (mode 0700); `open` does not forward them to the launcher's terminal. These logs
 remain after exit for inspection.
 
+After a background launch, the launcher finds its new PID through the unique
+launch argument and sends that PID `kAEReopenApplication` using Foundation through
+`osascript` (JXA). The event requests no reply or user interaction and does not
+permit switching the active application. On macOS 27.0.1, `open -g` launched a
+windowless process when restoration was ignored; adding SwiftUI's
+`.defaultLaunchBehavior(.presented)` did not resolve it. Reopen created the main
+window while `lsappinfo front` stayed unchanged. Existing restored windows are
+reused; app scene/restoration behavior is unchanged. A reopen-send failure stops
+the owned instance and reports an error, rather than leaving a windowless run.
+
+`scripts/faux-app.test.ts` checks that two background native fixtures each receive
+their own reopen event. To check the actual built app without saved restoration
+state, explicitly opt in to the native-window test after `just app-build`:
+
+```sh
+LH_TEST_APP_BUNDLE="$PWD/app/.build/xcode/Build/Products/Debug/LearningHarness.app" \
+  mise exec -- node --test --test-name-pattern='reopen creates' scripts/faux-app.test.ts
+```
+
+This test uses `-ApplePersistenceIgnoreState YES` for that launch only, checks
+`CGWindowList` for the PID and compares `lsappinfo front`, then stops its instance.
+It is skipped during ordinary checks, which use background fixtures without UI.
+
 ## Live backend (probe plan step 3)
 
 After `just login`, `just app-live` builds the existing app and starts a separate
