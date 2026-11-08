@@ -77,7 +77,9 @@ final class OffscreenReadingHost {
   /// A programmatic ScrollPosition scroll also queues a main-queue block
   /// (HostingScrollView.updateAnimationTarget) that applies the same target again, so a scroll
   /// that runs before that block is undone. One round trip on the main queue runs every block
-  /// already queued. Covered by scrollQueuedBeforeBottomFollowLandsIsKept.
+  /// already queued. Covered by scrollQueuedBeforeBottomFollowLandsIsKept. The policy's own
+  /// corrections now go through ReadingScrollBridge without queuing; the undrained case is
+  /// scrollAwayDuringQuestionRemovalShrinkIsKept.
   func scrollNatively(to y: CGFloat) async throws {
     await withCheckedContinuation { continuation in
       DispatchQueue.main.async { continuation.resume() }
@@ -140,4 +142,54 @@ final class OffscreenReadingHost {
     "### Passage \($0)\n\nReading marker \($0). "
       + String(repeating: "Independent cache readers share an in-flight result. ", count: 6)
   }.joined(separator: "\n\n")
+}
+
+extension OffscreenReadingHost {
+  /// SwiftUI builds its accessibility nodes only for an accessibility client. This asks for them
+  /// for the test process (the attribute an assistive client sets on an app); call before `open`.
+  static func requestAccessibilityTree() {
+    _ = NSApplication.shared.perform(
+      NSSelectorFromString("accessibilitySetValue:forAttribute:"),
+      with: NSNumber(value: true), with: "AXEnhancedUserInterface" as NSString
+    )
+  }
+
+  /// Presses a SwiftUI accessibility element by label, the way an AX client does. The hidden
+  /// window's nodes are reachable in navigation order, not as AX children.
+  /// Finds a SwiftUI accessibility element by label. Resolve it before the moment under test:
+  /// SwiftUI rebuilds the tree lazily, and mid-update it can be empty.
+  func accessibilityElement(_ label: String) throws -> NSObject {
+    func find(_ element: NSObject, depth: Int) -> NSObject? {
+      if element.value(forKey: "accessibilityLabel") as? String == label { return element }
+      guard depth < 12 else { return nil }
+      let children = ["accessibilityChildrenInNavigationOrder", "accessibilityChildren"]
+        .flatMap { element.value(forKey: $0) as? [Any] ?? [] }.compactMap { $0 as? NSObject }
+      return children.lazy.compactMap { find($0, depth: depth + 1) }.first
+    }
+    let node = find(host, depth: 0)
+    guard let node, node.responds(to: NSSelectorFromString("accessibilityPerformPress")) else {
+      throw NSError(domain: "OffscreenReadingHost", code: 3, userInfo: [
+        NSLocalizedDescriptionKey: "No accessibility element labelled \(label); top level: "
+          + (host.accessibilityChildrenInNavigationOrder() ?? []).map {
+            "\(type(of: $0)):\(($0 as? NSObject)?.value(forKey: "accessibilityLabel") ?? "")"
+          }.joined(separator: ", "),
+      ])
+    }
+    return node
+  }
+
+  /// Sends the scroll area's own accessibility page action, as VoiceOver does.
+  /// On the macOS 27.2 SDK SwiftUI's scroll area moves toward the top on
+  /// AXScrollDownByPage and toward the bottom on AXScrollUpByPage; callers
+  /// check the resulting offset rather than trusting the action's name.
+  func performScrollAction(_ action: String) throws {
+    guard let native = descendants(of: NSScrollView.self).first,
+          (native.value(forKey: "accessibilityActionNames") as? [String])?.contains(action) == true
+    else {
+      throw NSError(domain: "OffscreenReadingHost", code: 4, userInfo: [
+        NSLocalizedDescriptionKey: "The scroll area does not offer \(action)",
+      ])
+    }
+    _ = native.perform(NSSelectorFromString("accessibilityPerformAction:"), with: action)
+  }
 }

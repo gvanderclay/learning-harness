@@ -6,6 +6,7 @@ struct SessionReadingView: View {
   // Non-observable policy state: scrolling does not re-project the transcript every frame.
   @State private var scroll = ReadingScrollState()
   @State private var position = ScrollPosition()
+  @State private var bridge = ReadingScrollBridge()
   @State private var topInset: CGFloat = 0
   @State private var trace = ReadingScrollTrace()
 
@@ -41,6 +42,9 @@ struct SessionReadingView: View {
         }
       }
       .frame(maxWidth: 980, alignment: .leading)
+      .background(alignment: .topLeading) {
+        ReadingScrollBridgeAnchor(bridge: bridge).frame(width: 0, height: 0)
+      }
       .padding(.horizontal, 28)
       .padding(.vertical, ReadingScrollState.readingPadding)
       .frame(maxWidth: .infinity)
@@ -56,6 +60,11 @@ struct SessionReadingView: View {
           + "rawVisible=\(geometry.visibleRect)"
       )
       apply(scroll.observe(measure(geometry)))
+      if scroll.expectsLateShrinkClamp {
+        // Scopes the exemption to this layout turn; it restores nothing and moves nothing.
+        let policy = scroll
+        DispatchQueue.main.async { policy.layoutTurnEnded() }
+      }
     }
     .onScrollPhaseChange { _, phase, context in
       traceState("phase=\(phase) incoming=\(measure(context.geometry))")
@@ -114,22 +123,32 @@ struct SessionReadingView: View {
       }
       return
     }
-    // The policy uses visible-rect coordinates; ScrollPosition.y is inset-relative.
-    // The offscreen anchor test verifies this conversion with a nonzero titlebar inset.
-    // No animated chase while streaming or while WebKit finishes layout.
+    let target: Double? = switch destination {
+    case .bottom: scroll.geometry?.maximum
+    case .offset(let y): y
+    }
+    guard let target else { return }
+    // Native and immediate, so a reader's move after this cannot be undone by a target SwiftUI
+    // queued earlier. One-shot: nothing persists to chase later growth.
+    // Only a bottom correction is checked against the geometry it was decided on; an anchor
+    // correction keeps a passage in place after growth and may land on a moved reader.
+    let decidedAt = destination == .bottom ? scroll.geometry?.offset : nil
+    switch bridge.scroll(to: target, decidedAt: decidedAt) {
+    case .applied:
+      traceState("request applied natively")
+      return
+    case .superseded(let offset):
+      scroll.correctionSuperseded(nativeOffset: offset)
+      traceState("request superseded by a native move to \(offset)")
+      if !scroll.hasPendingDestination { position.isPositionedByUser = true }
+      return
+    case .unavailable: break
+    }
+    // Before the native view is known. The policy uses visible-rect coordinates;
+    // ScrollPosition.y is inset-relative. No animated chase while streaming.
     var transaction = Transaction()
     transaction.disablesAnimations = true
-    withTransaction(transaction) {
-      switch destination {
-      case .bottom:
-        // A concrete destination is one-shot. A persistent .bottom edge can
-        // restore its old position during a later layout even after detaching.
-        if let geometry = scroll.geometry {
-          position.scrollTo(y: geometry.maximum + topInset)
-        }
-      case .offset(let y): position.scrollTo(y: y + topInset)
-      }
-    }
+    withTransaction(transaction) { position.scrollTo(y: target + topInset) }
     traceState("request applied")
   }
 }
