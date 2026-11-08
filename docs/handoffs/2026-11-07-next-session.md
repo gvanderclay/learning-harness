@@ -13,6 +13,9 @@ before 2026-11-07).
   checks" preview (380f501, Claude-built, Codex review clean). Claude Code
   workers ran `just check` and commits without prompts (Orca launches agents
   with full access; `.claude/settings.json` adds an allow-list as backup).
+- Polish pass: Impeccable critique of the app (Claude, faux, dark only) in
+  `docs/design/critique-2026-11-07.md`, 12 findings; screenshots were in
+  `/tmp/lh-specs/shots/` (not kept). Waiting on the owner's pick.
 - `main` is the only branch; there are no extra worktrees. The tree is clean
   after the commit that adds this file. `just check` passed on the last code
   change.
