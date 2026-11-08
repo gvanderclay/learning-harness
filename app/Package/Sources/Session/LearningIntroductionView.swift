@@ -6,6 +6,13 @@ struct LearningIntroductionView: View {
   let send: () -> Void
   @State private var goalSelection: TextSelection?
 
+  /// One line that stays visible; decisions §13 requires the start screen to say this.
+  static let capabilitySummary =
+    "The tutor can read text files in folders you allow in Settings and has no execution or research tools."
+  /// The full account, behind a disclosure. Keep it truthful when the tutor's tools change.
+  static let capabilityDetails =
+    "Your starting point is saved, then the tutor proposes a route as a map and waits for your approval or changes before teaching with predictions and checks. The tutor sees this conversation and can list your course's labs and read a lab's spec; reading one does not choose it, and any spec it was given stays visible in the conversation. It can also read text files in folders you allow in Settings. It has no execution or research tools."
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("What do you want to learn?")
@@ -14,35 +21,52 @@ struct LearningIntroductionView: View {
         "The tutor will clarify your goal and ask one question at a time to find your starting point. No lab is required."
       )
       .textSelection(.enabled)
-      Text(
-        "Your starting point is saved, then the tutor proposes a route as a map and waits for your approval or changes before teaching with predictions and checks. The tutor sees this conversation and can list your course's labs and read a lab's spec; reading one does not choose it, and any spec it was given stays visible in the conversation. It can also read text files in folders you allow in Settings. It has no execution or research tools."
-      )
-      .foregroundStyle(.secondary)
-      .textSelection(.enabled)
-      TextField(
-        "Describe what you want to understand", text: $model.openingWords,
-        selection: $goalSelection, axis: .vertical
-      )
-      .textFieldStyle(.roundedBorder)
-      .lineLimit(2...6)
-      .disabled(model.hasPendingStart)
-      // Shift-Return reaches a vertical field as a plain Return, which would submit; insert
-      // the new line here. Plain Return still submits through onSubmit.
-      .shiftReturnInsertsLineBreak($model.openingWords, selection: $goalSelection)
-      .onSubmit(send)
+      HStack(alignment: .bottom, spacing: 12) {
+        TextField(
+          "Describe what you want to understand", text: $model.openingWords,
+          selection: $goalSelection, axis: .vertical
+        )
+        .textFieldStyle(.roundedBorder)
+        .lineLimit(2...6)
+        .disabled(model.hasPendingStart)
+        // Shift-Return reaches a vertical field as a plain Return, which would submit; insert
+        // the new line here. Plain Return still submits through onSubmit.
+        .shiftReturnInsertsLineBreak($model.openingWords, selection: $goalSelection)
+        .onSubmit(send)
+        // Matches the session composer's Send. A pending start's recovery stays a named button.
+        if !model.hasPendingStart {
+          Button("Send", systemImage: "arrow.up", action: send)
+            .labelStyle(.iconOnly)
+            .help("Start learning (Return). Shift-Return inserts a new line.")
+            .disabled(!model.canStart)
+        }
+      }
       if model.openingWords.count > 4000 {
         Text("Keep your opening to 4,000 characters or fewer.").foregroundStyle(.red)
       }
-      Button(model.hasPendingStart ? "Retry start" : "Send", action: send)
-        .buttonStyle(.borderedProminent)
-        .disabled(!model.canStart)
       if model.hasPendingStart {
+        Button("Retry start", action: send)
+          .buttonStyle(.borderedProminent)
+          .disabled(!model.canStart)
         Text(
           "Your exact opening and original IDs are saved. Retry checks acceptance before sending; it never replaces this start."
         )
         .font(.system(size: 14))
         .foregroundStyle(.secondary)
       }
+      VStack(alignment: .leading, spacing: 8) {
+        Text(Self.capabilitySummary)
+          .foregroundStyle(.secondary)
+          .textSelection(.enabled)
+        DisclosureGroup("How the tutor works") {
+          Text(Self.capabilityDetails)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 8)
+        }
+      }
+      .font(.system(size: 14))
     }
   }
 }

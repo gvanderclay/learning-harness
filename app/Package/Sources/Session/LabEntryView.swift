@@ -22,23 +22,16 @@ public struct LabEntryView: View {
         if let lab = model.selected {
           LabIntroductionView(model: model, lab: lab, start: start)
         } else if let catalog = model.catalog {
-          LearningIntroductionView(model: model, send: start)
-          if !model.hasPendingStart {
-            if let current = model.current {
-              VStack(alignment: .leading, spacing: 12) {
-                Text("Resume learning").font(.system(size: 22, weight: .medium))
-                Text(current.title ?? model.currentLab?.name ?? "Learning")
-                  .textSelection(.enabled)
-                // Only a legacy probe ends at its assessment; learning continues with the tutor.
-                Text(current.completed && !current.id.isLearning
-                  ? "Your saved starting-point assessment is ready to read."
-                  : "Return to your saved conversation.")
-                  .foregroundStyle(.secondary)
-                Button("Resume", action: resumeCurrent)
-              }
+          ForEach(Self.sections(for: model), id: \.self) { section in
+            switch section {
+            case .resume:
+              if let current = model.current { resumeSection(current) }
+            case .newGoal:
+              LearningIntroductionView(model: model, send: start)
+            case .savedLearning:
+              SavedLearningView(catalog: catalog, resume: resume, select: model.select)
+              Button("Reload learning", action: reload)
             }
-            SavedLearningView(catalog: catalog, resume: resume, select: model.select)
-            Button("Reload learning", action: reload)
           }
         }
       }
@@ -50,6 +43,32 @@ public struct LabEntryView: View {
       .disabled(model.busy)
     }
     .onDisappear { action?.cancel() }
+  }
+
+  enum Section: Hashable { case resume, newGoal, savedLearning }
+
+  /// What the goal-first entry shows, top to bottom. A returning learner reads Resume first
+  /// (PRODUCT.md: "Preserve an easy way to resume"); a pending start shows only its recovery.
+  static func sections(for model: LabEntryModel) -> [Section] {
+    guard model.selected == nil, model.catalog != nil else { return [] }
+    if model.hasPendingStart { return [.newGoal] }
+    return model.current == nil ? [.newGoal, .savedLearning] : [.resume, .newGoal, .savedLearning]
+  }
+
+  private func resumeSection(_ current: LabCatalog.SavedSession) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Resume learning").font(.system(size: 22, weight: .medium))
+      Text(current.title ?? model.currentLab?.name ?? "Learning")
+        .fontWeight(.medium)
+        .textSelection(.enabled)
+      // Only a legacy probe ends at its assessment; learning continues with the tutor.
+      Text(current.completed && !current.id.isLearning
+        ? "Your saved starting-point assessment is ready to read."
+        : "Return to your saved conversation.")
+        .foregroundStyle(.secondary)
+      Button("Resume", action: resumeCurrent)
+        .buttonStyle(.borderedProminent)
+    }
   }
 
   private func reload() { action = Task { await model.load() } }
