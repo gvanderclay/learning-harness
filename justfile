@@ -64,8 +64,9 @@ app-build: app-resources app-xcodeproj
 app-integration: app-resources
     mise exec -- node scripts/faux-app.ts --test
 
-app: app-build
-    mise exec -- node scripts/faux-app.ts
+[positional-arguments]
+app *args: app-build
+    mise exec -- node scripts/faux-app.ts "$@"
 
 # Real ChatGPT; no session or tutor turn is started by the launcher.
 [positional-arguments]
@@ -79,3 +80,8 @@ app-preview state="question": app-build
 # Append to the running scroll preview; reuse the printed ID for an uncertain retry.
 preview-append id="":
     mise exec -- node scripts/preview-append.ts {{id}}
+
+# Read-only private diagnostics from the saved record and optional provider captures.
+[positional-arguments]
+debug-session *args:
+    mise exec -- node scripts/debug-session.ts "$@"

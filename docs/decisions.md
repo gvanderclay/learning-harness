@@ -549,3 +549,62 @@ already lists it; this matches "sidebar only, no saved list on the start screen"
 The card stays unchanged when the current session is a legacy v1 lab probe, which the
 sidebar does not list. With the sidebar hidden, the toolbar toggle or ⌃⌘S brings it back
 in one step.
+
+
+## 15. Opt-in request and raw-event capture (owner approved 2026-11-08)
+
+**Decision.** Add `--debug-capture` to `just app-live` and `just app`, off by
+default with no app surface. The live launcher sends the capture directory in
+its validated IPC configuration; ambient capture environment variables do not
+enable it. It prints the directory once. Each session appends `events.jsonl`
+and `requests.jsonl` beneath `~/Library/Application Support/dev.learningharness.app/debug/<session id>/`,
+outside the course directory, with 0700 directories and 0600 files. These private
+files have no automatic expiry. Do not share raw captures.
+
+**Reason.** The owner-run Sol session (`/tmp/lh-reports/task_d0915ef6bd8c.md`)
+reported three short “This session has been paused.” teacher replies and 0–48
+reasoning tokens at medium thinking. Saved messages do not establish what the
+adapter sent or what the provider returned before normalization. Capture observes
+those boundaries without changing the payload, thinking level or teaching method;
+it cannot recover reasoning a provider never returned.
+
+**Source and adaptations.** Read in full from the local LearnHarness checkout at `713377f`:
+`src/agent/provider-events.ts` (1–119), `src/agent/background-capture.ts` (1–177),
+and `docs/development.md` (Debugging at 67–82); read the agent/handler call sites
+in `src/agent/teacher-agent.ts` (128–245) and `src/server/chat-handler.ts`
+(430–570). The raw observer, run notes, 20 MB per-file cap, serialization fallback
+and swallowed I/O failures copy that behavior. Nested header/credential-field
+redaction comes from background capture. Foreground payload history, explicit IPC,
+external storage and the read-only timeline are our additions (spec §11). The cap
+includes a single marker and persists across recorder reconstruction. Request UUIDs
+also disambiguate multiple model calls within one saved turn.
+
+**Inspection.** `just debug-session ID_OR_RECORD [--labs DIRECTORY]
+[--captures DIRECTORY] [--full-system]` validates the existing record without
+opening a writer or repairing it, then merges requests, assistant/tool responses
+and notable provider events by saved turn and time. The default summary prints
+system-prompt SHA-256 and character length; full system text, including echoed
+instructions in provider completion events, requires the flag.
+Missing/unreadable captures and partial JSONL lines are explicit. Usage retains
+reasoning/cache counts when the provider returned them, with stopReason and
+rawStopReason. The default labs location matches the live launcher; an explicit
+record path needs no course lookup.
+
+**Offline evidence and limits.** Tests simulate adapter callbacks through Pi's
+faux response factory, covering the actual prober/teacher option wiring, unchanged
+payload return, redaction, file permissions, cap/restart, serialization and I/O
+failures, explicit launcher IPC and a paused-style timeline. Pi 1.4.0's faux
+provider does not itself call `onPayload` or `onProviderStreamEvent`: ordinary faux
+runs produce run/request markers but no provider payload/event rows. A test
+explicitly verifies this limitation; no claim of real adapter/network coverage is
+made. The installed `dist/types.d.ts` (1–689), `dist/providers/faux.js` (1–505) and
+`dist/api/openai-codex-responses.js` (1–1327) were read in full. The hooks are
+specified at types 69–71 / 119–125; the current explicitly selected SSE path
+observes its prepared body before JSON serialization/zstd compression (adapter
+174–185) and raw events before normalization (542–579). Raw `response.done` is
+included in the timeline too: that adapter normalizes it to `response.completed`
+after the hook. Assistant timestamps mark request start (types 391–398), so the
+timeline uses duration when returned and keeps each request before its response.
+The original private live record/report were not inspected for this implementation;
+no live calls, GUI acceptance, or explanation of the original provider behavior
+is claimed. A capture-enabled live run remains the coordinator's later step.

@@ -100,6 +100,11 @@ export async function launchLive(input: {
     }
   );
   const backendDone = completion(backend);
+  if (input.config.debugCaptureDirectory) {
+    console.log(
+      `Private debug captures: ${input.config.debugCaptureDirectory}`
+    );
+  }
   let app: ChildProcess | undefined;
   let appDone: Promise<number> | undefined;
   let onAbort: () => void = () => undefined;

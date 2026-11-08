@@ -321,3 +321,39 @@ test("startup timeout and unexpected backend exit do not leave an app running", 
   const app = JSON.parse(await readFile(f.output, "utf8"));
   assert.throws(() => process.kill(app.pid, 0), noSuchProcess);
 });
+
+test("debug capture is explicit IPC configuration, never ambient environment", async (t) => {
+  const f = await fixture(t);
+  assert.equal(
+    liveOptions([], root, { LH_DEBUG_CAPTURE: "1" }).debugCaptureDirectory,
+    undefined
+  );
+  const options = liveOptions(
+    ["--debug-capture", "--model", "offline"],
+    root,
+    {}
+  );
+  assert.equal(
+    options.debugCaptureDirectory,
+    join(homedir(), "Library/Application Support/dev.learningharness.app/debug")
+  );
+  const config = {
+    ...f.config,
+    debugCaptureDirectory: join(f.directory, "captures"),
+  };
+  assert.equal(
+    await launchLive({
+      ...f.input,
+      config,
+      environment: {
+        ...f.input.environment,
+        LH_DEBUG_CAPTURE: "secret-env-sentinel",
+      },
+    }),
+    0
+  );
+  const child = JSON.parse(await readFile(config.credentialsFile, "utf8"));
+  assert.equal(child.debugCaptureDirectory, config.debugCaptureDirectory);
+  assert.equal(child.environment.LH_DEBUG_CAPTURE, undefined);
+  assert.ok(!JSON.stringify(child.argv).includes(config.debugCaptureDirectory));
+});

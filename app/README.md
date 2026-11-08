@@ -593,3 +593,49 @@ was checked against XcodeGen's complete
 [TestIcon fixture](https://github.com/yonaskolb/XcodeGen/blob/master/Tests/Fixtures/TestProject/App_iOS/TestIcon.icon/icon.json),
 and appearance specialization against HandBrake's complete
 [icon.json](https://github.com/HandBrake/HandBrake/blob/master/macosx/HandBrake.icon/icon.json).
+
+
+## Private model diagnostics
+
+Capture is off by default. Enable it explicitly for a launch:
+
+```sh
+just app-live --debug-capture
+just app --debug-capture
+```
+
+The launcher prints the capture root once. Files go outside the course repo to
+`~/Library/Application Support/dev.learningharness.app/debug/<session id>/`:
+`requests.jsonl` observes each adapter payload and `events.jsonl` observes raw
+provider events plus run/request markers. Session IDs and saved turn IDs correlate
+both files with the record. Directories are owner-only (0700), files are 0600;
+each file stops at 20 MB with one truncation marker. There is no automatic expiry;
+delete session capture directories manually when finished.
+
+**Do not share raw captures.** They contain full system prompts, tools, private
+conversation and learner-file content, including answer keys. Credential/header
+fields are redacted, but this is not a guarantee that private text contains no
+secrets. Capture does not enable extra reasoning or change requests. Serialization
+and disk errors do not stop the tutor.
+
+Read a timeline without opening the app or starting a model turn:
+
+```sh
+just debug-session learning_SESSION_ID --labs /path/to/labs
+just debug-session /path/to/session.json
+just debug-session /path/to/session.json --full-system
+```
+
+The Markdown is printed to stdout. Requests show role/phase, model, reasoning and
+include settings, system-prompt hash/length, tools and message count, followed by
+saved responses, tool calls/results, reasoning summaries, usage and stop reasons,
+and notable raw events. `--full-system` prints system text; `--captures DIRECTORY`
+selects another capture root. The record still renders when captures are missing,
+with an explicit notice; partial JSONL lines are reported and skipped. Treat
+rendered timelines as private too.
+
+Pi's faux provider does not invoke either diagnostic hook. `just app --debug-capture`
+therefore writes run/request markers only; offline tests invoke simulated adapter
+callbacks at the options seam to verify capture wiring for the prober and teacher.
+They do not prove real-provider behavior. Live capture acceptance is a separate,
+owner/coordinator-run check (`docs/decisions.md` §15).
