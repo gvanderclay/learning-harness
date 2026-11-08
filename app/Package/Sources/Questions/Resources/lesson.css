@@ -5,6 +5,19 @@
   --review-secondary: #565656;
   --answer-correct: #216e3a;
   --answer-incorrect: #ad292f;
+  --code-keyword: #cf222e;
+  --code-entity: #6f42c1;
+  --code-constant: #005cc5;
+  --code-string: #032f62;
+  --code-variable: #953800;
+  --code-comment: #59636e;
+  --code-tag: #116329;
+  --code-heading: #005cc5;
+  --code-list: #735c0f;
+  --code-inserted: #116329;
+  --code-inserted-background: #f0fff4;
+  --code-deleted: #b31d28;
+  --code-deleted-background: #ffeef0;
   font:
     1rem system-ui,
     sans-serif;
@@ -20,6 +33,19 @@
     --review-secondary: #c0c0c0;
     --answer-correct: #8dda9b;
     --answer-incorrect: #ff9b96;
+    --code-keyword: #ff7b72;
+    --code-entity: #d2a8ff;
+    --code-constant: #79c0ff;
+    --code-string: #a5d6ff;
+    --code-variable: #ffa657;
+    --code-comment: #8b949e;
+    --code-tag: #7ee787;
+    --code-heading: #4493f8;
+    --code-list: #f2cc60;
+    --code-inserted: #aff5b4;
+    --code-inserted-background: #033a16;
+    --code-deleted: #ffdcd7;
+    --code-deleted-background: #67060c;
   }
 }
 body {
@@ -72,6 +98,76 @@ pre {
   padding: 8px;
   overflow-x: auto;
   background: var(--code-background);
+}
+/* Code tokens (highlight.js classes): GitHub's palette from highlight.js 11.12.0
+   styles/github.css and github-dark.css, on our own code surface. Plain code,
+   substitutions, emphasis and strong keep the reading ink. Colours that fell
+   below 4.5:1 on #f2f2f2 / #292929 use GitHub's darker Primer values instead;
+   the --code-* tokens are set with the other colours in :root. */
+pre
+  :is(
+    .hljs-doctag,
+    .hljs-keyword,
+    .hljs-template-tag,
+    .hljs-template-variable,
+    .hljs-type,
+    .hljs-variable.language_
+  ) {
+  color: var(--code-keyword);
+}
+pre .hljs-title {
+  color: var(--code-entity);
+}
+pre
+  :is(
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-literal,
+    .hljs-meta,
+    .hljs-number,
+    .hljs-operator,
+    .hljs-variable,
+    .hljs-selector-attr,
+    .hljs-selector-class,
+    .hljs-selector-id
+  ) {
+  color: var(--code-constant);
+}
+pre :is(.hljs-regexp, .hljs-string, .hljs-meta .hljs-string) {
+  color: var(--code-string);
+}
+pre :is(.hljs-meta .hljs-keyword) {
+  color: var(--code-keyword);
+}
+pre :is(.hljs-built_in, .hljs-symbol) {
+  color: var(--code-variable);
+}
+pre :is(.hljs-comment, .hljs-code, .hljs-formula) {
+  color: var(--code-comment);
+}
+pre :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+  color: var(--code-tag);
+}
+pre .hljs-section {
+  font-weight: 600;
+  color: var(--code-heading);
+}
+pre .hljs-bullet {
+  color: var(--code-list);
+}
+pre .hljs-emphasis {
+  font-style: italic;
+}
+pre .hljs-strong {
+  font-weight: 600;
+}
+pre .hljs-addition {
+  color: var(--code-inserted);
+  background: var(--code-inserted-background);
+}
+pre .hljs-deletion {
+  color: var(--code-deleted);
+  background: var(--code-deleted-background);
 }
 table {
   display: block;

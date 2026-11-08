@@ -58,13 +58,39 @@ const isMermaid = (token) =>
   token.type === "code" &&
   token.codeBlockStyle !== "indented" &&
   firstWord.exec(token.lang ?? "")[0] === "mermaid";
+// Fenced code is coloured by its explicit language only, never auto-detected
+// (decisions.md §14). An unknown, missing or plain-text language, and any
+// colouring failure, keep Marked's own escaped code. highlight.js escapes the
+// source and emits only its own spans; the text is Marked's, newline included.
+const colouredCode = (token) => {
+  const { hljs } = window;
+  const [lang] = firstWord.exec(token.lang ?? "");
+  const language = lang && hljs?.getLanguage(lang);
+  if (
+    !(language && token.text) ||
+    token.codeBlockStyle === "indented" ||
+    isMermaid(token) ||
+    language === hljs.getLanguage("plaintext")
+  ) {
+    return false;
+  }
+  try {
+    const { value } = hljs.highlight(token.text.replace(trailingNewline, ""), {
+      ignoreIllegals: true,
+      language: lang,
+    });
+    return `<pre><code class="language-${escapeHTML(lang)}">${value}\n</code></pre>\n`;
+  } catch {
+    return false;
+  }
+};
 // GitHub alert markers, copied from LearnHarness components/md-blocks.tsx
 // (ALERT_MARKER_RE): the prompt teaches only [!IMPORTANT], but all five render
 // identically and the marker line never shows as text. Unlike upstream's
 // outline, the key idea is set in type under a static label (spec §11).
 const alertMarker =
   /^\[!(?<kind>note|tip|important|warning|caution)\][ \t]*(?:\n|$)/iu;
-// Set only while conversation Markdown is parsed; fragments keep plain code.
+// Set only while conversation Markdown is parsed; fragments keep Mermaid as code.
 let conversationMarkdown = null;
 const parser = new window.marked.Marked({
   extensions: [
@@ -117,7 +143,7 @@ const parser = new window.marked.Marked({
     },
     code(token) {
       if (!(conversationMarkdown && isMermaid(token))) {
-        return false;
+        return colouredCode(token);
       }
       return window.lessonDiagrams.figureMarkup(
         token.text,

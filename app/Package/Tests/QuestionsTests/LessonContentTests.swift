@@ -1560,4 +1560,287 @@ struct LessonContentTests {
     #expect(values["font"] as? Bool == true)
     page.view.stopLoading()
   }
+
+  // Code colouring: highlight.js by the fence's explicit language only (decisions §14).
+
+  @Test(.timeLimit(.minutes(1)))
+  func fencedCodeIsColouredByItsExplicitLanguageOnly() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      #"""
+      const source = 'const answer: number = 42; // cache\nfunction get(key) { return "hit"; }';
+      const fence = lang => '```' + lang + '\n' + source + '\n```';
+      const render = lang => {
+        window.renderLesson(fence(lang));
+        const code = document.querySelector('#content pre > code');
+        return {
+          spans: code.querySelectorAll('span[class^="hljs-"]').length,
+          keyword: code.querySelector('.hljs-keyword')?.textContent ?? null,
+          elements: code.querySelectorAll('*').length,
+          text: code.textContent
+        };
+      };
+      return {
+        source,
+        typescript: render('typescript'), ts: render('ts'), js: render('js'),
+        unknown: render('notalanguage'), none: render(''), text: render('text'),
+        indented: (() => {
+          window.renderLesson('Intro\n\n    const x = 1;');
+          return document.querySelectorAll('#content pre span').length;
+        })()
+      };
+      """#)
+    let source = try #require(values["source"] as? String)
+    for key in ["typescript", "ts", "js"] {
+      let block = try #require(values[key] as? [String: Any], "\(key)")
+      #expect((block["spans"] as? Int ?? 0) >= 3, "\(key)")
+      #expect(block["keyword"] as? String == "const", "\(key)")
+      #expect(block["text"] as? String == source + "\n", "\(key)")
+    }
+    for key in ["unknown", "none", "text"] {
+      let block = try #require(values[key] as? [String: Any], "\(key)")
+      #expect(block["elements"] as? Int == 0, "\(key)")
+      #expect(block["text"] as? String == source + "\n", "\(key)")
+    }
+    #expect(values["indented"] as? Int == 0)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func colouredCodeEscapesHostileSourceAndFallsBackWhenColouringThrows() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      #"""
+      const hostile = '</code></pre><script>window.pwned = true</script>\n' +
+        '<img src="https://example.invalid/x" onerror="window.pwned = true">\n' +
+        'const s = "<iframe src=\'https://example.invalid\'></iframe>";';
+      const content = document.querySelector('#content');
+      const check = () => ({
+        unsafe: content.querySelectorAll('script,iframe,img,a,style,link').length,
+        text: content.querySelector('pre > code')?.textContent,
+        spans: content.querySelectorAll('pre span').length
+      });
+      const results = {hostile};
+      for (const lang of ['html', 'javascript']) {
+        window.renderLesson('```' + lang + '\n' + hostile + '\n```');
+        results[lang] = check();
+      }
+      const highlight = window.hljs.highlight;
+      window.hljs.highlight = () => { throw new Error('broken grammar'); };
+      try {
+        window.renderLesson('```javascript\n' + hostile + '\n```');
+        results.thrown = check();
+        window.renderConversation([{id: 'throw', expanded: false, blocks: [
+          {kind: 'markdown', text: '```javascript\n' + hostile + '\n```', children: []}
+        ]}], 'throw', 1);
+        results.thrownConversation = check();
+      } finally {
+        window.hljs.highlight = highlight;
+      }
+      results.pwned = window.pwned === true;
+      return results;
+      """#)
+    let hostile = try #require(values["hostile"] as? String)
+    for key in ["html", "javascript", "thrown", "thrownConversation"] {
+      let block = try #require(values[key] as? [String: Any], "\(key)")
+      #expect(block["unsafe"] as? Int == 0, "\(key)")
+      #expect(block["text"] as? String == hostile + "\n", "\(key)")
+    }
+    #expect((values["html"] as? [String: Any])?["spans"] as? Int ?? 0 > 0)
+    #expect((values["thrown"] as? [String: Any])?["spans"] as? Int == 0)
+    #expect((values["thrownConversation"] as? [String: Any])?["spans"] as? Int == 0)
+    #expect(values["pwned"] as? Bool == false)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func mermaidFencesKeepTheirPathAndAreNeverColoured() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      #"""
+      const text = '```mermaid\nflowchart LR\n  A --> B\n```';
+      window.renderLesson(text);
+      const fragment = document.querySelector('#content pre > code');
+      const result = {
+        fragmentClass: fragment?.className, fragmentText: fragment?.textContent,
+        fragmentElements: fragment?.querySelectorAll('*').length
+      };
+      window.renderConversation([{id: 'm', expanded: false, blocks: [
+        {kind: 'markdown', text, children: []}
+      ]}], 'm', 1);
+      await window.renderConversationDiagrams();
+      const content = document.querySelector('#content');
+      result.diagrams = content.querySelectorAll('.diagram').length;
+      result.conversationSpans = content.querySelectorAll('[class^="hljs-"]').length;
+      result.conversationCode = content.querySelectorAll('pre > code').length;
+      return result;
+      """#)
+    #expect(values["fragmentClass"] as? String == "language-mermaid")
+    #expect(values["fragmentText"] as? String == "flowchart LR\n  A --> B\n")
+    #expect(values["fragmentElements"] as? Int == 0)
+    #expect(values["diagrams"] as? Int == 1)
+    #expect(values["conversationSpans"] as? Int == 0)
+    #expect(values["conversationCode"] as? Int == 0)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func streamingFenceIsRecolouredWhileUnchangedBlocksKeepTheirNodes() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      #"""
+      const first = '```python\ndef fetch(key):\n    return cache[key]\n```';
+      const reply = (tail, streaming) => [{id: 'saved:reply', expanded: false, streaming, blocks: [
+        {kind: 'markdown', text: 'Intro.\n\n' + first + '\n\n' + tail, children: []}
+      ]}];
+      const steps = ['```ts\n', '```ts\nconst', '```ts\nconst hit = cache.get(key)',
+        '```ts\nconst hit = cache.get(key);\nreturn hit ?? "miss";',
+        '```ts\nconst hit = cache.get(key);\nreturn hit ?? "miss";\n```'];
+      let revision = 0;
+      const snapshot = () => {
+        const pres = document.querySelectorAll('#content pre');
+        return {
+          paragraph: document.querySelector('#content p'),
+          first: pres[0], firstCode: pres[0]?.firstChild,
+          streaming: pres[1] ?? null
+        };
+      };
+      window.renderConversation(reply('', true), 'g', ++revision);
+      const before = snapshot();
+      const seen = [];
+      for (const step of steps) {
+        window.renderConversation(reply(step, true), 'g', ++revision);
+        const now = snapshot();
+        seen.push({
+          reused: now.paragraph === before.paragraph && now.first === before.first &&
+            now.firstCode === before.firstCode,
+          keywords: now.streaming?.querySelectorAll('.hljs-keyword').length ?? 0,
+          text: now.streaming?.textContent ?? null
+        });
+      }
+      window.renderConversation(reply(steps.at(-1), false), 'g', ++revision);
+      const settled = snapshot();
+      return {
+        seen,
+        settledReused: settled.first === before.first && settled.paragraph === before.paragraph,
+        firstSpans: before.first.querySelectorAll('[class^="hljs-"]').length,
+        settledKeywords: [...settled.streaming.querySelectorAll('.hljs-keyword')].map(n => n.textContent),
+        settledString: settled.streaming.querySelector('.hljs-string')?.textContent,
+        settledText: settled.streaming.textContent
+      };
+      """#)
+    let seen = try #require(values["seen"] as? [[String: Any]])
+    #expect(seen.count == 5)
+    for step in seen { #expect(step["reused"] as? Bool == true) }
+    // The opening line alone has no code yet; the partial fence is coloured as it grows.
+    #expect(seen[1]["text"] as? String == "const\n")
+    #expect((seen[1]["keywords"] as? Int ?? 0) >= 1)
+    #expect((seen[3]["keywords"] as? Int ?? 0) >= 2)
+    #expect(values["settledReused"] as? Bool == true)
+    #expect((values["firstSpans"] as? Int ?? 0) >= 2)
+    #expect(values["settledKeywords"] as? [String] == ["const", "return"])
+    #expect(values["settledString"] as? String == "\"miss\"")
+    #expect(
+      values["settledText"] as? String == "const hit = cache.get(key);\nreturn hit ?? \"miss\";\n"
+    )
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func fragmentsAndConversationColourCodeIdentically() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      #"""
+      const text = '```bash\nexport TTL=30 # seconds\ncurl -s "$HOST/key"\n```\n\n' +
+        '- Step\n\n  ```json\n  {"ttl": 30, "stale": true}\n  ```\n\n```diff\n- old\n+ new\n```';
+      window.renderLesson(text);
+      const fragment = [...document.querySelectorAll('#content pre')].map(pre => pre.outerHTML);
+      window.renderConversation([{id: 'p', expanded: false, blocks: [
+        {kind: 'markdown', text, children: []}
+      ]}], 'p', 1);
+      const conversation = [...document.querySelectorAll('#content pre')].map(pre => pre.outerHTML);
+      return {fragment, conversation,
+        spans: document.querySelectorAll('#content pre [class^="hljs-"]').length};
+      """#)
+    let fragment = try #require(values["fragment"] as? [String])
+    #expect(fragment.count == 3)
+    #expect(fragment == values["conversation"] as? [String])
+    #expect((values["spans"] as? Int ?? 0) >= 6)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func codeTokensAreLegibleOnTheUnchangedCodeSurface(dark: Bool) async throws {
+    let page = OffscreenWebPage()
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      #"""
+      window.renderLesson([
+        '```typescript\nimport { readFile } from "node:fs";\n// comment\n' +
+          'export class Cache<T> extends Map<string, T> {\n  ttl = 30; pattern = /a+/u;\n' +
+          '  get(key: string): T | undefined { return super.get(key) ?? null; }\n}\n' +
+          'console.log(`${Math.max(1, 2)}`, true);\n```',
+        '```html\n<!doctype html>\n<div class="a" id="b">Text &amp; more</div>\n```',
+        '```css\n.card:hover > #id[data-x] { color: red; }\n@media print {}\n```',
+        '```markdown\n# Heading\n\n- **bold** _em_ `code`\n> quote\n[link](x)\n```',
+        '```diff\n@@ -1 +1 @@\n- removed\n+ added\n```',
+        '```python\n@decorator\ndef f(self, x=1):\n    """Doc."""\n    return f"{x}"\n```',
+        '```bash\n#!/bin/sh\necho "$HOME" | grep -c x && exit 1\n```',
+        '```yaml\nkey: value\nlist:\n  - 1\n  - true\n```',
+        '```sql\nSELECT id FROM t WHERE n > 1;\n```'
+      ].join('\n\n'));
+      const parse = color => {
+        const [r, g, b, a = 1] = color.match(/[\d.]+/g).map(Number);
+        return {rgb: [r, g, b], a};
+      };
+      const luminance = rgb => rgb.map(c => {
+        const v = c / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const contrast = (a, b) => {
+        const [x, y] = [luminance(a), luminance(b)];
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      };
+      const pres = [...document.querySelectorAll('#content pre')];
+      const surface = getComputedStyle(pres[0]);
+      const low = [];
+      const classes = new Set();
+      for (const pre of pres) {
+        const base = parse(getComputedStyle(pre).backgroundColor).rgb;
+        for (const span of pre.querySelectorAll('span')) {
+          span.classList.forEach(name => classes.add(name));
+          const style = getComputedStyle(span);
+          const own = parse(style.backgroundColor);
+          const ground = own.a > 0 ? own.rgb : base;
+          const ratio = contrast(parse(style.color).rgb, ground);
+          if (ratio < 4.5) {
+            low.push(`${span.className} ${style.color} ${ratio.toFixed(2)}`);
+          }
+        }
+      }
+      const plain = getComputedStyle(pres[0].firstChild).color;
+      return {
+        low, classes: classes.size,
+        background: surface.backgroundColor, padding: surface.padding,
+        overflow: surface.overflowX, font: surface.fontFamily,
+        keyword: getComputedStyle(pres[0].querySelector('.hljs-keyword')).color,
+        plain, ink: getComputedStyle(document.documentElement).color
+      };
+      """#)
+    #expect(values["low"] as? [String] == [])
+    #expect((values["classes"] as? Int ?? 0) >= 15)
+    #expect(values["background"] as? String == (dark ? "rgb(41, 41, 41)" : "rgb(242, 242, 242)"))
+    #expect(values["padding"] as? String == "8px")
+    #expect(values["overflow"] as? String == "auto")
+    #expect((values["font"] as? String)?.contains("monospace") == true)
+    #expect(values["keyword"] as? String != values["plain"] as? String)
+    #expect(values["plain"] as? String == values["ink"] as? String)
+  }
 }
