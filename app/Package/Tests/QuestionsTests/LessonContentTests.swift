@@ -43,6 +43,76 @@ private final class TestPage: NSObject, WKNavigationDelegate {
 
 @MainActor
 struct LessonContentTests {
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
+  func lessonSerifKeepsLearnerVoiceAndControlsInSystemSans(dark: Bool, width: Int) async throws {
+    let page = TestPage()
+    page.view.frame.size.width = CGFloat(width)
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const text = '# Heading\n\nA paragraph with **emphasis**, `code` and $x^2$.\n\n' +
+        '- List item\n\n> Quote\n\n> [!IMPORTANT]\n> Key idea text\n\n' +
+        '| Key | Value |\n| --- | --- |\n| Reader | Shared |\n\n```text\nCode\n```';
+      window.renderLesson(text);
+      await document.fonts.ready;
+      const family = node => getComputedStyle(node).fontFamily;
+      const fragment = document.querySelector('.lesson-markdown');
+      const fragmentFonts = [...fragment.querySelectorAll('p,li,td,th')].map(family);
+      const fragmentHeading = family(fragment.querySelector('h1'));
+      const fragmentHeight = window.measureLesson();
+      const fragmentActual = Math.ceil(document.querySelector('#content').getBoundingClientRect().height);
+      window.renderConversation([{id: 'typography', expanded: true, blocks: [
+        {kind: 'label', text: 'Tutor'}, {kind: 'heading', text: 'Lesson'},
+        {kind: 'subheading', text: 'Section'}, {kind: 'markdown', text},
+        {kind: 'label', text: 'You'}, {kind: 'plain', text: 'I read `/tmp/notes.md`.'},
+        {kind: 'thinking', text: 'Your thinking', children: [{kind: 'plain', text: 'One fetch?'}]},
+        {kind: 'review', text: 'Check', children: [
+          {kind: 'markdown', text: 'Which request should wait?'},
+          {kind: 'response', state: 'correct', children: [
+            {kind: 'option', state: 'selectedCorrect', children: [{kind: 'markdown', text: 'The later request.'}]},
+            {kind: 'label', text: 'Confidence: 90%'}
+          ]}
+        ]},
+        {kind: 'disclosure', text: 'Read notes', children: [
+          {kind: 'output', text: 'File contents', children: [{kind: 'label', text: 'notes.md'}]}
+        ]}
+      ]}], 'typography', 1);
+      await document.fonts.ready;
+      const content = document.querySelector('#content');
+      return {
+        fragmentFonts, fragmentHeading, fragmentHeight, fragmentActual,
+        serif: [...content.querySelectorAll('.lesson-markdown p,.lesson-markdown li,td,th')].map(family),
+        sans: [...content.querySelectorAll('h1,h2,h3,.callout-label,.lesson-label,.lesson-plain,' +
+          '.thinking-label,.review-kind,.answer-verdict,.option-state,summary,.output-toggle,.file-path-chip')].map(family),
+        code: [...content.querySelectorAll('pre,code')].map(family),
+        math: family(content.querySelector('.katex')),
+        callout: getComputedStyle(content.querySelector('.lesson-callout')).fontSize,
+        bodyLine: getComputedStyle(content.querySelector('.lesson-markdown p')).lineHeight,
+        height: window.measureConversation().height,
+        actual: Math.ceil(content.getBoundingClientRect().height)
+      };
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    for key in ["fragmentFonts", "serif"] {
+      let fonts = try #require(values[key] as? [String])
+      #expect(fonts.isEmpty == false)
+      for font in fonts { #expect(font.hasPrefix("ui-serif"), "\(key): \(font)") }
+    }
+    #expect(values["fragmentHeading"] as? String == "system-ui, sans-serif")
+    let sans = try #require(values["sans"] as? [String])
+    #expect(sans.isEmpty == false)
+    for font in sans { #expect(font == "system-ui, sans-serif") }
+    let code = try #require(values["code"] as? [String])
+    for font in code { #expect(font.contains("monospace")) }
+    #expect((values["math"] as? String)?.contains("KaTeX_Main") == true)
+    #expect(values["callout"] as? String == "18px")
+    #expect(values["bodyLine"] as? String == "24px")
+    #expect(values["fragmentHeight"] as? Double == values["fragmentActual"] as? Double)
+    #expect(values["height"] as? Double == values["actual"] as? Double)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func questionFragmentsUseTheReadingScaleAndBlockSpacing() async throws {
     let page = TestPage()
