@@ -9,9 +9,12 @@ import {
   createInitialSystemMessage,
   toToolDeclaration,
 } from "@earendil-works/pi-ai";
-import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
 import { teacherTurn } from "@learning-harness/phases";
-import { teachingResponse } from "./faux-teaching.ts";
+import { measuredStages, teachingResponse } from "./faux-teaching.ts";
 
 function result(toolName: string): ToolResultMessage {
   return {
@@ -205,5 +208,109 @@ for (const recall of [false, true]) {
     assert.equal(transfer.arguments.type, "check");
     assert.equal(called(respond()), undefined);
     assert.ok(JSON.stringify(respond()).includes("scripted fixture"));
+  });
+}
+
+function measuredFileMessages(error: string): Message[] {
+  const prediction = fauxToolCall("ask_user_question", {
+    question: measuredStages.prediction,
+  });
+  const read = fauxToolCall("read", { path: "/fixture/first.txt" });
+  return [
+    result("plan_init"),
+    { content: "MEASURED_RUN_FIXTURE", role: "user", timestamp: 2 },
+    {
+      content:
+        "The learner explicitly chose to use the lab cache-stampede within this learning session.",
+      role: "user",
+      timestamp: 3,
+    },
+    fauxAssistantMessage(prediction, { stopReason: "toolUse" }),
+    { ...result("ask_user_question"), toolCallId: prediction.id },
+    fauxAssistantMessage(measuredStages.instructions),
+    {
+      content: "MEASURED_RUN_FILE: /fixture/first.txt",
+      role: "user",
+      timestamp: 4,
+    },
+    fauxAssistantMessage(read, { stopReason: "toolUse" }),
+    {
+      ...result("read"),
+      content: [{ text: error, type: "text" }],
+      isError: true,
+      toolCallId: read.id,
+    },
+  ];
+}
+
+test("the latest measured file request replaces an earlier denied path", () => {
+  const messages = measuredFileMessages(
+    "Access denied: outside the allowed folders."
+  );
+  messages.push({
+    content: "MEASURED_RUN_FILE: /fixture/second.txt",
+    role: "user",
+    timestamp: 5,
+  });
+  const read = called(teachingResponse(context(false, messages)));
+  assert.equal(read?.name, "read");
+  assert.equal(read?.arguments.path, "/fixture/second.txt");
+});
+
+test("a measured file retry in the denied ask re-reads the same path after a grant", () => {
+  const messages = measuredFileMessages(
+    "Access denied: outside the allowed folders."
+  );
+  const denied = teachingResponse(context(false, messages));
+  const question = called(denied);
+  assert.ok(denied && question);
+  messages.push(denied, {
+    ...result("ask_user_question"),
+    content: [
+      {
+        text: JSON.stringify({ text: "MEASURED_RUN_FILE: /fixture/first.txt" }),
+        type: "text",
+      },
+    ],
+    toolCallId: question.id,
+  });
+  const read = called(teachingResponse(context(false, messages)));
+  assert.equal(read?.name, "read");
+  assert.equal(read?.arguments.path, "/fixture/first.txt");
+  const retried = teachingResponse(context(false, messages));
+  const retriedCall = called(retried);
+  assert.ok(retried && retriedCall);
+  messages.push(retried, {
+    ...result("read"),
+    content: [
+      {
+        text: "Access denied: still outside the allowed folders.",
+        type: "text",
+      },
+    ],
+    isError: true,
+    toolCallId: retriedCall.id,
+  });
+  assert.equal(
+    called(teachingResponse(context(false, messages)))?.arguments.question,
+    measuredStages.denied,
+    "a failed retry needs fresh evidence rather than reusing the earlier fallback answer"
+  );
+});
+
+for (const error of [
+  "Cannot read: ENOENT: no such file or directory",
+  "/fixture/first.txt is not a text file.",
+]) {
+  test(`measured read fallback preserves the actual error: ${error}`, () => {
+    const response = called(
+      teachingResponse(context(false, measuredFileMessages(error)))
+    );
+    assert.equal(response?.name, "ask_user_question");
+    assert.ok(String(response?.arguments.question).includes(error));
+    assert.equal(
+      String(response?.arguments.question).includes("was denied"),
+      false
+    );
   });
 }
