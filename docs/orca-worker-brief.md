@@ -39,9 +39,12 @@ keeps project state in files (the current handoff in `docs/handoffs/`,
 - Read only: don't edit, stage, commit or change git state. `swift test
   --package-path app/Package --filter <name>` is fine.
 - Review the stated diff against the stated intent and the upstream files.
-- Run tests in the implementer's worktree named in the spec
-  (`cd <path> && swift test --package-path app/Package --filter …`); the
-  coordinator's worktree is on `main`.
+- Run tests in the implementer's worktree named in the spec; the
+  coordinator's worktree is on `main`. First check you have the commit under
+  review:
+  `cd <path> && test "$(git rev-parse HEAD)" = "<sha>" && test -z "$(git status --porcelain)"`.
+  If it fails, `ask` and stop. Then
+  `swift test --package-path app/Package --filter …` is fine.
 
 ## Report (`worker_done`)
 

@@ -76,6 +76,8 @@ before 2026-11-07).
   findings to the same implementer, then the same reviewer checks the fix. If
   the reviewer still has findings, stop and ask the owner one short question
   instead of starting a second round. Report real findings to the owner.
+  Each review spec names the implementer's worktree path and the full commit
+  SHA under review.
 - Every spec includes `docs/orca-worker-brief.md`: the owner's limits (no
   live model calls, no appearance changes, no focus, pointer or keyboard input
   on their desktop, offscreen tests first), gates and report format.
