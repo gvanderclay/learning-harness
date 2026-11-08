@@ -17,10 +17,14 @@ before 2026-11-07).
   `docs/design/critique-2026-11-07.md`, 12 findings; screenshots were in
   `/tmp/lh-specs/shots/` (not kept). Owner said go and opened the UI to any
   pleasantness work (`decisions.md` §14). Wave 1: A answers (Claude), B reading
-  look (Codex), C bugs (Codex), D display name (Claude). Wave 2 after merges:
-  5 check affordance + 9 chips/italic (after A), 7 entry order (after C), then
-  a second critique of unexercised states (recall, Use a lab, Abort/Continue,
-  file reads, light mode if forceable per app).
+  look (Codex), C bugs (Codex), D display name (Claude): all merged after
+  other-lab reviews (b2071bd; `just check` green). Review catches: Tab order
+  from the inline Other field, an 18 px heading off the type scale, global
+  margin resets hitting nested code and tool output, two scroll-state edge
+  cases. Wave 2 running: E inviting check (Codex), F Resume-first entry
+  (Claude), G path chips + italic thinking + fragment spacing nits (Codex).
+  Then a second critique of unexercised states. App-menu title stays
+  "LearningHarness" (CFBundleName max 15 chars).
 - `main` is the only branch; there are no extra worktrees. The tree is clean
   after the commit that adds this file. `just check` passed on the last code
   change.
