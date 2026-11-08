@@ -1113,6 +1113,22 @@
           },
           "title": {
             "type": "string"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "answer"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "reply"
+                ]
+              }
+            ]
           }
         }
       },

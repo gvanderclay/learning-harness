@@ -30,6 +30,7 @@ export {
   planFromMermaid,
   savedPlans,
 } from "./plan.ts";
+export { canContinue, recordRecovery } from "./recovery.ts";
 export { learningPhase } from "./transcript.ts";
 
 export class RecordAccessError extends Error {
@@ -173,6 +174,13 @@ export interface RecordView {
   readonly title?: string;
   readonly turn: TurnState;
 }
+export type RecordRecovery =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "continue-required" | "reply-failed" | "reply-aborted";
+      readonly turn: TurnId;
+    }
+  | { readonly kind: "teacher-pending"; readonly conclusionId: string };
 export interface CommandReceipt {
   readonly id: CommandId;
   readonly revision: number;
@@ -274,6 +282,7 @@ export interface SavedSessionSummary {
 }
 export interface SavedLearningSessionSummary extends SavedSessionSummary {
   readonly title: string;
+  readonly waiting?: "answer" | "reply";
 }
 export interface StoredLearningSessions {
   readonly learningSessions: readonly SavedLearningSessionSummary[];

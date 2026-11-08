@@ -31,6 +31,7 @@ import {
   type StoredLab,
   type StoredLearningSessions,
 } from "./index.ts";
+import { recordRecovery } from "./recovery.ts";
 import {
   internalTurnCollision,
   labUseRefusal,
@@ -293,6 +294,31 @@ class Handle implements RecordHandle {
     this.#file = deepFreeze(saved);
     this.#view = deepFreeze(toView(this.#file));
     return withView(result, this.#view);
+  }
+}
+
+function summaryWaiting(
+  view: RecordView
+): SavedLearningSessionSummary["waiting"] {
+  if (view.questions.some((question) => question.kind === "pending")) {
+    return "answer";
+  }
+  if (view.turn.kind === "unfinished") {
+    return;
+  }
+  const recovery = recordRecovery(view);
+  switch (recovery.kind) {
+    case "continue-required":
+    case "reply-aborted":
+    case "teacher-pending":
+      return "reply";
+    case "none":
+    case "reply-failed":
+      return;
+    default: {
+      const exhaustive: never = recovery;
+      return exhaustive;
+    }
   }
 }
 
@@ -616,7 +642,13 @@ class Store implements RecordStore {
             return;
           }
           const { file } = found;
+          // Project the same repair as open without saving it or changing summary dates.
+          // Live handles already own their state; their unfinished ticket is running.
+          const view =
+            this.#live(id)?.view() ?? toView(repair(file, file.updatedAt).next);
+          const waiting = summaryWaiting(view);
           return {
+            ...(waiting ? { waiting } : {}),
             createdAt: file.createdAt,
             id,
             mechanics: file.mechanics,

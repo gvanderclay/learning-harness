@@ -32,9 +32,11 @@ import {
   openStore,
   type RecordChange,
   type RecordHandle,
+  type RecordRecovery,
   RecordSaveError,
   type RecordStore,
   type RecordView,
+  recordRecovery,
   type SessionId,
   type TurnId,
 } from "@learning-harness/record";
@@ -49,7 +51,7 @@ import {
   courseRecordDenial,
   courseTools,
 } from "./course.ts";
-import { canContinue, decide } from "./decide.ts";
+import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
 
@@ -108,13 +110,7 @@ export type CommandOutcome =
     };
 export interface SessionView {
   readonly record: RecordView;
-  readonly recovery:
-    | { readonly kind: "none" }
-    | {
-        readonly kind: "continue-required" | "reply-failed" | "reply-aborted";
-        readonly turn: TurnId;
-      }
-    | { readonly kind: "teacher-pending"; readonly conclusionId: string };
+  readonly recovery: RecordRecovery;
 }
 
 /** Prompts a session composes from. A legacy selected-lab probe has no teacher; a teacher reads
@@ -282,26 +278,9 @@ export class Session {
   }
 
   #recovery(record: RecordView): SessionView["recovery"] {
-    if (this.#activity.kind === "running" || !canContinue(record)) {
-      return { kind: "none" };
-    }
-    if (record.turn.kind === "interrupted") {
-      return { kind: "continue-required", turn: record.turn.id };
-    }
-    if (record.turn.kind === "settled" && record.turn.outcome !== "complete") {
-      return {
-        kind:
-          record.turn.outcome === "failed" ? "reply-failed" : "reply-aborted",
-        turn: record.turn.id,
-      };
-    }
-    if (record.teacherHandoff.kind === "pending") {
-      return {
-        conclusionId: record.teacherHandoff.conclusionId,
-        kind: "teacher-pending",
-      };
-    }
-    return { kind: "none" };
+    return this.#activity.kind === "running"
+      ? { kind: "none" }
+      : recordRecovery(record);
   }
 
   submit(command: Command): Promise<CommandOutcome> {
