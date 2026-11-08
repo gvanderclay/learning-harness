@@ -134,7 +134,36 @@ LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 Use learning entry and **Send** to try a goal-first faux session, or **Legacy lab
 probes → Start a legacy lab probe → Start probe** for the previous selected-lab
 fixture. The faux response is scripted around cache misses regardless of the
-opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the lab slug from the saved snapshot, not the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. A neutral learning session continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle; a legacy probe stays at assessment. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the saved goal for learning, or the saved lab slug for legacy probes, rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. A neutral learning session continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle; a legacy probe stays at assessment. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+
+### Native menus and windows
+
+**File → New Learning** (⌘N) opens a fresh learning window with an empty goal,
+matching the existing multiwindow scene. The current window keeps its session.
+**Learning → Stop** (⌘.) calls the same Abort method as the toolbar button and
+is enabled only while the focused session runs. **Continue Stopped Reply** uses
+the button's Continue method and gates, and is offered only for an aborted reply.
+Settings retains ⌘,. These commands do not bind Return, Shift-Return, Tab or the
+text fields' editing shortcuts.
+
+**Help → How the tutor works** opens a reusable nonmodal native window containing
+the start screen's disclosure text. This is useful from a session without leaving
+the lesson, and replaces the default unavailable Help Book action.
+
+Start-screen titles read **Learning Harness**. Session titles use a single-line
+projection of the saved goal (at most 80 characters) or the legacy lab name; the
+saved text is unchanged. The default window is 1036 × 800 pt, with the existing
+480 × 420 pt content minimum. Native SwiftUI scene restoration retains window size
+and position across launches, subject to the macOS window-restoration setting;
+the separate help window does not restore at launch.
+Apple documents that [scene restoration saves size and position](https://developer.apple.com/videos/play/wwdc2024/10148/)
+and that [restored sizes take precedence over default sizes](https://developer.apple.com/documentation/swiftui/scene/defaultsize(width:height:)).
+
+`SessionWindowPresentationTests` checks goal/lab title projection and the stopped
+reply's recovery, running, connection, pending-command, question and assessment
+gates without ordering a window onscreen. Actual menu invocation, focus between
+multiple windows, shortcut handling in native text fields and quit/relaunch frame
+restoration still need owner-assisted verification; these tests do not prove them.
 
 ## Durable initial Start (probe plan step 5)
 

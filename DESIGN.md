@@ -217,9 +217,21 @@ tables use 1 pt rules. No shadows or full-window tint.
 
 ### Toolbar
 - One compact unified toolbar (`.unifiedCompact`) showing the lab slug as
-  the title, the phase ("Probe", "Probe complete") in the quiet colour, and
+  the title for legacy probes and the saved goal for new learning (one line,
+  at most 80 characters), the phase ("Probe", "Probe complete") in the quiet colour, and
   Reconnect and Abort as icon buttons with help text. Development controls
   are a popover. No inert controls.
+- The start-screen window title is **Learning Harness**. New windows default
+  to 1036 × 800 pt, fitting the 980 pt column and 28 pt gutters; the existing
+  480 × 420 pt minimum preserves narrow-window reading. SwiftUI scene restoration
+  owns size and position across launches.
+- The premium pass (decisions §14) adds only standard shortcuts: **New Learning**
+  (⌘N) opens another learning window; **Stop** (⌘.) calls Abort while running;
+  **Settings** keeps ⌘,. **Continue Stopped Reply** has no shortcut and shares
+  the existing Continue gate. Session commands follow the focused scene.
+- Help offers **How the tutor works** in a separate native window, using the
+  entry disclosure's exact text. A reusable, nonmodal help window keeps the
+  lesson available while explaining it; no empty Help Book command is shown.
 
 ### Conversation page
 - One persistent web page holding all history. Prose turns start with a quiet
