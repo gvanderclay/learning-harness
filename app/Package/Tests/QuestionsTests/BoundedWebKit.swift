@@ -7,7 +7,9 @@ import WebKit
 // WebKit may never deliver (a lost navigation callback, a web content process that died, a
 // timer that a hidden page never fires). Each wait settles exactly once: on WebKit's answer,
 // at a native deadline, or when the test is cancelled; a later answer is ignored.
-// SessionTests keeps an identical copy: the test targets share no support module.
+// The test targets share no support module, so SessionTests/BoundedWebKit.swift repeats the
+// declarations from WebKitWaitFailed through the WKWebView extension verbatim; only
+// OffscreenWebPage (which needs Questions) is unique to this file. Change both.
 
 struct WebKitWaitFailed: Error, CustomStringConvertible {
   let description: String
@@ -97,6 +99,9 @@ extension WKWebView {
 final class OffscreenWebPage: NSObject, WKNavigationDelegate {
   let view: WKWebView
   private var loading: WebKitWait?
+  /// Runs synchronously once a load has been issued and is waiting for WebKit, before any
+  /// navigation callback can arrive: a test can act on a load known to be in flight.
+  var loadIssued: (() -> Void)?
 
   init(width: CGFloat = 600, height: CGFloat = 800) {
     let configuration = WKWebViewConfiguration()
@@ -113,6 +118,7 @@ final class OffscreenWebPage: NSObject, WKNavigationDelegate {
       loading = wait
       view.loadFileURL(
         LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
+      loadIssued?()
     }
   }
 

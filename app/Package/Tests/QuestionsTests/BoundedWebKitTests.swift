@@ -55,13 +55,19 @@ struct BoundedWebKitTests {
     #expect(try await page.view.boundedJavaScript("return 2;") as? Int == 2)
   }
 
+  /// Termination settles a load already in flight at once, not at the 20 s deadline.
   @Test(.timeLimit(.minutes(1)))
   func aLoadEndsWhenTheWebContentProcessEnds() async throws {
     let page = OffscreenWebPage()
-    let load = Task { @MainActor in try await page.load() }
-    await Task.yield() // The load has started and is waiting for WebKit.
-    page.webViewWebContentProcessDidTerminate(page.view)
-    await #expect(throws: WebKitWaitFailed.self) { try await load.value }
-    page.view.stopLoading()
+    defer { page.view.stopLoading() }
+    var issued = false
+    page.loadIssued = {
+      issued = true
+      page.webViewWebContentProcessDidTerminate(page.view)
+    }
+    let started = ContinuousClock.now
+    await #expect(throws: WebKitWaitFailed.self) { try await page.load() }
+    #expect(issued)
+    #expect(ContinuousClock.now - started < .seconds(2))
   }
 }
