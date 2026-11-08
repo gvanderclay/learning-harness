@@ -10,6 +10,7 @@ import {
   fauxAppReopenMs,
   fauxAppStartupMs,
   launchFauxApp,
+  reopenFauxApp,
 } from "./faux-app.ts";
 
 const exec = promisify(execFile);
@@ -17,6 +18,7 @@ const root = join(import.meta.dirname, "..");
 const token = "private-token-not-for-argv";
 const whitespace = /\s+/u;
 const windowLaunchError = /Could not open the background faux app window/u;
+const frontPID = /\bpid = (?<pid>\d+)/u;
 const environment = {
   ...process.env,
   LH_BASE_URL: "http://127.0.0.1:12345",
@@ -193,10 +195,9 @@ ${wait ? "setInterval(() => {}, 1000);" : `process.exit(${exitCode});`}
 }
 
 // A launched app reports within the launcher's own limits: LaunchServices may take up to
-// fauxAppStartupMs to create the process, then reopen may take up to fauxAppReopenMs. A shorter
-// wait failed under load while the launcher was still within them, and the launcher's abort
-// then returned 130, hiding why. Waiting on `launcher` also fails fast, with its outcome.
-// Tests that wait for two launches allow for two such reports.
+// fauxAppStartupMs to create the process, then reopen may take up to fauxAppReopenMs. Waiting
+// on `launcher` also fails fast with its outcome; before, the cleanup's abort made a failed
+// launcher return 130 and hid it. Tests that wait for two launches allow for two such reports.
 const reportMs = fauxAppStartupMs + fauxAppReopenMs + 2000;
 
 async function report(
@@ -209,6 +210,7 @@ async function report(
   baseURL: string;
   preview: string;
   reopenCount?: number;
+  finishedAt?: number;
 }> {
   let ended: { cause?: unknown; status?: number } | undefined;
   launcher?.then(
@@ -247,9 +249,21 @@ async function nativeFixture(t: TestContext) {
     `import AppKit
 final class Receiver: NSObject, NSApplicationDelegate {
   var count = 0
+  var finishedAt: Double?
   func writeReport() {
-    let report: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier, "reopenCount": count]
+    var report: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier, "reopenCount": count]
+    report["finishedAt"] = finishedAt
     try! JSONSerialization.data(withJSONObject: report).write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]!))
+  }
+  // A slow launch: the window in which an early reopen used to be sent.
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    if let delay = ProcessInfo.processInfo.environment["LH_TEST_LAUNCH_DELAY"].flatMap(Double.init) {
+      Thread.sleep(forTimeInterval: delay)
+    }
+  }
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    finishedAt = Date().timeIntervalSince1970 * 1000
+    if ProcessInfo.processInfo.environment["LH_TEST_REPORT_STARTUP"] == "1" { writeReport() }
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
     count += 1
@@ -274,7 +288,7 @@ app.run()
 
 test("background launcher sends reopen to each owned PID without reopening the other instance", {
   skip: process.platform !== "darwin",
-  timeout: 60_000,
+  timeout: 90_000,
 }, async (t) => {
   const f = await nativeFixture(t);
   const other = new AbortController();
@@ -308,12 +322,64 @@ test("background launcher sends reopen to each owned PID without reopening the o
   }
 });
 
-test("the foreground opt-in skips reopening without activating the background-only fixture", {
+test("reopen waits until the app has finished launching", {
   skip: process.platform !== "darwin",
-  timeout: 40_000,
+  timeout: 60_000,
 }, async (t) => {
   const f = await nativeFixture(t);
-  const before = (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim();
+  // The owner's foreground path launches without reopening, so this test sends the reopen.
+  const done = launchFauxApp(
+    f.bundle,
+    {
+      ...f.env,
+      LH_FAUX_FOREGROUND: "1",
+      LH_TEST_LAUNCH_DELAY: "1.5",
+      LH_TEST_REPORT_STARTUP: "1",
+    },
+    f.cancel.signal,
+    f.logsDirectory
+  );
+  try {
+    let pid: number | undefined;
+    const deadline = Date.now() + fauxAppStartupMs;
+    while (!pid && Date.now() < deadline) {
+      // biome-ignore lint/performance/noAwaitInLoops: LaunchServices creates the process asynchronously.
+      const { stdout } = await exec("/bin/ps", ["-axo", "pid=,command="]);
+      const row = stdout
+        .split("\n")
+        .find((line) => line.includes(`${f.bundle}/Contents/MacOS/probe`));
+      pid = row ? Number(row.trim().split(whitespace)[0]) : undefined;
+      await delay(10);
+    }
+    assert.ok(pid, "LaunchServices must create the app process");
+    await reopenFauxApp(pid);
+    const sent = Date.now();
+    const app = await report(f.output, done);
+    assert.ok(app.finishedAt, "the app reports when it finished launching");
+    assert.ok(
+      sent >= app.finishedAt,
+      `reopen was sent ${app.finishedAt - sent} ms before the app finished launching`
+    );
+    // Exactly one reopen, delivered after launch.
+    let { reopenCount } = app;
+    const reopenDeadline = Date.now() + 5000;
+    while (reopenCount !== 1 && Date.now() < reopenDeadline) {
+      // biome-ignore lint/performance/noAwaitInLoops: The reopen arrives asynchronously.
+      await delay(25);
+      ({ reopenCount } = await report(f.output, done));
+    }
+    assert.equal(reopenCount, 1);
+  } finally {
+    f.cancel.abort();
+    assert.equal(await done, 130);
+  }
+});
+
+test("the foreground opt-in skips reopening without activating the background-only fixture", {
+  skip: process.platform !== "darwin",
+  timeout: 60_000,
+}, async (t) => {
+  const f = await nativeFixture(t);
   const done = launchFauxApp(
     f.bundle,
     {
@@ -325,13 +391,21 @@ test("the foreground opt-in skips reopening without activating the background-on
     f.logsDirectory
   );
   try {
-    await report(f.output, done);
+    const app = await report(f.output, done);
     await delay(500);
     assert.equal((await report(f.output)).reopenCount, 0);
-    assert.equal(
-      (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim(),
-      before
-    );
+    // Ask whether the fixture is in front, not whether the front app changed: the owner may
+    // switch between their own apps meanwhile, which once failed this test.
+    const front = (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim();
+    const { stdout } = await exec("/usr/bin/lsappinfo", [
+      "info",
+      "-only",
+      "pid",
+      front,
+    ]);
+    const pid = frontPID.exec(stdout)?.groups?.pid;
+    assert.ok(pid, `lsappinfo named no front pid: ${stdout}`);
+    assert.notEqual(Number(pid), app.pid);
   } finally {
     f.cancel.abort();
     assert.equal(await done, 130);
@@ -372,7 +446,7 @@ test("open inherits the token privately and app exit ends the wait", {
 
 test("stopping the launcher stops only its new app, and token stays out of running argv", {
   skip: process.platform !== "darwin",
-  timeout: 40_000,
+  timeout: 60_000,
 }, async (t) => {
   const f = await fixture(t, true);
   const done = launchFauxApp(f.bundle, f.env, f.cancel.signal, f.logsDirectory);
@@ -465,7 +539,7 @@ test("cancellation during app startup still stops the launched app", {
 
 test("stopping one launcher leaves an existing instance of the same bundle running", {
   skip: process.platform !== "darwin",
-  timeout: 60_000,
+  timeout: 90_000,
 }, async (t) => {
   const f = await fixture(t, true);
   const other = new AbortController();
