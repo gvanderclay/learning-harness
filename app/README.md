@@ -37,8 +37,10 @@ in the printed `Faux app logs` directory under `.scratch/tmp/faux-app-logs-*`
 remain after exit for inspection.
 
 After a background launch, the launcher finds its new PID through the unique
-launch argument and sends that PID `kAEReopenApplication` using Foundation through
-`osascript` (JXA). The event requests no reply or user interaction and does not
+launch argument, waits (up to 15 seconds) until `NSRunningApplication` reports
+it finished launching, and sends that PID `kAEReopenApplication` using Foundation
+through `osascript` (JXA). A reopen sent while the app was still launching was
+lost when another instance of the same bundle launched at the same time. The event requests no reply or user interaction and does not
 permit switching the active application. On macOS 27.0.1, `open -g` launched a
 windowless process when restoration was ignored; adding SwiftUI's
 `.defaultLaunchBehavior(.presented)` did not resolve it. Reopen created the main
