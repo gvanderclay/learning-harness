@@ -39,6 +39,7 @@ struct SessionReadingView: View {
           }
           .id(card.id)
           .disabled(!model.canAnswer)
+          .quietArrival()
         }
       }
       .frame(maxWidth: 980, alignment: .leading)

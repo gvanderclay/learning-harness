@@ -59,9 +59,16 @@ struct ReadingFieldKeyTests {
     let closedLeading = Double(firstPixel) * width / Double(closed.pixelsWide)
     card.reveal()
     try await settle()
-    let (_, revealed) = try capture()
-    let label = try #require(revealed.first { $0.topCandidates(1).first?.string == "Check" })
-    let openLeading = label.boundingBox.minX * width
+    // The revealed question arrives with a short fade and rise (`Motion`): read the first frame
+    // in which its label is legible.
+    var label: VNRecognizedTextObservation?
+    let deadline = ContinuousClock.now + .seconds(2)
+    while label == nil, ContinuousClock.now < deadline {
+      label = try capture().1.first { $0.topCandidates(1).first?.string == "Check" }
+      if label == nil { try await settle() }
+    }
+    let revealedLabel = try #require(label)
+    let openLeading = revealedLabel.boundingBox.minX * width
     #expect(abs(closedLeading - openLeading) < 2,
             "leading edge moved from \(closedLeading) to \(openLeading) pt")
   }

@@ -25,7 +25,7 @@ public struct QuestionCardView: View {
       // Upstream keeps the reading-thinking field mounted above the check, collapsed or open.
       VStack(alignment: .leading, spacing: 16) {
         readingThinking
-        if card.needsReveal { checkInvitation } else { question }
+        if card.needsReveal { checkInvitation } else { question.quietArrival() }
       }
     } else {
       question

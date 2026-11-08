@@ -84,6 +84,7 @@ public struct SessionView: View {
         Label(error, systemImage: "exclamationmark.triangle")
           .foregroundStyle(.red)
           .textSelection(.enabled)
+          .quietArrival()
       }
       if model.hasPendingCommand {
         Button(model.pendingConfirmedMissing ? "Retry the same command" : "Check saved command") {
@@ -104,7 +105,10 @@ public struct SessionView: View {
           .disabled(!model.canContinue)
       }
       if let status = Self.status(model, connectingShown: connectingShown) {
+        // One view per status, so a new status ("Writing a question…") arrives quietly.
         Text(status).foregroundStyle(.secondary)
+          .id(status)
+          .quietArrival()
       }
       // Like upstream's dock, a pending question is the only input: the message field
       // returns after an authoritative answer or skip. Status, errors and recovery stay.
@@ -128,6 +132,7 @@ public struct SessionView: View {
             .help("Send message (Return). Shift-Return inserts a new line.")
             .disabled(!canSendMessage)
         }
+        .quietArrival()
       }
     }
   }

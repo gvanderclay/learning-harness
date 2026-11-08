@@ -85,8 +85,9 @@ purple and sage palettes. Completed exchanges have an approved exception below.
 - System colours only, following the system appearance, apart from the code
   surface and rules.
 - One 980 pt column for history, the open question and the composer.
-- Flat lesson prose: no shadows or fades. Completed exchanges may use the
-  explicit grouping/boundary exception below.
+- Flat lesson prose: no shadows or overflow fades. Completed exchanges may use
+  the explicit grouping/boundary exception below.
+- Quiet arrival motion only, and none under Reduce Motion (see Motion).
 - Native AppKit/SwiftUI controls, unrestyled.
 
 ## Completed-answer repair (2026-11-06)
@@ -205,6 +206,33 @@ Elsewhere, separation comes from spacing, the quiet label colour and the toolbar
 **The Flat Page Rule.** For ordinary lesson prose, add space or a quiet label
 before any border or fill. Completed exchanges use the approved grouping
 exception above; do not keep their ownership/result cues faint merely for flatness.
+
+## Motion
+
+Motion says only "this just arrived". It never decorates, bounces or
+choreographs, and it never moves what the reader is already reading. Added
+in the premium pass (decisions §14).
+
+- **Native parts** (`Motion.swift`, `.quietArrival()`): the open question,
+  the revealed check, a new composer status ("Writing a question…"), an error
+  and the returning message field fade in with a 4 pt rise on the system's
+  `.smooth` curve, 200 ms. The animation rides the insertion alone, so no
+  surrounding layout animates.
+- **Parts leave at once.** A removal transition would keep the leaving view in
+  the layout while it fades, so the column would shrink later than the scroll
+  follow policy expects (decisions §2). The answered question's review fading
+  in on the page covers its departure.
+- **Lesson page:** a section appended to a page already showing this
+  conversation (a new reply, your message, an answer review) fades in over
+  200 ms with a decelerating curve. Opacity only: no height, layout or
+  transform, because the follow policy measures section and anchor geometry.
+  Saved history, a reopened session and a section that replaces removed
+  content (a streamed reply saved under a new identity) appear without
+  motion. Streaming growth inside a section never animates.
+- **Reduce Motion** turns all of it off: native transitions become identity
+  under `accessibilityReduceMotion`; in the page, the only animation rule sits
+  inside `@media (prefers-reduced-motion: no-preference)`.
+- No scroll animation: follow corrections stay immediate and unanimated.
 
 ## Shapes
 

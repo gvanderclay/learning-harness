@@ -753,9 +753,30 @@ const renderBlocks = (host, after, blocks, context) => {
   place(host, after, nodes);
 };
 
+// Opacity only: a transform would shift the anchor tops measureConversation reports
+// while the follow policy reads them. The class goes once the fade ends, so a later
+// move of the node cannot replay it; under Reduce Motion lesson.css never animates.
+const enter = (node) => {
+  node.classList.add("entering");
+  const done = () => node.classList.remove("entering");
+  node.addEventListener("animationend", done, { once: true });
+  node.addEventListener("animationcancel", done, { once: true });
+};
 // Section IDs are data, never interpolated into HTML or selector strings.
 const sectionNodes = new Map();
 const sectionSources = new WeakMap();
+const sectionNode = (id, appending) => {
+  let node = sectionNodes.get(id);
+  if (!node) {
+    node = document.createElement("section");
+    node.dataset.sectionId = id;
+    sectionNodes.set(id, node);
+    if (appending) {
+      enter(node);
+    }
+  }
+  return node;
+};
 window.renderConversation = (sections, generation, revision) => {
   if (
     conversation?.generation === generation &&
@@ -769,16 +790,18 @@ window.renderConversation = (sections, generation, revision) => {
   }
   conversation = { generation, revision };
   content.classList.add("conversation");
+  // Only a section appended to a page already showing this conversation fades in
+  // (DESIGN.md "Motion"): saved history arriving at once, a reopened session (a new
+  // generation) and content that replaces a removed section appear without motion.
+  const ids = new Set(sections.map((section) => section.id));
+  const appending =
+    sectionNodes.size > 0 &&
+    [...sectionNodes.keys()].every((id) => ids.has(id));
   const keep = new Set();
   let position = content.firstElementChild;
   for (const section of sections) {
     keep.add(section.id);
-    let node = sectionNodes.get(section.id);
-    if (!node) {
-      node = document.createElement("section");
-      node.dataset.sectionId = section.id;
-      sectionNodes.set(section.id, node);
-    }
+    const node = sectionNode(section.id, appending);
     // An unclosed diagram fence is still being written only while streaming.
     // Native marks the in-flight reply (saved:<message>) with streaming: true;
     // finalizing changes only that flag, so completed nodes are reused. The
