@@ -7,6 +7,9 @@ public struct SessionView: View {
   @State private var actionTask: Task<Void, Never>?
   @State private var showingLabs = false
   @State private var composerSelection: TextSelection?
+  /// Set once an open has taken longer than `connectingDelay`, so a quick open shows no flash.
+  @State private var connectingShown = false
+  private static let connectingDelay = Duration.milliseconds(500)
   private let labs: [LabCatalog.Lab]
 
   /// `labs` are the course catalog entries the learner may explicitly choose from.
@@ -61,6 +64,12 @@ public struct SessionView: View {
           .help("Stop the current tutor turn")
       }
     }
+    .task(id: model.isConnecting) {
+      connectingShown = false
+      guard model.isConnecting else { return }
+      try? await Task.sleep(for: Self.connectingDelay)
+      if !Task.isCancelled { connectingShown = true }
+    }
     .onDisappear {
       actionTask?.cancel()
       model.close()
@@ -92,12 +101,8 @@ public struct SessionView: View {
         Button(continueTitle) { run { try await model.continueInterrupted() } }
           .disabled(!model.canContinue)
       }
-      if model.writingQuestion {
-        Text("Writing a question…").foregroundStyle(.secondary)
-      } else if model.isRunning {
-        Text("Tutor is working…").foregroundStyle(.secondary)
-      } else if model.sessionID != nil && !model.isConnected {
-        Text("Disconnected — reconnect to continue.").foregroundStyle(.secondary)
+      if let status = Self.status(model, connectingShown: connectingShown) {
+        Text(status).foregroundStyle(.secondary)
       }
       // Like upstream's dock, a pending question is the only input: the message field
       // returns after an authoritative answer or skip. Status, errors and recovery stay.
@@ -151,9 +156,28 @@ public struct SessionView: View {
     return model.replyAborted ? "Continue stopped reply" : "Continue interrupted turn"
   }
 
-  private var composerPrompt: String {
+  private var composerPrompt: String { Self.prompt(model, connectingShown: connectingShown) }
+
+  /// The one quiet status line above the field. A normal open reads as connecting, and only
+  /// after `connectingDelay`; a dropped connection or a failed open reads as disconnected.
+  static func status(_ model: SessionModel, connectingShown: Bool) -> String? {
+    if model.writingQuestion { return "Writing a question…" }
+    if model.isRunning { return "Tutor is working…" }
+    if model.isConnecting { return connectingShown ? "Connecting…" : nil }
+    if model.sessionID != nil && !model.isConnected {
+      return "Disconnected — reconnect to continue."
+    }
+    return nil
+  }
+
+  /// Says why the disabled field cannot send, or invites a message.
+  static func prompt(_ model: SessionModel, connectingShown: Bool) -> String {
     if model.assessmentOnly { return "Probe complete — your starting point is saved." }
-    if !model.isConnected { return "Reconnect to continue" }
+    if model.isConnecting {
+      if connectingShown { return "Connecting…" }
+    } else if !model.isConnected {
+      return "Reconnect to continue"
+    }
     if model.replyAborted { return "Continue the stopped reply first" }
     if model.phase == .plan && model.mode == .teacher && model.hasMap {
       return "Approve the route or ask for changes"

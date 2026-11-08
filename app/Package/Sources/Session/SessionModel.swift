@@ -70,7 +70,9 @@ public final class SessionModel {
   public var labChoiceBlock: String? {
     if state.mode != .teacher { return "Only goal-first learning can use a lab." }
     if associatedLab != nil { return "This session already uses a lab." }
-    if !isConnected { return "Reconnect to continue." }
+    if !isConnected {
+      return isConnecting ? "Wait for the session to connect." : "Reconnect to continue."
+    }
     if hasPendingCommand || isSubmitting { return "Check your saved command first." }
     if isRunning { return "Wait for the tutor to finish." }
     if hasOpenQuestion { return "Answer or skip the open question first." }
@@ -94,6 +96,9 @@ public final class SessionModel {
   var progressMessage: String? { state.progressMessage }
   public var writingQuestion: Bool { state.writingQuestion }
   public var isConnected: Bool { connected && state.initialized }
+  /// An open (first, Reconnect, or the reopen after a command) is still in flight. Only a
+  /// dropped connection or a failed open reads as disconnected. Gates still use `isConnected`.
+  public var isConnecting: Bool { !isConnected && opening != nil }
   public var hasPendingCommand: Bool { sessionID.map { pending[$0] != nil } ?? false }
   public var isSubmitting: Bool { sessionID.map { sending.contains($0) } ?? false }
   /// Learning sessions keep the composer after the probe (planning and teaching); legacy

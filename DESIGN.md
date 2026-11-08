@@ -291,9 +291,13 @@ tables use 1 pt rules. No shadows or full-window tint.
   icon-only Send. Return sends; Shift-Return inserts a newline.
 - While any question is unresolved, the field and Send are hidden: the open
   question is the only input. They return after an authoritative answer or skip.
-- Status ("Writing a question…", "Tutor is working…", "Disconnected —
-  reconnect to continue.") appears once, in the quiet colour, above the
-  field. The placeholder says why sending is unavailable.
+- Status ("Writing a question…", "Tutor is working…", "Connecting…",
+  "Disconnected — reconnect to continue.") appears once, in the quiet colour,
+  above the field. The placeholder says why sending is unavailable.
+- While a session opens (first open, Reconnect, or the reopen after a
+  command), the status and placeholder say “Connecting…”, but only after
+  half a second, so a quick open shows nothing. “Disconnected” is only for a
+  connection that dropped or an open that failed.
 - After Abort, the disabled field says “Continue the stopped reply first”.
   While disconnected, “Reconnect to continue” takes precedence.
 
