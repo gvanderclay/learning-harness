@@ -8,6 +8,7 @@ import Observation
 public final class AllowedFoldersModel {
   public private(set) var folders: AllowedFolders?
   public private(set) var busy = false
+  private(set) var loadingMessage = "Loading folders…"
   public private(set) var error: String?
   private let transport: AllowedFoldersTransport
 
@@ -20,7 +21,7 @@ public final class AllowedFoldersModel {
   }
 
   public func load() async {
-    await run { try await self.transport.load() }
+    await run("Loading folders…") { try await self.transport.load() }
   }
 
   /// Adds folders the learner chose in the system folder picker; already-allowed ones are kept once.
@@ -29,21 +30,23 @@ public final class AllowedFoldersModel {
     let added = urls.map { $0.standardizedFileURL.path(percentEncoded: false) }
       .filter { !current.contains(Self.trimmed($0)) }
     guard !added.isEmpty else { return }
-    await run { try await self.transport.save(current + added) }
+    await run("Updating folders…") { try await self.transport.save(current + added) }
   }
 
   public func remove(_ path: String) async {
     guard let current = folders?.folders.map(\.path), current.contains(path) else { return }
-    await run { try await self.transport.save(current.filter { $0 != path }) }
+    await run("Updating folders…") { try await self.transport.save(current.filter { $0 != path }) }
   }
 
   /// Replaces an unreadable saved list with an empty one, the only way to repair it here.
   public func reset() async {
-    await run { try await self.transport.save([]) }
+    await run("Updating folders…") { try await self.transport.save([]) }
   }
 
-  private func run(_ operation: @escaping @Sendable () async throws -> AllowedFolders) async {
+  private func run(_ message: String,
+                   _ operation: @escaping @Sendable () async throws -> AllowedFolders) async {
     guard !busy else { return }
+    loadingMessage = message
     busy = true
     error = nil
     defer { busy = false }

@@ -24,7 +24,7 @@ public struct AllowedFoldersView: View {
             VStack(alignment: .leading, spacing: 8) {
               Label("No folders allowed", systemImage: "folder")
               Text(
-                "The tutor has no access to your reference folders. Use Add Folder… to share one."
+                "The tutor can't read any of your files yet. Use Add Folder… to allow one."
               )
               .foregroundStyle(.secondary)
             }
@@ -39,7 +39,7 @@ public struct AllowedFoldersView: View {
         }
         HStack {
           if model.busy && loadingShown {
-            ProgressView(model.folders == nil ? "Loading folders…" : "Updating folders…")
+            ProgressView(model.loadingMessage)
               .controlSize(.small)
           }
           Spacer()

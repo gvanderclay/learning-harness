@@ -17,11 +17,6 @@ public struct LabEntryView: View {
             .textSelection(.enabled)
           Button("Retry", action: reload)
         }
-        if model.busy && loadingShown {
-          ProgressView(model.hasPendingStart ? "Restoring your start…" :
-            model.catalog == nil ? "Loading learning and labs…" : "Opening your session…")
-            .controlSize(.small)
-        }
         if let lab = model.selected {
           LabIntroductionView(model: model, lab: lab, start: start)
         } else if let catalog = model.catalog {
@@ -32,7 +27,7 @@ public struct LabEntryView: View {
             case .newGoal:
               LearningIntroductionView(model: model, send: start)
             case .savedLearning:
-              if catalog.learningSessions.isEmpty && catalog.unavailableLearningSessions == 0 {
+              if model.isFirstLearning {
                 VStack(alignment: .leading, spacing: 8) {
                   Text("Saved learning").fontWeight(.medium)
                   Text("Your conversations will be saved here. Start with a goal above.")
@@ -51,6 +46,17 @@ public struct LabEntryView: View {
       .padding(.vertical, 32)
       .frame(maxWidth: .infinity, alignment: .top)
       .disabled(model.busy)
+    }
+    .overlay(alignment: .top) {
+      if model.busy && loadingShown {
+        ProgressView(model.loadingMessage)
+          .controlSize(.small)
+          .frame(maxWidth: 980, alignment: .leading)
+          .padding(.horizontal, 28)
+          .padding(.top, 8)
+          .frame(maxWidth: .infinity)
+          .allowsHitTesting(false)
+      }
     }
     .task(id: model.busy) {
       loadingShown = false

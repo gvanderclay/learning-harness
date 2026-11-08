@@ -10,7 +10,8 @@ struct SessionReadingEmptyStateTests {
   func invitationWaitsForAnIdleEmptySessionAndNeverDuplicatesWorkOrRecovery() async throws {
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
-    #expect(SessionReadingView.emptySessionHint(fixture.model) != nil)
+    #expect(SessionReadingView.emptySessionHint(fixture.model) == nil,
+            "The development-only no-session path has no goal field to point to")
     let id = SessionID(String(repeating: "a", count: 32))
     fixture.sink.yield(.restored(.init(
       id: id, lab: nil, revision: 0, history: [], phase: .probe,

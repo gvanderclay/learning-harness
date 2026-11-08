@@ -11,6 +11,7 @@ public final class LabEntryModel {
   public private(set) var showingSession = false
   public private(set) var choosing = false
   public private(set) var busy = false
+  private(set) var loadingMessage = "Loading learning and labs…"
   public private(set) var error: String?
   public var openingWords = ""
   private var memory: LabEntryMemory?
@@ -20,13 +21,9 @@ public final class LabEntryModel {
   private let openSession: @MainActor (SessionID) async throws -> Void
 
   public var hasPendingStart: Bool { memory?.pending != nil }
-  /// A missing or unreadable record is not evidence of a first launch. Legacy probes
-  /// count as saved learning too; a recovered start keeps its existing instructions.
-  var isFirstLearning: Bool {
-    guard entryStateKnown, let catalog, !hasPendingStart else { return false }
-    return catalog.learningSessions.isEmpty && catalog.unavailableLearningSessions == 0 &&
-      catalog.labs.allSatisfy { $0.sessions.isEmpty && $0.unavailableSessions == 0 }
-  }
+  /// Set after loading the saved state, then held through Send and its retries so the
+  /// introduction does not reflow when a fresh start persists its intent.
+  private(set) var isFirstLearning = false
   public var canUseDevelopmentControls: Bool {
     entryStateKnown && memory != nil && !busy && !hasPendingStart
   }
@@ -55,6 +52,8 @@ public final class LabEntryModel {
   /// Browsing is read-only. Only an already-persisted Start intent may send on launch.
   public func load(automaticallyRecoverStart: Bool = true) async {
     guard !busy else { return }
+    loadingMessage = "Loading learning and labs…"
+    isFirstLearning = false
     busy = true
     error = nil
     catalog = nil
@@ -71,7 +70,11 @@ public final class LabEntryModel {
       memory = try persistence.read(loaded.storeID)
       entryStateKnown = true
       restoreCurrent()
+      isFirstLearning = current == nil && !hasPendingStart &&
+        loaded.learningSessions.isEmpty && loaded.unavailableLearningSessions == 0 &&
+        loaded.labs.allSatisfy { $0.sessions.isEmpty && $0.unavailableSessions == 0 }
       if let pending = memory?.pending {
+        loadingMessage = "Restoring your start…"
         selected = loaded.labs.first { $0.id == pending.lab }
         openingWords = pending.text
         if automaticallyRecoverStart {
@@ -128,6 +131,7 @@ public final class LabEntryModel {
           (catalog.learningSessions.contains(where: { $0.id == saved.id }) ||
             catalog.labs.contains(where: { $0.sessions.contains(where: { $0.id == saved.id }) }))
     else { return }
+    loadingMessage = "Opening your session…"
     busy = true
     error = nil
     defer { busy = false }
@@ -146,6 +150,7 @@ public final class LabEntryModel {
 
   public func start() async {
     guard canStart, let catalog, var memory else { return }
+    loadingMessage = hasPendingStart ? "Restoring your start…" : "Starting your session…"
     busy = true
     error = nil
     defer { busy = false }

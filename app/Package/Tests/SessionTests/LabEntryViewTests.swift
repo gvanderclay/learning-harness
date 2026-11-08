@@ -46,6 +46,7 @@ struct LabEntryViewTests {
     let model = await loaded(saved: [try saved()], memory: .init(pending: pending))
     #expect(model.hasPendingStart)
     #expect(model.isFirstLearning == false)
+    #expect(model.loadingMessage == "Restoring your start…")
     #expect(LabEntryView.sections(for: model) == [.newGoal])
   }
 

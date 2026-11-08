@@ -313,13 +313,16 @@ tables use 1 pt rules. No shadows or full-window tint.
   access is granted, and points to the existing Add Folder… action. Keep the
   compact native form and the explanation of read-only access and provider sharing.
 - Loading waits half a second before showing native progress; a quick load
-  shows no indicator.
+  shows no indicator. Initial loads and reloads say “Loading folders…”;
+  changes to the saved list say “Updating folders…”.
 
 ### Entry
 - When there is no saved learning or legacy probe, introduce the goal → questions
   → approved plan → teaching path in two calm lines beside the goal field. Ask
-  the learner to type a goal; no carousel, modal or onboarding flag. Unavailable
-  records and unfinished starts do not count as first use.
+  the learner to type a goal; no carousel, modal or persisted onboarding flag.
+  Unavailable records and previously unfinished starts do not count as first
+  use. Latch the introduction after loading so Send and its retries keep the
+  same copy while the fresh start is in progress.
 - With saved learning, **Resume learning** comes first: headline, the
   session title in medium weight, a quiet one-line note and a prominent
   Resume. "What do you want to learn?" follows, then Saved learning and the
@@ -330,11 +333,16 @@ tables use 1 pt rules. No shadows or full-window tint.
 - Under the field, one quiet 14 pt line says what the tutor can read (text
   files in folders allowed in Settings, no execution or research tools); the
   full account sits in a closed "How the tutor works" disclosure.
-- If the saved-learning list is empty, say that conversations will be saved here
-  and point to the goal field. Keep unavailable-record warnings distinct.
+- Only when there is no saved learning, legacy probe or current session, say
+  that conversations will be saved here and point to the goal field. Use the
+  same loaded-state test as the first-use introduction; keep unavailable-record
+  warnings distinct.
 - Loading learning and labs, opening a saved session, and restoring a start use
   a small native progress indicator only after half a second; completion or
-  leaving the state cancels it. The existing session “Connecting…” delay stays
+  leaving the state cancels it. Entry progress overlays the top reading inset,
+  so its appearance never pushes the page down. A fresh Send says “Starting
+  your session…”; an existing unfinished start says “Restoring your start…”.
+  The existing session “Connecting…” delay stays
   unchanged. “Tutor is working…” and “Writing a question…” remain immediate
   feedback after Send or Answer (coordinator clarification, premium pass).
 - An idle session with no messages invites the learner to send the first

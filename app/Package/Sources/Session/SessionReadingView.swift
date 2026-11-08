@@ -89,7 +89,7 @@ struct SessionReadingView: View {
     .overlay {
       if let hint = Self.emptySessionHint(model) {
         ContentUnavailableView(
-          model.sessionID == nil ? "Start learning" : "Start the conversation",
+          "Start the conversation",
           systemImage: "text.book.closed", description: Text(hint)
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -101,8 +101,7 @@ struct SessionReadingView: View {
   /// Empty idle sessions need an invitation; connection, tutor work and recovery
   /// already explain themselves in the composer and must not get a second status.
   static func emptySessionHint(_ model: SessionModel) -> String? {
-    if model.sessionID == nil { return "Start with a goal, or resume saved learning." }
-    guard model.isConnected, model.entries.isEmpty, model.progress.isEmpty,
+    guard model.sessionID != nil, model.isConnected, model.entries.isEmpty, model.progress.isEmpty,
           !model.isRunning, !model.hasPendingCommand, model.error == nil,
           model.recovery == .none else { return nil }
     return "Send a message to begin. The tutor will ask one question at a time."

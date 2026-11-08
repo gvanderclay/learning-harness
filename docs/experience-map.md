@@ -60,8 +60,10 @@ Make saved learning easy to resume. A new session starts from the learner's goal
 Premium pass: with no saved learning at all, the entry itself briefly introduces
 goal → questions → a plan the learner approves → teaching, then points to typing
 a goal. The capability line and closed “How the tutor works” disclosure remain.
-An empty saved-learning area explains that conversations will appear there;
-unavailable records retain their warning instead of being treated as first use.
+The introduction stays the same after Send while a fresh start is in progress.
+Only when there is no saved learning, legacy probe or current session does the
+saved-learning area explain that conversations will appear there; unavailable
+records retain their warning instead of being treated as first use.
 An empty lab chooser explains that learning can continue without a lab and how
 to make a lab available. Settings with no allowed folders points to Add Folder…
 and makes clear that no learner-file access has been granted.
@@ -96,7 +98,9 @@ Normal return, interrupted replies, uncertain submissions and provider failures 
 
 Passive entry/catalog and Settings loads show native progress only after half a
 second, with no indicator for quick waits. Opening a saved session and restoring
-a start use the same delay; the existing session “Connecting…” behavior remains.
+a start use the same delay; entry progress overlays the reading inset so the
+page stays still. Fresh starts and recovery use different wording, as do Settings
+loads and updates. The existing session “Connecting…” behavior remains.
 Tutor work and question preparation remain immediate action feedback after Send
 or Answer. An idle empty conversation invites a first message; loading, tutor
 work and recovery use their existing feedback without another reading-area status.
