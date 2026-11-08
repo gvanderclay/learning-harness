@@ -16,7 +16,7 @@ import { Sessions } from "@learning-harness/session";
 
 import { fauxLaunchMode, prepareQuestionPreview } from "./faux-preview.ts";
 import { prepareScrollPreview, scrollResponse } from "./faux-scroll.ts";
-import { teachingResponse } from "./faux-teaching.ts";
+import { measuredLabSpec, teachingResponse } from "./faux-teaching.ts";
 import { previewControlPath, writePreviewControl } from "./preview-append.ts";
 
 const execute = promisify(execFile);
@@ -455,10 +455,7 @@ async function runFauxCommand(): Promise<void> {
     );
   }
   await mkdir(join(labs, "cache-stampede"), { recursive: true });
-  await writeFile(
-    join(labs, "cache-stampede/spec.md"),
-    "# Cache stampede\n\n## Goal\nExplain concurrent cache misses.\n"
-  );
+  await writeFile(join(labs, "cache-stampede/spec.md"), measuredLabSpec);
 
   const testing = mode === "test";
   const recoveryFailures = new Set<string>();
