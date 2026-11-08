@@ -33,6 +33,24 @@ body {
 :where(.option-content) > * + * {
   margin-top: 4px;
 }
+/* Markdown shares the reading scale and block rhythm (DESIGN.md).
+   Key idea callouts retain their separately approved spacing. */
+.lesson-markdown > :not(.lesson-callout) {
+  margin: 0;
+}
+.lesson-markdown > * + :not(.lesson-callout) {
+  margin-top: 12px;
+}
+.lesson-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.lesson-markdown h1 {
+  font-size: 1.375rem;
+}
+.lesson-markdown .lesson-callout :is(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+}
 p:first-child {
   margin-top: 0;
 }
@@ -87,6 +105,10 @@ blockquote {
 .diagram {
   margin: 0;
   overflow-x: auto;
+}
+/* Neo sequence actors also carry SVG shadow filters outside themeVariables. */
+.diagram svg [filter] {
+  filter: none;
 }
 .diagram:not([hidden])[aria-busy="true"] {
   min-height: 48px;

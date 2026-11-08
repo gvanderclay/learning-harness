@@ -43,6 +43,194 @@ private final class TestPage: NSObject, WKNavigationDelegate {
 
 @MainActor
 struct LessonContentTests {
+  @Test(.timeLimit(.minutes(1)))
+  func questionFragmentsUseTheReadingScaleAndBlockSpacing() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      window.renderLesson('# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n\n' +
+        'Paragraph.\n\n- Item\n\n| Key | Value |\n| --- | --- |\n| a | b |\n\n' +
+        '```text\nCode\n```\n\n> Quote');
+      const content = document.querySelector('#content');
+      const headings = [...content.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(heading => {
+        const style = getComputedStyle(heading);
+        return [style.fontSize, style.fontWeight];
+      });
+      const blocks = [...(content.querySelector('.lesson-markdown') ?? content).children];
+      const gaps = blocks.slice(1).map((block, index) =>
+        block.getBoundingClientRect().top - blocks[index].getBoundingClientRect().bottom);
+      window.renderLesson('> [!IMPORTANT]\n> ### Key heading');
+      const calloutHeading = getComputedStyle(content.querySelector('.lesson-callout h3'));
+      return {headings, gaps, calloutSize: calloutHeading.fontSize};
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["headings"] as? [[String]] == [
+      ["22px", "500"], ["16px", "500"], ["16px", "500"],
+      ["16px", "500"], ["16px", "500"], ["16px", "500"]
+    ])
+    let gaps = try #require(values["gaps"] as? [Double])
+    #expect(gaps.count == 10)
+    for gap in gaps { #expect(abs(gap - 12) < 0.5) }
+    #expect(values["calloutSize"] as? String == "18px")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func markdownHeadingsUseTheReadingTypeScale() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const text = '# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six';
+      window.renderConversation([{id: 'headings', expanded: false, blocks: [
+        {kind: 'markdown', text, children: []},
+        {kind: 'disclosure', text: 'Read spec', children: [
+          {kind: 'markdown', text, children: []}
+        ]}
+      ]}], 'headings', 1);
+      return [...document.querySelectorAll('.lesson-markdown')].map(markdown =>
+        [...markdown.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(heading => {
+          const style = getComputedStyle(heading);
+          return [style.fontSize, style.fontWeight];
+        })
+      );
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let groups = try #require(result as? [[[String]]])
+    #expect(groups.count == 2)
+    for headings in groups {
+      #expect(headings == [
+        ["22px", "500"], ["16px", "500"], ["16px", "500"],
+        ["16px", "500"], ["16px", "500"], ["16px", "500"]
+      ])
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func calloutHeadingsKeepTheKeyIdeaSize() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const text = '> [!IMPORTANT]\n> # One\n>\n> ## Two\n>\n> ### Three\n>\n> #### Four\n>\n> ##### Five\n>\n> ###### Six';
+      window.renderConversation([{id: 'callout-headings', expanded: false, blocks: [
+        {kind: 'markdown', text, children: []}
+      ]}], 'callout-headings', 1);
+      return [...document.querySelectorAll('.lesson-callout h1,.lesson-callout h2,' +
+        '.lesson-callout h3,.lesson-callout h4,.lesson-callout h5,.lesson-callout h6')].map(node => {
+          const style = getComputedStyle(node);
+          return [style.fontSize, style.fontWeight];
+        });
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    #expect(result as? [[String]] == Array(repeating: ["18px", "500"], count: 6))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func nestedCodeKeepsItsOwnMarginsInAList() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      window.renderConversation([{id: 'list-code', expanded: false, blocks: [
+        {kind: 'markdown', text: '- Before\n  ```text\n  Code\n  ```\n- After', children: []}
+      ]}], 'list-code', 1);
+      const code = document.querySelector('li pre');
+      const style = getComputedStyle(code);
+      const text = document.createRange();
+      text.selectNode(code.parentElement.firstChild);
+      return {
+        margins: [style.marginTop, style.marginBottom],
+        gap: code.getBoundingClientRect().top - text.getBoundingClientRect().bottom
+      };
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["margins"] as? [String] == ["16px", "16px"])
+    #expect((values["gap"] as? Double ?? 0) >= 16)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func toolOutputKeepsItsOriginalDisclosureLabelAndToggleGaps() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let long = String(repeating: "Output line\n", count: 100)
+    let sections = [LessonSection(id: "output-spacing", blocks: [
+      .init(.disclosure, "Single read", children: [.init(.output, long)]),
+      .init(.disclosure, "Multiple reads", children: [
+        .init(.output, long, children: [.init(.label, "Read README.md")])
+      ])
+    ], expanded: true)]
+    let payload = String(decoding: try JSONEncoder().encode(sections), as: UTF8.self)
+    let result = try await page.view.callAsyncJavaScript(
+      """
+      window.renderConversation(JSON.parse(payload), 'output-spacing', 1);
+      const [single, labelled] = document.querySelectorAll('.lesson-output-step');
+      const toggles = [single, labelled].map(node => node.querySelector('.output-toggle'));
+      const deadline = performance.now() + 8000;
+      while (toggles.some(toggle => toggle.hidden)) {
+        if (performance.now() >= deadline) { throw new Error('Timed out waiting for Show all'); }
+        await new Promise(r => setTimeout(r, 20));
+      }
+      const output = node => node.querySelector('pre');
+      const gap = (before, after) =>
+        after.getBoundingClientRect().top - before.getBoundingClientRect().bottom;
+      return {
+        summaryToOutput: gap(single.parentElement.querySelector('summary'), output(single)),
+        labelToOutput: gap(labelled.querySelector('.lesson-output-head'), output(labelled)),
+        outputToToggle: gap(output(single), single.querySelector('.output-toggle'))
+      };
+      """, arguments: ["payload": payload], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Double])
+    for (name, expected) in [
+      "summaryToOutput": 12.0,
+      "labelToOutput": 12.0,
+      "outputToToggle": 16.0
+    ] {
+      let actual = try #require(values[name])
+      #expect(abs(actual - expected) < 0.5, "\(name)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func markdownBlocksHaveEvenSpacingAroundWideContent() async throws {
+    let page = TestPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      const text = 'Paragraph.\n\n# Heading\n\n- First\n- Second\n\n' +
+        '| Key | Value |\n| --- | --- |\n| a | b |\n\n' +
+        '```mermaid\nflowchart LR\n A --> B\n```\n\n' +
+        '```text\nCode\n```\n\n> Quote\n\nLast paragraph.';
+      window.renderConversation([{id: 'spacing', expanded: false, blocks: [
+        {kind: 'markdown', text, children: []}
+      ]}], 'spacing', 1);
+      await window.renderConversationDiagrams();
+      const markdown = document.querySelector('.lesson-markdown');
+      const blocks = [...markdown.children];
+      return {
+        count: blocks.length,
+        gaps: blocks.slice(1).map((block, index) =>
+          block.getBoundingClientRect().top - blocks[index].getBoundingClientRect().bottom),
+        wideMargins: [...markdown.querySelectorAll('table,figure,pre')].map(block =>
+          getComputedStyle(block).marginBottom),
+        firstMargin: getComputedStyle(blocks[0]).marginTop,
+        lastMargin: getComputedStyle(blocks.at(-1)).marginBottom
+      };
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["count"] as? Int == 8)
+    let gaps = try #require(values["gaps"] as? [Double])
+    #expect(gaps.count == 7)
+    for gap in gaps { #expect(abs(gap - 12) < 0.5) }
+    #expect(values["wideMargins"] as? [String] == ["0px", "0px", "0px"])
+    #expect(values["firstMargin"] as? String == "0px")
+    #expect(values["lastMargin"] as? String == "0px")
+  }
+
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func conversationDiagramsRenderLocallyWithReadableFailure(dark: Bool) async throws {
     let page = TestPage()
@@ -57,7 +245,7 @@ struct LessonContentTests {
       window.renderLesson('```mermaid\nflowchart LR\n A --> B\n```');
       const fragmentDidNotLoad = !window.mermaid;
       window.renderConversation([
-        section('good', '```mermaid\nsequenceDiagram\n Client->>Cache: Read\n```'),
+        section('good', '```mermaid\nsequenceDiagram\n rect rgb(128,128,128)\n Client->>Cache: Read\n end\n Note over Cache: Stored\n```'),
         section('bad', '```mermaid\nnot a diagram\n```'),
         section('links', '```mermaid\nflowchart LR\n A --> B\n click A "https://example.invalid"\n```')
       ], 'g', 1);
@@ -65,7 +253,21 @@ struct LessonContentTests {
       const originalBadSource = 'not a diagram';
       await window.renderConversationDiagrams();
       const nodes = document.querySelectorAll('.diagram');
+      const config = window.mermaid.mermaidAPI.getConfig();
       return {
+        systemFont: config.fontFamily === 'system-ui, sans-serif' &&
+          config.themeVariables.fontFamily === 'system-ui, sans-serif',
+        flatTheme: config.themeVariables.dropShadow === 'none',
+        shadows: [...document.querySelectorAll('.diagram svg,.diagram svg *')].flatMap(node => {
+          const style = getComputedStyle(node);
+          return style.filter === 'none' && style.boxShadow === 'none' ? [] :
+            [`${node.tagName}.${node.getAttribute('class')}: ${style.filter}; ${style.boxShadow}`];
+        }),
+        systemLabels: [...nodes[0].querySelectorAll('text')].every(node =>
+          getComputedStyle(node).fontFamily === 'system-ui, sans-serif'),
+        systemFlowchartLabels: [...nodes[2].querySelectorAll('foreignObject .nodeLabel')].length === 2 &&
+          [...nodes[2].querySelectorAll('foreignObject .nodeLabel, foreignObject .nodeLabel *')].every(node =>
+            getComputedStyle(node).fontFamily === 'system-ui, sans-serif'),
         fragmentDidNotLoad,
         good: nodes[0].dataset.diagramState === 'rendered' && !!nodes[0].querySelector('svg'),
         fallback: nodes[1].dataset.diagramState === 'fallback' &&
@@ -78,50 +280,23 @@ struct LessonContentTests {
       };
       """#, arguments: [:], in: nil, contentWorld: .page)
     let values = try #require(result as? [String: Any])
-    for flag in ["fragmentDidNotLoad", "good", "fallback", "linksRendered", "inert", "local"] {
+    for flag in [
+      "systemFont",
+      "flatTheme",
+      "systemLabels",
+      "systemFlowchartLabels",
+      "fragmentDidNotLoad",
+      "good",
+      "fallback",
+      "linksRendered",
+      "inert",
+      "local"
+    ] {
       #expect(values[flag] as? Bool == true, "\(flag)")
     }
+    #expect(values["shadows"] as? [String] == [])
     #expect(values["dark"] as? Bool == dark)
     #expect((values["height"] as? Double ?? 0) > 0)
-  }
-
-  /// Mirrors the source the Session target generates for a learning map (a test in
-  /// SessionTests pins the same string), so a Mermaid change that rejects its class
-  /// definition or entity escapes fails here rather than only in the running app.
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
-  func learningMapSourceRendersWithCurrentNodeEmphasis(dark: Bool) async throws {
-    let page = TestPage()
-    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-    try await page.load()
-    defer { page.view.stopLoading() }
-    let result = try await page.view.callAsyncJavaScript(
-      #"""
-      const source = [
-        'graph TD',
-        '  n0["Load"]',
-        '  n1["Reserved #quot;word#quot; #lt;b#gt; C#35;"]',
-        '  n0 --> n1',
-        '  classDef current stroke-width:4px,font-weight:bold',
-        '  class n1 current'
-      ].join('\n');
-      window.renderConversation([{id: 'map', expanded: false, blocks: [
-        {kind: 'markdown', text: '```mermaid\n' + source + '\n```', children: []}
-      ]}], 'g', 1);
-      await window.renderConversationDiagrams();
-      const figure = document.querySelector('.diagram');
-      const current = figure.querySelectorAll('.current');
-      return {
-        rendered: figure.dataset.diagramState === 'rendered' && !!figure.querySelector('svg'),
-        emphasised: current.length === 1,
-        label: figure.textContent.includes('Reserved "word" <b> C#'),
-        nodes: figure.querySelectorAll('.node').length
-      };
-      """#, arguments: [:], in: nil, contentWorld: .page)
-    let values = try #require(result as? [String: Any])
-    for flag in ["rendered", "emphasised", "label"] {
-      #expect(values[flag] as? Bool == true, "\(flag)")
-    }
-    #expect(values["nodes"] as? Int == 2)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -291,6 +466,8 @@ struct LessonContentTests {
       window.renderConversation([section('Before.\n\n> [!IMPORTANT]\n> Shared reads.', false)], 'stream', 3);
       const settled = content.querySelector('.lesson-callout');
       window.renderConversation([section('Before.\n\n> [!IMPORTANT]\n> Shared reads.\n\nAfter.', true)], 'stream', 4);
+      const calloutStyle = getComputedStyle(settled);
+      const calloutSpacing = [calloutStyle.marginTop, calloutStyle.marginBottom];
       const stream = {
         partialIsQuote: partial.includes('[!IMPOR'),
         callout: streamed?.textContent.trim() ?? '',
@@ -306,7 +483,7 @@ struct LessonContentTests {
         multi: render('> [!IMPORTANT]\n> First the truth.\n>\n> Then the payoff.'),
         plain: render('> Just an ordinary quote.'),
         inline: render('> [!IMPORTANT] not a marker line'),
-        look, label, secondaryColor, fragmentLink, conversationLink, stream
+        look, label, secondaryColor, fragmentLink, conversationLink, stream, calloutSpacing
       };
       """#, arguments: [:], in: nil, contentWorld: .page)
     let values = try #require(result as? [String: Any])
@@ -351,6 +528,7 @@ struct LessonContentTests {
     #expect(stream["partialIsQuote"] as? Bool == true, "an unfinished marker stays visible text")
     #expect(stream["callout"] as? String == "Key ideaShared reads.")
     #expect(stream["reused"] as? Bool == true, "settling and appending keep the callout node")
+    #expect(values["calloutSpacing"] as? [String] == ["20px", "20px"])
   }
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func toolOutputIsCappedWithAShowAllPerStepAndLabelsAreLegible(dark: Bool) async throws {
@@ -973,11 +1151,14 @@ struct LessonContentTests {
     while clock.now < deadline {
       text = try? await view.evaluateJavaScript(
         "document.getElementById('content')?.textContent.trim()") as? String
-      if text == "Production renderer", height > 40 { break }
+      if text == "Production renderer", height != 40 { break }
       try await Task.sleep(for: .milliseconds(20))
     }
     #expect(text == "Production renderer")
-    #expect(height > 40)
+    let measurement = try await view.evaluateJavaScript("window.measureLesson()")
+    let measuredHeight = try #require(measurement as? Double)
+    #expect(height > 0)
+    #expect(abs(height - measuredHeight) < 0.5)
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])

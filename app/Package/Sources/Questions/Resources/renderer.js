@@ -158,7 +158,10 @@ resizeObserver.observe(content);
 
 // Small, current-question fragments keep the existing renderer entry point.
 window.renderLesson = (text) => {
-  content.innerHTML = parser.parse(text, { async: false });
+  const markdown = document.createElement("div");
+  markdown.className = "lesson-markdown";
+  markdown.innerHTML = parser.parse(text, { async: false });
+  content.replaceChildren(markdown);
   return window.measureLesson();
 };
 

@@ -48,17 +48,6 @@ struct LearningPositionTests {
     #expect(source.contains("class n1 current"))
     #expect(!source.contains("class n0"))
     #expect(LearningMapDiagram.source(map1).contains("classDef") == false)
-    // Pinned: QuestionsTests renders this exact shape in the bundled Mermaid.
-    let pinned = LearningMap(
-      version: 1,
-      nodes: [.init(id: "load", title: "Load"),
-              .init(id: "end", title: "Reserved \"word\" <b> C#")],
-      edges: [.init(from: "load", to: "end")])
-    #expect(LearningMapDiagram.source(pinned, current: "end") == [
-      "graph TD", "  n0[\"Load\"]",
-      "  n1[\"Reserved #quot;word#quot; #lt;b#gt; C#35;\"]", "  n0 --> n1",
-      "  classDef current stroke-width:4px,font-weight:bold", "  class n1 current",
-    ].joined(separator: "\n"))
     #expect(LearningMapDiagram.label("C# `x`\nline") == "C#35; #96;x#96; line")
     #expect(LearningMapDiagram.label("  ") == "Untitled")
     let hostile = LearningMap(

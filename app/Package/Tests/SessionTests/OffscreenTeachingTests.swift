@@ -8,6 +8,48 @@ import WebKit
 @Suite(.serialized)
 @MainActor
 struct OffscreenTeachingTests {
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func learningMapSourceRendersWithCurrentNodeEmphasis(dark: Bool) async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    fixture.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    let map = LearningMap(
+      version: 1,
+      nodes: [.init(id: "load", title: "Load"),
+              .init(id: "end", title: "Reserved \"word\" <b> C#")],
+      edges: [.init(from: "load", to: "end")])
+    try await fixture.open(history: [
+      .text(
+        id: "map", author: .tutor,
+        text: LearningMapDiagram.fenced(map, current: "end"), failed: false)
+    ])
+    let web = try await webView(fixture)
+    try await poll("current map rendering", fixture) {
+      try await web.evaluateJavaScript(
+        "document.querySelector('.diagram')?.dataset.diagramState === 'rendered'") as? Bool == true
+    }
+    let result = try await web.callAsyncJavaScript(
+      """
+      const figure = document.querySelector('.diagram');
+      const current = figure.querySelectorAll('.current');
+      return {
+        emphasised: current.length === 1,
+        stroke: getComputedStyle(current[0].querySelector('rect')).strokeWidth,
+        weight: getComputedStyle(current[0].querySelector('.nodeLabel')).fontWeight,
+        label: figure.textContent.includes('Reserved "word" <b> C#'),
+        nodes: figure.querySelectorAll('.node').length,
+        dark: matchMedia('(prefers-color-scheme: dark)').matches
+      };
+      """, arguments: [:], in: nil, contentWorld: .page)
+    let values = try #require(result as? [String: Any])
+    #expect(values["emphasised"] as? Bool == true)
+    #expect(values["label"] as? Bool == true)
+    #expect(values["nodes"] as? Int == 2)
+    #expect(values["stroke"] as? String == "2px")
+    #expect(values["weight"] as? String == "500")
+    #expect(values["dark"] as? Bool == dark)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func mapRendersInTheReadingColumnAndPositionFollowsTaggedQuestions() async throws {
     let fixture = OffscreenReadingHost()

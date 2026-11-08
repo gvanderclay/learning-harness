@@ -239,9 +239,14 @@ const diagramWhitespace = /\s+/u;
         return;
       }
       mermaid.initialize({
+        fontFamily: "system-ui, sans-serif",
         securityLevel: "strict",
         startOnLoad: false,
         theme: themeName,
+        themeVariables: {
+          dropShadow: "none",
+          fontFamily: "system-ui, sans-serif",
+        },
       });
       const { svg } = await mermaid.render(id, source);
       remember(key, { id, svg });
