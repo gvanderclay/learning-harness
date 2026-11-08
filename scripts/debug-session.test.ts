@@ -118,7 +118,7 @@ test("timeline CLI merges a faux paused turn with request settings and notable r
     "sha256",
     "14",
     "probe",
-    "message count: 1",
+    "input items: 1",
     "This session has been paused.",
     "Brief summary",
     "cacheRead",
@@ -206,6 +206,10 @@ test("Responses timeline extracts exact developer prompt and additional tools", 
         role: "developer",
       },
       { content: "Explain caches", role: "user" },
+      { content: "Updated developer instruction", role: "developer" },
+      { content: "Another developer update", role: "developer" },
+      { summary: [], type: "reasoning" },
+      { reasoning: { effort: "medium" }, type: "configuration_update" },
     ],
     tools: [{ name: "read", type: "function" }],
   };
@@ -233,10 +237,11 @@ test("Responses timeline extracts exact developer prompt and additional tools", 
     assert.ok(full.includes(`\n\n\`\`\`\`\n${prompt}\n\`\`\`\``));
   });
   await t.test(
-    "top-level and additional tools, excluding pseudo-messages from count",
+    "top-level and additional tools, input-item count and later developer updates",
     () => {
       assert.ok(result.includes("Tools: read, probe, probe_done."));
-      assert.ok(result.includes("message count: 1."));
+      assert.ok(result.includes("input items: 3."));
+      assert.ok(result.includes("+2 later developer updates"));
     }
   );
 });

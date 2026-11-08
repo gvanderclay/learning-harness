@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -90,6 +90,19 @@ function responseStream(index: number): Response {
       output_index: 0,
       type: "response.output_item.added",
     },
+    ...Array.from({ length: 42 }, () => ({
+      delta: "Thinking ",
+      item_id: reasoning.id,
+      output_index: 0,
+      summary_index: 0,
+      type: "response.reasoning_summary_text.delta",
+    })),
+    ...Array.from({ length: 2 }, () => ({
+      delta: "More thinking ",
+      item_id: reasoning.id,
+      output_index: 0,
+      type: "response.reasoning_text.delta",
+    })),
     { item: reasoning, output_index: 0, type: "response.output_item.done" },
     {
       item: tool
@@ -98,6 +111,14 @@ function responseStream(index: number): Response {
       output_index: 1,
       type: "response.output_item.added",
     },
+    ...Array.from({ length: 2 }, () => ({
+      delta: tool ? " " : "Paused ",
+      item_id: item.id,
+      output_index: 1,
+      type: tool
+        ? "response.function_call_arguments.delta"
+        : "response.output_text.delta",
+    })),
     { item, output_index: 1, type: "response.output_item.done" },
     {
       response: {
@@ -265,6 +286,63 @@ test("real ChatGPT Responses adapter captures exact wire bodies across durable p
     labsDirectory: "unused",
     target: enabled.path,
   });
+  // Reduce each request to one delta of each type without changing its saved
+  // response or other events: timeline height must not scale with delta volume.
+  const seen = new Set<string>();
+  const fewerDeltas = events.filter((row) => {
+    if (!row.event?.type.endsWith(".delta")) {
+      return true;
+    }
+    const key = `${row.request}:${row.event.type}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+  await writeFile(
+    join(root, enabled.id, "events.jsonl"),
+    `${fewerDeltas.map((row) => JSON.stringify(row)).join("\n")}\n`
+  );
+  const smaller = await debugSession({
+    capturesDirectory: root,
+    fullSystem: true,
+    labsDirectory: "unused",
+    target: enabled.path,
+  });
+  assert.equal(
+    timeline.split("\n").length,
+    smaller.split("\n").length,
+    "timeline size must not grow per delta"
+  );
+  const deltaLines = timeline
+    .split("\n")
+    .filter((line) => line.startsWith("Deltas · request "));
+  assert.equal(
+    deltaLines.length,
+    requests.length,
+    "one delta summary per request"
+  );
+  for (const [index, request] of requests.entries()) {
+    const line = deltaLines.find((text) =>
+      text.includes(String(request.request))
+    );
+    assert.ok(line);
+    assert.ok(line.includes("42 response.reasoning_summary_text.delta"));
+    assert.ok(line.includes("2 response.reasoning_text.delta"));
+    assert.ok(
+      line.includes(
+        index === 0
+          ? "2 response.function_call_arguments.delta"
+          : "2 response.output_text.delta"
+      )
+    );
+  }
+  assert.equal(
+    timeline.match(/"type": "response.output_item.done"/gu)?.length,
+    3
+  );
+  assert.equal(timeline.match(/"type": "response.completed"/gu)?.length, 3);
   for (const prompt of enabled.prompts) {
     assert.ok(prompt.length > 0);
     assert.ok(
@@ -279,5 +357,5 @@ test("real ChatGPT Responses adapter captures exact wire bodies across durable p
   }
   assert.ok(timeline.includes(`Tools: ${PROBER_TOOLS.join(", ")}.`));
   assert.ok(timeline.includes(`Tools: ${TEACHER_TOOLS.join(", ")}.`));
-  assert.ok(timeline.includes("message count: 1."));
+  assert.ok(timeline.includes("input items: 1."));
 });

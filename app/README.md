@@ -627,7 +627,7 @@ just debug-session /path/to/session.json --full-system
 ```
 
 The Markdown is printed to stdout. Requests show role/phase, model, reasoning and
-include settings, system-prompt hash/length, tools and message count, followed by
+include settings, system-prompt hash/length, tools and input-item count, followed by
 saved responses, tool calls/results, reasoning summaries, usage and stop reasons,
 and notable raw events. `--full-system` prints system text; `--captures DIRECTORY`
 selects another capture root. The record still renders when captures are missing,
@@ -637,5 +637,8 @@ rendered timelines as private too.
 Pi's faux provider does not invoke either diagnostic hook. `just app --debug-capture`
 therefore writes run/request markers only; offline tests invoke simulated adapter
 callbacks at the options seam to verify capture wiring for the prober and teacher.
-They do not prove real-provider behavior. Live capture acceptance is a separate,
+The real Responses-adapter test in
+`packages/session/test/debug-capture-adapter.test.ts` also verifies exact wire
+payloads and raw-event capture using fake SSE; it does not prove server behaviour.
+Live capture acceptance is a separate,
 owner/coordinator-run check (`docs/decisions.md` §15).

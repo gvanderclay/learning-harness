@@ -144,18 +144,31 @@ function conversationCount(payload: Row): number {
       item.type !== "additional_tools"
   ).length;
 }
+function laterDeveloperUpdates(payload: Row): number {
+  const instructions = inputItems(payload).filter(
+    (item) =>
+      ["system", "developer"].includes(String(item.role)) &&
+      item.type !== "additional_tools"
+  );
+  const separatePrompt =
+    typeof payload.instructions === "string" ||
+    typeof payload.system === "string" ||
+    Array.isArray(payload.system);
+  return Math.max(0, instructions.length - (separatePrompt ? 0 : 1));
+}
 function requestSummary(row: Row, fullSystem: boolean): string {
   const payload = object(row.payload);
   const system = systemText(payload);
   const tools = toolNames(payload);
+  const updates = laterDeveloperUpdates(payload);
   const count = Array.isArray(payload.input ?? payload.messages)
     ? conversationCount(payload)
     : row.messageCount;
   return [
     `### Request ${String(row.request)} · ${String(row.ctx)} · ${String(row.t)}`,
-    `Model: ${String(row.provider)}/${String(payload.model ?? row.model)}; phase/role: ${String(row.ctx)}; message count: ${String(count)}.`,
+    `Model: ${String(row.provider)}/${String(payload.model ?? row.model)}; phase/role: ${String(row.ctx)}; input items: ${String(count)}.`,
     `Reasoning: ${json(payload.reasoning ?? payload.thinking ?? payload.reasoning_effort ?? row.reasoning)}; include: ${json(payload.include)}.`,
-    `System prompt: sha256 ${createHash("sha256").update(system).digest("hex")}; length: ${system.length} characters${system ? "." : " (absent or unrecognized provider shape)."}`,
+    `System prompt: sha256 ${createHash("sha256").update(system).digest("hex")}; length: ${system.length} characters${system ? "." : " (absent or unrecognized provider shape)."}${updates ? ` +${updates} later developer updates.` : ""}`,
     `Tools: ${tools.join(", ") || "none"}.`,
     ...(payload.captureError
       ? [`Payload unavailable: ${String(payload.captureError)}`]
@@ -308,8 +321,20 @@ function turnSection(
     });
   }
   items.push(...responseItems(turn, entries, turnRequests));
+  const deltas = new Map<string, { t: number; counts: Map<string, number> }>();
   for (const row of events.filter((event) => event.turn === turn)) {
     const raw = object(row.event);
+    const type = String(raw.type);
+    if (type.endsWith(".delta")) {
+      const request = String(row.request ?? "—");
+      let summary = deltas.get(request);
+      if (!summary) {
+        summary = { counts: new Map(), t: Number(row.t) };
+        deltas.set(request, summary);
+      }
+      summary.counts.set(type, (summary.counts.get(type) ?? 0) + 1);
+      continue;
+    }
     if (
       row.note ||
       NOTABLE.test(String(raw.type)) ||
@@ -321,6 +346,13 @@ function turnSection(
         text: `Raw event / marker · ${String(row.t)} · request ${String(row.request ?? "—")}:\n\n${eventBlock(row, fullSystem)}`,
       });
     }
+  }
+  for (const [request, summary] of deltas) {
+    items.push({
+      order: 1,
+      t: summary.t,
+      text: `Deltas · request ${request}: ${Array.from(summary.counts, ([type, count]) => `${count} ${type}`).join(", ")}.`,
+    });
   }
   items.sort((left, right) => left.t - right.t || left.order - right.order);
   output.push(...items.map((item) => item.text));
