@@ -1479,28 +1479,49 @@ struct LessonContentTests {
       view.navigationDelegate = nil
       configuration.userContentController.removeScriptMessageHandler(forName: "lessonHeight")
     }
-    view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
+    // The coordinator is the navigation delegate, so follow the load through `isLoading`, under
+    // the bound every page load has (`waitForWebKit`). Polling the page from before the load
+    // also ran each probe against a navigation in flight.
+    var loading: NSKeyValueObservation?
+    defer { loading?.invalidate() }
+    _ = try await waitForWebKit("Loading the bundled document") { wait in
+      loading = view.observe(\.isLoading) { view, _ in
+        MainActor.assumeIsolated {
+          if !view.isLoading { wait.settle(.success(WebKitValue(value: nil))) }
+        }
+      }
+      view.loadFileURL(
+        LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
+    }
     // The page's own height reports arrive before any render, so poll for the rendered state.
-    // The poll includes the page load: give it the same deadline as every bounded page load
-    // (`waitForWebKit`), which a load alone exceeded when the whole suite ran in parallel.
     let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(20))
+    let deadline = clock.now.advanced(by: .seconds(15))
     var rendererReady = false
     var text: String?
+    var polls = 0
+    var lastError: (any Error)?
     while clock.now < deadline {
+      polls += 1
       // A busy WebKit process may still be loading the deferred renderer script. Probe
       // without invoking it, and require readiness before measuring below.
-      let state = try? await view.boundedEvaluateJavaScript(
-        """
-        ({ ready: typeof window.measureLesson === 'function',
-           text: document.getElementById('content')?.textContent.trim() ?? '' })
-        """) as? [String: Any]
-      rendererReady = state?["ready"] as? Bool == true
-      text = state?["text"] as? String
+      do {
+        let state = try await view.boundedEvaluateJavaScript(
+          """
+          ({ ready: typeof window.measureLesson === 'function',
+             text: document.getElementById('content')?.textContent.trim() ?? '' })
+          """) as? [String: Any]
+        rendererReady = state?["ready"] as? Bool == true
+        text = state?["text"] as? String
+      } catch {
+        lastError = error
+      }
       if rendererReady, text == "Production renderer", height > 0 { break }
       try await Task.sleep(for: .milliseconds(20))
     }
-    try #require(rendererReady, "Bundled renderer script did not load before the deadline")
+    try #require(
+      rendererReady,
+      "Renderer not ready after \(polls) probes; last error \(String(describing: lastError))"
+    )
     try #require(text == "Production renderer", "Coordinator did not render the expected markdown")
     try #require(height > 0, "Coordinator did not report a positive rendered height")
     let measurement = try await view.boundedEvaluateJavaScript("window.measureLesson()")

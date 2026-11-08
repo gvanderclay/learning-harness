@@ -71,13 +71,14 @@ struct ReadingFieldKeyTests {
     // The revealed question arrives with a short fade and rise (`Motion`): read the first frame
     // in which its label is drawn: Vision can read a frame too faded for the pixel scan, so
     // wait for both. The label's own row, up to its end, starts at the open card's leading edge.
-    // Give up only after a frame captured once the fade has certainly ended: under load a single
-    // capture and OCR outlasts the fade, so a clock checked before capturing could stop the loop
-    // with no frame of the finished reveal.
+    // The 0.2 s arrival runs on the offscreen window's own clock: with the whole suite running in
+    // parallel, frames captured more than 2 s after the reveal still showed none of the revealed
+    // question. Wait for the label up to the 20 s the WebKit waits allow; a frame captured after the
+    // deadline still counts, since one capture and its OCR can outlast the loop's clock.
     var openEdge: Double?
-    let faded = ContinuousClock.now + .seconds(2)
+    let deadline = ContinuousClock.now + .seconds(20)
     while openEdge == nil {
-      let last = ContinuousClock.now >= faded
+      let last = ContinuousClock.now >= deadline
       let (bitmap, found) = try capture()
       if let label = found.first(where: { $0.topCandidates(1).first?.string == "Check" }) {
         openEdge = leadingEdge(bitmap, y: Int((1 - label.boundingBox.midY) * Double(bitmap

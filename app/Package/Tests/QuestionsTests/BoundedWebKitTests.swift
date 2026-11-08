@@ -42,16 +42,17 @@ struct BoundedWebKitTests {
     let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
+    // The script answers only when released, so its answer cannot beat the deadline however
+    // long the parallel suite keeps the main actor from running the deadline's settle.
     await #expect(throws: WebKitWaitFailed.self) {
       _ = try await page.view.boundedJavaScript(
-        "await new Promise(resolve => setTimeout(resolve, 1500)); return 1;",
+        "await new Promise(resolve => { window.release = resolve; }); return 1;",
         within: .milliseconds(100)
       )
     }
-    // The script's answer arrives after the deadline already settled the wait.
-    _ = try await page.view.boundedJavaScript(
-      "await new Promise(resolve => setTimeout(resolve, 2000));"
-    )
+    // The script's answer arrives after the deadline already settled the wait: it is sent while
+    // this release runs, so before this call's own answer.
+    _ = try await page.view.boundedJavaScript("window.release();")
     #expect(try await page.view.boundedJavaScript("return 2;") as? Int == 2)
   }
 
