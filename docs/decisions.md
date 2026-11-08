@@ -468,3 +468,12 @@ within `macos-design-guidance.md`. It does not authorize teaching-method,
 grading, phase or persistence changes, and it does not reopen the decided items
 in the current handoff. Item 5 lifts the §13 deferral of check-area changes;
 any DESIGN.md amendment it needs is recorded there with its reason.
+
+**Premium pass (owner, 2026-11-07, "Go").** After the polish pass the owner approved
+a second round to make the app feel "polished, professional and premium":
+native motion (respecting Reduce Motion); a bounded set of standard menu
+commands and shortcuts (this is the scope approval `macos-design-guidance.md`
+asks for; not a shortcut for every action); first-launch, empty and loading
+states; window size/position memory and a window title naming the goal.
+App icon and a lesson reading font (e.g. New York) are drafted for the owner's
+choice, not shipped.
