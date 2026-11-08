@@ -36,7 +36,7 @@ public struct QuestionCardView: View {
   /// its own saved channel, never merged into "Your thinking".
   private var readingThinking: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text("Thinking while reading").foregroundStyle(.secondary)
+      fieldLabel("Thinking while reading")
       TextField(
         "Whatever comes to mind as you read", text: $card.draft.thinkingWhileReading,
         selection: $readingSelection, axis: .vertical
@@ -167,27 +167,34 @@ public struct QuestionCardView: View {
       case .probe:
         if !card.draft.dontKnow { confidence }
       case .recall:
-        TextField(
-          "Your answer",
-          text: $card.draft.text,
-          selection: $answerSelection,
-          axis: .vertical
-        )
-        .lineLimit(3...8)
-        .textFieldStyle(.roundedBorder)
-        .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
+        typedAnswer(lines: 3...8)
       case .ask(_, _, let options, _):
-        if options.isEmpty {
-          TextField(
-            "Your answer", text: $card.draft.text, selection: $answerSelection, axis: .vertical
-          )
-          .lineLimit(1...8)
-          .textFieldStyle(.roundedBorder)
-          .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
-        }
+        if options.isEmpty { typedAnswer(lines: 1...8) }
       }
       thinking
     }
+  }
+
+  /// The typed answer for recall and text-only ask, under a persistent "Your answer" label so
+  /// ownership survives typing, as it does for "Your thinking" (LearnHarness
+  /// `components/question-dock.tsx` 849–851, 876).
+  private func typedAnswer(lines: ClosedRange<Int>) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      fieldLabel("Your answer")
+      TextField(
+        "Your answer", text: $card.draft.text, selection: $answerSelection,
+        prompt: Text("Type your answer…"), axis: .vertical
+      )
+      .lineLimit(lines)
+      .textFieldStyle(.roundedBorder)
+      .accessibilityLabel("Your answer")
+      .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
+    }
+  }
+
+  /// A learner field's persistent label: DESIGN.md's 14 pt label rung in the quiet colour.
+  private func fieldLabel(_ text: LocalizedStringKey) -> some View {
+    Text(text).font(.system(size: 14)).foregroundStyle(.secondary)
   }
 
   /// The learner's half of the question, labelled and never called optional (LearnHarness
@@ -195,7 +202,7 @@ public struct QuestionCardView: View {
   /// taller field; probing stays one line.
   private var thinking: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text("Your thinking").foregroundStyle(.secondary)
+      fieldLabel("Your thinking")
       TextField(
         "Your thinking", text: $card.draft.thinking, selection: $thinkingSelection,
         prompt: Text("Why this answer? Whatever comes to mind."), axis: .vertical

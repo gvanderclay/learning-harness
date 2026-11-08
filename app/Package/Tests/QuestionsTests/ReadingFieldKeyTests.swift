@@ -256,6 +256,71 @@ struct ReadingFieldKeyTests {
     #expect(!texts.contains { $0.localizedCaseInsensitiveContains("optional") })
   }
 
+  /// Upstream `components/question-dock.tsx` 849–851 and 876: the typed answer keeps a
+  /// persistent "Your answer" label once the learner has written, as "Your thinking" does,
+  /// and its placeholder is "Type your answer…".
+  @Test(.timeLimit(.minutes(3)), arguments: [
+    CardContent.recall(text: "What does the guard cover?", details: nil),
+    CardContent.ask(text: "What would you try?", details: nil, options: [], multiSelect: false),
+  ])
+  func typedAnswerFieldHasAPersistentLabel(content: CardContent) async throws {
+    let card = QuestionCard(id: CardID("r"), content: content, restored: nil)
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    host.frame = NSRect(x: 0, y: 0, width: 600, height: 600)
+
+    let field = try await textField("Type your answer…", in: host)
+    card.draft.text = "The read"
+    host.layoutSubtreeIfNeeded()
+    #expect(field.stringValue == "The read")
+    let texts = try visibleTexts(in: host)
+    #expect(texts.contains("Your answer"), "the label stays once the field has text: \(texts)")
+  }
+
+  /// DESIGN.md Typography: field labels use the 14 pt label rung, like the check invitation,
+  /// rather than the 13 pt control default. Compared by rendered width against 13 and 14 pt.
+  @Test(.timeLimit(.minutes(3)), arguments: [
+    ("Your thinking", CardRole.none), ("Your answer", .none), ("Thinking while reading", .check),
+  ])
+  func fieldLabelsUseTheLabelRung(label: String, role: CardRole) async throws {
+    let content: CardContent = label == "Your thinking"
+      ? .probe(
+        text: "Which fails first?", details: nil,
+        options: [.init(value: "a", markdown: "A", description: nil)], multiSelect: false)
+      : .recall(text: "What does the guard cover?", details: nil)
+    let card = QuestionCard(id: CardID("l"), content: content, restored: nil, role: role)
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    host.frame = NSRect(x: 0, y: 0, width: 600, height: 600)
+    _ = try await textField(
+      role == .check ? "Whatever comes to mind as you read" :
+        "Why this answer? Whatever comes to mind.",
+      in: host)
+
+    func width(of text: String, in host: NSView) throws -> CGFloat {
+      host.layoutSubtreeIfNeeded()
+      let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      let request = VNRecognizeTextRequest()
+      request.recognitionLevel = .accurate
+      try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
+      let box = try #require((request.results ?? []).first {
+        $0.topCandidates(1).first?.string == text
+      },
+      "no \(text) in \((request.results ?? []).compactMap { $0.topCandidates(1).first?.string })")
+      return box.boundingBox.width * host.bounds.width
+    }
+    func reference(_ size: CGFloat) throws -> CGFloat {
+      let view = NSHostingView(rootView: Text(label).font(.system(size: size))
+        .foregroundStyle(.secondary).padding(8))
+      view.frame = NSRect(x: 0, y: 0, width: 600, height: 120)
+      return try width(of: label, in: view)
+    }
+    let rendered = try width(of: label, in: host)
+    let label14 = try reference(14)
+    let label13 = try reference(13)
+    #expect(abs(rendered - label14) < abs(rendered - label13),
+            "\(label): \(rendered) pt; 14 pt \(label14), 13 pt \(label13)")
+  }
+
   /// Upstream `components/question-dock.tsx` 905–911: teaching invites depth with a taller
   /// thinking field; probing stays one line.
   @Test(.timeLimit(.minutes(1)))

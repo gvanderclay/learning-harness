@@ -263,6 +263,9 @@ tables use 1 pt rules. No shadows or full-window tint.
 - **Your thinking** is a persistent field label in the label style, above its
   field ("Why this answer? Whatever comes to mind."), never called optional.
   It starts at three lines for predictions and checks and one line otherwise.
+- Recall and text-only ask questions put **Your answer** above their field in
+  the same label style ("Type your answer…"), so ownership survives typing.
+  **Thinking while reading** uses it too.
 - Confidence is a six-stop slider at most 280 pt wide with the value above
   it and stop numbers below.
 - Text inputs are rounded-border fields that grow vertically.
