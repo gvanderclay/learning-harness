@@ -127,6 +127,32 @@ struct ReadingScrollStateTests {
       == (clamped ? .bottom : nil))
   }
 
+  /// The native correction lands at once, so the clamp can arrive after our acknowledgment
+  /// (offscreen trace: 4415 acknowledged, then 4379 = 5461 − 1082).
+  @Test func shrinkClampAfterAcknowledgedBottomPreservesFollow() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 4625, content: 5707, viewport: 1082))
+    try #require(state.observe(.init(offset: 4625, content: 5461, viewport: 1046)) == .bottom)
+    try #require(state.observe(.init(offset: 4415, content: 5461, viewport: 1046)) == nil)
+    #expect(state.observe(.init(offset: 4379, content: 5461, viewport: 1046)) == .bottom)
+    #expect(state.following)
+    _ = state.observe(.init(offset: 4415, content: 5461, viewport: 1046))
+    #expect(state.hasPendingDestination == false)
+    #expect(state.observe(.init(offset: 4415, content: 5680, viewport: 1046)) == .bottom)
+  }
+
+  @Test func lateShrinkClampIsExemptForOnlyOneGeometry() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 4625, content: 5707, viewport: 1082))
+    try #require(state.observe(.init(offset: 4625, content: 5461, viewport: 1046)) == .bottom)
+    try #require(state.observe(.init(offset: 4415, content: 5461, viewport: 1046)) == nil)
+    // The reader moves first; a later landing on the clamp offset is theirs too.
+    #expect(state.observe(.init(offset: 3625, content: 5461, viewport: 1046)) == nil)
+    #expect(state.observe(.init(offset: 4379, content: 5461, viewport: 1046)) == nil)
+    #expect(state.following == false)
+    #expect(state.hasPendingDestination == false)
+  }
+
   @Test(arguments: [
     ReadingScrollState.Geometry(offset: 5144, content: 8000, viewport: 1046),
     ReadingScrollState.Geometry(offset: 5144, content: 6022, viewport: 500),

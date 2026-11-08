@@ -27,6 +27,9 @@ final class ReadingScrollState {
   private var pendingOffset: Double?
   private var pendingBottom = false
   private var pendingShrinkClamp: Double?
+  /// The shrink clamp can also land just after our own bottom correction; it is exempt for the
+  /// one geometry that follows the acknowledgment, then it is a reader move like any other.
+  private var lateShrinkClamp: Double?
   var hasPendingDestination: Bool { pendingBottom || pendingOffset != nil }
   static let readingPadding: Double = 32
 
@@ -35,15 +38,18 @@ final class ReadingScrollState {
     geometry = next
     let resized = previous == nil || previous?.content != next.content
       || previous?.viewport != next.viewport
+    let lateClamp = resized ? nil : lateShrinkClamp
+    lateShrinkClamp = nil
     if resized { pendingShrinkClamp = nil }
     // A destination we issued owns its completion. Other movement at unchanged
     // dimensions is navigation, including native/AX scrolling without gesture flags.
     let expected = pendingOffset.map { min(next.maximum, max(next.minimum, $0)) }
       ?? (pendingBottom ? next.maximum : nil)
     let acknowledged = expected.map { abs(next.offset - $0) <= 1 } ?? false
-    let shrinkClamped = pendingBottom && !interacting
+    let clamp = pendingBottom ? pendingShrinkClamp : lateClamp
+    let shrinkClamped = !interacting
       && previous?.content == next.content && previous?.viewport == next.viewport
-      && (pendingShrinkClamp.map { abs(next.offset - $0) <= 1 } ?? false)
+      && (clamp.map { abs(next.offset - $0) <= 1 } ?? false)
     if let previous, abs(next.offset - previous.offset) >= 0.5,
        next.content == previous.content, next.viewport == previous.viewport,
        interacting || (!acknowledged && !shrinkClamped) {
@@ -53,6 +59,7 @@ final class ReadingScrollState {
       following = next.atBottom
     }
     if acknowledged {
+      if pendingBottom { lateShrinkClamp = pendingShrinkClamp }
       pendingOffset = nil
       pendingBottom = false
       pendingShrinkClamp = nil
@@ -61,6 +68,7 @@ final class ReadingScrollState {
       // AppKit can clamp against the pre-removal viewport before our request
       // lands. Only this exact layout offset is exempt from navigation detection.
       pendingShrinkClamp = nil
+      pendingBottom = true
       return .bottom
     }
     if let pendingOffset, !interacting {
