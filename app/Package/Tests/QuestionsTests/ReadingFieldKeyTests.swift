@@ -130,15 +130,36 @@ struct ReadingFieldKeyTests {
     }
 
     let field = try await readingField(in: host)
-    #expect(window.makeFirstResponder(field))
-    try await type("First", into: window)
-    try await key(.shift, into: window)
+    try #require(window.makeFirstResponder(field))
+    func inputHasSettled(_ text: String) -> Bool {
+      guard let editor = field.currentEditor() as? NSTextView,
+            window.firstResponder === editor else { return false }
+      return card.draft.thinkingWhileReading == text && editor.string == text &&
+        editor.selectedRange() == NSRange(location: text.utf16.count, length: 0)
+    }
+    try await waitUntil("the reading field to become first responder") { inputHasSettled("") }
+    for character in "First" {
+      send(String(character), keyCode: 0, modifiers: [], to: window)
+    }
+    try await waitUntil("typed text and its caret to reach the reading field") {
+      inputHasSettled("First")
+    }
+    send("\r", keyCode: 36, modifiers: .shift, to: window)
+    // The binding can change before SwiftUI applies the text and TextSelection to AppKit's
+    // field editor. Wait for both before sending the next character.
+    try await waitUntil("Shift-Return's newline and caret to reach the field editor") {
+      inputHasSettled("First\n")
+    }
     #expect(card.draft.thinkingWhileReading == "First\n", "Shift-Return is a new line")
-    try await type("x", into: window)
+    send("x", keyCode: 0, modifiers: [], to: window)
+    try await waitUntil("typing after the newline to reach the reading field") {
+      inputHasSettled("First\nx")
+    }
     #expect(card.draft.thinkingWhileReading == "First\nx", "typing continues after the new line")
     #expect(card.needsReveal, "Shift-Return leaves the check closed")
 
-    try await key([], into: window)
+    send("\r", keyCode: 36, modifiers: [], to: window)
+    try await waitUntil("Return to open the check") { !card.needsReveal }
     #expect(!card.needsReveal, "Return opens the check")
     #expect(card.draft.thinkingWhileReading == "First\nx", "opening keeps the thought")
   }
@@ -325,6 +346,22 @@ struct ReadingFieldKeyTests {
 
   private func readingField(in host: NSView) async throws -> NSTextField {
     try await textField("Whatever comes to mind as you read", in: host)
+  }
+
+  private func waitUntil(
+    _ description: String, sourceLocation: SourceLocation = #_sourceLocation,
+    condition: () -> Bool
+  ) async throws {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while ContinuousClock.now < deadline {
+      if condition() { return }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(
+      condition(),
+      "Timed out waiting for \(description)",
+      sourceLocation: sourceLocation
+    )
   }
 
   private func textField(_ placeholder: String, in host: NSView) async throws -> NSTextField {
