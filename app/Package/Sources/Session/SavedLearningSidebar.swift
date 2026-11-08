@@ -27,10 +27,12 @@ public struct SavedLearningSidebar: View {
           ForEach(rows) { row in
             SavedLearningRowView(row: row, now: context.date).tag(row.id)
           }
-          // Loading and unavailable stay distinct from empty.
+          // Loading and unavailable stay distinct from empty. The sidebar style limits rows
+          // to one line; these sentences wrap so they read in full.
           if loaded && rows.isEmpty && unavailable == 0 {
             Text(Self.emptyMessage)
               .foregroundStyle(.secondary)
+              .lineLimit(nil)
               .selectionDisabled()
           }
           if unavailable > 0 {
@@ -38,6 +40,7 @@ public struct SavedLearningSidebar: View {
               "\(unavailable) saved learning session(s) could not be listed. Existing files were left unchanged."
             )
             .foregroundStyle(.secondary)
+            .lineLimit(nil)
             .selectionDisabled()
           }
         }
@@ -49,20 +52,23 @@ public struct SavedLearningSidebar: View {
 struct SavedLearningRowView: View {
   let row: SavedLearningRow
   let now: Date
+  @Environment(\.locale) private var locale
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(row.title)
         .lineLimit(2)
         .truncationMode(.tail)
-      Text(row.detail(relativeTo: now))
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+      ForEach(row.detailLines(relativeTo: now, locale: locale), id: \.self) { line in
+        Text(line)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
     }
     .padding(.vertical, 2)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(row.accessibilityLabel(relativeTo: now))
+    .accessibilityLabel(row.accessibilityLabel(relativeTo: now, locale: locale))
     .help(row.title)
   }
 }

@@ -1,5 +1,7 @@
 import Connection
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Session
@@ -31,15 +33,18 @@ struct SavedLearningRowTests {
     #expect(row.status == status)
   }
 
-  @Test func detailJoinsStatusAndSystemRelativeDate() throws {
+  /// Status and date are separate lines so each reads in full at the default and narrowest
+  /// sidebar widths (owner FYI, 2026-11-07: "Updated 33 sec…").
+  @Test func detailPutsStatusAndSystemRelativeDateOnSeparateLines() throws {
     let row = SavedLearningRow(try saved(waiting: .answer))
-    #expect(row.detail(relativeTo: Self.reference, locale: Self.locale)
-      == "Waiting for your answer · Updated 2 hours ago")
+    #expect(row.detailLines(relativeTo: Self.reference, locale: Self.locale)
+      == ["Waiting for your answer", "Updated 2 hours ago"])
   }
 
   @Test func detailWithoutStatusIsOnlyTheDate() throws {
     let row = SavedLearningRow(try saved())
-    #expect(row.detail(relativeTo: Self.reference, locale: Self.locale) == "Updated 2 hours ago")
+    #expect(row.detailLines(relativeTo: Self.reference, locale: Self.locale)
+      == ["Updated 2 hours ago"])
   }
 
   @Test func relativeDateIsTheSystemFormattersNamedForm() throws {
@@ -50,15 +55,15 @@ struct SavedLearningRowTests {
     formatter.unitsStyle = .full
     let expected = formatter.localizedString(for: updated, relativeTo: Self.reference)
     let row = SavedLearningRow(try saved(updated: updated))
-    #expect(row.detail(relativeTo: Self.reference, locale: Self.locale) == "Updated \(expected)")
+    #expect(row.detailLines(relativeTo: Self.reference, locale: Self.locale)
+      == ["Updated \(expected)"])
     #expect(expected == "yesterday")
   }
 
   @Test func aClockAheadOfThisMacReadsAsNowNotTheFuture() throws {
     let row = SavedLearningRow(try saved(updated: Self.reference.addingTimeInterval(90)))
-    let detail = row.detail(relativeTo: Self.reference, locale: Self.locale)
-    #expect(!detail.contains("in "))
-    #expect(detail == "Updated now")
+    let detail = row.detailLines(relativeTo: Self.reference, locale: Self.locale)
+    #expect(detail == ["Updated now"])
   }
 
   @Test func accessibilityReadsTheFullTitleStatusAndDate() throws {
@@ -71,5 +76,35 @@ struct SavedLearningRowTests {
 
   @Test func untitledLearningUsesTheSessionsOwnFallback() throws {
     #expect(SavedLearningRow(try saved(nil)).title == "Learning")
+  }
+}
+
+/// The detail reads in full at the narrowest sidebar (200 pt column, 16 pt cell insets each
+/// side, so 168 pt of row), in the real row view with its real fonts.
+@MainActor
+struct SavedLearningRowFitTests {
+  private static let reference = Date(timeIntervalSince1970: 1_800_000_000)
+  static let narrowestRowWidth: CGFloat = 200 - 2 * 16
+
+  /// The longest common detail ("Waiting for your answer", "Updated 2 hours ago"), a
+  /// seconds-old row like the owner's "Updated 33 sec…", and the other wordings.
+  nonisolated static let cases: [(LabCatalog.SavedSession.Waiting?, TimeInterval)] = [
+    (.answer, 2 * 60 * 60), (.answer, 33), (.answer, 59 * 60), (.reply, 3 * 7 * 24 * 60 * 60),
+    (nil, 33),
+  ]
+
+  @Test(arguments: cases)
+  func everyDetailLineFitsTheNarrowestSidebar(waiting: LabCatalog.SavedSession.Waiting?,
+                                              age: TimeInterval) throws {
+    let saved = LabCatalog.SavedSession(
+      id: try .forLearningCreation(createID: UUID()), mechanics: .recall, completed: false,
+      createdAt: 1, updatedAt: Self.reference.addingTimeInterval(-age).timeIntervalSince1970 * 1000,
+      title: "A", waiting: waiting
+    )
+    let host = NSHostingView(rootView: SavedLearningRowView(row: .init(saved), now: Self.reference)
+      .fixedSize()
+      .environment(\.locale, Locale(identifier: "en_US")))
+    #expect(host.fittingSize.width <= Self.narrowestRowWidth,
+            "The row's widest line needs \(host.fittingSize.width) pt")
   }
 }

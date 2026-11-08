@@ -537,3 +537,8 @@ through `abort()` or shutdown. The list is refetched when a turn ends, a
 question appears, or new learning is created; other windows refresh on their own
 next trigger. Narrow and full-screen windows, light mode and restoration are
 owner-assisted checks.
+**Sidebar follow-ups (owner, 2026-11-08, "Do a").** A row's status and "Updated …" date
+are now separate lines, because one joined line truncated the date at the default width
+("Updated 33 sec…") and both at 200 pt; the empty and unavailable messages now wrap. The
+faint selected-row highlight is the system's selection in an inactive window (the owner's
+shots were of a background window; the app adds no row background or tint) and is unchanged.
