@@ -15,7 +15,12 @@ before 2026-11-07).
   with full access; `.claude/settings.json` adds an allow-list as backup).
 - Polish pass: Impeccable critique of the app (Claude, faux, dark only) in
   `docs/design/critique-2026-11-07.md`, 12 findings; screenshots were in
-  `/tmp/lh-specs/shots/` (not kept). Waiting on the owner's pick.
+  `/tmp/lh-specs/shots/` (not kept). Owner said go and opened the UI to any
+  pleasantness work (`decisions.md` §14). Wave 1: A answers (Claude), B reading
+  look (Codex), C bugs (Codex), D display name (Claude). Wave 2 after merges:
+  5 check affordance + 9 chips/italic (after A), 7 entry order (after C), then
+  a second critique of unexercised states (recall, Use a lab, Abort/Continue,
+  file reads, light mode if forceable per app).
 - `main` is the only branch; there are no extra worktrees. The tree is clean
   after the commit that adds this file. `just check` passed on the last code
   change.
