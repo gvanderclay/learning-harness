@@ -212,6 +212,20 @@ const iconShapes = {
   check: [["path", { d: "M3.5 8.5 6.5 11.5 12.5 4.5" }]],
   cross: [["path", { d: "M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" }]],
   dot: [["circle", { cx: "8", cy: "8", fill: "currentColor", r: "3" }]],
+  file: [["path", { d: "M9 1.5H3v13h10v-9ZM9 1.5v4h4" }]],
+  fileArchive: [["path", { d: "M7 6h2M7 8h2M7 10h2M7 12h2" }]],
+  fileAudio: [
+    ["path", { d: "M5 12v-2a3 3 0 0 1 6 0v2M5 10h1v2H5m5-2h1v2h-1" }],
+  ],
+  fileCode: [["path", { d: "m6.5 8-2 2 2 2m3-4 2 2-2 2" }]],
+  fileImage: [
+    ["circle", { cx: "5.5", cy: "8", r: "0.75" }],
+    ["path", { d: "m4.5 12 3-3 3.5 3" }],
+  ],
+  fileSpreadsheet: [["path", { d: "M4.5 8h7v4h-7ZM8 8v4m-3.5-2h7" }]],
+  fileText: [["path", { d: "M5 8h6M5 11h6" }]],
+  fileVideo: [["path", { d: "m6.5 7.5 4 2.5-4 2.5Z" }]],
+  folder: [["path", { d: "M1.5 4V13h13V5H8L6 3H1.5Z" }]],
 };
 // Authored inert icons: one stroke weight, decorative only.
 const icon = (name) => {
@@ -231,7 +245,11 @@ const icon = (name) => {
   })) {
     svg.setAttribute(attribute, value);
   }
-  for (const [tag, attributes] of iconShapes[name]) {
+  const shapes =
+    name.startsWith("file") && name !== "file"
+      ? [...iconShapes.file, ...iconShapes[name]]
+      : iconShapes[name];
+  for (const [tag, attributes] of shapes) {
     const shape = document.createElementNS(svgNamespace, tag);
     for (const [attribute, value] of Object.entries(attributes)) {
       shape.setAttribute(attribute, value);
@@ -465,6 +483,167 @@ const optionShell = (block) => {
   }
   return { after: null, host: body, node };
 };
+// LearnHarness 713377f: src/core/file-paths.ts 8–14, 35–87, 97–103,
+// read in full. Detection/labels are copied; no filesystem access or normalization.
+// Control characters are the exact upstream exclusion set.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: reject multiline/control-bearing paths as upstream does.
+const pathControls = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u;
+// biome-ignore lint/style/useUnicodeRegex: upstream ASCII drive letters; Unicode folding also accepts K and ſ.
+const pathDrive = /^[a-z]:[\\/]/i;
+const pathUNC = /^\\\\[^\\/]+[\\/][^\\/]+(?:[\\/]|$)/u;
+const pathBackticks = /`+/gu;
+const pathNonSpace = /[^ ]/u;
+const pathWindowsSeparator = /[\\/]/u;
+const pathPOSIXSeparator = /\//u;
+const pathWindowsTail = /[\\/]+$/u;
+const pathPOSIXTail = /\/+$/u;
+// biome-ignore lint/style/useUnicodeRegex: keep the same ASCII drive-root rule as upstream.
+const pathDriveRoot = /^[a-z]:$/i;
+function isFilePath(path) {
+  if (pathControls.test(path)) {
+    return false;
+  }
+  return (
+    path.startsWith("/") ||
+    path.startsWith("~/") ||
+    pathDrive.test(path) ||
+    pathUNC.test(path)
+  );
+}
+
+function parseFilePaths(text) {
+  const runs = Array.from(text.matchAll(pathBackticks), (match) => ({
+    end: match.index + match[0].length,
+    start: match.index,
+    width: match[0].length,
+  }));
+  // The next same-width run lets unmatched openers remain plain text without
+  // repeatedly scanning the rest of a long draft.
+  const next = new Map();
+  const closing = new Map();
+  for (let i = runs.length - 1; i >= 0; i -= 1) {
+    const { width } = runs[i];
+    const match = next.get(width);
+    if (match !== undefined) {
+      closing.set(i, match);
+    }
+    next.set(width, i);
+  }
+
+  const parts = [];
+  let plainStart = 0;
+  for (let i = 0; i < runs.length; i += 1) {
+    const closeIndex = closing.get(i);
+    if (closeIndex === undefined) {
+      continue;
+    }
+    const open = runs[i];
+    const close = runs[closeIndex];
+    let path = text.slice(open.end, close.start);
+    // CommonMark strips exactly one space at each edge, not all whitespace.
+    if (path.startsWith(" ") && path.endsWith(" ") && pathNonSpace.test(path)) {
+      path = path.slice(1, -1);
+    }
+    if (isFilePath(path)) {
+      if (plainStart < open.start) {
+        parts.push({
+          end: open.start,
+          kind: "text",
+          start: plainStart,
+          text: text.slice(plainStart, open.start),
+        });
+      }
+      parts.push({
+        end: close.end,
+        kind: "path",
+        path,
+        start: open.start,
+        text: text.slice(open.start, close.end),
+      });
+      plainStart = close.end;
+    }
+    i = closeIndex;
+  }
+  if (plainStart < text.length) {
+    parts.push({
+      end: text.length,
+      kind: "text",
+      start: plainStart,
+      text: text.slice(plainStart),
+    });
+  }
+  return parts;
+}
+
+function isWindowsPath(path) {
+  return pathDrive.test(path) || path.startsWith("\\\\");
+}
+
+function isDirectoryReference(path) {
+  return path.endsWith("/") || (isWindowsPath(path) && path.endsWith("\\"));
+}
+
+function filePathLabel(path) {
+  const windows = isWindowsPath(path);
+  const separator = windows ? pathWindowsSeparator : pathPOSIXSeparator;
+  const trimmed = windows
+    ? path.replace(pathWindowsTail, "")
+    : path.replace(pathPOSIXTail, "");
+  if (!trimmed || (windows && pathDriveRoot.test(trimmed)) || trimmed === "~") {
+    return path;
+  }
+  return trimmed.split(separator).at(-1) || path;
+}
+
+// Same extension categories as components/file-path-chip.tsx 15–24.
+const fileIconTypes = [
+  [/^(?:png|jpe?g|gif|webp|svg|bmp|tiff?|avif|heic)$/u, "fileImage"],
+  [/^(?:mp3|wav|ogg|flac|m4a|aac)$/u, "fileAudio"],
+  [/^(?:mp4|mov|webm|mkv|avi)$/u, "fileVideo"],
+  [/^(?:zip|gz|tar|bz2|xz|7z|rar)$/u, "fileArchive"],
+  [/^(?:csv|tsv|xlsx?|ods)$/u, "fileSpreadsheet"],
+  [
+    /^(?:js|jsx|ts|tsx|py|rb|rs|go|c|cpp|h|java|json|html|css|sh|yaml|yml)$/u,
+    "fileCode",
+  ],
+  [/^(?:pdf|txt|md|mdx|rtf|docx?|odt|tex|epub)$/u, "fileText"],
+];
+const fileIcon = (label) => {
+  const extension = label.split(".").at(-1)?.toLowerCase() ?? "";
+  for (const [pattern, name] of fileIconTypes) {
+    if (pattern.test(extension)) {
+      return name;
+    }
+  }
+  return "file";
+};
+// FilePathChip/PathText, components/file-path-chip.tsx 35–63: inert span,
+// basename and decorative icon, full path in title/accessible label. Use DOM text
+// nodes like React does, so ordinary learner text and path labels stay literal.
+const filePathChip = (path) => {
+  const chip = document.createElement("span");
+  chip.className = "file-path-chip";
+  chip.setAttribute("role", "img");
+  chip.setAttribute("aria-label", path);
+  chip.title = path;
+  const label = filePathLabel(path);
+  chip.append(icon(isDirectoryReference(path) ? "folder" : fileIcon(label)));
+  chip.append(textElement("span", "file-path-label", label));
+  return chip;
+};
+const plainShell = (block) => {
+  const node = document.createElement("div");
+  node.className = "lesson-plain";
+  node.append(
+    ...parseFilePaths(block.text).map((part) =>
+      part.kind === "path"
+        ? filePathChip(part.path)
+        : document.createTextNode(part.text)
+    )
+  );
+  return { after: null, host: null, node };
+};
+
 const leafShell = (block) => {
   const tag = { heading: "h2", subheading: "h3" }[block.kind] ?? "div";
   const node = textElement(tag, `lesson-${block.kind}`, block.text);
@@ -528,6 +707,7 @@ const shells = {
   },
   option: optionShell,
   output: outputShell,
+  plain: plainShell,
   response: responseShell,
   review: labelledShell("lesson-review", "review-kind"),
   thinking: labelledShell("lesson-thinking", "thinking-label"),

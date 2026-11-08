@@ -137,7 +137,7 @@ controls.
   and option-state captions; deliberately legible rather than disabled-looking.
   Thinking labels use CanvasText and medium weight.
 - **Review rule** (24% CanvasText mixed into Canvas): completed-exchange
-  boundaries, neutral option rows and thinking separators.
+  boundaries, neutral option rows and thinking rails.
 - **Answer status** (green #216e3a / #8dda9b, red #ad292f / #ff9b96):
   correct/incorrect chips, option marks and borders; selected graded rows use
   an 8% status-color mix into Canvas. Always pair color with text and an inert
@@ -236,7 +236,15 @@ tables use 1 pt rules. No shadows or full-window tint.
   On narrow pages, Selected/Correct answer captions move below the option text.
 - Confidence is a subordinate saved label. Both thinking channels stay visible
   with clear ownership: reading thoughts precede the answer; answer thoughts
-  follow it behind a modest neutral separator.
+  follow it. Saved thinking is italic at full ink with a quiet 3 pt left rail
+  and 14 pt inset, without a top rule; it never starts collapsed.
+- Learner messages, typed answers, Other and saved thinking render as typed.
+  Complete backtick-wrapped rooted file paths become inert inline chips with a
+  file/folder icon, truncated basename and full path on hover. Bare and relative
+  paths, other inline code, Markdown and math remain literal text; chips never
+  open files. Use the code surface, neutral review rule, 14 px type and 4 pt
+  corners, following LearnHarness `PathText` and `FilePathChip`. Chip labels
+  align to the surrounding text baseline and fit within its 24 px line height.
 - Ungraded/Other and recall have no client grade. Other is a selected row.
   A skipped exchange shows no key/explanation.
 - "Why" and "Tutor's committed answer" remain plain HTML disclosures, closed by
