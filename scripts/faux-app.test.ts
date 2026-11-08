@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { fauxAppLaunch, launchFauxApp, reopenFauxApp } from "./faux-app.ts";
+import { fauxAppLaunch, launchFauxApp } from "./faux-app.ts";
 
 const exec = promisify(execFile);
 const root = join(import.meta.dirname, "..");
 const token = "private-token-not-for-argv";
 const whitespace = /\s+/u;
+const windowLaunchError = /Could not open the background faux app window/u;
 const environment = {
   ...process.env,
   LH_BASE_URL: "http://127.0.0.1:12345",
@@ -28,48 +28,41 @@ test("reopen creates a background window without saved restoration state or acti
   const f = await fixture(t, true);
   const bundle = process.env.LH_TEST_APP_BUNDLE;
   assert.ok(bundle);
-  const marker = `LH-Window-Test-${randomUUID()}`;
+  let marker = "";
   const front = async () =>
     (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim();
   const before = await front();
-  const launch = fauxAppLaunch(bundle, environment, marker, f.logsDirectory);
-  const child = spawn(
-    launch.command,
-    [...launch.args, "-ApplePersistenceIgnoreState", "YES"],
-    { env: launch.env }
-  );
-  const done = new Promise<void>((accept) =>
-    child.once("exit", () => accept())
-  );
-  let pid: number | undefined;
-  t.after(async () => {
-    if (pid) {
-      try {
-        process.kill(pid, "SIGTERM");
-      } catch (error) {
-        assert.equal((error as NodeJS.ErrnoException).code, "ESRCH");
-      }
+  const done = launchFauxApp(
+    bundle,
+    environment,
+    f.cancel.signal,
+    f.logsDirectory,
+    (path, env, launchMarker, logs) => {
+      marker = launchMarker;
+      const launch = fauxAppLaunch(path, env, launchMarker, logs);
+      return {
+        ...launch,
+        args: [...launch.args, "-ApplePersistenceIgnoreState", "YES"],
+      };
     }
-    child.kill("SIGTERM");
-    await done;
+  );
+  // The cleanup hook awaits this result; also observe failures while polling windows.
+  done.catch(() => undefined);
+  t.after(async () => {
+    f.cancel.abort();
+    assert.equal(await done, 130);
   });
+  let pid: number | undefined;
+  const commandPrefix = `${bundle}/Contents/MacOS/LearningHarness ${marker}`;
   const deadline = Date.now() + 10_000;
   while (!pid && Date.now() < deadline) {
-    try {
-      // biome-ignore lint/performance/noAwaitInLoops: LaunchServices creates the process asynchronously.
-      const { stdout } = await exec("/usr/bin/pgrep", ["-f", marker]);
-      pid = stdout
-        .trim()
-        .split(whitespace)
-        .map(Number)
-        .find((value) => value !== child.pid);
-    } catch (error) {
-      assert.equal((error as NodeJS.ErrnoException).code, 1);
-    }
+    // biome-ignore lint/performance/noAwaitInLoops: LaunchServices creates the process asynchronously.
+    const { stdout } = await exec("/bin/ps", ["-axo", "pid=,command="]);
+    const row = stdout.split("\n").find((line) => line.includes(commandPrefix));
+    pid = row ? Number(row.trim().split(whitespace)[0]) : undefined;
     await delay(25);
   }
   assert.ok(pid, "LaunchServices must create the app process");
-  await reopenFauxApp(pid);
   const query = join(f.logsDirectory, "windows.swift");
   await writeFile(
     query,
@@ -99,6 +92,12 @@ print(owned.count)
   assert.ok(
     count > 0,
     "Background launch must create a main window without restoration"
+  );
+  await delay(500);
+  assert.equal(
+    await front(),
+    before,
+    "Window creation must not activate the app later"
   );
 });
 
@@ -208,10 +207,7 @@ async function report(path: string): Promise<{
   throw new Error("Background app did not report startup.");
 }
 
-test("background launcher sends reopen to each owned PID without reopening the other instance", {
-  skip: process.platform !== "darwin",
-  timeout: 30_000,
-}, async (t) => {
+async function nativeFixture(t: TestContext) {
   const f = await fixture(t, true);
   const source = join(f.logsDirectory, "receiver.swift");
   await writeFile(
@@ -219,16 +215,20 @@ test("background launcher sends reopen to each owned PID without reopening the o
     `import AppKit
 final class Receiver: NSObject, NSApplicationDelegate {
   var count = 0
-  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-    count += 1
+  func writeReport() {
     let report: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier, "reopenCount": count]
     try! JSONSerialization.data(withJSONObject: report).write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]!))
+  }
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    count += 1
+    writeReport()
     return false
   }
 }
 let app = NSApplication.shared
 let receiver = Receiver()
 app.delegate = receiver
+if ProcessInfo.processInfo.environment["LH_TEST_REPORT_STARTUP"] == "1" { receiver.writeReport() }
 app.run()
 `
   );
@@ -237,6 +237,14 @@ app.run()
     "-o",
     join(f.bundle, "Contents/MacOS/probe"),
   ]);
+  return f;
+}
+
+test("background launcher sends reopen to each owned PID without reopening the other instance", {
+  skip: process.platform !== "darwin",
+  timeout: 30_000,
+}, async (t) => {
+  const f = await nativeFixture(t);
   const other = new AbortController();
   const otherOutput = `${f.output}.other`;
   const first = launchFauxApp(
@@ -265,6 +273,36 @@ app.run()
     if (second !== undefined) {
       assert.equal(await second, 130);
     }
+  }
+});
+
+test("the foreground opt-in skips reopening without activating the background-only fixture", {
+  skip: process.platform !== "darwin",
+  timeout: 20_000,
+}, async (t) => {
+  const f = await nativeFixture(t);
+  const before = (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim();
+  const done = launchFauxApp(
+    f.bundle,
+    {
+      ...f.env,
+      LH_FAUX_FOREGROUND: "1",
+      LH_TEST_REPORT_STARTUP: "1",
+    },
+    f.cancel.signal,
+    f.logsDirectory
+  );
+  try {
+    await report(f.output);
+    await delay(500);
+    assert.equal((await report(f.output)).reopenCount, 0);
+    assert.equal(
+      (await exec("/usr/bin/lsappinfo", ["front"])).stdout.trim(),
+      before
+    );
+  } finally {
+    f.cancel.abort();
+    assert.equal(await done, 130);
   }
 });
 
@@ -312,6 +350,74 @@ test("stopping the launcher stops only its new app, and token stays out of runni
   f.cancel.abort();
   assert.equal(await done, 130);
   assert.throws(() => process.kill(app.pid, 0), { code: "ESRCH" });
+});
+
+test("a launch that appears after startup timeout and open shutdown is still stopped", {
+  skip: process.platform !== "darwin",
+  timeout: 40_000,
+}, async (t) => {
+  const f = await fixture(t, true);
+  const scheduler = join(f.logsDirectory, "scheduler.mjs");
+  const opener = join(f.logsDirectory, "open.mjs");
+  await writeFile(
+    scheduler,
+    `import {spawn} from 'node:child_process';
+import {writeFileSync} from 'node:fs';
+setTimeout(() => {
+  const app = spawn(process.execPath, [process.env.LH_TEST_SCRIPT, process.env.LH_TEST_MARKER], {env:process.env, detached:true, stdio:'ignore'});
+  app.unref();
+  writeFileSync(process.env.LH_TEST_OUTPUT + '.late', JSON.stringify({pid:app.pid}));
+}, 21000);
+`
+  );
+  await writeFile(
+    opener,
+    `import {spawn} from 'node:child_process';
+import {writeFileSync} from 'node:fs';
+const scheduler = spawn(process.execPath, [process.env.LH_TEST_SCHEDULER], {env:process.env, detached:true, stdio:'ignore'});
+scheduler.unref();
+writeFileSync(process.env.LH_TEST_SCHEDULER_REPORT, JSON.stringify({pid:scheduler.pid}));
+setInterval(() => {}, 1000);
+`
+  );
+  let latePID: number | undefined;
+  let schedulerPID: number | undefined;
+  t.after(() => {
+    for (const pid of [latePID, schedulerPID]) {
+      if (pid) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch (error) {
+          assert.equal((error as NodeJS.ErrnoException).code, "ESRCH");
+        }
+      }
+    }
+  });
+  const failed = assert.rejects(
+    launchFauxApp(
+      f.bundle,
+      f.env,
+      f.cancel.signal,
+      f.logsDirectory,
+      (_bundle, env, marker) => ({
+        args: [opener],
+        command: process.execPath,
+        env: {
+          ...env,
+          LH_TEST_MARKER: marker,
+          LH_TEST_SCHEDULER: scheduler,
+          LH_TEST_SCHEDULER_REPORT: `${f.output}.scheduler`,
+          LH_TEST_SCRIPT: f.script,
+        },
+      })
+    ),
+    windowLaunchError
+  );
+  schedulerPID = (await report(`${f.output}.scheduler`)).pid;
+  await failed;
+  latePID = (await report(`${f.output}.late`)).pid;
+  const stoppedPID = latePID;
+  assert.throws(() => process.kill(stoppedPID, 0), { code: "ESRCH" });
 });
 
 test("cancellation during app startup still stops the launched app", {

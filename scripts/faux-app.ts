@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -97,35 +97,87 @@ function signalApp(pid: number, signal: NodeJS.Signals | 0): boolean {
   }
 }
 
+async function fauxAppPIDs(
+  marker: string,
+  openPID: number | undefined
+): Promise<number[]> {
+  try {
+    const { stdout } = await execute("/usr/bin/pgrep", ["-f", marker]);
+    return stdout
+      .trim()
+      .split(whitespace)
+      .map(Number)
+      .filter((value) => value !== openPID && value > 0);
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === 1)) {
+      throw new Error("Could not locate the faux app.", { cause: error });
+    }
+    return [];
+  }
+}
+
 async function waitForFauxApp(
   marker: string,
   openPID: number | undefined,
   exited: () => boolean
 ): Promise<number | undefined> {
   const deadline = Date.now() + 15_000;
-  let pid: number | undefined;
   do {
-    try {
-      // biome-ignore lint/performance/noAwaitInLoops: LaunchServices may not have created the app yet; query sequentially until its PID exists.
-      const { stdout } = await execute("/usr/bin/pgrep", ["-f", marker]);
-      pid = stdout
-        .trim()
-        .split(whitespace)
-        .map(Number)
-        .find((value) => value !== openPID && value > 0);
-    } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === 1)) {
-        throw new Error("Could not locate the faux app.", {
-          cause: error,
-        });
-      }
-    }
+    // biome-ignore lint/performance/noAwaitInLoops: LaunchServices may not have created the app yet.
+    const [pid] = await fauxAppPIDs(marker, openPID);
     if (pid || exited()) {
-      break;
+      return pid;
     }
     await delay(25);
   } while (Date.now() < deadline);
-  return pid;
+  return undefined;
+}
+
+async function stopFauxApp(
+  pid: number | undefined,
+  child: ChildProcess,
+  done: Promise<number>
+): Promise<void> {
+  if (pid) {
+    signalApp(pid, "SIGTERM");
+  }
+  const timer = setTimeout(() => {
+    if (pid) {
+      signalApp(pid, "SIGKILL");
+    }
+    child.kill("SIGKILL");
+  }, 5000);
+  try {
+    await done;
+    // LaunchServices can release its wait before the app process has been reaped.
+    // Keep ownership until the app is gone, even when open itself exited first.
+    const stoppedDeadline = Date.now() + 6000;
+    while (pid && signalApp(pid, 0)) {
+      if (Date.now() >= stoppedDeadline) {
+        throw new Error("The faux app did not stop.");
+      }
+      // biome-ignore lint/performance/noAwaitInLoops: Wait for macOS to reap this app before releasing launcher ownership.
+      await delay(25);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function stopLateFauxApps(
+  marker: string,
+  child: ChildProcess,
+  done: Promise<number>
+): Promise<void> {
+  // LaunchServices can finish a queued launch after its open client has died.
+  // Keep looking even though open has exited, and retain ownership while reaping.
+  const deadline = Date.now() + 3000;
+  do {
+    // biome-ignore lint/performance/noAwaitInLoops: Discover late arrivals throughout the bounded shutdown grace period.
+    const pids = await fauxAppPIDs(marker, child.pid);
+    await Promise.all(pids.map((pid) => stopFauxApp(pid, child, done)));
+    await delay(25);
+  } while (Date.now() < deadline);
 }
 
 /** LaunchServices owns the app, so killing open alone would leave it running. */
@@ -133,7 +185,8 @@ export async function launchFauxApp(
   bundle: string,
   environment: NodeJS.ProcessEnv,
   signal: AbortSignal,
-  logsDirectory?: string
+  logsDirectory?: string,
+  buildLaunch = fauxAppLaunch
 ): Promise<number> {
   signal.throwIfAborted();
   const marker = `LH-Faux-Launch-${randomUUID()}`;
@@ -143,7 +196,7 @@ export async function launchFauxApp(
       join(import.meta.dirname, "../.scratch/tmp/faux-app-logs-")
     ));
   console.log(`Faux app logs: ${logs}`);
-  const launch = fauxAppLaunch(bundle, environment, marker, logs);
+  const launch = buildLaunch(bundle, environment, marker, logs);
   const child = spawn(launch.command, launch.args, {
     env: launch.env,
     stdio: "inherit",
@@ -191,29 +244,9 @@ export async function launchFauxApp(
       // backend cleanup still runs, but callers cannot infer a clean app exit.
       return 0;
     }
-    if (pid) {
-      signalApp(pid, "SIGTERM");
-    }
-    const timer = setTimeout(() => {
-      if (pid) {
-        signalApp(pid, "SIGKILL");
-      }
-      child.kill("SIGKILL");
-    }, 5000);
-    try {
-      await done;
-      // LaunchServices can release its wait before the app process has been reaped.
-      // Keep ownership until the app is gone, even when open itself exited first.
-      const stoppedDeadline = Date.now() + 6000;
-      while (pid && signalApp(pid, 0)) {
-        if (Date.now() >= stoppedDeadline) {
-          throw new Error("The faux app did not stop.");
-        }
-        // biome-ignore lint/performance/noAwaitInLoops: Wait for macOS to reap this app before releasing launcher ownership.
-        await delay(25);
-      }
-    } finally {
-      clearTimeout(timer);
+    await stopFauxApp(pid, child, done);
+    if (!pid || reopenError) {
+      await stopLateFauxApps(marker, child, done);
     }
     if (signal.aborted) {
       return 130;
