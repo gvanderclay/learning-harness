@@ -6,6 +6,76 @@ import Testing
 
 @MainActor
 struct SessionReadingContentTests {
+  @Test(arguments: [false, true])
+  func measuredForecastStaysLiteralBesideACollapsedTransferOnRestore(recall: Bool) async throws {
+    let prediction = "1 fetch; confidence 73%; because *callers share* a promise.\nNo new measurement yet."
+    let transferID = QuestionID("transfer")
+    let stem = "Two processes keep separate promises. What can each guard establish?"
+    let transfer: QuestionPresentation = recall
+      ? .recall(id: transferID, text: stem, details: nil)
+      : .probe(id: transferID, text: stem, details: nil,
+               choices: [.init(value: "local", label: "One in-flight fetch per process")],
+               multiSelect: false)
+    let snapshot = SessionSnapshot(
+      id: SessionID("measured-reading"), lab: "cache-stampede", revision: 12,
+      history: [
+        .question(
+          id: QuestionID("forecast"),
+          content: .ask(id: QuestionID("forecast"), text: "Predict the run.", details: nil,
+                        choices: [], multiSelect: false),
+          answer: .ask(values: [], text: prediction, other: nil, thinking: nil),
+          reveal: RevealPresentation.none
+        ),
+        .text(
+          id: "gap",
+          author: .learner,
+          text: "No gap in this window; other processes unmeasured.",
+          failed: false
+        ),
+        .question(id: transferID, content: transfer, answer: nil, reveal: nil,
+                  tag: .init(nodeID: "shared", kind: .check)),
+      ], phase: .teach, continuation: nil, mode: .teacher
+    )
+
+    // Exercise production open/snapshot-to-card mapping with an in-memory feed, no window.
+    func restored() async throws -> SessionModel {
+      let model = SessionModel(transport: .init(
+        watch: { _ in
+          AsyncThrowingStream { feed in
+            feed.yield(.restored(snapshot))
+            feed.yield(.ended(revision: snapshot.revision, continuation: nil,
+                              phase: snapshot.phase))
+          }
+        },
+        submit: { _, _, _ in throw ConnectionFailure.invalidResponse }, abort: { _ in }
+      ))
+      try await model.open(snapshot.id)
+      return model
+    }
+    let model = try await restored()
+    defer { model.close() }
+    let reading = SessionReadingContent(entries: model.entries, progress: "")
+    let card = try #require(reading.pending)
+    #expect(card.id == CardID(transferID.value))
+    #expect(card.role == .check)
+    #expect(card.needsReveal)
+    #expect(model.hasOpenQuestion)
+    #expect(reading.sections.map(\.id) == ["saved:forecast", "saved:gap"])
+    let review = try #require(reading.sections.first?.blocks.first)
+    let response = try #require(review.children.first { $0.kind == .response })
+    #expect(response.state == nil, "typed run confidence is not a grade or quiz slider")
+    #expect(response.children == [.init(.plain, "“\(prediction)”")])
+    #expect(reading.sections[1].blocks.last?.kind == .plain)
+
+    card.reveal()
+    #expect(card.needsReveal == false)
+    let reopened = try await restored()
+    defer { reopened.close() }
+    let reopenedReading = SessionReadingContent(entries: reopened.entries, progress: "")
+    #expect(reopenedReading.pending?.needsReveal == true, "reveal is window memory only")
+    #expect(reopenedReading.sections == reading.sections)
+  }
+
   @Test func historyPreservesOrderAssessmentAndTransientIdentity() {
     let entries: [SessionModel.Entry] = [
       .init(id: "progress", content: .text(author: .learner, markdown: "Hello", failed: false)),
