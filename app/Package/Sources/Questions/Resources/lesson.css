@@ -179,8 +179,11 @@ html {
   height: 14px;
   stroke-width: 1.5;
 }
+/* Expand the ellipsis clipping box for ascenders/descenders without growing the line. */
 .file-path-label {
   min-width: 0;
+  padding-block: 2px;
+  margin-block: -2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

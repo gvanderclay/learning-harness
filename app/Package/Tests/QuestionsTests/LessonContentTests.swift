@@ -140,6 +140,60 @@ struct LessonContentTests {
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
+  func learnerPathChipContainsDescendersWhileKeepingTheLineAndEllipsis(
+    dark: Bool,
+    width: Int
+  ) async throws {
+    let page = TestPage()
+    page.view.frame.size.width = CGFloat(width)
+    page.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.callAsyncJavaScript(
+      #"""
+      await document.fonts.ready;
+      const metrics = [];
+      for (const italic of [false, true]) {
+        for (const long of [false, true]) {
+          const name = (long ? 'typography-jpg-'.repeat(20) : 'typography-jpg') + '.py';
+          const plain = {kind: 'plain', text: '`/tmp/' + name + '`', children: []};
+          window.renderConversation([{id: 'descenders', blocks: italic ? [
+            {kind: 'thinking', text: 'Your thinking', children: [plain]}
+          ] : [plain]}], 'descenders', metrics.length + 1);
+          const line = document.querySelector('.lesson-plain');
+          const label = line.querySelector('.file-path-label');
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const glyphs = range.getBoundingClientRect();
+          const bounds = label.getBoundingClientRect();
+          metrics.push({
+            italic, long, topInset: glyphs.top - bounds.top,
+            bottomInset: bounds.bottom - glyphs.bottom,
+            leftInset: glyphs.left - bounds.left, rightInset: bounds.right - glyphs.right,
+            lineHeight: line.getBoundingClientRect().height,
+            truncated: label.scrollWidth > label.clientWidth,
+            ellipsis: getComputedStyle(label).textOverflow
+          });
+        }
+      }
+      return metrics;
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    let metrics = try #require(result as? [[String: Any]])
+    #expect(metrics.count == 4)
+    for metric in metrics {
+      #expect((metric["topInset"] as? Double ?? -.infinity) >= 0)
+      #expect((metric["bottomInset"] as? Double ?? -.infinity) >= 0)
+      if metric["long"] as? Bool == false {
+        #expect((metric["leftInset"] as? Double ?? -.infinity) >= 0)
+        #expect((metric["rightInset"] as? Double ?? -.infinity) >= 0)
+      }
+      #expect(metric["lineHeight"] as? Double == 24)
+      #expect(metric["truncated"] as? Bool == metric["long"] as? Bool)
+      #expect(metric["ellipsis"] as? String == "ellipsis")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 980])
   func learnerPathsAndThinkingKeepTheirLiteralPresentation(dark: Bool, width: Int) async throws {
     let page = TestPage()
     page.view.frame.size.width = CGFloat(width)
