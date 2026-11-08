@@ -754,13 +754,42 @@ const renderBlocks = (host, after, blocks, context) => {
 };
 
 // Opacity only: a transform would shift the anchor tops measureConversation reports
-// while the follow policy reads them. The class goes once the fade ends, so a later
-// move of the node cannot replay it; under Reduce Motion lesson.css never animates.
+// while the follow policy reads them. A section is marked only while motion is allowed
+// and the page is visible, and every mark ends: at the fade's end, when the preference
+// or visibility changes, or after a fallback longer than the fade (a suspended timeline
+// must not leave a section invisible). A stale mark would replay an arrival on text
+// already read once motion returned. lesson.css also gates the animation itself.
+const enterFallback = 400;
+const enteringNodes = new Set();
+const settle = (node) => {
+  node.classList.remove("entering");
+  enteringNodes.delete(node);
+};
+const settleAll = () => {
+  for (const node of [...enteringNodes]) {
+    settle(node);
+  }
+};
+document.addEventListener("visibilitychange", settleAll);
+// Looked up on first use, after the page has loaded, and kept for its change events.
+let motionQuery = null;
+const motionAllowed = () => {
+  if (!motionQuery) {
+    motionQuery = window.matchMedia("(prefers-reduced-motion: no-preference)");
+    motionQuery.addEventListener("change", settleAll);
+  }
+  return motionQuery.matches && document.visibilityState === "visible";
+};
 const enter = (node) => {
+  if (!motionAllowed()) {
+    return;
+  }
   node.classList.add("entering");
-  const done = () => node.classList.remove("entering");
+  enteringNodes.add(node);
+  const done = () => settle(node);
   node.addEventListener("animationend", done, { once: true });
   node.addEventListener("animationcancel", done, { once: true });
+  setTimeout(done, enterFallback);
 };
 // Section IDs are data, never interpolated into HTML or selector strings.
 const sectionNodes = new Map();

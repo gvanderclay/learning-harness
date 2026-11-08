@@ -55,6 +55,25 @@ const section = (id, text, streaming = false) => ({
 });
 const entering = () => [...document.querySelectorAll('#content > section.entering')]
   .map(node => node.dataset.sectionId);
+// The test page is hidden and cannot change the system setting, so both are emulated: a
+// stand-in for the motion media query and a settable visibility state.
+class FakeMotionQuery extends EventTarget {
+  constructor() { super(); this.matches = true; }
+}
+const motion = new FakeMotionQuery();
+const realMatchMedia = window.matchMedia.bind(window);
+window.matchMedia = query =>
+  query === '(prefers-reduced-motion: no-preference)' ? motion : realMatchMedia(query);
+let visibility = 'visible';
+Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => visibility});
+const allowMotion = allowed => {
+  motion.matches = allowed;
+  motion.dispatchEvent(new Event('change'));
+};
+const setVisibility = state => {
+  visibility = state;
+  document.dispatchEvent(new Event('visibilitychange'));
+};
 """#
 
 /// DESIGN.md "Motion": only a section appended to a page already showing this conversation
@@ -172,5 +191,55 @@ struct SectionEntranceTests {
       """#)
     #expect(values["started"] as? Bool == true)
     #expect(values["cleared"] as? Bool == true)
+  }
+
+  /// Reduce Motion or a hidden page never leaves a section marked to fade: turning motion back
+  /// on later must not replay an arrival on text already read, and a timeline that never runs
+  /// must not leave a section invisible.
+  @Test(.timeLimit(.minutes(1)))
+  func motionPreferenceAndVisibilityNeverLeaveAPendingFade() async throws {
+    let page = EntrancePage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let values = try await page.run(
+      helpers + #"""
+      const ids = [];
+      const render = (...names) => {
+        ids.push(...names.filter(name => !ids.includes(name)));
+        window.renderConversation(ids.map(id => section(id, id)), 'g', ids.length);
+      };
+      render('a');
+      render('b');
+      const fadingBeforeReduce = entering();
+      allowMotion(false);
+      const afterReduce = entering();
+      render('c');
+      const whileReduced = entering();
+      allowMotion(true);
+      const afterRestore = entering();
+      render('d');
+      const fadingBeforeHide = entering();
+      setVisibility('hidden');
+      const afterHide = entering();
+      render('e');
+      const whileHidden = entering();
+      setVisibility('visible');
+      render('f');
+      // The hidden test page never advances its animation timeline: only the fallback ends it.
+      const deadline = Date.now() + 3000;
+      while (entering().length && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return {fadingBeforeReduce, afterReduce, whileReduced, afterRestore,
+              fadingBeforeHide, afterHide, whileHidden, afterFallback: entering()};
+      """#)
+    #expect(values["fadingBeforeReduce"] as? [String] == ["b"])
+    #expect(values["afterReduce"] as? [String] == [])
+    #expect(values["whileReduced"] as? [String] == [])
+    #expect(values["afterRestore"] as? [String] == [])
+    #expect(values["fadingBeforeHide"] as? [String] == ["d"])
+    #expect(values["afterHide"] as? [String] == [])
+    #expect(values["whileHidden"] as? [String] == [])
+    #expect(values["afterFallback"] as? [String] == [])
   }
 }

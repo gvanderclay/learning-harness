@@ -231,7 +231,10 @@ in the premium pass (decisions §14).
   motion. Streaming growth inside a section never animates.
 - **Reduce Motion** turns all of it off: native transitions become identity
   under `accessibilityReduceMotion`; in the page, the only animation rule sits
-  inside `@media (prefers-reduced-motion: no-preference)`.
+  inside `@media (prefers-reduced-motion: no-preference)`, and a section is
+  marked to fade only while motion is allowed and the page is visible. A
+  preference or visibility change, or a fallback just past the fade, ends every
+  pending mark, so text already read never fades in later.
 - No scroll animation: follow corrections stay immediate and unanimated.
 
 ## Shapes
