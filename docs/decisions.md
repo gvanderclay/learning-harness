@@ -485,3 +485,9 @@ Lesson font: **B**, New York (`ui-serif`) for lesson body text, headings kept in
 the system sans; DESIGN.md sizes unchanged. Native SwiftUI controls stay system.
 Line length (~125 characters at the 980 pt column) is noted, not changed; the
 shared 980 pt width (§3) stands unless the owner reopens it.
+
+**Prose width (owner, 2026-11-07): deferred.** Proposed: prose capped at about
+70 characters, with tables, diagrams, the map and code keeping the full 980 pt.
+The owner's concern about a narrower column is cramped tables and diagrams. It
+is deferred, not rejected; the §3 single-width rule stands until the owner
+reopens it.
