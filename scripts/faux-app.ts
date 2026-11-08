@@ -25,8 +25,10 @@ const whitespace = /\s+/u;
 export const fauxAppStartupMs = 15_000;
 /** How long reopen waits for the app to finish launching once its process exists. */
 export const fauxAppLaunchingMs = 15_000;
+// The send itself: osascript's startup plus the event's own five-second timeout.
+const reopenSendMs = 6000;
 /** How long the launcher waits for reopen: the app finishing launching, then the send. */
-export const fauxAppReopenMs = fauxAppLaunchingMs + 6000;
+export const fauxAppReopenMs = fauxAppLaunchingMs + reopenSendMs;
 // What open -W prints, before exiting 1, when the app exits before open starts watching it.
 const appAlreadyExited =
   /Unable to block on applications \(initial call to kevent\(\) failed: No such process\)/u;
@@ -66,12 +68,14 @@ export function fauxAppLaunch(
 
 /**
  * Reopen only this PID once it has finished launching; never activate it or allow Apple-event
- * interaction. A reopen sent earlier is usually queued for the launching app, but it was lost
- * when another instance of the same bundle launched at the same time, leaving no window.
+ * interaction. A running PID and an accepted no-reply event do not show the app is ready. Reports
+ * went missing while other instances of the same bundle launched concurrently; that a reopen sent
+ * before launch finished was lost there is a suspected delivery race, not an observed one.
  */
 export async function reopenFauxApp(
   pid: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  launchingMs = fauxAppLaunchingMs
 ): Promise<void> {
   if (!Number.isSafeInteger(pid) || pid <= 0) {
     throw new Error("Invalid faux app PID.");
@@ -103,9 +107,9 @@ function run(argv) {
   if (!error[0].isNil()) throw Error(ObjC.unwrap(error[0].localizedDescription));
 }`,
       String(pid),
-      String(fauxAppLaunchingMs),
+      String(launchingMs),
     ],
-    { signal, timeout: fauxAppReopenMs }
+    { signal, timeout: launchingMs + reopenSendMs }
   );
 }
 

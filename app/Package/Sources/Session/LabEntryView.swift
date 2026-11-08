@@ -5,8 +5,17 @@ public struct LabEntryView: View {
   @Bindable private var model: LabEntryModel
   @State private var action: Task<Void, Never>?
   @State private var loadingShown = false
+  private let delayLoading: @MainActor (Duration) async throws -> Void
 
-  public init(model: LabEntryModel) { self.model = model }
+  public init(model: LabEntryModel) {
+    self.init(model: model, delayLoading: { try await Task.sleep(for: $0) })
+  }
+
+  init(model: LabEntryModel,
+       delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
+    self.model = model
+    self.delayLoading = delayLoading
+  }
 
   public var body: some View {
     ScrollView {
@@ -54,7 +63,7 @@ public struct LabEntryView: View {
     .task(id: model.busy) {
       loadingShown = false
       guard model.busy else { return }
-      try? await Task.sleep(for: .milliseconds(500))
+      try? await delayLoading(.milliseconds(500))
       if !Task.isCancelled { loadingShown = true }
     }
     .onDisappear { action?.cancel() }

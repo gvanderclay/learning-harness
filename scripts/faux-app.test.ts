@@ -18,6 +18,7 @@ const root = join(import.meta.dirname, "..");
 const token = "private-token-not-for-argv";
 const whitespace = /\s+/u;
 const windowLaunchError = /Could not open the background faux app window/u;
+const notLaunchedError = /The faux app did not finish launching/u;
 const frontPID = /\bpid = (?<pid>\d+)/u;
 const environment = {
   ...process.env,
@@ -210,7 +211,6 @@ async function report(
   baseURL: string;
   preview: string;
   reopenCount?: number;
-  finishedAt?: number;
 }> {
   let ended: { cause?: unknown; status?: number } | undefined;
   launcher?.then(
@@ -249,27 +249,21 @@ async function nativeFixture(t: TestContext) {
     `import AppKit
 final class Receiver: NSObject, NSApplicationDelegate {
   var count = 0
-  var finishedAt: Double?
   func writeReport() {
-    var report: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier, "reopenCount": count]
-    report["finishedAt"] = finishedAt
-    try! JSONSerialization.data(withJSONObject: report).write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]!))
-  }
-  // A slow launch: the window in which an early reopen used to be sent.
-  func applicationWillFinishLaunching(_ notification: Notification) {
-    if let delay = ProcessInfo.processInfo.environment["LH_TEST_LAUNCH_DELAY"].flatMap(Double.init) {
-      Thread.sleep(forTimeInterval: delay)
-    }
-  }
-  func applicationDidFinishLaunching(_ notification: Notification) {
-    finishedAt = Date().timeIntervalSince1970 * 1000
-    if ProcessInfo.processInfo.environment["LH_TEST_REPORT_STARTUP"] == "1" { writeReport() }
+    let report: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier, "reopenCount": count]
+    try! JSONSerialization.data(withJSONObject: report).write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]!), options: .atomic)
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
     count += 1
     writeReport()
     return false
   }
+}
+// A launch held open by a file gate: the PID is visible, but AppKit has not started.
+if let gate = ProcessInfo.processInfo.environment["LH_TEST_STARTUP_GATE"] {
+  let output = ProcessInfo.processInfo.environment["LH_TEST_OUTPUT"]! + ".starting"
+  try! JSONSerialization.data(withJSONObject: ["pid": ProcessInfo.processInfo.processIdentifier]).write(to: URL(fileURLWithPath: output), options: .atomic)
+  while !FileManager.default.fileExists(atPath: gate) { Thread.sleep(forTimeInterval: 0.02) }
 }
 let app = NSApplication.shared
 let receiver = Receiver()
@@ -322,54 +316,31 @@ test("background launcher sends reopen to each owned PID without reopening the o
   }
 });
 
-test("reopen waits until the app has finished launching", {
+test("a visible PID is not ready to receive reopen until AppKit finishes launching", {
   skip: process.platform !== "darwin",
   timeout: 60_000,
 }, async (t) => {
   const f = await nativeFixture(t);
-  // The owner's foreground path launches without reopening, so this test sends the reopen.
+  const gate = `${f.output}.release`;
   const done = launchFauxApp(
     f.bundle,
-    {
-      ...f.env,
-      LH_FAUX_FOREGROUND: "1",
-      LH_TEST_LAUNCH_DELAY: "1.5",
-      LH_TEST_REPORT_STARTUP: "1",
-    },
+    { ...f.env, LH_TEST_STARTUP_GATE: gate },
     f.cancel.signal,
     f.logsDirectory
   );
   try {
-    let pid: number | undefined;
-    const deadline = Date.now() + fauxAppStartupMs;
-    while (!pid && Date.now() < deadline) {
-      // biome-ignore lint/performance/noAwaitInLoops: LaunchServices creates the process asynchronously.
-      const { stdout } = await exec("/bin/ps", ["-axo", "pid=,command="]);
-      const row = stdout
-        .split("\n")
-        .find((line) => line.includes(`${f.bundle}/Contents/MacOS/probe`));
-      pid = row ? Number(row.trim().split(whitespace)[0]) : undefined;
-      await delay(10);
-    }
-    assert.ok(pid, "LaunchServices must create the app process");
-    await reopenFauxApp(pid);
-    const sent = Date.now();
-    const app = await report(f.output, done);
-    assert.ok(app.finishedAt, "the app reports when it finished launching");
-    assert.ok(
-      sent >= app.finishedAt,
-      `reopen was sent ${app.finishedAt - sent} ms before the app finished launching`
+    const starting = await report(`${f.output}.starting`, done);
+    // The file gate holds startup: this PID cannot finish launching before the rejection,
+    // however the machine schedules it. A sender that only needs the PID returns instead.
+    await assert.rejects(
+      reopenFauxApp(starting.pid, undefined, 100),
+      notLaunchedError
     );
-    // Exactly one reopen, delivered after launch.
-    let { reopenCount } = app;
-    const reopenDeadline = Date.now() + 5000;
-    while (reopenCount !== 1 && Date.now() < reopenDeadline) {
-      // biome-ignore lint/performance/noAwaitInLoops: The reopen arrives asynchronously.
-      await delay(25);
-      ({ reopenCount } = await report(f.output, done));
-    }
-    assert.equal(reopenCount, 1);
+    await writeFile(gate, "ready");
+    // The launcher's own wait is still running and sends exactly one reopen after launch.
+    assert.equal((await report(f.output, done)).reopenCount, 1);
   } finally {
+    await writeFile(gate, "ready");
     f.cancel.abort();
     assert.equal(await done, 130);
   }

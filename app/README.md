@@ -39,12 +39,13 @@ remain after exit for inspection.
 After a background launch, the launcher finds its new PID through the unique
 launch argument, waits (up to 15 seconds) until `NSRunningApplication` reports
 it finished launching, and sends that PID `kAEReopenApplication` using Foundation
-through `osascript` (JXA). A reopen sent while the app was still launching was
-lost when another instance of the same bundle launched at the same time. The event requests no reply or user interaction and does not
-permit switching the active application. On macOS 27.0.1, `open -g` launched a
-windowless process when restoration was ignored; adding SwiftUI's
-`.defaultLaunchBehavior(.presented)` did not resolve it. Reopen created the main
-window while `lsappinfo front` stayed unchanged. App scene/restoration behavior
+through `osascript` (JXA). A running PID is not a ready app: reports went missing
+while other instances of the same bundle launched concurrently, and a reopen sent
+before launch finished is the suspected, unproved cause. The event requests no
+reply or user interaction and does not permit switching the active application.
+On macOS 27.0.1, `open -g` launched a windowless process when restoration was
+ignored; adding SwiftUI's `.defaultLaunchBehavior(.presented)` did not resolve
+it. Reopen created the main window while `lsappinfo front` stayed unchanged. App scene/restoration behavior
 is unchanged. A reopen-send failure stops the owned instance and reports an error,
 rather than leaving a windowless run.
 On macOS 27, no Automation prompt was seen: `AEDeterminePermissionToAutomateTarget` returned `-1744`, yet reopen delivery succeeded and no permission was stored; other macOS versions remain unverified.
