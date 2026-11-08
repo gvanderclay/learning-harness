@@ -24,6 +24,7 @@ const rendererSamples = [
   "### Renderer checks",
   "Currency stays literal: $5 per month or $50 per year. Math renders: $x^2 + 1$.",
   "> A shared result prevents duplicate cache fills.",
+  "> [!IMPORTANT]\n> Concurrent misses on one key should wait for a single database request.",
   "| Reader | Cache key | Result |\n| --- | --- | --- |\n| ConcurrentRequestWithAnIntentionallyLongUnbrokenName | SharedKeyWithAnIntentionallyLongUnbrokenName | OneDatabaseRequestWithAnIntentionallyLongUnbrokenName |",
   "```mermaid\nsequenceDiagram\n Client->>Cache: Read\n Cache->>Database: Miss\n Database-->>Cache: Value\n Cache-->>Client: Value\n```",
   "The next diagram is intentionally invalid; its source should remain readable.",
