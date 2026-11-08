@@ -38,13 +38,17 @@ public struct LessonBlock: Codable, Equatable, Sendable {
   public let text: String
   public let children: [LessonBlock]
   public let state: State?
+  /// Repeated option text keeps its answer face even inside the Why disclosure.
+  public let face: LessonFace?
 
   public init(
-    _ kind: Kind, _ text: String, children: [LessonBlock] = [], state: State? = nil
+    _ kind: Kind, _ text: String, children: [LessonBlock] = [], state: State? = nil,
+    face: LessonFace? = nil
   ) {
     self.kind = kind
     self.text = text
     self.children = children
     self.state = state
+    self.face = face
   }
 }

@@ -48,7 +48,7 @@ struct QuestionCardDocumentTests {
         .init(.thinking, "Your thinking", children: [.init(.plain, "My reasoning")]),
       ], state: .incorrect),
       .init(.disclosure, "Why", children: [
-        .init(.subheading, "Correct answer"), .init(.markdown, "Alpha"),
+        .init(.subheading, "Correct answer"), .init(.markdown, "Alpha", face: .answer),
         .init(.markdown, "Because"),
       ]),
     ])])
@@ -115,7 +115,7 @@ struct QuestionCardDocumentTests {
         .init(.markdown, "Alpha"), .init(.markdown, "Alpha context")
       ]),
       .init(.option, "", children: [.init(.markdown, "Beta")], state: .selected),
-      .init(.option, "", children: [.init(.markdown, "unknown")], state: .selected),
+      .init(.option, "", children: [.init(.markdown, "unknown", face: .answer)], state: .selected),
       .init(.plain, "“Free text”"),
       .init(.option, "", children: [.init(.plain, "“My own option”")], state: .selected),
       .init(.thinking, "Your thinking", children: [.init(.plain, "Why")]),

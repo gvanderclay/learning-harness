@@ -175,8 +175,9 @@ question stems, details, explanations and table cells use the reading serif
 (including rich fragments inside native cards). What the learner answers with
 is system sans: tutor-authored options and their descriptions, live and in
 the answered card, like the native "I don't know", Other, buttons and fields
-(owner, 2026-11-08, `docs/decisions.md` §16). Code and maths inside an option
-keep their own faces. Tables keep one
+(owner, 2026-11-08, `docs/decisions.md` §16). Repeated correct-answer option
+labels in Why keep that same sans; the explanation prose stays serif. Code and
+maths inside an option keep their own faces. Tables keep one
 face across header and body cells, with the existing header weight and tabular
 numerals for comparing numeric values.
 
@@ -331,8 +332,11 @@ tables use 1 pt rules. No shadows or full-window tint.
 ### Open question
 - No enclosing card: the question text, then native controls. Single choice
   is a radio group, multiple choice is checkboxes, probes add "I don't
-  know". Ask questions add an Other row: the radio or checkbox with an inline
-  one-line field, "Type your own answer…". Typing selects it, Return submits
+  know" as the same native radio row in either mode: 16 pt system sans,
+  24 pt minimum label height, aligned with the choice labels. Choosing it
+  clears the other selections and omits confidence. Ask questions add an Other
+  row: the radio or checkbox with an inline one-line field, "Type your own
+  answer…". Typing selects it, Return submits
   and Tab goes on to Your thinking.
 - **Your thinking** is a persistent field label in the label style, above its
   field ("Why this answer? Whatever comes to mind."), never called optional.

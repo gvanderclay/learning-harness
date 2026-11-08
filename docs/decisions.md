@@ -646,8 +646,10 @@ passes `LessonFace.answer`, which adds `.answer-text` to the fragment; the
 answered card's `.option-content > .lesson-markdown` gets the same
 `system-ui, sans-serif` rule (`lesson.css`). Size and line height are
 unchanged (16 px / 24 px, matching the native row's 16 pt and 24 pt minimum).
-Stems, details, explanations, the "Why" disclosure's correct answer, headings,
-Key idea callouts, code and maths are unchanged. `AnswerTypefaceTests` checks
+Stems, details, explanations, headings, Key idea callouts, code and maths are
+unchanged. The initial implementation also left the "Why" disclosure's correct
+answer in serif; the follow-up below supersedes that interpretation.
+`AnswerTypefaceTests` checks
 the computed families and that an option's rendered width matches
 `NSFont.systemFont(ofSize: 16)` within 1 pt.
 
@@ -656,3 +658,32 @@ Sans 3, via `lh-prose`: `components/ai-elements/message.tsx` 379,
 `app/globals.css` 122 and 188–195, `components/question-dock.tsx` 580–632 at
 `713377f`), so this moves options closer to upstream; the serif stem remains
 the deviation (spec §11).
+
+**Owner-approved follow-up (2026-11-08).** Option labels are sans wherever they
+appear, including the repeated correct-answer labels in Why; explanation prose
+stays serif. `LessonBlock.face` carries the existing `LessonFace.answer` choice
+to those Markdown blocks without changing their content or disclosure behavior.
+The multi-select "I don't know" is now the same native radio row and 16 pt / 24 pt
+minimum label as single-select, replacing the default 13 pt Button. It keeps
+the existing selection behavior: clears alternatives, omits confidence, and
+choosing an ordinary option clears it while retaining the slider position.
+LearnHarness `713377f` `components/question-dock.tsx` (read in full) uses an
+option-row layout with a radio circle in both modes (638–667), and clears
+selections on mouse/keyboard activation (425–451, 638–643). Native controls
+remain our adaptation; no web control or extra keyboard handler is introduced.
+
+`AnswerTypefaceTests.multiSelectDontKnowMatchesTheSingleSelectRow` compares the
+rendered native label width and leading edge in pinned Aqua/DarkAqua at 480/980 pt;
+the answered-options test checks both correct-answer labels and serif explanation.
+`QuestionCardTests.confidenceAndDontKnow` covers both selection modes.
+
+The reported missing answered-row KaTeX superscript was reproduced in the old
+offscreen snapshot harness, then shown in a later snapshot and a PDF of the same
+DOM with unchanged CSS. The first measurement used fallback glyph metrics;
+the later one used the settled KaTeX italic font. Waiting on `document.fonts.ready`
+before layout did not wait for fonts layout had not requested yet. The temporary
+follow-up capture harness forces layout before waiting for fonts and takes a
+settled snapshot. No production
+math/CSS change: this evidence establishes a capture-time font artifact, not
+answered-row clipping. Evidence and all eight follow-up captures are in
+`/tmp/lh-specs/answer-followups/`; native-window acceptance was not repeated.
