@@ -1,6 +1,8 @@
 import type {
   AssistantMessage,
   Context,
+  Message,
+  ToolCall,
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import {
@@ -11,6 +13,47 @@ import {
 const toolUse = { stopReason: "toolUse" } as const;
 const mermaid =
   "graph TD\n misses[Independent cache misses] --> shared[Shared database work]";
+
+/** Shared by the faux launcher and offline journey tests; never real run evidence. */
+export const measuredLabSpec = `# Cache stampede
+
+Synthetic fixture material: no lab commands have been run.
+
+## Goal
+Explain concurrent cache misses.
+
+## Path
+Existing single-flight implementation; event 1 TTL 5 seconds; database wait 50 ms.
+The existing external recipe is just run-k6 using /scripts/load.ts.
+Bring back k6 latency/errors and the relevant event:1 database fetch starting log excerpt.
+
+## Who writes
+Learner: prediction, external run and observations. No code changes in this experiment.
+Agent: explain and discuss; no course-file writes or command execution.
+
+## Predictions
+Historical prediction: all HTTP requests are capped by a pool of ten.
+
+## Results
+Historical fixture results, not a newly observed run.
+`;
+
+/** Stable stage text for the generated-client journey. This certifies transport/storage only. */
+export const measuredStages = {
+  complete:
+    "The measured-run exchange is saved. This scripted fixture certifies transport and storage, not tutor judgment or learning quality.",
+  denied:
+    "That result-file read was denied. Paste the run summary and event-1 fetch log excerpt with its observation window, or allow its folder in Settings. A lab choice does not grant file access.",
+  gap: "Using the supplied evidence, explain the gap (or no gap) between your prediction and the observed result. What does your because account for, and what remains unmeasured?",
+  instructions:
+    "Record that prediction in the spec before running. In your external terminal, use just run-k6, whose existing script is /scripts/load.ts. Bring back the latency/error summary and the relevant event:1 database fetch starting log excerpt with its observation window. This fixture executes nothing; any example metrics are synthetic fixture data.",
+  missing:
+    "The latency summary alone cannot establish one database fetch per expiry. Please bring the event-1 fetch log excerpt and its observation window; until then that claim is not measured.",
+  prediction:
+    "The chosen lab already has single-flight. We will compare database work across observed expiry windows. Before running, write your prediction: an outcome (number or yes/no), confidence % and because. Historical spec results are not a fresh prediction.",
+  transfer:
+    "Two API processes each keep a separate in-memory single-flight promise. Both miss the same key at once. What can this guard establish?",
+} as const;
 
 /** Offline teaching fixture, selected by the actual teacher registry, not by the presence
  * of an old probe_done result (the teacher intentionally inherits that transcript). */
@@ -45,12 +88,20 @@ export function teachingResponse(
     );
   }
 
-  const bridge = context.messages.some(
+  const measured = context.messages.some(
     (message) =>
       message.role === "user" &&
       typeof message.content === "string" &&
-      message.content.includes("LAB_BRIDGE_FIXTURE")
+      message.content.includes("MEASURED_RUN_FIXTURE")
   );
+  const bridge =
+    measured ||
+    context.messages.some(
+      (message) =>
+        message.role === "user" &&
+        typeof message.content === "string" &&
+        message.content.includes("LAB_BRIDGE_FIXTURE")
+    );
   if (bridge) {
     const selected = context.messages.some(
       (message) =>
@@ -61,6 +112,12 @@ export function teachingResponse(
         )
     );
     if (selected) {
+      if (measured) {
+        return measuredResponse(
+          context.messages,
+          tools.some((tool) => tool.name === "explain")
+        );
+      }
       return fauxAssistantMessage(
         "The chosen lab and its supplied spec are saved in this conversation. We can explain the experiment before you record a prediction, run externally and bring back observations. This fixture executes nothing."
       );
@@ -89,6 +146,162 @@ export function teachingResponse(
     );
   }
   return cycleResponse(recall, answered.length === 1);
+}
+
+function callResult(
+  messages: readonly Message[],
+  name: string,
+  question: string
+) {
+  const call = messages
+    .flatMap((message) =>
+      message.role === "assistant"
+        ? message.content.filter(
+            (block): block is ToolCall =>
+              block.type === "toolCall" &&
+              block.name === name &&
+              block.arguments.question === question
+          )
+        : []
+    )
+    .at(-1);
+  return (
+    call &&
+    messages.findLast(
+      (message): message is ToolResultMessage =>
+        message.role === "toolResult" &&
+        message.toolCallId === call.id &&
+        !message.isError
+    )
+  );
+}
+
+function ask(question: string): AssistantMessage {
+  return fauxAssistantMessage(
+    fauxToolCall("ask_user_question", { question }),
+    toolUse
+  );
+}
+
+/** All progression comes from the saved transcript, including after a backend restart.
+ * These are scripted stage transitions, not completeness checks or evidence interpretation. */
+function measuredResponse(
+  messages: readonly Message[],
+  recall: boolean
+): AssistantMessage {
+  const predicted = callResult(
+    messages,
+    "ask_user_question",
+    measuredStages.prediction
+  );
+  if (!predicted) {
+    return ask(measuredStages.prediction);
+  }
+  const instructionsIndex = messages.findLastIndex(
+    (message) =>
+      message.role === "assistant" &&
+      message.content.some(
+        (block) =>
+          block.type === "text" && block.text === measuredStages.instructions
+      )
+  );
+  if (
+    instructionsIndex < 0 ||
+    !messages
+      .slice(instructionsIndex + 1)
+      .some((message) => message.role === "user")
+  ) {
+    return fauxAssistantMessage(measuredStages.instructions);
+  }
+
+  // A learner names a file explicitly; no discovery, watcher, grant or metric parser.
+  const fileRequest = messages
+    .slice(instructionsIndex + 1)
+    .find(
+      (message) =>
+        message.role === "user" &&
+        typeof message.content === "string" &&
+        message.content.startsWith("MEASURED_RUN_FILE: ")
+    );
+  const filePath =
+    fileRequest && typeof fileRequest.content === "string"
+      ? fileRequest.content.slice("MEASURED_RUN_FILE: ".length).trim()
+      : undefined;
+  const readCall = messages
+    .flatMap((message) =>
+      message.role === "assistant"
+        ? message.content.filter(
+            (block): block is ToolCall =>
+              block.type === "toolCall" &&
+              block.name === "read" &&
+              block.arguments.path === filePath
+          )
+        : []
+    )
+    .at(-1);
+  const readResult =
+    readCall &&
+    messages.findLast(
+      (message): message is ToolResultMessage =>
+        message.role === "toolResult" && message.toolCallId === readCall.id
+    );
+  if (filePath && !readResult) {
+    return fauxAssistantMessage(
+      fauxToolCall("read", { path: filePath }),
+      toolUse
+    );
+  }
+  const evidenceQuestion = readResult?.isError
+    ? measuredStages.denied
+    : measuredStages.missing;
+  if (
+    (!readResult || readResult.isError) &&
+    !callResult(messages, "ask_user_question", evidenceQuestion)
+  ) {
+    return ask(evidenceQuestion);
+  }
+  if (!callResult(messages, "ask_user_question", measuredStages.gap)) {
+    return ask(measuredStages.gap);
+  }
+  if (
+    callResult(messages, recall ? "explain" : "quiz", measuredStages.transfer)
+  ) {
+    return fauxAssistantMessage(measuredStages.complete);
+  }
+  const common = {
+    nodeId: "shared",
+    question: measuredStages.transfer,
+    type: "check",
+  };
+  const transfer = recall
+    ? fauxToolCall("explain", {
+        ...common,
+        correctAnswer:
+          "PRIVATE TEACHER COMMITMENT: at most one in-flight fetch per process for that key; separate processes do not share an in-memory promise.",
+      })
+    : fauxToolCall("quiz", {
+        ...common,
+        correctAnswer: "local",
+        explanation:
+          "PRIVATE TEACHER EXPLANATION: separate process memory cannot share the in-flight promise; coalescing is process-local.",
+        options: [
+          { label: "One database fetch across every process", value: "global" },
+          {
+            label: "At most one in-flight fetch per process for that key",
+            value: "local",
+          },
+        ],
+      });
+  return fauxAssistantMessage(
+    [
+      {
+        text: "The supplied excerpt is bounded to its observation window. A shared in-flight promise lives in one process's memory; callers in another process cannot wait on that same promise. All metrics in this faux journey are synthetic fixture data.",
+        type: "text",
+      },
+      transfer,
+    ],
+    toolUse
+  );
 }
 
 function cycleResponse(recall: boolean, checking: boolean): AssistantMessage {

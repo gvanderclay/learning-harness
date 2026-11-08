@@ -143,3 +143,67 @@ test("explicit lab fixture reads a bounded lab without generating a selection co
   );
   assert.equal(called(selected), undefined);
 });
+
+for (const recall of [false, true]) {
+  test(`measured-run marker reaches prediction, evidence, learner gap and tagged ${recall ? "explain" : "quiz"} transfer`, () => {
+    const messages: Message[] = [
+      result("plan_init"),
+      { content: "MEASURED_RUN_FIXTURE", role: "user", timestamp: 2 },
+    ];
+    const respond = () => teachingResponse(context(recall, messages));
+    const complete = (name: string, text = "{}") => {
+      const response = respond();
+      const call = called(response);
+      assert.equal(call?.name, name);
+      assert.ok(response && call);
+      messages.push(response, {
+        ...result(name),
+        content: [{ text, type: "text" }],
+        toolCallId: call.id,
+      });
+      return call;
+    };
+    complete("lab_list");
+    complete("lab_read");
+    assert.equal(called(respond()), undefined);
+    messages.push({
+      content:
+        "The learner explicitly chose to use the lab cache-stampede within this learning session. Its supplied spec...",
+      role: "user",
+      timestamp: 3,
+    });
+    const prediction = complete(
+      "ask_user_question",
+      '{"text":"1 fetch; confidence 70%; because callers share work."}'
+    );
+    assert.ok(
+      String(prediction.arguments.question).includes("number or yes/no")
+    );
+    const instructions = respond();
+    assert.ok(instructions);
+    assert.ok(JSON.stringify(instructions).includes("just run-k6"));
+    assert.equal(called(instructions), undefined);
+    messages.push(instructions, {
+      content: "Synthetic fixture data: p99 8 ms, errors 0%; no fetch log yet.",
+      role: "user",
+      timestamp: 4,
+    });
+    const missing = complete(
+      "ask_user_question",
+      '{"text":"Synthetic fixture data: one fetch in each observed expiry window."}'
+    );
+    assert.ok(
+      String(missing.arguments.question).includes("observation window")
+    );
+    const gap = complete(
+      "ask_user_question",
+      '{"text":"No gap in those windows; shared promises explain the match."}'
+    );
+    assert.ok(String(gap.arguments.question).includes("explain the gap"));
+    const transfer = complete(recall ? "explain" : "quiz");
+    assert.equal(transfer.arguments.nodeId, "shared");
+    assert.equal(transfer.arguments.type, "check");
+    assert.equal(called(respond()), undefined);
+    assert.ok(JSON.stringify(respond()).includes("scripted fixture"));
+  });
+}
