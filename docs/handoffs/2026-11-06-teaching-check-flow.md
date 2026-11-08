@@ -70,7 +70,8 @@ menu go to the owner.
   `.lesson-plain { white-space: pre-wrap }`, and is an anchor in
   `anchorGeometry`. Tutor prose is unchanged. Visible change: markdown or math
   the learner types (`**x**`, `$x$`) now shows literally. A single-line message
-  looks the same as before. Not copied: upstream's `PathText` file-path chips
+  with no markdown or math syntax looks the same as before (CSS reasoning,
+  not a screenshot comparison). Not copied: upstream's `PathText` file-path chips
   (this app has no chips anywhere).
 - Verified offscreen only (no running app): `OffscreenReadingTests.learnerMessageKeepsLineBreaksAndIsNotMarkdown`
   failed before the fix ("line one line two", bold rendered) and passes after.

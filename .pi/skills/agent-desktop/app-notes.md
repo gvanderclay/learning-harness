@@ -61,6 +61,28 @@ works on the window even on a hidden AeroSpace workspace. Calling it as
 - **Cleanup**: select-all (`a` + `cmd`) then `delete` through `press_key` with
   the field's element index clears typed text.
 
+## From an Orca workspace (Orca 1.4.251, macOS 27.0.1, 2026-11-07)
+
+Both tools had Accessibility and Screen Recording from Pi in an Orca
+workspace. Launching the faux app (`just app`) did not take focus: Orca stayed
+frontmost (`lsappinfo front`) through every step below.
+
+- **agent-desktop 1.2.0, headless**: `list-windows`, `snapshot`, `screenshot`,
+  `expand`/`collapse` (disclosures) and `set-value` all work. `set-value` on
+  the goal field shows the text but does not reach the SwiftUI binding (Send
+  stays disabled), and headless `type` is refused (`POLICY_DENIED`). Typing
+  that SwiftUI sees needs `--headed`, which takes focus: ask the owner first.
+- **`orca computer` (provider 1.0.0), background by default**: typing that
+  SwiftUI sees works without focus. Click the field by window coordinates
+  (`click --x --y`, from a screenshot; points = pixels / scale); an
+  element-index click on a text field does not focus it. Then `type-text`.
+  `hotkey --key Shift+Return` inserted a newline in "Your thinking" (shown on
+  two lines; saved record has `\n`), unlike cua-driver's `press_key`. Element
+  clicks on radios and buttons (Send, Submit answer) work. The tree's
+  `actualPreview` shows a newline as a space; check a screenshot.
+- Both: use your own faux instance and stop it by killing the launcher
+  (`pkill -f "node scripts/faux-app.ts"`).
+
 ## Live run with Hermes computer use (cua-driver, 2026-11-07)
 
 `scripts/cua.py` wraps the calls below (`windows`, `state`, `type`, `click`,
