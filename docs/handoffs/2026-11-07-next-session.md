@@ -34,13 +34,22 @@ before 2026-11-07).
   window for most screens (the window manager reverts it), real trackpad and
   real IME input, VoiceOver. Worth an owner look at the computer.
 - App-menu title stays "LearningHarness" (CFBundleName max 15 chars).
-- Premium pass (`decisions.md` §14): merged P1 motion, P2 menus/⌘N/⌘./Help/
-  window title+restoration (multi-window start recovery hardened), P3 first
-  launch/empty/loading states, app icon "Page card" (Icon Composer; amber line
-  kept distinct in tinted/clear). Running: font B (New York body), P1
-  follow-up (unbounded offscreen test waits, likely the one 20-min hang).
-  Waiting on owner: narrower text column (reopens the 980 pt shared width,
-  §3), optional About window / code colouring / saved-learning list.
+- Premium pass (`decisions.md` §14), all merged: motion (Reduce Motion
+  safe), menus ⌘N/⌘./Continue/Help, window title and restoration with
+  single-owner start recovery across windows, first-launch/empty/loading
+  states, app icon "Page card" (Icon Composer), lesson font New York with sans
+  learner text and tabular table numbers. Test infra: every offscreen WebKit
+  wait is bounded; the Page Up race case uses real `pageUp:` unlocked and a
+  computed move when the session is locked; `just app` launches in the
+  background and sends a PID-targeted reopen so a window exists.
+- Demo: `docs/design/demo-2026-11-08/demo.mp4` (+ `.gif`).
+- Deferred by the owner: prose width (~70 ch with wide tables/diagrams;
+  `decisions.md` §14). Owner's call, unasked: New York at weight 500 looks
+  near-semibold in Key idea/stems. Optional ideas not started: About window,
+  code colouring, saved-learning list with titles/dates.
+- An Orca-usage review session (pi chat in this workspace) is writing
+  `docs/orca-usage-review-2026-11-08.md`; read it before the next coordinator
+  run.
 - `main` is the only branch; there are no extra worktrees. The tree is clean
   after the commit that adds this file. `just check` passed on the last code
   change.
