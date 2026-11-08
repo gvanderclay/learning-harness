@@ -17,10 +17,18 @@ struct LearningIntroductionView: View {
     VStack(alignment: .leading, spacing: 12) {
       Text("What do you want to learn?")
         .font(.system(size: 22, weight: .medium))
-      Text(
-        "The tutor will clarify your goal and ask one question at a time to find your starting point. No lab is required."
-      )
-      .textSelection(.enabled)
+      if model.isFirstLearning {
+        Text(
+          "Your goal guides the tutor: questions to find your starting point, a plan you approve, then teaching one step at a time."
+        )
+        .textSelection(.enabled)
+        Text("Type what you want to learn below. No lab is required.")
+      } else {
+        Text(
+          "The tutor will clarify your goal and ask one question at a time to find your starting point. No lab is required."
+        )
+        .textSelection(.enabled)
+      }
       HStack(alignment: .bottom, spacing: 12) {
         TextField(
           "Describe what you want to understand", text: $model.openingWords,
