@@ -88,6 +88,75 @@ struct OffscreenReadingTests {
     #expect(fixture.window.isKeyWindow == false)
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func answerAtBottomFollowsReviewAndGrowingTutorReply(scrollAway: Bool) async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    let question = QuestionPresentation.recall(
+      id: QuestionID("answer-at-bottom"), text: "Why share the in-flight request?", details: nil
+    )
+    try await fixture.open(history: [
+      .text(id: "lesson", author: .tutor, text: OffscreenReadingHost.passages, failed: false),
+      .question(id: question.id, content: question, answer: nil, reveal: nil),
+    ])
+    try await fixture.wait("Native question must finish layout at the bottom") {
+      fixture.geometries.last.map {
+        $0.contentSize.height > 2000 && ReadingScrollGeometry.measure($0).atBottom
+      } ?? false
+    }
+    let initial = try #require(fixture.geometries.last)
+    let readingOffset = initial.contentOffset.y - (scrollAway ? 1000 : 0)
+    if scrollAway {
+      try await fixture.scrollNatively(to: readingOffset)
+      try await fixture.wait("Reader must move away before answering") {
+        fixture.geometries.last.map { abs($0.contentOffset.y - readingOffset) < 1 } ?? false
+      }
+    }
+    let card = try #require(SessionReadingContent(entries: fixture.model.entries, progress: "")
+      .pending)
+    card.markSubmitting()
+    // Only the authoritative saved answer removes the native question and adds its review.
+    fixture.sink.yield(.saved(revision: 1, item: .question(
+      id: question.id, content: question,
+      answer: .recall(text: "So callers share one fetch.", thinking: nil, readingThinking: nil),
+      reveal: .recall(committedAnswer: "Share the work for the same key.")
+    )))
+    try await fixture.wait("Answered native question must be removed") {
+      SessionReadingContent(entries: fixture.model.entries, progress: "").pending == nil
+    }
+    let web = try #require(fixture.descendants(of: WKWebView.self).first)
+    var reviews = 0
+    let deadline = ContinuousClock.now + .seconds(8)
+    while reviews == 0, ContinuousClock.now < deadline {
+      reviews = try await web
+        .evaluateJavaScript("document.querySelectorAll('.lesson-review').length") as? Int ?? 0
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(reviews == 1)
+    fixture.sink.yield(.started(TurnID("answer-reply")))
+    fixture.sink.yield(.progress(turn: TurnID("answer-reply"), message: "reply",
+                                 text: OffscreenReadingHost.passages, replace: false))
+    try await fixture.wait("Tutor growth must follow only a reader at the bottom") {
+      guard let g = fixture.geometries.last else { return false }
+      return g.contentSize.height > initial.contentSize.height + 1000
+        && ReadingScrollGeometry.measure(g).atBottom == !scrollAway
+    }
+    let growing = try #require(fixture.geometries.last)
+    fixture.sink.yield(.saved(revision: 2, item: .text(
+      id: "reply", author: .tutor, text: OffscreenReadingHost.passages, failed: false
+    )))
+    fixture.sink.yield(.ended(revision: 2, continuation: nil))
+    try await fixture.wait("Settled tutor reply must stay at the bottom") {
+      guard let g = fixture.geometries.last else { return false }
+      return g.containerSize.height > growing.containerSize.height
+        && ReadingScrollGeometry.measure(g).atBottom == !scrollAway
+    }
+    if scrollAway {
+      #expect(abs((fixture.geometries.last?.contentOffset.y ?? 0) - readingOffset) < 1)
+    }
+    #expect(fixture.window.isVisible == false)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func growthAboveUnchangedPassagePreservesItsViewportPosition() async throws {
     let fixture = OffscreenReadingHost()
@@ -132,6 +201,83 @@ struct OffscreenReadingTests {
     let final = try #require(fixture.geometries.last)
     #expect(ReadingScrollGeometry.measure(final).atBottom == false)
     #expect(abs((after - final.contentOffset.y) - (before - initial.contentOffset.y)) < 1)
+    #expect(fixture.window.isVisible == false)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func collapsingReadOutputNearTopPreservesTheToolbarTopSpace(alreadyAtTop: Bool) async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    try await fixture.open(history: [
+      .sourceRead(id: "source", source: .init(
+        tool: .read, target: "/allowed/notes.txt",
+        text: String(repeating: "A line from the learner's reference file.\n", count: 160)
+      )),
+      .text(id: "lesson", author: .tutor, text: OffscreenReadingHost.passages, failed: false),
+    ])
+    try await fixture.wait("Initial long reader must reach the bottom") {
+      fixture.geometries.last.map {
+        $0.contentSize.height > 2000 && ReadingScrollGeometry.measure($0).atBottom
+      } ?? false
+    }
+    fixture.model.setDisclosure("saved:source", expanded: true)
+    let web = try #require(fixture.descendants(of: WKWebView.self).first)
+    var ready = false
+    let deadline = ContinuousClock.now + .seconds(8)
+    while !ready, ContinuousClock.now < deadline {
+      ready = try await web.evaluateJavaScript(
+        "document.querySelector('details')?.open && document.querySelector('.output-toggle')?.hidden === false"
+      ) as? Bool ?? false
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(ready)
+    let collapsed = try #require(fixture.geometries.last)
+    // Hidden WebKit does not reliably run requestAnimationFrame; report the real
+    // DOM measurement through the same bridge the production resize observer uses.
+    _ = try await web.evaluateJavaScript("""
+    document.querySelector('.output-toggle').click();
+    window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
+    null;
+    """)
+    try await fixture.wait("Show all must expand the reference output") {
+      fixture.geometries.last.map {
+        $0.contentSize.height > collapsed.contentSize.height + 1000
+          && ReadingScrollGeometry.measure($0).atBottom
+      } ?? false
+    }
+    let expanded = try #require(fixture.geometries.last)
+    try #require(expanded.contentInsets.top > 0)
+    let top = -expanded.contentInsets.top
+    let readingOffset = alreadyAtTop ? top : 100
+    try await fixture.scrollNatively(to: readingOffset)
+    try await fixture.wait("Reader must reach the top area before collapsing") {
+      fixture.geometries.last.map { abs($0.contentOffset.y - readingOffset) < 1 } ?? false
+    }
+    // The pressed control moves far above its old position. Its requested correction
+    // exceeds the native top boundary, so the column must clamp to the true inset top.
+    _ = try await web.evaluateJavaScript("""
+    document.querySelector('.output-toggle').click();
+    window.webkit.messageHandlers.conversationHeight.postMessage(window.measureConversation());
+    null;
+    """)
+    try await fixture.wait("Show less must collapse the reference output") {
+      fixture.geometries.last.map {
+        $0.contentSize.height < expanded.contentSize.height - 1000
+      } ?? false
+    }
+    try await fixture.wait("A top-clamped anchor correction must preserve the reading top space") {
+      fixture.geometries.last.map { abs($0.contentOffset.y - top) < 1 } ?? false
+    }
+    let beforeAppend = try #require(fixture.geometries.last)
+    fixture.sink.yield(.saved(revision: 1, item: .text(
+      id: "later", author: .tutor, text: OffscreenReadingHost.passages, failed: false
+    )))
+    try await fixture.wait("Appending below must leave the reader at the true top") {
+      fixture.geometries.last.map {
+        $0.contentSize.height > beforeAppend.contentSize.height + 1000
+          && abs($0.contentOffset.y - top) < 1
+      } ?? false
+    }
     #expect(fixture.window.isVisible == false)
   }
 

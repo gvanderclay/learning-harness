@@ -202,6 +202,8 @@ public final class LabEntryModel {
     memory.current = id.value
     memory.pending = nil
     try save(memory, scope: catalog.storeID)
+    // The saved start now owns these words; entry must not offer them as a new goal.
+    openingWords = ""
     showingSession = true
   }
 

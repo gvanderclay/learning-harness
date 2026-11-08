@@ -68,7 +68,7 @@ struct SessionReadingView: View {
     #if DEBUG
     .overlay(alignment: .topLeading) {
       ReadingAutomationControls { step in
-        guard let y = step.target(scroll.geometry) else { return }
+        guard let y = step.target(scroll.geometry, topInset: topInset) else { return }
         traceState("automation \(step.rawValue) y=\(y)")
         // A reader-style move, not a policy destination: the policy observes it as navigation.
         var transaction = Transaction()

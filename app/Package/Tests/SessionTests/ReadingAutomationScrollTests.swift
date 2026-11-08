@@ -19,6 +19,15 @@
       #expect(ReadingAutomationScroll.bottom.target(nil) == nil, "nothing before first layout")
     }
 
+    @Test func topAndPageUpIncludeTheToolbarInsetInTheScrollableRange() {
+      // ScrollPosition adds this inset back to visible-rect coordinates. The true
+      // top must therefore be -52, so the requested y is zero and the 32 pt pad survives.
+      #expect(ReadingAutomationScroll.top.target(middle, topInset: 52) == -52)
+      let nearTop = ReadingScrollState.Geometry(offset: 100, content: 2000, viewport: 400)
+      #expect(ReadingAutomationScroll.pageUp.target(nearTop, topInset: 52) == -52)
+      #expect(ReadingAutomationScroll.bottom.target(middle, topInset: 52) == 1600)
+    }
+
     @Test func theMoveIsReaderNavigationSoFollowingResumesOnlyAtTheBottom() {
       let scroll = ReadingScrollState()
       _ = scroll.observe(.init(offset: 1600, content: 2000, viewport: 400))

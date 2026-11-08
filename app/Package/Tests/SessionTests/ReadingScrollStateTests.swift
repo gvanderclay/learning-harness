@@ -75,12 +75,75 @@ struct ReadingScrollStateTests {
     #expect(state.following == false)
   }
 
+  @Test func topClampedAnchorAcknowledgesItsNegativeInsetOffsetDuringResize() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 700, content: 1200, viewport: 500, topInset: 52))
+    _ = state.documentChanged(.init(height: 1000, anchors: [
+      .init(id: "toggle", top: 500, height: 20),
+    ]))
+    _ = state.observe(.init(offset: 100, content: 1200, viewport: 500, topInset: 52))
+    try #require(state.documentChanged(.init(height: 600, anchors: [
+      .init(id: "toggle", top: 100, height: 20),
+    ], keep: "toggle")) == .offset(-52))
+    // The requested point can land in the same callback as the new document height.
+    // A zero lower bound fails to acknowledge -52 and reissues the correction.
+    #expect(state.observe(.init(offset: -52, content: 800, viewport: 500, topInset: 52)) == nil)
+    #expect(state.hasPendingDestination == false)
+    #expect(state.following == false)
+    #expect(state.observe(.init(offset: -52, content: 900, viewport: 500, topInset: 52)) == nil)
+  }
+
   @Test func shortInsetContentDoesNotQueueUnnecessaryBottomScrolls() {
     let state = ReadingScrollState()
     #expect(state.observe(.init(offset: -52, content: 64, viewport: 1020)) == nil)
     #expect(state.observe(.init(offset: -52, content: 64, viewport: 1046)) == nil)
     #expect(state.hasPendingDestination == false)
     #expect(state.following)
+  }
+
+  @Test func removingBottomControlsCorrectsOverscrollBeforeFollowingFurtherGrowth() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5144, content: 6226, viewport: 1082))
+    // Native question removed before its WebKit review height arrives. Correct
+    // even though the old offset is beyond the new bottom, before native clamping.
+    #expect(state.observe(.init(offset: 5144, content: 6022, viewport: 1046)) == .bottom)
+    _ = state.observe(.init(offset: 4976, content: 6022, viewport: 1046))
+    #expect(state.following)
+    #expect(state.observe(.init(offset: 4976, content: 6241, viewport: 1046)) == .bottom)
+  }
+
+  @Test(arguments: [4940.0, 4000.0])
+  func nativeShrinkClampPreservesFollowButNavigationStillCancels(offset: Double) throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5144, content: 6226, viewport: 1082))
+    try #require(state.observe(.init(offset: 5144, content: 6022, viewport: 1046)) == .bottom)
+    // The native clip view can first clamp using the previous viewport (1082).
+    // Any other unflagged movement still counts as the reader navigating away.
+    let clamped = offset == 4940
+    #expect(state.observe(.init(offset: offset, content: 6022, viewport: 1046))
+      == (clamped ? .bottom : nil))
+    #expect(state.following == clamped)
+    #expect(state.observe(.init(offset: offset, content: 6241, viewport: 1046))
+      == (clamped ? .bottom : nil))
+  }
+
+  @Test(arguments: [
+    ReadingScrollState.Geometry(offset: 5144, content: 8000, viewport: 1046),
+    ReadingScrollState.Geometry(offset: 5144, content: 6022, viewport: 500),
+  ])
+  func laterResizeCannotReuseAnEarlierShrinkClamp(resized: ReadingScrollState.Geometry) throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5144, content: 6226, viewport: 1082))
+    try #require(state.observe(.init(offset: 5144, content: 6022, viewport: 1046)) == .bottom)
+    try #require(state.observe(resized) == .bottom)
+    // This was the old shrink's clamp, but at the resized dimensions it is a reader move.
+    #expect(state.observe(.init(
+      offset: 4940,
+      content: resized.content,
+      viewport: resized.viewport
+    )) == nil)
+    #expect(state.following == false)
+    #expect(state.hasPendingDestination == false)
   }
 
   @Test func bottomCompletionReleasesItsRequestButKeepsFollowIntent() throws {
