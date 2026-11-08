@@ -456,3 +456,44 @@ This UI repair performs no sign-in, live inference or bundled-backend startup tr
 Earlier owner-run goal-first probe/planning evidence is recorded in
 `docs/learning-ui-repair-plan.md`; automated teacher execution uses only the faux
 provider. Native-window acceptance and learning-quality judgments remain separate.
+
+## App icon
+
+`App/AppIcon.icon` is the chosen Page card design (`docs/decisions.md` §14).
+Xcode 27.2 / macOS SDK 27.2 and XcodeGen 2.46.0 build this Icon Composer
+package directly; `ASSETCATALOG_COMPILER_APPICON_NAME` selects it. Xcode
+generates the bundle's `AppIcon.icns` and `Assets.car`, including appearance
+variants and raster sizes, from the vector layers at build time.
+
+The two original, unmasked SVGs are committed in `App/AppIcon.icon/Assets/`,
+copied unchanged from `docs/design/drafts-2026-11-07/v2/icons/`. Their 1024-unit
+canvases and positions stay intact. The JSON lists the foreground group first
+(front to back); layer glass, group specular highlights, translucency and group
+shadows are disabled to preserve the drawn page and lines. The system supplies
+the outer mask, inset and enclosure treatment; the draft preview's mask, shadow
+and sheen are never imported.
+
+Dark appearance overrides the background with a deeper sage gradient
+(`#385e55` → `#183d36`) and reduces the page layer opacity to 88%, dimming its
+paper and amber together. Clear and tinted appearances use Icon Composer's
+automatic monochrome rendering of the same layers; the wider amber line retains
+its shape and weight. No appearance preference is changed to build or preview.
+
+To regenerate, edit the SVG sources or `icon.json`, then run `just app-build`.
+For an offscreen preview with the installed Xcode (no app launch):
+
+```sh
+"$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" \
+  app/App/AppIcon.icon --export-image --output-file /tmp/AppIcon-512.png \
+  --platform macOS --rendition Default --width 512 --height 512 --scale 1
+```
+
+Use `Dark`, `ClearLight`, `ClearDark`, `TintedLight` or `TintedDark` in place of
+`Default` to preview other appearances. The build, rather than an exported
+preview PNG, remains the app icon source. Integration follows Apple's
+[Icon Composer guide](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer)
+and the installed Xcode macOS Icon Composer template; the minimal layer schema
+was checked against XcodeGen's complete
+[TestIcon fixture](https://github.com/yonaskolb/XcodeGen/blob/master/Tests/Fixtures/TestProject/App_iOS/TestIcon.icon/icon.json),
+and appearance specialization against HandBrake's complete
+[icon.json](https://github.com/HandBrake/HandBrake/blob/master/macosx/HandBrake.icon/icon.json).
