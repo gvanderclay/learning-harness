@@ -87,8 +87,10 @@ struct ReadingFieldKeyTests {
   }
 
   /// At narrow and full reading widths, Open belongs with its title rather than at the far edge.
-  @Test(.timeLimit(.minutes(3)), arguments: [480.0, 980.0])
-  func collapsedCheckKeepsOpenBesideItsTitle(width: Double) async throws {
+  @Test(.timeLimit(.minutes(3)), arguments: [480.0, 980.0],
+        [NSAppearance.Name.aqua, .darkAqua])
+  func collapsedCheckKeepsOpenBesideItsTitle(width: Double,
+                                             appearance: NSAppearance.Name) async throws {
     let card = QuestionCard(
       id: CardID("c"), content: .recall(text: "Which scope does the guard cover?", details: nil),
       restored: nil, role: .check)
@@ -96,8 +98,7 @@ struct ReadingFieldKeyTests {
       contentRect: NSRect(x: 0, y: 0, width: width, height: 200),
       styleMask: [.titled], backing: .buffered, defer: true)
     window.isReleasedWhenClosed = false
-    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in }
-      .background(Color(nsColor: .textBackgroundColor)))
+    let host = canvasHost(card, appearance: appearance)
     host.frame = window.contentRect(forFrameRect: window.frame)
     window.contentView = host
     defer {
