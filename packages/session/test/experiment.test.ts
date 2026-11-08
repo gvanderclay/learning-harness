@@ -47,7 +47,12 @@ const teaching: FauxResponseFactory = (context) => {
 // Scripted transport/storage coverage only: no model judgment, real metrics, lab execution,
 // prediction-completeness validation, hidden-expectation proof or learner spec edits.
 for (const mechanics of ["choice", "recall"] as const) {
-  for (const evidence of ["paste", "granted file", "denied file"] as const) {
+  for (const evidence of [
+    "paste",
+    "granted file",
+    "denied file",
+    "grant and retry",
+  ] as const) {
     test(`measured ${mechanics} journey saves ${evidence}, learner gap and transfer across reopen/replay`, async (t) => {
       const labs = await labsDirectory(t);
       const specPath = join(labs, "cache-stampede/spec.md");
@@ -121,6 +126,7 @@ for (const mechanics of ["choice", "recall"] as const) {
         await active.sessions.close();
         active = await start(false);
         session = await active.sessions.open(stableID);
+        assert.equal(session.view().record.lab, "cache-stampede");
         assert.deepEqual(history(session.view().record), saved);
         assert.deepEqual(session.view().record.entries, entries);
         const beforeReplay = active.scripted.remainingResponses();
@@ -155,6 +161,7 @@ for (const mechanics of ["choice", "recall"] as const) {
         ).entry.face.text;
       await command("choose-lab", { kind: "use-lab", lab: "cache-stampede" });
       assert.equal(session.id, stableID);
+      assert.equal(session.view().record.lab, "cache-stampede");
       assert.equal(pendingText(), measuredStages.prediction);
       const typedPrediction =
         mechanics === "choice" ? prediction : yesNoPrediction;
@@ -223,7 +230,23 @@ for (const mechanics of ["choice", "recall"] as const) {
           );
           assert.equal(pendingText(), measuredStages.denied);
           await reopen(["file", "prediction"]);
-          await answer("paste-after-denial", output);
+          if (evidence === "grant and retry") {
+            await writeFile(deniedPath, output);
+            assert.ok(
+              (await sources.folders.write({ folders: [results, outside] })).ok
+            );
+            await answer("retry-file", `MEASURED_RUN_FILE: ${deniedPath}`);
+            const savedReads = history(session.view().record).filter(
+              (item) => item.kind === "source-read"
+            );
+            assert.deepEqual(
+              savedReads.map(({ target, text }) => ({ target, text })),
+              [{ target: deniedPath, text: output }]
+            );
+            await reopen(["file", "retry-file"]);
+          } else {
+            await answer("paste-after-denial", output);
+          }
         }
       }
       assert.equal(pendingText(), measuredStages.gap);

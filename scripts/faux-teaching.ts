@@ -51,6 +51,8 @@ export const measuredStages = {
     "The latency summary alone cannot establish one database fetch per expiry. Please bring the event-1 fetch log excerpt and its observation window; until then that claim is not measured.",
   prediction:
     "The chosen lab already has single-flight. We will compare database work across observed expiry windows. Before running, write your prediction: an outcome (number or yes/no), confidence % and because. Historical spec results are not a fresh prediction.",
+  readFailed:
+    "That result-file read failed. Check the path or paste the run summary and event-1 fetch log excerpt with its observation window.",
   transfer:
     "Two API processes each keep a separate in-memory single-flight promise. Both miss the same key at once. What can this guard establish?",
 } as const;
@@ -183,6 +185,47 @@ function ask(question: string): AssistantMessage {
   );
 }
 
+/** A retry can arrive in the pending fallback ask as well as an ordinary message. */
+function learnerText(message: Message): string | undefined {
+  if (message.role === "user" && typeof message.content === "string") {
+    return message.content;
+  }
+  if (
+    message.role !== "toolResult" ||
+    message.toolName !== "ask_user_question" ||
+    message.isError
+  ) {
+    return;
+  }
+  try {
+    const answer: unknown = JSON.parse(
+      message.content
+        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+        .join("")
+    );
+    return typeof answer === "object" &&
+      answer !== null &&
+      "text" in answer &&
+      typeof answer.text === "string"
+      ? answer.text
+      : undefined;
+  } catch {
+    // Non-JSON tool text is not a learner answer.
+  }
+}
+
+function readFallback(result: ToolResultMessage | undefined): string {
+  if (!result?.isError) {
+    return measuredStages.missing;
+  }
+  const error = result.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n");
+  return error.startsWith("Access denied:")
+    ? measuredStages.denied
+    : `${measuredStages.readFailed}\n\nRead error: ${error}`;
+}
+
 /** All progression comes from the saved transcript, including after a backend restart.
  * These are scripted stage transitions, not completeness checks or evidence interpretation. */
 function measuredResponse(
@@ -217,17 +260,17 @@ function measuredResponse(
   // A learner names a file explicitly; no discovery, watcher, grant or metric parser.
   const fileRequest = messages
     .slice(instructionsIndex + 1)
-    .find(
-      (message) =>
-        message.role === "user" &&
-        typeof message.content === "string" &&
-        message.content.startsWith("MEASURED_RUN_FILE: ")
+    .findLast((message) =>
+      learnerText(message)?.startsWith("MEASURED_RUN_FILE: ")
     );
-  const filePath =
-    fileRequest && typeof fileRequest.content === "string"
-      ? fileRequest.content.slice("MEASURED_RUN_FILE: ".length).trim()
-      : undefined;
+  const filePath = fileRequest
+    ? learnerText(fileRequest)?.slice("MEASURED_RUN_FILE: ".length).trim()
+    : undefined;
+  // The same path can be retried after Settings changes; its old result is not this attempt.
   const readCall = messages
+    .slice(
+      fileRequest ? messages.indexOf(fileRequest) + 1 : instructionsIndex + 1
+    )
     .flatMap((message) =>
       message.role === "assistant"
         ? message.content.filter(
@@ -251,12 +294,13 @@ function measuredResponse(
       toolUse
     );
   }
-  const evidenceQuestion = readResult?.isError
-    ? measuredStages.denied
-    : measuredStages.missing;
+  const evidenceQuestion = readFallback(readResult);
+  const evidenceMessages = readResult
+    ? messages.slice(messages.indexOf(readResult) + 1)
+    : messages;
   if (
     (!readResult || readResult.isError) &&
-    !callResult(messages, "ask_user_question", evidenceQuestion)
+    !callResult(evidenceMessages, "ask_user_question", evidenceQuestion)
   ) {
     return ask(evidenceQuestion);
   }
