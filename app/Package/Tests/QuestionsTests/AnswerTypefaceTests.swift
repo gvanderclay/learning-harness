@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
+import Vision
 import WebKit
 
 @testable import Questions
@@ -26,6 +27,59 @@ struct AnswerTypefaceTests {
     Double((plain as NSString).size(withAttributes: [
       .font: NSFont.systemFont(ofSize: QuestionCardView.answerTextSize),
     ]).width)
+  }
+
+  /// Compare the actual native labels, including the radio indicator's leading inset. A
+  /// default 13 pt Button is smaller and starts to the left of the 16 pt choice-row label.
+  @Test(.timeLimit(.minutes(2)), arguments: [480.0, 980.0],
+        [NSAppearance.Name.aqua, .darkAqua])
+  func multiSelectDontKnowMatchesTheSingleSelectRow(
+    width: Double, appearance: NSAppearance.Name
+  ) async throws {
+    func label(multi: Bool) async throws -> CGRect {
+      let card = QuestionCard(
+        id: CardID("p"), content: .probe(text: Self.stem, details: nil,
+                                         options: Self.options, multiSelect: multi), restored: nil)
+      let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: width, height: 700),
+        styleMask: [.titled], backing: .buffered, defer: true)
+      window.isReleasedWhenClosed = false
+      let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in }
+        .padding(28).frame(maxHeight: .infinity, alignment: .top)
+        .background(Color(nsColor: .textBackgroundColor)))
+      host.appearance = NSAppearance(named: appearance)
+      host.frame = window.contentRect(forFrameRect: window.frame)
+      window.contentView = host
+      defer {
+        for web in webViews(in: host) { web.stopLoading() }
+        window.contentView = nil
+        window.close()
+      }
+      let deadline = ContinuousClock.now + .seconds(10)
+      while ContinuousClock.now < deadline {
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
+        for observation in request.results ?? [] {
+          guard let text = observation.topCandidates(1).first,
+                let range = text.string.range(of: "I don't know"),
+                let box = try text.boundingBox(for: range)
+          else { continue }
+          return box.boundingBox.applying(CGAffineTransform(scaleX: width, y: 700))
+        }
+        try await Task.sleep(for: .milliseconds(50))
+      }
+      throw WebKitWaitFailed(description: "Native I don't know label did not render")
+    }
+    let single = try await label(multi: false)
+    let multi = try await label(multi: true)
+    // Vision's boxes vary by a few points (and can include part of the radio). Its height
+    // is especially unstable; width distinguishes the old 13 pt label by about 16 pt.
+    #expect(abs(single.width - multi.width) < 5, "single \(single), multi \(multi)")
+    #expect(abs(single.minX - multi.minX) < 5, "single \(single), multi \(multi)")
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [
@@ -97,9 +151,14 @@ struct AnswerTypefaceTests {
     let probe = QuestionCard(
       id: CardID("p"),
       content: .probe(text: Self.stem, details: nil, options: Self.options, multiSelect: false),
-      restored: .probe(selected: ["a"], dontKnow: false, correct: true, correctValues: ["a"],
-                       explanation: "One fetch serves them all.", confidence: 80,
-                       thinking: nil))
+      restored: .probe(
+        selected: ["a", "b"],
+        dontKnow: false,
+        correct: true,
+        correctValues: ["a", "b"],
+        explanation: "One fetch serves them all.",
+        confidence: 80,
+        thinking: nil))
     let ask = QuestionCard(
       id: CardID("q"),
       content: .ask(text: Self.stem, details: nil, options: Self.options, multiSelect: true),
@@ -117,6 +176,7 @@ struct AnswerTypefaceTests {
       window.renderConversation(JSON.parse(payload), 'answers', 1);
       await document.fonts.ready;
       const content = document.querySelector('#content');
+      content.querySelector('details').open = true;
       const family = node => getComputedStyle(node).fontFamily;
       const rows = [...content.querySelectorAll('.lesson-option .option-content p')];
       const plain = rows.find(node => node.textContent === text);
@@ -128,6 +188,7 @@ struct AnswerTypefaceTests {
         sizes: [...content.querySelectorAll('.option-content > .lesson-markdown:first-child p')]
           .map(node => [getComputedStyle(node).fontSize, getComputedStyle(node).lineHeight]),
         dontKnowOther: [...content.querySelectorAll('.lesson-response .lesson-plain')].map(family),
+        why: [...content.querySelectorAll('details > .lesson-markdown p')].map(family),
         width: range.getBoundingClientRect().width
       };
       """#, arguments: ["payload": payload, "text": Self.plain], in: nil, contentWorld: .page)
@@ -143,6 +204,11 @@ struct AnswerTypefaceTests {
     #expect(sizes.count == 4)
     for size in sizes { #expect(size == ["16px", "24px"]) }
     #expect(values["dontKnowOther"] as? [String] == [Self.sans])
+    // Repeated option labels keep their answer face; the explanation keeps its reading face.
+    let why = try #require(values["why"] as? [String])
+    try #require(why.count == 3)
+    #expect(Array(why.prefix(2)) == [Self.sans, Self.sans])
+    #expect(why[2].hasPrefix("ui-serif"))
     let measured = try #require(values["width"] as? Double)
     #expect(abs(measured - Self.nativeWidth) < 1, "web \(measured) vs native \(Self.nativeWidth)")
   }

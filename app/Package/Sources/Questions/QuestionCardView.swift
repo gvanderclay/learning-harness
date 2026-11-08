@@ -154,9 +154,7 @@ public struct QuestionCardView: View {
                 .tag(Selection.option(option.value))
             }
             if case .probe = card.content {
-              Text("I don't know")
-                .font(.system(size: Self.answerTextSize))
-                .frame(minHeight: 24, alignment: .leading)
+              dontKnowLabel
                 .tag(Selection.dontKnow)
             }
             if case .ask = card.content {
@@ -249,8 +247,17 @@ public struct QuestionCardView: View {
         .accessibilityLabel(option.markdown)
       }
       if case .probe = card.content {
-        Button("I don't know", action: card.chooseDontKnow)
-          .accessibilityValue(card.draft.dontKnow ? "Selected" : "Not selected")
+        // Upstream uses the same option-row layout and radio circle in both modes
+        // (LearnHarness question-dock.tsx 638–667). Keep our native radio control and
+        // existing chooseDontKnow semantics: clear options and omit confidence.
+        Picker("Your answer", selection: Binding<Selection?>(
+          get: { card.draft.dontKnow ? .dontKnow : nil },
+          set: { if $0 == .dontKnow { card.chooseDontKnow() } }
+        )) {
+          dontKnowLabel.tag(Selection.dontKnow)
+        }
+        .pickerStyle(.radioGroup)
+        .labelsHidden()
       }
       if case .ask = card.content {
         Toggle(isOn: Binding(
@@ -264,6 +271,12 @@ public struct QuestionCardView: View {
         .toggleStyle(.checkbox)
       }
     }
+  }
+
+  private var dontKnowLabel: some View {
+    Text("I don't know")
+      .font(.system(size: Self.answerTextSize))
+      .frame(minHeight: 24, alignment: .leading)
   }
 
   private func optionLabel(_ option: CardOption) -> some View {

@@ -782,6 +782,7 @@ const updateBlock = (node, block, context) => {
   }
   state.signature = signature;
   if (markdown) {
+    state.node.classList.toggle("answer-text", block.face === "answer");
     renderMarkdown(state.node, block.text, context.streaming);
   } else if (state.host) {
     renderBlocks(state.host, state.after, block.children ?? [], context);

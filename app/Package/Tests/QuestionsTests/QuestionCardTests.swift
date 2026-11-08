@@ -9,10 +9,11 @@ struct QuestionCardTests {
     CardOption(value: "b", markdown: "B", description: nil),
   ]
 
-  @Test func confidenceAndDontKnow() {
+  @Test(arguments: [false, true])
+  func confidenceAndDontKnow(multi: Bool) {
     let card = QuestionCard(
       id: CardID("q"),
-      content: .probe(text: "Q", details: nil, options: options, multiSelect: false), restored: nil
+      content: .probe(text: "Q", details: nil, options: options, multiSelect: multi), restored: nil
     )
     #expect(card.canSubmit == false)
     card.toggle("a")
@@ -25,6 +26,7 @@ struct QuestionCardTests {
     )
     card.draft.confidenceIndex = 4
     card.draft.thinking = "because"
+    if multi { card.toggle("b") }
     card.chooseDontKnow()
     #expect(card.draft.selected.isEmpty)
     #expect(
@@ -34,6 +36,8 @@ struct QuestionCardTests {
           thinkingWhileReading: nil
         )
     )
+    card.chooseDontKnow()
+    #expect(card.draft.dontKnow, "choosing the selected row again keeps the existing semantics")
     card.toggle("b")
     #expect(card.draft.dontKnow == false)
     #expect(card.draft.confidenceIndex == 4)

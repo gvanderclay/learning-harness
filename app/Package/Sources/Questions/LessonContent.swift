@@ -4,7 +4,7 @@ import WebKit
 /// Which face a fragment is set in (DESIGN.md §Typography): reading text uses the serif;
 /// what the learner answers with, such as a question's options, uses the system sans of
 /// the native controls around it.
-public enum LessonFace: String, Sendable {
+public enum LessonFace: String, Codable, Sendable {
   case reading, answer
 }
 

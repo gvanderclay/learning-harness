@@ -18,7 +18,8 @@ extension QuestionCard {
     }
 
     func label(_ value: String) -> LessonBlock {
-      .init(.markdown, content.options.first { $0.value == value }?.markdown ?? value)
+      .init(.markdown, content.options.first { $0.value == value }?.markdown ?? value,
+            face: .answer)
     }
     func quoted(_ text: String) -> LessonBlock { .init(.plain, "“\(text)”") }
     func thinking(_ text: String?) -> [LessonBlock] {
