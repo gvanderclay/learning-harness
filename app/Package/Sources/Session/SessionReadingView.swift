@@ -60,6 +60,11 @@ struct SessionReadingView: View {
           + "rawVisible=\(geometry.visibleRect)"
       )
       apply(scroll.observe(measure(geometry)))
+      if scroll.expectsLateShrinkClamp {
+        // Scopes the exemption to this layout turn; it restores nothing and moves nothing.
+        let policy = scroll
+        DispatchQueue.main.async { policy.layoutTurnEnded() }
+      }
     }
     .onScrollPhaseChange { _, phase, context in
       traceState("phase=\(phase) incoming=\(measure(context.geometry))")
@@ -132,8 +137,10 @@ struct SessionReadingView: View {
     case .applied:
       traceState("request applied natively")
       return
-    case .superseded:
-      traceState("request superseded by a native move")
+    case .superseded(let offset):
+      scroll.correctionSuperseded(nativeOffset: offset)
+      traceState("request superseded by a native move to \(offset)")
+      if !scroll.hasPendingDestination { position.isPositionedByUser = true }
       return
     case .unavailable: break
     }

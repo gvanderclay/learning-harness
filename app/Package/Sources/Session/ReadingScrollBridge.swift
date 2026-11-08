@@ -11,7 +11,12 @@ import SwiftUI
 final class ReadingScrollBridge {
   fileprivate weak var scrollView: NSScrollView?
 
-  enum Outcome { case applied, superseded, unavailable }
+  enum Outcome: Equatable {
+    case applied
+    /// The clip view's live offset, which the policy must reconcile as navigation.
+    case superseded(Double)
+    case unavailable
+  }
 
   /// Moves to a visible-rect offset (the policy's coordinates, which match the clip view's
   /// bounds origin). `decidedAt` is the offset the policy saw when it chose this target: if the
@@ -20,7 +25,8 @@ final class ReadingScrollBridge {
   func scroll(to offset: Double, decidedAt: Double? = nil) -> Outcome {
     guard let scrollView else { return .unavailable }
     let clip = scrollView.contentView
-    if let decidedAt, abs(clip.bounds.origin.y - decidedAt) >= 0.5 { return .superseded }
+    let live = clip.bounds.origin.y
+    if let decidedAt, abs(live - decidedAt) >= 0.5 { return .superseded(live) }
     clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: offset))
     scrollView.reflectScrolledClipView(clip)
     return .applied
@@ -51,7 +57,8 @@ struct ReadingScrollBridgeAnchor: NSViewRepresentable {
     }
 
     func attach() {
-      if let scrollView = enclosingScrollView { bridge?.scrollView = scrollView }
+      // Cleared on detach, so a correction never goes to a scroll view the reader has left.
+      bridge?.scrollView = window == nil ? nil : enclosingScrollView
     }
   }
 }

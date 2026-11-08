@@ -141,6 +141,49 @@ struct ReadingScrollStateTests {
     #expect(state.observe(.init(offset: 4415, content: 5680, viewport: 1046)) == .bottom)
   }
 
+  /// Codex review of 51692ea: the bridge skipped the bottom correction because the reader had
+  /// already moved to 3625; with following left on, the next (grown) geometry pulled them down.
+  @Test(arguments: [
+    ReadingScrollState.Geometry(offset: 3625, content: 5680, viewport: 1046),
+    ReadingScrollState.Geometry(offset: 3625, content: 5461, viewport: 1146),
+  ])
+  func supersededBottomCorrectionIsTheReadersNavigation(
+    next: ReadingScrollState.Geometry
+  ) throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 4625, content: 5707, viewport: 1082))
+    try #require(state.observe(.init(offset: 4625, content: 5461, viewport: 1046)) == .bottom)
+    state.correctionSuperseded(nativeOffset: 3625)
+    #expect(state.following == false)
+    #expect(state.hasPendingDestination == false)
+    #expect(state.observe(next) == nil)
+    #expect(state.following == false)
+  }
+
+  /// A superseded correction whose live offset is AppKit's known shrink clamp keeps following.
+  @Test func supersededAtTheKnownShrinkClampKeepsFollowing() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 4625, content: 5707, viewport: 1082))
+    try #require(state.observe(.init(offset: 4625, content: 5461, viewport: 1046)) == .bottom)
+    state.correctionSuperseded(nativeOffset: 4379)
+    #expect(state.following)
+    #expect(state.observe(.init(offset: 4379, content: 5461, viewport: 1046)) == .bottom)
+  }
+
+  /// Codex review of 51692ea: a reader move from the acknowledged bottom straight onto the late
+  /// clamp offset was swallowed. The exemption ends with the layout turn that acknowledged it;
+  /// reader input arrives in a later turn.
+  @Test func readerMoveOntoTheLateClampOffsetAfterItsTurnIsNavigation() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 4625, content: 5707, viewport: 1082))
+    try #require(state.observe(.init(offset: 4625, content: 5461, viewport: 1046)) == .bottom)
+    try #require(state.observe(.init(offset: 4415, content: 5461, viewport: 1046)) == nil)
+    state.layoutTurnEnded()
+    #expect(state.observe(.init(offset: 4379, content: 5461, viewport: 1046)) == nil)
+    #expect(state.following == false)
+    #expect(state.hasPendingDestination == false)
+  }
+
   @Test func lateShrinkClampIsExemptForOnlyOneGeometry() throws {
     let state = ReadingScrollState()
     _ = state.observe(.init(offset: 4625, content: 5707, viewport: 1082))

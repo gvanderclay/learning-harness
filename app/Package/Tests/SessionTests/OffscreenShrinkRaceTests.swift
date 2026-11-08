@@ -28,6 +28,10 @@ extension OffscreenReadingTests {
     /// Inside the test's geometry callback, which runs before the policy's in the same pass,
     /// so the policy decides on a geometry the clip view has already left.
     case inGeometryCallback
+    /// As inGeometryCallback, then the viewport grows 100 pt and lays out before SwiftUI samples
+    /// the move, so the policy's next geometry is a resize (Codex review of 51692ea: the reader
+    /// was pulled from 3625 to 4534 and following resumed).
+    case inGeometryCallbackThenResize
     /// The next main-queue turn after that callback, as an event would arrive.
     case nextMainQueueTurn
   }
@@ -35,8 +39,13 @@ extension OffscreenReadingTests {
   /// Page Up and the Debug command are run-loop actions, never inside SwiftUI's geometry
   /// callback; issued there, they are dropped before reaching the clip view.
   nonisolated static let shrinkRaceCases: [(ShrinkRaceMove, ShrinkRaceTiming)] = [
-    (.clipView, .inGeometryCallback), (.clipView, .nextMainQueueTurn),
-    (.accessibilityScroll, .inGeometryCallback), (.accessibilityScroll, .nextMainQueueTurn),
+    (.clipView, .inGeometryCallback), (.clipView, .inGeometryCallbackThenResize),
+    (.clipView, .nextMainQueueTurn),
+    (.accessibilityScroll, .inGeometryCallback), (
+      .accessibilityScroll,
+      .inGeometryCallbackThenResize
+    ),
+    (.accessibilityScroll, .nextMainQueueTurn),
     (.pageUp, .nextMainQueueTurn), (.debugScrollCommand, .nextMainQueueTurn),
   ]
 
@@ -92,6 +101,10 @@ extension OffscreenReadingTests {
       }
       switch timing {
       case .inGeometryCallback: act()
+      case .inGeometryCallbackThenResize:
+        act()
+        fixture.host.frame.size.height += 100
+        fixture.host.layoutSubtreeIfNeeded()
       case .nextMainQueueTurn: DispatchQueue.main.async { act() }
       }
     }

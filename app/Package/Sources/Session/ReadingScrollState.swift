@@ -28,7 +28,8 @@ final class ReadingScrollState {
   private var pendingBottom = false
   private var pendingShrinkClamp: Double?
   /// The shrink clamp can also land just after our own bottom correction; it is exempt for the
-  /// one geometry that follows the acknowledgment, then it is a reader move like any other.
+  /// one geometry that follows the acknowledgment within the same layout turn, then it is a
+  /// reader move like any other.
   private var lateShrinkClamp: Double?
   var hasPendingDestination: Bool { pendingBottom || pendingOffset != nil }
   static let readingPadding: Double = 32
@@ -85,6 +86,31 @@ final class ReadingScrollState {
       return .bottom
     }
     return nil
+  }
+
+  /// The bottom correction was not applied because the native view had already left the
+  /// geometry it was decided on. That move is the reader's navigation, reconciled now: waiting
+  /// for its geometry fails when that geometry also resizes, since a resize is layout and would
+  /// reissue the bottom. Only AppKit's known shrink clamp keeps the request outstanding.
+  func correctionSuperseded(nativeOffset offset: Double) {
+    guard var current = geometry else { return }
+    if pendingBottom, let clamp = pendingShrinkClamp, abs(offset - clamp) <= 1 { return }
+    current.offset = offset
+    geometry = current
+    pendingOffset = nil
+    pendingBottom = false
+    pendingShrinkClamp = nil
+    lateShrinkClamp = nil
+    following = current.atBottom
+  }
+
+  /// True while the one-geometry late-clamp exemption is armed.
+  var expectsLateShrinkClamp: Bool { lateShrinkClamp != nil }
+
+  /// AppKit's clamp lands in the layout turn that acknowledged our correction; reader input
+  /// arrives in a later turn, so the exemption ends with that turn.
+  func layoutTurnEnded() {
+    lateShrinkClamp = nil
   }
 
   func interactionChanged(_ active: Bool, geometry next: Geometry) -> Destination? {
