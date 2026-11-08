@@ -10,8 +10,10 @@ import Vision
 @MainActor
 struct ReadingFieldKeyTests {
   /// The collapsed disc and revealed question share the reading column's leading edge.
-  @Test(.timeLimit(.minutes(3)), arguments: [480.0, 980.0])
-  func revealingACheckKeepsItsLeadingEdge(width: Double) async throws {
+  @Test(.timeLimit(.minutes(3)), arguments: [480.0, 980.0],
+        [NSAppearance.Name.aqua, .darkAqua])
+  func revealingACheckKeepsItsLeadingEdge(width: Double,
+                                          appearance: NSAppearance.Name) async throws {
     let card = QuestionCard(
       id: CardID("c"), content: .recall(text: "Which scope does the guard cover?", details: nil),
       restored: nil, role: .check)
@@ -22,6 +24,7 @@ struct ReadingFieldKeyTests {
     let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in }
       .padding(.horizontal, 28)
       .background(Color(nsColor: .textBackgroundColor)))
+    host.appearance = NSAppearance(named: appearance)
     host.frame = window.contentRect(forFrameRect: window.frame)
     window.contentView = host
     defer {
@@ -43,32 +46,42 @@ struct ReadingFieldKeyTests {
         $0.topCandidates(1).first?.string.contains(text) == true
       }).boundingBox
     }
+    // The first drawn pixel along row `y`, before `limit` (a fraction of the width), in points.
+    // Vision only finds the row: its boxes vary by a few points between runs and appearances.
+    func leadingEdge(_ bitmap: NSBitmapImageRep, y: Int, before limit: Double) -> Double? {
+      guard let background = bitmap.colorAt(x: 0, y: y)?.usingColorSpace(.deviceRGB),
+            let firstPixel = (0..<Int(limit * Double(bitmap.pixelsWide))).first(where: { x in
+              guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB)
+              else { return false }
+              return max(abs(color.redComponent - background.redComponent),
+                         abs(color.greenComponent - background.greenComponent),
+                         abs(color.blueComponent - background.blueComponent)) > 0.03
+            })
+      else { return nil }
+      return Double(firstPixel) * width / Double(bitmap.pixelsWide)
+    }
     let (closed, observations) = try capture()
     let title = try bounds("Check your understanding", in: observations)
     let teaser = try bounds("Which scope", in: observations)
     let y = Int((1 - (title.midY + teaser.midY) / 2) * Double(closed.pixelsHigh))
-    let background = try #require(closed.colorAt(x: 0, y: y)?.usingColorSpace(.deviceRGB))
     // Scan across the disc's centre, before any text: this finds its visible leading edge.
-    let firstPixel = try #require((0..<Int(title.minX * Double(closed.pixelsWide))).first { x in
-      guard let color = closed.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB)
-      else { return false }
-      return max(abs(color.redComponent - background.redComponent),
-                 abs(color.greenComponent - background.greenComponent),
-                 abs(color.blueComponent - background.blueComponent)) > 0.03
-    })
-    let closedLeading = Double(firstPixel) * width / Double(closed.pixelsWide)
+    let closedLeading = try #require(leadingEdge(closed, y: y, before: title.minX))
     card.reveal()
     try await settle()
     // The revealed question arrives with a short fade and rise (`Motion`): read the first frame
-    // in which its label is legible.
-    var label: VNRecognizedTextObservation?
+    // in which its label is drawn: Vision can read a frame too faded for the pixel scan, so
+    // wait for both. The label's own row, up to its end, starts at the open card's leading edge.
+    var openEdge: Double?
     let deadline = ContinuousClock.now + .seconds(2)
-    while label == nil, ContinuousClock.now < deadline {
-      label = try capture().1.first { $0.topCandidates(1).first?.string == "Check" }
-      if label == nil { try await settle() }
+    while openEdge == nil, ContinuousClock.now < deadline {
+      let (bitmap, found) = try capture()
+      if let label = found.first(where: { $0.topCandidates(1).first?.string == "Check" }) {
+        openEdge = leadingEdge(bitmap, y: Int((1 - label.boundingBox.midY) * Double(bitmap
+            .pixelsHigh)), before: label.boundingBox.maxX)
+      }
+      if openEdge == nil { try await settle() }
     }
-    let revealedLabel = try #require(label)
-    let openLeading = revealedLabel.boundingBox.minX * width
+    let openLeading = try #require(openEdge)
     #expect(abs(closedLeading - openLeading) < 2,
             "leading edge moved from \(closedLeading) to \(openLeading) pt")
   }
@@ -361,8 +374,10 @@ struct ReadingFieldKeyTests {
   /// Upstream `components/question-dock.tsx` 44–55 and 849–851: the thinking field has a
   /// persistent "Your thinking" label and is never called optional. Vision's first use on a
   /// machine loads its model, which has taken over a minute.
-  @Test(.timeLimit(.minutes(3)))
-  func thinkingFieldHasAPersistentLabelAndIsNotCalledOptional() async throws {
+  @Test(.timeLimit(.minutes(3)), arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func thinkingFieldHasAPersistentLabelAndIsNotCalledOptional(
+    appearance: NSAppearance.Name
+  ) async throws {
     let card = QuestionCard(
       id: CardID("p"), content: .probe(
         text: "Which fails first?", details: nil,
@@ -372,7 +387,7 @@ struct ReadingFieldKeyTests {
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 600),
       styleMask: [.titled], backing: .buffered, defer: true)
     window.isReleasedWhenClosed = false
-    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    let host = canvasHost(card, appearance: appearance)
     host.frame = window.contentRect(forFrameRect: window.frame)
     window.contentView = host
     defer {
@@ -395,10 +410,11 @@ struct ReadingFieldKeyTests {
   @Test(.timeLimit(.minutes(3)), arguments: [
     CardContent.recall(text: "What does the guard cover?", details: nil),
     CardContent.ask(text: "What would you try?", details: nil, options: [], multiSelect: false),
-  ])
-  func typedAnswerFieldHasAPersistentLabel(content: CardContent) async throws {
+  ], [NSAppearance.Name.aqua, .darkAqua])
+  func typedAnswerFieldHasAPersistentLabel(content: CardContent,
+                                           appearance: NSAppearance.Name) async throws {
     let card = QuestionCard(id: CardID("r"), content: content, restored: nil)
-    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    let host = canvasHost(card, appearance: appearance)
     host.frame = NSRect(x: 0, y: 0, width: 600, height: 600)
 
     let field = try await textField("Type your answer…", in: host)
@@ -441,6 +457,18 @@ struct ReadingFieldKeyTests {
     let probing = try await height(.none)
     let teaching = try await height(.predict)
     #expect(teaching > probing * 2, "teaching \(teaching) vs probing \(probing)")
+  }
+
+  /// The card as a session shows it: on the reading canvas (`SessionView`'s
+  /// `textBackgroundColor`) with a fixed appearance. A bare host captures transparent, where
+  /// Vision misses the secondary labels in Light, and inheriting the system appearance let the
+  /// Mac's automatic Light/Dark switch flip the result.
+  private func canvasHost(_ card: QuestionCard,
+                          appearance: NSAppearance.Name) -> NSHostingView<AnyView> {
+    let host = NSHostingView(rootView: AnyView(
+      QuestionCardView(card: card) { _ in }.background(Color(nsColor: .textBackgroundColor))))
+    host.appearance = NSAppearance(named: appearance)
+    return host
   }
 
   /// The text drawn in `host`, read back with Vision from an offscreen render: what a learner
