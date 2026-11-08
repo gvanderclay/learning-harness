@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+import Vision
 
 @testable import Questions
 
@@ -41,17 +42,18 @@ struct ReadingFieldKeyTests {
     #expect(card.draft.thinkingWhileReading == "First\nx", "opening keeps the thought")
   }
 
-  /// Upstream's Other is a single-line input where every Enter, with or without Shift,
-  /// submits (LearnHarness `components/question-dock.tsx`, the Other `PathInput`).
+  /// Upstream's Other is an option row with an inline single-line input, always shown, where
+  /// typing selects the row and every Enter, with or without Shift, submits (LearnHarness
+  /// `components/question-dock.tsx` 669–735, the Other `PathInput`).
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
-  func returnInTheOtherFieldSubmitsWithoutANewLine(shift: Bool) async throws {
+  func typingInTheInlineOtherFieldSelectsItAndReturnSubmits(shift: Bool) async throws {
     let card = QuestionCard(
       id: CardID("a"), content: .ask(
         text: "Which would you use?", details: nil,
         options: [.init(value: "lock", markdown: "A lock", description: nil)],
         multiSelect: false),
       restored: nil)
-    card.toggleOther()
+    card.toggle("lock")
     var submissions: [CardSubmission] = []
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
@@ -65,9 +67,14 @@ struct ReadingFieldKeyTests {
       window.close()
     }
 
-    let field = try await textField("Your other answer", in: host)
+    let field = try await textField("Type your own answer…", in: host)
+    // A click inside the row's field reaches the field, not only the radio button.
+    let center = field.convert(NSPoint(x: field.bounds.midX, y: field.bounds.midY), to: host)
+    let hit = try #require(host.hitTest(host.convert(center, to: host.superview)))
+    #expect(hit === field || hit.isDescendant(of: field), "hit \(hit)")
     #expect(window.makeFirstResponder(field))
     try await type("Mine", into: window)
+    #expect(card.otherSelected, "typing selects the Other row")
     try await key(shift ? .shift : [], into: window)
     // The submission runs in a task; wait for it, bounded, rather than for a fixed delay.
     let deadline = ContinuousClock.now + .seconds(5)
@@ -78,6 +85,106 @@ struct ReadingFieldKeyTests {
     #expect(submissions == [.answer(
       values: [], dontKnow: false, text: nil, other: "Mine",
       confidence: nil, thinking: nil, thinkingWhileReading: nil)])
+  }
+
+  /// Tab from the inline Other field goes to "Your thinking", in radio and checkbox mode alike.
+  /// Inside the radio picker the key-view loop otherwise jumps to an earlier option.
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func tabFromTheInlineOtherFieldGoesToYourThinking(multi: Bool) async throws {
+    let card = QuestionCard(
+      id: CardID("a"), content: .ask(
+        text: "Which would you use?", details: nil,
+        options: [.init(value: "lock", markdown: "A lock", description: nil)],
+        multiSelect: multi),
+      restored: nil)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer {
+      window.contentView = nil
+      window.close()
+    }
+
+    let other = try await textField("Type your own answer…", in: host)
+    let thinking = try await textField("Why this answer? Whatever comes to mind.", in: host)
+    #expect(window.makeFirstResponder(other))
+    try await type("Mine", into: window)
+    send("\t", keyCode: 48, modifiers: [], to: window)
+    try await settle()
+    let responder = window.firstResponder
+    let editing = (responder as? NSText)?.delegate as? NSTextField
+    #expect(
+      responder === thinking || editing === thinking,
+      "first responder \(String(describing: responder))"
+    )
+    #expect(card.draft.other == "Mine", "Tab never types into Other")
+  }
+
+  /// Upstream `components/question-dock.tsx` 44–55 and 849–851: the thinking field has a
+  /// persistent "Your thinking" label and is never called optional. Vision's first use on a
+  /// machine loads its model, which has taken over a minute.
+  @Test(.timeLimit(.minutes(3)))
+  func thinkingFieldHasAPersistentLabelAndIsNotCalledOptional() async throws {
+    let card = QuestionCard(
+      id: CardID("p"), content: .probe(
+        text: "Which fails first?", details: nil,
+        options: [.init(value: "a", markdown: "A", description: nil)], multiSelect: false),
+      restored: nil)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 600),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer {
+      window.contentView = nil
+      window.close()
+    }
+
+    let field = try await textField("Why this answer? Whatever comes to mind.", in: host)
+    card.draft.thinking = "Because"
+    host.layoutSubtreeIfNeeded()
+    #expect(field.stringValue == "Because")
+    let texts = try visibleTexts(in: host)
+    #expect(texts.contains("Your thinking"), "the label stays once the field has text: \(texts)")
+    #expect(!texts.contains { $0.localizedCaseInsensitiveContains("optional") })
+  }
+
+  /// Upstream `components/question-dock.tsx` 905–911: teaching invites depth with a taller
+  /// thinking field; probing stays one line.
+  @Test(.timeLimit(.minutes(1)))
+  func teachingQuestionsGetATallerThinkingField() async throws {
+    func height(_ role: CardRole) async throws -> CGFloat {
+      let card = QuestionCard(
+        id: CardID("p"), content: .probe(
+          text: "Which fails first?", details: nil,
+          options: [.init(value: "a", markdown: "A", description: nil)], multiSelect: false),
+        restored: nil, role: role)
+      let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
+      host.frame = NSRect(x: 0, y: 0, width: 600, height: 800)
+      return try await textField("Why this answer? Whatever comes to mind.", in: host).frame.height
+    }
+    let probing = try await height(.none)
+    let teaching = try await height(.predict)
+    #expect(teaching > probing * 2, "teaching \(teaching) vs probing \(probing)")
+  }
+
+  /// The text drawn in `host`, read back with Vision from an offscreen render: what a learner
+  /// would see, without showing the window.
+  private func visibleTexts(in host: NSView) throws -> [String] {
+    host.layoutSubtreeIfNeeded()
+    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    let image = try #require(bitmap.cgImage)
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    try VNImageRequestHandler(cgImage: image).perform([request])
+    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
   }
 
   private func readingField(in host: NSView) async throws -> NSTextField {

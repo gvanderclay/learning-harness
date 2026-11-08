@@ -372,7 +372,7 @@ struct OffscreenReadingTests {
     }
     #expect(texts == [
       "before one\nbefore $x$",
-      "answer one\nanswer **two**",
+      "“answer one\nanswer **two**”",
       "after one\nafter two"
     ])
     let marked = try await web.evaluateJavaScript(
@@ -382,8 +382,8 @@ struct OffscreenReadingTests {
     #expect(fixture.window.isVisible == false)
   }
 
-  /// An ask card's typed answer and Other answer render as typed (LearnHarness
-  /// `components/answered-card.tsx`); the tutor's option label stays markdown.
+  /// An ask card's typed answer and Other answer render as typed inside curly quotes
+  /// (LearnHarness `components/answered-card.tsx`); the tutor's option label stays markdown.
   @Test(.timeLimit(.minutes(1)))
   func answeredAskLearnerTextKeepsLineBreaksAndIsNotMarkdown() async throws {
     let fixture = OffscreenReadingHost()
@@ -417,7 +417,8 @@ struct OffscreenReadingTests {
       ) as? [String] ?? []
       try await Task.sleep(for: .milliseconds(10))
     }
-    #expect(texts == ["typed one\ntyped **two**", "other one\nother $x$"])
+    // Curly quotes keep the learner's words (`answered-card.tsx` 149–163).
+    #expect(texts == ["“typed one\ntyped **two**”", "“other one\nother $x$”"])
     let marked = try await web.evaluateJavaScript(
       "[...document.querySelectorAll('.lesson-plain')].filter((n) => n.querySelector('strong, .katex, p')).length"
     ) as? Int

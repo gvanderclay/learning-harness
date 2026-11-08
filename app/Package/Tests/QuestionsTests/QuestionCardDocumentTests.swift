@@ -88,7 +88,7 @@ struct QuestionCardDocumentTests {
       .init(.markdown, "Explain"),
       .init(.thinking, "Your thinking while reading", children: [.init(.plain, "Before")]),
       .init(.response, "Your answer", children: [
-        .init(.plain, "Recall"),
+        .init(.plain, "“Recall”"),
         .init(.thinking, "Your thinking", children: [.init(.plain, "Thought")]),
       ]),
       .init(.disclosure, "Tutor's committed answer",
@@ -116,8 +116,8 @@ struct QuestionCardDocumentTests {
       ]),
       .init(.option, "", children: [.init(.markdown, "Beta")], state: .selected),
       .init(.option, "", children: [.init(.markdown, "unknown")], state: .selected),
-      .init(.plain, "Free text"),
-      .init(.option, "", children: [.init(.plain, "My own option")], state: .selected),
+      .init(.plain, "“Free text”"),
+      .init(.option, "", children: [.init(.plain, "“My own option”")], state: .selected),
       .init(.thinking, "Your thinking", children: [.init(.plain, "Why")]),
     ])
     #expect(block.children.contains { $0.kind == .disclosure } == false)
@@ -130,17 +130,33 @@ struct QuestionCardDocumentTests {
     ])
   }
 
-  @Test func dontKnowHasItsOwnSelectedRowAndNoConfidence() throws {
+  /// Upstream `components/answered-card.tsx` 149–163: "Quotes keep the learner's words" on
+  /// Other and typed answers, and the text inside stays exactly as typed.
+  @Test func learnerTypedAnswersAreQuotedAndOtherwiseAsTyped() throws {
+    let card = QuestionCard(id: CardID("q"), content: .ask(
+      text: "Choose", details: nil,
+      options: [.init(value: "a", markdown: "Alpha", description: nil)], multiSelect: false
+    ), restored: .ask(selected: [], text: nil, other: "Read **the** code\nfirst", thinking: nil))
+    let response = try #require(try review(card).children.first { $0.kind == .response })
+    #expect(response.children.last == .init(
+      .option, "", children: [.init(.plain, "“Read **the** code\nfirst”")], state: .selected
+    ))
+  }
+
+  /// Upstream `components/answered-card.tsx` 180–182: no option row for "I don't know",
+  /// a line saying so instead.
+  @Test func dontKnowIsStatedAsTheAnswerWithNoConfidence() throws {
     let card = QuestionCard(id: CardID("q"), content: content, restored: .probe(
       selected: [], dontKnow: true, correct: false, correctValues: ["a"],
       explanation: "Why", confidence: nil, thinking: nil
     ))
     let response = try #require(try review(card).children.first { $0.kind == .response })
     #expect(response.state == .dontKnow)
-    #expect(response.children.last == .init(
-      .option, "", children: [.init(.markdown, "I don't know")], state: .selected
-    ))
-    #expect(response.children.contains { $0.kind == .label } == false)
+    #expect(response.children == [
+      .init(.option, "", children: [.init(.markdown, "Alpha")], state: .correct),
+      .init(.option, "", children: [.init(.markdown, "Beta")]),
+      .init(.label, "Answered “I don't know”."),
+    ])
   }
 
   @Test func presentationRoundTripsWithoutChangingStateOrDisclosure() throws {

@@ -65,6 +65,25 @@ struct QuestionCardTests {
     )
   }
 
+  /// Upstream `components/question-dock.tsx` 701–706: typing in the inline Other field selects
+  /// its row, displacing in single select and beside the options in multi select.
+  @Test(arguments: [false, true])
+  func typingOtherSelectsIt(multi: Bool) {
+    let card = QuestionCard(
+      id: CardID("q"), content: .ask(text: "Q", details: nil, options: options, multiSelect: multi),
+      restored: nil
+    )
+    card.toggle("a")
+    card.editOther("mine")
+    card.editOther("mine too")
+    #expect(card.otherSelected, "typing again never deselects Other")
+    #expect(card.draft.selected == (multi ? ["a"] : []))
+    #expect(card.submission() == .answer(
+      values: multi ? ["a"] : [], dontKnow: false, text: nil, other: "mine too",
+      confidence: nil, thinking: nil, thinkingWhileReading: nil
+    ))
+  }
+
   @Test func recallHasNoLocalGradeAndRestoreLocks() {
     let card = QuestionCard(
       id: CardID("r"), content: .recall(text: "Q", details: nil), restored: nil
