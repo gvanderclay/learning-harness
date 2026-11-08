@@ -103,6 +103,9 @@ export function runBackend(
           return;
         }
         sessions = await Sessions.start({
+          ...(config.debugCaptureDirectory
+            ? { debugCaptureDirectory: config.debugCaptureDirectory }
+            : {}),
           labsDirectory,
           models,
           promptsDirectory: config.promptsDirectory,

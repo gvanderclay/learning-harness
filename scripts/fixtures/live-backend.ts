@@ -7,6 +7,7 @@ runBackend(async (config) => {
     config.credentialsFile,
     JSON.stringify({
       argv: process.argv,
+      debugCaptureDirectory: config.debugCaptureDirectory,
       environment: process.env,
       execArgv: process.execArgv,
       mechanics: config.mechanics,

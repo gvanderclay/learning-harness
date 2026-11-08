@@ -468,3 +468,14 @@ test("open status cannot distinguish an app's nonzero exit from a clean quit", {
   );
   await report(f.output);
 });
+
+test("faux capture flag is explicit and defaults off", async () => {
+  const { fauxOptions } = await import("./faux-app.ts");
+  assert.equal(fauxOptions([]).debugCaptureDirectory, undefined);
+  assert.ok(
+    fauxOptions(["--debug-capture"]).debugCaptureDirectory?.endsWith(
+      "dev.learningharness.app/debug"
+    )
+  );
+  assert.equal(fauxOptions(["--debug-capture", "--test"]).mode, "test");
+});

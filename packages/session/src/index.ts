@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import {
   Agent,
   type AgentEvent,
@@ -10,7 +11,12 @@ import {
 } from "@earendil-works/pi-agent-core";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import type { LabsWire, StreamEvent } from "@learning-harness/contract";
-import type { ModelRuntime } from "@learning-harness/models";
+import {
+  type DebugCapture,
+  debugCapture,
+  debugCaptureDirectory as defaultDebugCaptureDirectory,
+  type ModelRuntime,
+} from "@learning-harness/models";
 import {
   loadLearningProbePrompt,
   loadProbePrompt,
@@ -69,6 +75,9 @@ import {
   readGate,
   unsavedCardError,
 } from "./request.ts";
+
+// biome-ignore lint/performance/noBarrelFile: session exposes diagnostics through its public boundary.
+export { debugSession } from "./debug-timeline.ts";
 
 export class SessionAccessError extends Error {
   readonly reason:
@@ -240,6 +249,7 @@ export class Session {
   readonly #record: RecordHandle;
   readonly #prompts: SessionPrompts;
   readonly #models: ModelRuntime;
+  readonly #debugCapture: DebugCapture | undefined;
   readonly #shutdown: AbortSignal;
   readonly #onClosed: (session: Session) => void;
   readonly #lane = new Lane();
@@ -251,12 +261,14 @@ export class Session {
     readonly record: RecordHandle;
     readonly prompts: SessionPrompts;
     readonly models: ModelRuntime;
+    readonly capture?: DebugCapture;
     readonly onClosed: (session: Session) => void;
     readonly shutdown: AbortSignal;
   }) {
     this.#record = input.record;
     this.#prompts = input.prompts;
     this.#models = input.models;
+    this.#debugCapture = input.capture;
     this.#shutdown = input.shutdown;
     this.#onClosed = input.onClosed;
     this.id = input.record.view().id;
@@ -517,7 +529,12 @@ export class Session {
   async #run(run: Run): Promise<void> {
     const plan = this.#turnPlan();
     run.agent = plan.kind;
-    const agent = this.#buildAgent(run, plan);
+    const capture = this.#debugCapture?.run({
+      ctx: plan.kind === "probe" ? "prober" : plan.kind,
+      turn: run.turn,
+    });
+    capture?.note("run start");
+    const agent = this.#buildAgent(run, plan, capture);
     run.stop.signal.addEventListener("abort", () => agent.abort(), {
       once: true,
     });
@@ -529,10 +546,15 @@ export class Session {
         run.failure ??= { error };
       }
     }
+    capture?.note(`run end (${outcomeAfter(run)})`);
     await this.#settle(run);
   }
 
-  #buildAgent(run: Run, plan: PhaseTurn): Agent {
+  #buildAgent(
+    run: Run,
+    plan: PhaseTurn,
+    capture?: ReturnType<DebugCapture["run"]>
+  ): Agent {
     return new Agent({
       beforeToolCall: (context) =>
         Promise.resolve(this.#refuseQuestion(run, context)),
@@ -551,7 +573,7 @@ export class Session {
           savedIds: run.savedIds,
         }),
       sessionId: this.id,
-      streamFn: this.#models.stream,
+      streamFn: capture?.stream(this.#models.stream) ?? this.#models.stream,
       toolExecution: "sequential",
     });
   }
@@ -774,6 +796,24 @@ export class Session {
   }
 }
 
+/** Resolve existing ancestors too, so a symlink cannot put private captures in the course. */
+async function physicalPath(path: string): Promise<string> {
+  const absolute = resolve(path);
+  try {
+    return await realpath(absolute);
+  } catch (error) {
+    if (
+      !(error instanceof Error && "code" in error && error.code === "ENOENT")
+    ) {
+      return absolute;
+    }
+    const parent = dirname(absolute);
+    return parent === absolute
+      ? absolute
+      : join(await physicalPath(parent), relative(parent, absolute));
+  }
+}
+
 export class Sessions {
   readonly storeId: string;
   readonly #store: RecordStore;
@@ -783,6 +823,7 @@ export class Sessions {
   readonly #teacherPrompt: string;
   readonly #course: CourseReader;
   readonly #models: ModelRuntime;
+  readonly #debugCaptureDirectory: string | undefined;
   /** The learner's app-wide allowed folders and the locations refused inside them. */
   readonly sources: SourceAccess;
   readonly #live = new Map<SessionId, Session>();
@@ -798,6 +839,7 @@ export class Sessions {
     readonly learningPrompt: string;
     readonly teacherPrompt: string;
     readonly models: ModelRuntime;
+    readonly debugCaptureDirectory?: string;
     readonly sources: SourceAccess;
   }) {
     this.#store = input.store;
@@ -807,6 +849,7 @@ export class Sessions {
     this.#learningPrompt = input.learningPrompt;
     this.#teacherPrompt = input.teacherPrompt;
     this.#models = input.models;
+    this.#debugCaptureDirectory = input.debugCaptureDirectory;
     this.sources = input.sources;
     const { store } = input;
     this.#course = {
@@ -820,6 +863,7 @@ export class Sessions {
     readonly labsDirectory: string;
     readonly promptsDirectory: string;
     readonly models: ModelRuntime;
+    readonly debugCaptureDirectory?: string;
     /** The saved allowed-folder list and app-private locations (credential store, settings).
      * Absent: an unsaved, initially empty list, so the tutor's file tools exist but read nothing. */
     readonly sources?: {
@@ -833,9 +877,24 @@ export class Sessions {
       loadTeacherPrompt(options.promptsDirectory),
     ]);
     const labs = await realpath(options.labsDirectory);
+    const captureDirectory = options.debugCaptureDirectory
+      ? await physicalPath(options.debugCaptureDirectory)
+      : undefined;
+    if (captureDirectory) {
+      const fromCourse = relative(labs, captureDirectory);
+      if (
+        fromCourse === "" ||
+        !(fromCourse === ".." || fromCourse.startsWith(`..${sep}`))
+      ) {
+        throw new Error(
+          "Debug capture directory must be outside the course directory."
+        );
+      }
+    }
     const storeId = createHash("sha256").update(labs).digest("hex");
     const store = await openStore(options.labsDirectory);
     return new Sessions({
+      ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
       labsDirectory: options.labsDirectory,
       learningPrompt,
       models: options.models,
@@ -845,7 +904,11 @@ export class Sessions {
         protection: {
           denied: courseRecordDenial(labs),
           home: homedir(),
-          protectedRoots: options.sources?.protectedRoots ?? [],
+          protectedRoots: [
+            ...(options.sources?.protectedRoots ?? []),
+            defaultDebugCaptureDirectory(),
+            ...(captureDirectory ? [captureDirectory] : []),
+          ],
         },
       },
       store,
@@ -954,7 +1017,9 @@ export class Sessions {
     if (live) {
       return live;
     }
+    const capture = debugCapture(this.#debugCaptureDirectory, id);
     const session = new Session({
+      ...(capture ? { capture } : {}),
       models: this.#models,
       onClosed: (closed) => {
         if (this.#live.get(id) === closed) {

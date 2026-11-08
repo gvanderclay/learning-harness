@@ -10,7 +10,7 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { faux } from "@learning-harness/models";
+import { debugCaptureDirectory, faux } from "@learning-harness/models";
 import { serve } from "@learning-harness/server";
 import { Sessions } from "@learning-harness/session";
 
@@ -377,8 +377,20 @@ async function fauxResponse(
   );
 }
 
+export function fauxOptions(args: readonly string[]) {
+  const enabled = args.includes("--debug-capture");
+  return {
+    mode: fauxLaunchMode(args.filter((arg) => arg !== "--debug-capture")),
+    ...(enabled ? { debugCaptureDirectory: debugCaptureDirectory() } : {}),
+  };
+}
+
 async function runFauxCommand(): Promise<void> {
-  const mode = fauxLaunchMode(process.argv.slice(2));
+  const options = fauxOptions(process.argv.slice(2));
+  const { mode } = options;
+  if (options.debugCaptureDirectory) {
+    console.log(`Private debug captures: ${options.debugCaptureDirectory}`);
+  }
   const root = join(import.meta.dirname, "..");
   await mkdir(join(root, ".scratch/tmp"), { recursive: true });
   const scratch = await realpath(join(root, ".scratch/tmp"));
@@ -403,6 +415,9 @@ async function runFauxCommand(): Promise<void> {
     fauxResponse(mode, recoveryFailures, ...args);
   const models = faux(Array.from({ length: 256 }, () => response)).runtime;
   const sessions = await Sessions.start({
+    ...(options.debugCaptureDirectory
+      ? { debugCaptureDirectory: options.debugCaptureDirectory }
+      : {}),
     labsDirectory: labs,
     models,
     promptsDirectory: join(root, "packages/phases/prompts"),

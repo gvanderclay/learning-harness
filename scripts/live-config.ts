@@ -1,11 +1,13 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { debugCaptureDirectory } from "@learning-harness/models";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
 export const BackendConfigSchema = Type.Object(
   {
     credentialsFile: Type.String({ minLength: 1 }),
+    debugCaptureDirectory: Type.Optional(Type.String({ minLength: 1 })),
     /** The learner's app-wide allowed folders (read-only learner-file access). */
     foldersFile: Type.String({ minLength: 1 }),
     labsDirectory: Type.String({ minLength: 1 }),
@@ -39,6 +41,7 @@ export function liveOptions(
     credentialsFile: resolve(
       environment.LH_CREDENTIALS_FILE ?? join(appSupport, "credentials.json")
     ),
+    debugCaptureDirectory: undefined as string | undefined,
     foldersFile: resolve(
       environment.LH_ALLOWED_FOLDERS_FILE ??
         join(appSupport, "allowed-folders.json")
@@ -48,12 +51,18 @@ export function liveOptions(
     modelId: "gpt-6-luna",
     promptsDirectory: join(root, "packages/phases/prompts"),
   };
-  for (let index = 0; index < args.length; index += 2) {
+  for (let index = 0; index < args.length; ) {
     const key = args[index];
+    if (key === "--debug-capture") {
+      options.debugCaptureDirectory = debugCaptureDirectory();
+      index += 1;
+      continue;
+    }
     const value = args[index + 1];
+    index += 2;
     if (!value?.trim() || value.startsWith("--")) {
       throw new LaunchError(
-        "Use --labs DIRECTORY, --model MODEL or --mechanics choice|recall."
+        "Use --labs DIRECTORY, --model MODEL or --mechanics choice|recall; add --debug-capture to save private diagnostics."
       );
     }
     if (key === "--labs") {
@@ -67,9 +76,10 @@ export function liveOptions(
       options.mechanics = value;
     } else {
       throw new LaunchError(
-        "Use --labs DIRECTORY, --model MODEL or --mechanics choice|recall."
+        "Use --labs DIRECTORY, --model MODEL or --mechanics choice|recall; add --debug-capture to save private diagnostics."
       );
     }
   }
-  return options;
+  const { debugCaptureDirectory: capture, ...rest } = options;
+  return { ...rest, ...(capture ? { debugCaptureDirectory: capture } : {}) };
 }

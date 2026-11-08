@@ -15,6 +15,8 @@ import type {
 import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
 
+// biome-ignore lint/performance/noBarrelFile: record is a root-only public package boundary.
+export { decodeFile } from "./file.ts";
 export type {
   PlanEdge,
   PlanNode,
@@ -22,7 +24,6 @@ export type {
   PlanTree,
   SavedPlan,
 } from "./plan.ts";
-// biome-ignore lint/performance/noBarrelFile: record is a root-only public package boundary.
 export {
   createTree,
   PlanTreeError,
