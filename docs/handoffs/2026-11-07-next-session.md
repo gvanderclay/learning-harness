@@ -55,12 +55,33 @@ before 2026-11-07).
    items below and can double as increment 4's experiment
    (`goal-first-learning-plan.md`: real owner-run experiment and usefulness
    verdict pending). The coordinator can prepare scratch state and a run
-   script beforehand.
+   script beforehand. Before increment 4's run, these owner inputs are needed
+   (`goal-first-learning-plan.md` "Owner-run acceptance" list and "Completion
+   and limits"; `decisions.md` "Authorization"):
+   - Agree the cache-stampede lab's missing `## Who writes` section. The plan
+     proposes one split; the assistant must not fill it in.
+   - Select Sol explicitly for the run; don't change the launcher's Luna
+     default silently.
+   - Inspect the map, check and lab chooser natively in light, dark and a
+     narrow window, and judge whether the route and first teaching step are
+     useful.
 3. **Watch (copy rule; change nothing until they recur):**
-   - Teacher cadence: twice the teacher wrote a check as prose and stopped
-     instead of calling `quiz`, so the learner got the composer, not a check.
-     Upstream has the same exposure; owner decision is to watch.
+   - Teacher cadence: twice the teacher's reply ended in prose where a check
+     was due. The first time it announced "the next check" and stopped; the
+     second time it wrote the check question as prose ("**Check your
+     understanding:** …?") and stopped. Neither time did it call `quiz`, so
+     the learner got the composer, not a check. Upstream has the same
+     exposure; owner decision is to watch.
    - The prober asks a scope question before reading a file the learner named.
-4. **Not checked:** today's rendering changes in light mode; upstream's
+4. **Small items still pending:**
+   - Optional grouping of the reading field and the check, or focusing the
+     reading field when a check arrives: deferred until the owner has seen
+     the composer change (`decisions.md` §13 "Not adopted"); a deviation
+     that needs the owner's choice.
+   - A dark and narrow-window look at the check area in the running app
+     (dark was checked for reads and Settings only).
+   - A Key idea callout sample in the faux "Renderer checks" preview
+     (`scripts/faux-scroll.ts` `rendererSamples` has none).
+5. **Not checked:** today's rendering changes in light mode; upstream's
    `PathText` file-path chips, curly quotes around typed answers and italic
    thinking were not copied.
