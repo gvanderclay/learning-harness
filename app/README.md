@@ -133,10 +133,14 @@ record; later file changes do not replace that snapshot on resume. Declining a
 lab or having no suitable one does not block conceptual learning. No arbitrary
 filesystem, shell, research or course-edit tools are available.
 
-For a lab experiment, the learner records a prediction (outcome, confidence,
-because), runs in their external terminal and pastes observations/log excerpts
-back. The app neither runs lab commands nor edits the spec. Historical spec
-predictions/results are not fresh measurements; missing evidence must be requested.
+For the owner trial, follow the [one measured-run runbook](../docs/measured-run-runbook.md):
+agree Who writes by hand, select Sol explicitly, choose cache-stampede, record a
+fresh number/yes-no prediction with confidence % and because, run externally,
+return summary plus time-bounded fetch logs, explain the gap and answer a transfer
+check. Evidence can be pasted or read from learner-named text files inside folders
+granted in Settings; a denied read falls back to paste/Settings. The app neither
+runs lab commands nor edits the spec. Historical spec predictions/results are not
+fresh measurements; missing evidence must be requested.
 Implementation/test status is tracked in `docs/goal-first-learning-plan.md`.
 
 The secondary **Legacy lab probes** list retains the old selected-lab path.
@@ -165,7 +169,7 @@ LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 Use learning entry and **Send** to try a goal-first faux session, or **Legacy lab
 probes → Start a legacy lab probe → Start probe** for the previous selected-lab
 fixture. The faux response is scripted around cache misses regardless of the
-opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the saved goal for learning, or the saved lab slug for legacy probes, rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. A neutral learning session continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle; a legacy probe stays at assessment. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the saved goal for learning, or the saved lab slug for legacy probes, rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. A neutral learning session continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle; a legacy probe stays at assessment. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
 
 ### Native menus and windows
 

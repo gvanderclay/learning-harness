@@ -141,14 +141,186 @@ struct TeachingLiveBackendTests {
     #expect(catalog.labs.flatMap(\.sessions).contains { $0.id == id } == false)
   }
 
+  @Test(
+    .enabled(if: ProcessInfo.processInfo.environment["LH_SWIFT_INTEGRATION"] == "1"),
+    .timeLimit(.minutes(2)), arguments: [false, true]
+  )
+  func measuredRunRestoresLiteralEvidenceAndAnAuthoritativeTransferAnswer(recall: Bool)
+    async throws
+  {
+    let backend = try await connect()
+    let id = try await probeToPlan(
+      backend, recall: recall, goal: "MEASURED_RUN_FIXTURE: understand cache stampedes.")
+    _ = try await backend.submit(
+      id, id: .init(UUID()), action: .message("That route fits. Go ahead."))
+    let recommended = try await settled(backend, id)
+    #expect(recommended.lab == nil)
+    #expect(pending(recommended) == nil)
+    #expect(recommended.history.contains {
+      if case .labMaterial(_, let material) = $0 {
+        return material.lab == "cache-stampede" && material.source == .read
+      }
+      return false
+    })
+
+    _ = try await backend.submit(
+      id, id: .init(UUID()), action: .useLab("cache-stampede"))
+    let predicting = try await settled(backend, id)
+    #expect(predicting.lab == "cache-stampede")
+    let prediction = try #require(pending(predicting))
+    #expect(prediction.tag == nil, "run forecasts use the existing ungraded text tool")
+    #expect(stem(prediction.content)
+      .contains("an outcome (number or yes/no), confidence % and because"))
+    let forecast = recall
+      ? "Yes: at most one fetch per process per expiry; confidence 73%; because callers share a promise."
+      : "1 fetch per process per expiry; confidence 73%; because callers share a promise.\n*This is my forecast*, not a result."
+    let predictionCommand = CommandID(UUID())
+    let predictionAction = textAnswer(prediction.content, forecast)
+    _ = try await backend.submit(id, id: predictionCommand, action: predictionAction)
+    let waiting = try await settled(backend, id)
+    expectTextAnswer(waiting, prediction.content, forecast)
+    #expect(pending(waiting) == nil, "the learner now runs externally")
+    #expect(waiting.history.contains {
+      if case .text(_, .tutor, let text, _) = $0 {
+        return text.contains("just run-k6") && text.contains("/scripts/load.ts")
+      }
+      return false
+    })
+    try await expectReopen(backend, waiting)
+    #expect(try await backend.commandAccepted(id, id: predictionCommand, action: predictionAction))
+    _ = try await backend.submit(id, id: predictionCommand, action: predictionAction)
+    let replayed = try await settled(backend, id)
+    #expect(replayed.history == waiting.history, "replay adds no second answer or turn")
+    #expect(replayed.revision == waiting.revision)
+
+    let summary = "Synthetic fixture run: p50 6 ms, p99 12 ms, errors 0%. Fetch logs not supplied yet."
+    _ = try await backend.submit(id, id: .init(UUID()), action: .message(summary))
+    let incomplete = try await settled(backend, id)
+    #expect(incomplete.history.contains {
+      if case .text(_, .learner, summary, false) = $0 { true } else { false }
+    })
+    let missing = try #require(pending(incomplete))
+    #expect(stem(missing.content) ==
+      "The latency summary alone cannot establish one database fetch per expiry. Please bring the event-1 fetch log excerpt and its observation window; until then that claim is not measured.")
+    try await expectReopen(backend, incomplete)
+
+    let logs = "Synthetic fixture logs; UTC 12:00:00–12:00:11:\n12:00:00 event:1 database fetch starting\n12:00:05 event:1 database fetch starting\n12:00:10 event:1 database fetch starting"
+    _ = try await backend.submit(id, id: .init(UUID()), action: textAnswer(missing.content, logs))
+    let discussing = try await settled(backend, id)
+    expectTextAnswer(discussing, missing.content, logs)
+    let gap = try #require(pending(discussing))
+    #expect(stem(gap.content) ==
+      "Using the supplied evidence, explain the gap (or no gap) between your prediction and the observed result. What does your because account for, and what remains unmeasured?")
+    #expect(taggedQuestions(discussing).isEmpty, "transfer waits for the learner's gap explanation")
+    let explanation = "No observed gap in this window: three spaced starts fit my because. These logs do not establish other processes or peak connections."
+    _ = try await backend.submit(
+      id,
+      id: .init(UUID()),
+      action: textAnswer(gap.content, explanation))
+    let checking = try await settled(backend, id)
+    expectTextAnswer(checking, gap.content, explanation)
+    let transfer = try #require(pending(checking))
+    let tag = TeachingTag(nodeID: "shared", kind: .check)
+    #expect(transfer.tag == tag, "the native reveal gate receives a check, not a prediction")
+    #expect(stem(transfer.content) ==
+      "Two API processes each keep a separate in-memory single-flight promise. Both miss the same key at once. What can this guard establish?")
+    #expect(checking.phase == .teach)
+    #expect(checking.standing?.position == "shared")
+    try await expectReopen(backend, checking)
+
+    let reading = "Separate process memory cannot share this promise."
+    let response = "At most one in-flight fetch per process for that key."
+    let action: SessionAction
+    switch transfer.content {
+    case .probe(_, _, _, let choices, _) where recall == false:
+      #expect(choices.contains { $0.value == "local" })
+      action = .answer(transfer.content.id, .submit(
+        values: ["local"], dontKnow: false, text: nil, other: nil, confidence: 90,
+        thinking: nil, thinkingWhileReading: reading))
+    case .recall where recall:
+      action = .answer(transfer.content.id, .submit(
+        values: [], dontKnow: false, text: response, other: nil, confidence: nil,
+        thinking: nil, thinkingWhileReading: reading))
+    default:
+      Issue.record("Transfer must use the session's selected teaching mechanic.")
+      return
+    }
+    _ = try await backend.submit(id, id: .init(UUID()), action: action)
+    let finished = try await settled(backend, id)
+    #expect(pending(finished) == nil)
+    let saved = try #require(finished.history.first { $0.id == transfer.content.id.value })
+    switch saved {
+    case .question(_, _, let answer?, .probe(let correct, let why)?, let savedTag?):
+      #expect(answer == .probe(
+        values: ["local"], dontKnow: false, confidence: 90, correct: true,
+        thinking: nil, readingThinking: reading))
+      #expect(correct == ["local"])
+      #expect(why.contains("coalescing is process-local"))
+      #expect(savedTag == tag)
+    case .question(_, _, let answer?, .recall(let committed)?, let savedTag?):
+      #expect(answer == .recall(text: response, thinking: nil, readingThinking: reading))
+      #expect(committed.contains("separate processes do not share an in-memory promise"))
+      #expect(savedTag == tag)
+    default: Issue.record("Expected the backend's authoritative answer and reveal.")
+    }
+    for earlier in checking.history where earlier.id != transfer.content.id.value {
+      #expect(finished.history.contains(earlier))
+    }
+    #expect(finished.history.contains {
+      if case .text(_, .tutor, let text, _) = $0 {
+        return text.contains("The measured-run exchange is saved.")
+      }
+      return false
+    })
+    try await expectReopen(backend, finished)
+  }
+
   // MARK: - Helpers
+
+  private func stem(_ question: QuestionPresentation) -> String {
+    switch question {
+    case .probe(_, let text, _, _, _), .recall(_, let text, _), .ask(_, let text, _, _, _): text
+    }
+  }
+
+  private func textAnswer(_ question: QuestionPresentation, _ text: String) -> SessionAction {
+    .answer(question.id, .submit(
+      values: [], dontKnow: false, text: text, other: nil, confidence: nil,
+      thinking: nil, thinkingWhileReading: nil))
+  }
+
+  private func expectTextAnswer(
+    _ snapshot: SessionSnapshot, _ question: QuestionPresentation, _ text: String
+  ) {
+    #expect(snapshot.history.contains(.question(
+      id: question.id, content: question,
+      answer: .ask(values: [], text: text, other: nil, thinking: nil),
+      reveal: RevealPresentation.none, tag: nil)))
+  }
+
+  private func expectReopen(
+    _ backend: BackendConnection,
+    _ snapshot: SessionSnapshot
+  ) async throws {
+    let reopened = try await backend.open(snapshot.id)
+    #expect(reopened.history == snapshot.history)
+    #expect(reopened.revision == snapshot.revision)
+    #expect(reopened.lab == snapshot.lab)
+    #expect(reopened.standing == snapshot.standing)
+    let watched = try await settled(backend, snapshot.id)
+    #expect(watched.history == snapshot.history)
+    #expect(watched.revision == snapshot.revision, "open/watch never starts a tutor turn")
+  }
 
   /// Starts goal-first learning, answers the probe, and returns once the teacher has
   /// proposed the map (the automatic handoff runs inside one live turn).
-  private func probeToPlan(_ backend: BackendConnection, recall: Bool) async throws -> SessionID {
+  private func probeToPlan(
+    _ backend: BackendConnection, recall: Bool,
+    goal: String = "I want to understand cache stampedes."
+  ) async throws -> SessionID {
     let id = try await backend.createLearning(recall: recall, createID: UUID())
     _ = try await backend.submit(
-      id, id: .init(UUID()), action: .message("I want to understand cache stampedes."))
+      id, id: .init(UUID()), action: .message(goal))
     var snapshot = try await settled(backend, id)
     for _ in 0..<6 where maps(snapshot).isEmpty {
       guard let question = pending(snapshot) else { break }
