@@ -9,6 +9,10 @@ before 2026-11-07).
 
 ## State
 
+- Done 2026-11-07 evening: Key idea callout sample in the faux "Renderer
+  checks" preview (380f501, Claude-built, Codex review clean). Claude Code
+  workers ran `just check` and commits without prompts (Orca launches agents
+  with full access; `.claude/settings.json` adds an allow-list as backup).
 - `main` is the only branch; there are no extra worktrees. The tree is clean
   after the commit that adds this file. `just check` passed on the last code
   change.
@@ -47,10 +51,10 @@ before 2026-11-07).
 
 ## Open
 
-1. **Plan the next milestone: build steps and measured runs** (spec §3,
-   §4.5–4.6, §12). Start with a planning session that reads the spec,
-   `teaching-methodology.md` and the relevant LearnHarness files, then splits
-   the work into worker tasks. Needs the owner's approval of the plan.
+1. **Next milestone: build steps and measured runs** (spec §3, §4.5–4.6,
+   §12). Draft plan in `docs/build-measured-runs-plan.md` (five owner choices,
+   workers W1–W4). Sent to the owner 2026-11-07; no implementation worker
+   starts until they approve.
 2. **Owner-run, at the computer:** a live teacher session. It covers both watch
    items below and can double as increment 4's experiment
    (`goal-first-learning-plan.md`: real owner-run experiment and usefulness
@@ -80,8 +84,6 @@ before 2026-11-07).
      that needs the owner's choice.
    - A dark and narrow-window look at the check area in the running app
      (dark was checked for reads and Settings only).
-   - A Key idea callout sample in the faux "Renderer checks" preview
-     (`scripts/faux-scroll.ts` `rendererSamples` has none).
 5. **Not checked:** today's rendering changes in light mode; upstream's
    `PathText` file-path chips, curly quotes around typed answers and italic
    thinking were not copied.
