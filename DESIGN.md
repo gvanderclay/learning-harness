@@ -429,14 +429,19 @@ tables use 1 pt rules. No shadows or full-window tint.
   lesson column (980 pt maximum, 28 pt gutters). The sidebar is **shown by
   default**, hideable with View › Show/Hide Sidebar (⌃⌘S, `SidebarCommands`) and
   the system toolbar toggle, and remembered per window (`@SceneStorage`).
-  Sidebar width 200–360 pt (ideal 260); with it shown, the window's minimum is expected to be
-  the sidebar plus the existing 480 pt content minimum (not yet measured).
+  Sidebar width 200–360 pt (ideal 260); with it shown, the window's minimum is
+  the sidebar plus the existing 480 pt content minimum (740 pt at the ideal width,
+  measured offscreen 2026-11-08).
 - One "Saved learning" section, newest first. A row is the title in the
   system sidebar font (two lines, tail-truncated; the help tag and accessibility
-  label carry the full title) above one secondary `.subheadline` line: status ·
-  **Updated** with the system's named relative date ("Updated 2 hours ago",
-  "Updated yesterday"). Status is text, never colour: **Waiting for your
-  answer**, **Reply stopped**, or none (date only).
+  label carry the full title) above secondary `.subheadline` lines: the status,
+  if any, then **Updated** with the system's named relative date ("Updated 2 hours
+  ago", "Updated yesterday"), one line each so both read in full down to the
+  200 pt sidebar (2026-11-08; a joined line truncated to "Updated 33 sec…").
+  Status is text, never colour: **Waiting for your answer**, **Reply stopped**,
+  or none (date only). The empty and unavailable messages wrap rather than
+  taking the sidebar's one-line row limit. Selection is the unmodified system
+  sidebar selection (no custom background or tint); it is grey in an inactive window.
 - The selection is this window's open session; the start screen selects
   nothing. Choosing a row opens it in this window through Resume's path: the
   previous session's view disconnects and its draft is kept; a running turn

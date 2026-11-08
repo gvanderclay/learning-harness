@@ -1,8 +1,9 @@
 import Connection
 import Foundation
 
-/// One saved-learning row in the sidebar: the full title, then status · "Updated <relative
-/// date>" in the system's named relative form (owner, 2026-11-08; decisions §14).
+/// One saved-learning row in the sidebar: the full title, then the status and "Updated
+/// <relative date>" in the system's named relative form on separate lines (owner, 2026-11-08;
+/// decisions §14).
 public struct SavedLearningRow: Identifiable, Sendable, Equatable {
   public let id: SessionID
   /// Never shortened; the row truncates it visually and accessibility reads all of it.
@@ -38,15 +39,16 @@ public struct SavedLearningRow: Identifiable, Sendable, Equatable {
     }
   }
 
-  public func detail(relativeTo now: Date, locale: Locale = .autoupdatingCurrent) -> String {
-    let date = "Updated " + Self.relative(updated, to: now, locale: locale)
-    return status.map { "\($0) · \(date)" } ?? date
+  /// The status (if any), then the date: one line each, so both read in full in the sidebar
+  /// instead of one joined line truncating the date ("Updated 33 sec…").
+  public func detailLines(relativeTo now: Date,
+                          locale: Locale = .autoupdatingCurrent) -> [String] {
+    [status].compactMap(\.self) + ["Updated " + Self.relative(updated, to: now, locale: locale)]
   }
 
   public func accessibilityLabel(relativeTo now: Date,
                                  locale: Locale = .autoupdatingCurrent) -> String {
-    ([title] + [status].compactMap(\.self) +
-      ["Updated " + Self.relative(updated, to: now, locale: locale)]).joined(separator: ", ")
+    ([title] + detailLines(relativeTo: now, locale: locale)).joined(separator: ", ")
   }
 
   private static func relative(_ date: Date, to now: Date, locale: Locale) -> String {
