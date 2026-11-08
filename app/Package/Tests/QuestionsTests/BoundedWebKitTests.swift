@@ -61,8 +61,9 @@ struct BoundedWebKitTests {
     let page = OffscreenWebPage()
     defer { page.view.stopLoading() }
     var issued = false
-    page.loadIssued = {
+    page.loadIssued = { [weak page] in
       issued = true
+      guard let page else { return }
       page.webViewWebContentProcessDidTerminate(page.view)
     }
     let started = ContinuousClock.now
