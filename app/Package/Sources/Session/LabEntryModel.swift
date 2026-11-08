@@ -328,10 +328,10 @@ public final class LabEntryModel {
     // The saved start now owns these words; entry must not offer them as a new goal.
     openingWords = ""
     opened = id
-    // New learning joins the sidebar now rather than when its first turn ends. Fetch before
-    // showing the session: showing it removes entry, which cancels this Start's task. A failed
-    // list does not undo the completed Start.
-    try? await refetchCatalog(scope: catalog.storeID)
+    // New learning joins the sidebar now rather than when its first turn ends. The model runs
+    // that refresh once busy ends: showing the session removes entry, which cancels this
+    // Start's task, and a slow list must not hold the opened session back.
+    refreshPending = true
     showingSession = true
   }
 

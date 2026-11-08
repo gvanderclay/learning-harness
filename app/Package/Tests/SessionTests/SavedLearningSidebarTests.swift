@@ -179,6 +179,7 @@ struct SavedLearningSidebarTests {
     model.openingWords = "Learn caching"
     await model.start()
     #expect(model.showingSession)
+    await model.drainingRefresh?.value
     #expect(model.savedRows.map(\.title) == ["Learn caching"])
     #expect(model.openSessionID == model.savedRows.first?.id)
   }
@@ -210,7 +211,73 @@ struct SavedLearningSidebarTests {
     start = Task { await model.start() }
     await start?.value
     #expect(model.showingSession)
+    // The model, not entry's cancelled action, owns the post-Start refresh.
+    await model.drainingRefresh?.value
     #expect(model.savedRows.map(\.title) == ["Learn caching"])
+  }
+
+  private func createdCatalog(_ backend: EntryBackend) async throws -> LabCatalog {
+    let catalog = try await backend.catalog()
+    let created = await backend.sessions.values.map {
+      LabCatalog.SavedSession(id: $0, mechanics: .recall, completed: false, createdAt: 5,
+                              updatedAt: 5, title: "Learn caching")
+    }
+    return .init(storeID: catalog.storeID, mechanics: catalog.mechanics, labs: catalog.labs,
+                 learningSessions: catalog.learningSessions + created)
+  }
+
+  @Test func aStartedSessionShowsWhileTheListIsStillLoading() async throws {
+    await backend.configure(labs: [])
+    let backend = backend
+    let hook = CatalogHook()
+    var transport = backend.transport
+    transport.catalog = { @MainActor in
+      hook.requests += 1
+      let request = hook.requests
+      if request == 1 { return try await backend.catalog() }
+      return try await withCheckedThrowingContinuation { hook.waiters[request] = $0 }
+    }
+    let model = entry(transport: transport)
+    await model.load()
+    model.openingWords = "Learn caching"
+    let start = Task { await model.start() }
+    for _ in 0..<200 where !model.showingSession {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(model.showingSession, "The opened session is not held behind the list request")
+    #expect(model.savedRows.isEmpty)
+    for _ in 0..<200 where hook.waiters[2] == nil {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    let created = try await createdCatalog(backend)
+    hook.waiters[2]?.resume(returning: created)
+    await start.value
+    await model.drainingRefresh?.value
+    #expect(model.showingSession)
+    #expect(model.busy == false)
+    #expect(model.savedRows.map(\.title) == ["Learn caching"])
+  }
+
+  @Test func aFailingListDoesNotHoldOrUndoAStartedSession() async throws {
+    await backend.configure(labs: [])
+    let backend = backend
+    let hook = CatalogHook()
+    var transport = backend.transport
+    transport.catalog = { @MainActor in
+      hook.requests += 1
+      if hook.requests == 1 { return try await backend.catalog() }
+      throw ConnectionFailure.unavailable("List unavailable.")
+    }
+    let model = entry(transport: transport)
+    await model.load()
+    model.openingWords = "Learn caching"
+    await model.start()
+    await model.drainingRefresh?.value
+    #expect(model.showingSession)
+    #expect(model.hasPendingStart == false)
+    #expect(model.error == nil)
+    #expect(model.savedRows.isEmpty)
+    #expect(hook.requests == 2)
   }
 
   @Test func anOlderCatalogResponseCannotReplaceANewerOne() async throws {
