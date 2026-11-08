@@ -19,6 +19,11 @@ colors:
   answer-incorrect-dark: "#ff9b96"
 typography:
   body:
+    fontFamily: "ui-serif, Georgia, Times New Roman, serif"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: 1.5
+  learner-text:
     fontFamily: "system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 400
@@ -159,23 +164,39 @@ dark value.
 
 ## Typography
 
-**Body Font:** the system font (system-ui in the lesson page, SwiftUI's
-default natively).
+**Body Font:** New York (`ui-serif`) for tutor-authored lesson text, with
+Georgia, Times New Roman and generic serif fallbacks. This is the owner's
+font B choice (`docs/decisions.md` §14); the approved sizes and spacing stay
+unchanged. Native SwiftUI controls keep the default system font.
 
-**Character:** one family at reading size; hierarchy comes from size and a
-medium weight, never bold display type.
+**Character:** serif reading text with system sans headings and interface
+labels; hierarchy still comes from size and medium weight. Key idea text,
+question stems, details and options (including rich fragments inside native
+cards), explanations and table cells use the reading serif. Tables keep one
+face across header and body cells, with the existing header weight and tabular
+numerals for comparing numeric values.
+
+Learner messages, typed answers, Other and saved thinking use the `learner-text`
+token (system sans, `system-ui, sans-serif`). It matches the native typing fields
+and distinguishes the learner's voice from the tutor's lesson. “Renders as typed” still means
+literal text, with the existing path-chip exception and italic saved thinking.
+All headings, the Key idea label, authorship/review/thinking labels, file-read
+labels, disclosure controls and path chips remain system sans. Code stays
+monospace; KaTeX and diagrams retain their own fonts. The reading face uses
+installed fonts, with no added font files.
 
 ### Hierarchy
-- **Headline** (500, 22px): section headings in the page, such as "Your
+- **Headline** (system sans, 500, 22px): section headings in the page, such as "Your
   starting point".
-- **Title** (500, 16px): "Your answer", question stems and assessment
-  strand names. Correctness is a 14 px chip attached to the answer heading,
-  not a detached title.
-- **Body** (400, 16px, 1.5): lesson prose, options and answers. The native
-  "I don't know" row is plain text at 16 pt to match.
+- **Title** (500, 16px): system sans for "Your answer" and assessment
+  strand names; serif for saved question stems. Correctness is a 14 px chip
+  attached to the answer heading, not a detached title.
+- **Body** (400, 16px, 1.5 / 24px): serif lesson prose and tutor-authored
+  options; system sans for typed learner answers. The native "I don't know"
+  row remains system sans at 16 pt.
 - **Label** (400, 14px, quiet label colour): authorship and field labels.
   Natively, slider stop numbers use `.caption`.
-- **Key idea** (500, 18px, 1.45): a tutor's `> [!IMPORTANT]` callout, under a
+- **Key idea** (serif, 500, 18px, 1.45): a tutor's `> [!IMPORTANT]` callout, under a
   14 px medium "Key idea" label in the review-label colour with a 32 px rule.
   No box, fill or colour; size and weight carry the emphasis.
 

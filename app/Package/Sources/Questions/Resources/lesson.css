@@ -35,6 +35,17 @@ body {
 }
 /* Markdown shares the reading scale and block rhythm (DESIGN.md).
    Key idea callouts retain their separately approved spacing. */
+.lesson-markdown {
+  /* biome-ignore lint/suspicious/useBaseline: macOS WebKit supports the owner's New York choice; serif fallbacks cover other engines. */
+  font-family: ui-serif, Georgia, "Times New Roman", serif;
+}
+/* The tutor's reading face stays out of headings, labels and diagrams.
+   Learner text and native controls keep the system sans used while typing. */
+.lesson-markdown :is(h1, h2, h3, h4, h5, h6),
+.callout-label,
+.diagram {
+  font-family: system-ui, sans-serif;
+}
 .lesson-markdown > :not(.lesson-callout) {
   margin: 0;
 }
@@ -129,6 +140,7 @@ blockquote {
 td,
 th {
   padding: 4px;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: normal;
   border: 1px solid var(--table-border);
 }
