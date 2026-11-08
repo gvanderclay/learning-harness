@@ -10,7 +10,18 @@ public final class LabEntryModel {
   public private(set) var currentLab: LabCatalog.Lab?
   public private(set) var showingSession = false
   public private(set) var choosing = false
-  public private(set) var busy = false
+  public private(set) var busy = false {
+    // A refresh asked for while busy runs once the transaction settles, so its trigger
+    // (a turn ending, a question appearing) is not lost.
+    didSet {
+      guard !busy, refreshPending else { return }
+      refreshPending = false
+      drainingRefresh = Task { await refreshSaved() }
+    }
+  }
+  private var refreshPending = false
+  /// The refresh started when busy ended; tests await it.
+  private(set) var drainingRefresh: Task<Void, Never>?
   private(set) var loadingMessage = "Loading learning and labs…"
   public private(set) var waitingForStartRecovery = false
   public private(set) var error: String?
@@ -19,7 +30,7 @@ public final class LabEntryModel {
   private var entryStateKnown = false
   /// The session this window opened from entry or the sidebar; selected while it shows.
   private var opened: SessionID?
-  /// Bumped by each full load, so an older background refetch cannot replace its catalog.
+  /// Bumped by each catalog request, so only the newest response is applied.
   private var catalogGeneration = 0
   private let persistence: LabEntryPersistence
   private let transport: LabEntryTransport
@@ -165,13 +176,19 @@ public final class LabEntryModel {
   /// Refetches the list in the background so the sidebar's statuses stay current. A failure
   /// keeps the existing rows; the page's own state is untouched.
   public func refreshSaved() async {
-    guard let catalog, entryStateKnown, !busy else { return }
+    guard !busy else {
+      refreshPending = true
+      return
+    }
+    guard let catalog, entryStateKnown else { return }
     try? await refetchCatalog(scope: catalog.storeID)
   }
 
   private func refetchCatalog(scope: String) async throws {
+    catalogGeneration += 1
     let generation = catalogGeneration
     let fresh = try await transport.catalog()
+    try Task.checkCancellation()
     guard generation == catalogGeneration, fresh.storeID == scope, catalog != nil else { return }
     catalog = fresh
     restoreCurrent()
@@ -311,9 +328,11 @@ public final class LabEntryModel {
     // The saved start now owns these words; entry must not offer them as a new goal.
     openingWords = ""
     opened = id
-    showingSession = true
-    // New learning joins the sidebar now rather than when its first turn ends.
+    // New learning joins the sidebar now rather than when its first turn ends. Fetch before
+    // showing the session: showing it removes entry, which cancels this Start's task. A failed
+    // list does not undo the completed Start.
     try? await refetchCatalog(scope: catalog.storeID)
+    showingSession = true
   }
 
   /// A settled owner's waiters inspect the saved result; only cancellation hands ownership on.

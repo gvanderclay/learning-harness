@@ -182,6 +182,99 @@ struct SavedLearningSidebarTests {
     #expect(model.savedRows.map(\.title) == ["Learn caching"])
     #expect(model.openSessionID == model.savedRows.first?.id)
   }
+
+  /// Showing the lesson removes entry, whose disappearance cancels the action that owns Start.
+  @Test func newLearningIsListedEvenWhenLeavingEntryCancelsStart() async throws {
+    await backend.configure(labs: [])
+    let backend = backend
+    let hook = CatalogHook()
+    var transport = backend.transport
+    transport.catalog = { @MainActor in
+      hook.requests += 1
+      hook.onRequest?()
+      try Task.checkCancellation()
+      let catalog = try await backend.catalog()
+      let created = await backend.sessions.values.map {
+        LabCatalog.SavedSession(id: $0, mechanics: .recall, completed: false, createdAt: 5,
+                                updatedAt: 5, title: "Learn caching")
+      }
+      return .init(storeID: catalog.storeID, mechanics: catalog.mechanics, labs: catalog.labs,
+                   learningSessions: catalog.learningSessions + created)
+    }
+    let model = entry(transport: transport)
+    await model.load()
+    model.openingWords = "Learn caching"
+    var start: Task<Void, Never>?
+    // As LabEntryView.onDisappear: once the session shows, entry's action task is cancelled.
+    hook.onRequest = { if model.showingSession { start?.cancel() } }
+    start = Task { await model.start() }
+    await start?.value
+    #expect(model.showingSession)
+    #expect(model.savedRows.map(\.title) == ["Learn caching"])
+  }
+
+  @Test func anOlderCatalogResponseCannotReplaceANewerOne() async throws {
+    let first = try saved("First", updated: 2)
+    let answered = LabCatalog.SavedSession(
+      id: first.id, mechanics: .recall, completed: false, createdAt: 1, updatedAt: 3,
+      title: "First", waiting: .answer
+    )
+    let scope = String(repeating: "a", count: 64)
+    func catalog(_ saved: LabCatalog.SavedSession) -> LabCatalog {
+      .init(storeID: scope, mechanics: .recall, labs: [], learningSessions: [saved])
+    }
+    let hook = CatalogHook()
+    var transport = backend.transport
+    transport.catalog = { @MainActor in
+      hook.requests += 1
+      let request = hook.requests
+      if request == 1 { return catalog(first) }
+      return try await withCheckedThrowingContinuation { hook.waiters[request] = $0 }
+    }
+    let model = entry(transport: transport)
+    await model.load()
+    let older = Task { await model.refreshSaved() }
+    while hook.waiters[2] == nil { await Task.yield() }
+    let newer = Task { await model.refreshSaved() }
+    while hook.waiters[3] == nil { await Task.yield() }
+    hook.waiters[3]?.resume(returning: catalog(answered))
+    await newer.value
+    #expect(model.savedRows.first?.status == "Waiting for your answer")
+    hook.waiters[2]?.resume(returning: catalog(first))
+    await older.value
+    #expect(model.savedRows.first?.status == "Waiting for your answer",
+            "The stale response finished last but must not win")
+  }
+
+  @Test func aStatusChangeWhileOpeningIsFetchedOnceOpeningEnds() async throws {
+    let first = try saved("First", updated: 2)
+    await backend.configure(learningSessions: [first])
+    let latch = OpenLatch()
+    let model = entry { _ in await latch.suspend() }
+    await model.load()
+    let opening = Task { await model.openSaved(first.id) }
+    await latch.waitUntilEntered()
+    let answered = LabCatalog.SavedSession(
+      id: first.id, mechanics: .recall, completed: false, createdAt: 1, updatedAt: 3,
+      title: "First", waiting: .answer
+    )
+    await backend.configure(learningSessions: [answered])
+    // The window's trigger for a question appearing; no later event follows.
+    await model.refreshSaved()
+    await latch.release()
+    await opening.value
+    for _ in 0..<200 where model.savedRows.first?.status == nil {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(model.savedRows.first?.status == "Waiting for your answer")
+  }
+}
+
+@MainActor
+private final class CatalogHook {
+  var requests = 0
+  var onRequest: (() -> Void)?
+  var waiters: [Int: CheckedContinuation<LabCatalog, any Error>] = [:]
 }
 
 /// The session model publishes a change when its saved status may differ: a turn ended or a
