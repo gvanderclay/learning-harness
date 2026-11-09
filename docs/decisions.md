@@ -488,8 +488,9 @@ shared 980 pt width (§3) stands unless the owner reopens it.
 
 **New York Medium verification (2026-11-08, owner's call).** Offscreen WebKit
 measurements at 16/18 px in pinned Aqua/DarkAqua show CSS 500 renders New York
-on its variable `wght` axis at 500, within 0.13% of named Medium (496) and well
-below Semibold (568). The reported near-Semibold impression is New York Medium
+on its variable `wght` axis at 500, well below Semibold (568); its glyph-run
+widths are about 0.13% wider than named Medium (`wght` 496). The reported
+near-Semibold impression is New York Medium
 itself, not synthesized Regular or rounded-up Semibold. Keep CSS 500 and the
 existing DESIGN.md typography unchanged.
 
@@ -523,7 +524,7 @@ in a hideable sidebar, modelled on ChatGPT and Claude for Mac plus a status line
 the start screen gets no saved list and its former closed "Saved learning"
 disclosure is removed. Legacy v1 lab probes stay in the start screen's existing
 disclosure only. There is no Open Recent menu. The owner said yes to the HIG
-review's conclusions: the sidebar fits the list/detail flow, with discoverable
+review's conclusions. The sidebar fits the list/detail flow, with discoverable
 initial visibility, menu equivalents and accurate date wording as follows:
 the sidebar is **shown by default** and remembered per window, because HIG
 Sidebars says "Avoid hiding the sidebar by default to ensure that it remains
