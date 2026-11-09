@@ -812,3 +812,20 @@ Omitted-check/prober cadence remains a watch item, with no opportunistic prompt
 fix. Cache-read token measurement stays pending for an owner-authorized real
 teacher run, using saved per-turn usage if available; no extra live calls are
 authorized by offline implementation.
+
+## 18. Short course overview in the planning handoff (owner, 2026-11-08)
+
+**Decision ("A: change the reminder").** Add one clause to `HANDOFF_TEXT`'s
+last sentence, in the learner's voice: present a short high-level course overview
+(a few sentences or a short list, not an essay), without restating the map.
+Keep the rest of LearnHarness `src/core/contracts/chat.ts` at `dc4c398`
+(187–192, read in full; unchanged at `713377f`) and all prompt files unchanged.
+
+**Evidence and boundary.** The owner's first run and three live replays
+(`/tmp/lh-reports/task_7d4ee85a7d55.md`, Verdict and Analysis) exceeded "a few
+freeform sentences": broad plans were 2,482–3,249 characters with headings;
+one listed the map's roots again. The handoff is the last message before planning
+and lacked presentation guidance. Saved markers retain their exact text
+(spec §6.2); newly saved v2 and legacy v1 markers receive the clause, but legacy
+probes still stop at assessment and never run a teacher. A live test after review
+will assess compliance; offline checks establish only the text and compatibility.

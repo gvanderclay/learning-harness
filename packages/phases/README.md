@@ -31,8 +31,8 @@ The code in `src/index.ts` follows these LearnHarness files:
   user-role handoff marker.
 
 The record package already owns marker creation and the copied
-`HANDOFF_TEXT` from `src/core/contracts/chat.ts`. Phases reads that marker's
-stored text, not a current constant. It remains a future planning seam, not
+`HANDOFF_TEXT` from `src/core/contracts/chat.ts` (plus the spec §11 clause).
+Phases reads that marker's stored text, not a current constant. It remains a future planning seam, not
 an active probe instruction: session settlement saves the marker after the
 closing continuation, and later commands are refused at the boundary.
 Neither opening a concluded session nor settlement requests a teacher turn.
