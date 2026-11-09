@@ -22,6 +22,8 @@ import {
 } from "../src/index.ts";
 
 export const assessment = {
+  forLearner:
+    "- You can trace independent cache reads.\n- Your next step is to trace callers sharing a request.",
   strands: [
     {
       assessment:

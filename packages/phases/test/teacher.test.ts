@@ -283,7 +283,12 @@ test("learning probe_done preserves the upstream handoff with a learner-display 
     pendingQuestions: 0,
     source: { assistantId: "a", ordinal: 0 },
   });
-  const input = { assessment: { strands: [{ assessment: "a", strand: "s" }] } };
+  const input = {
+    assessment: {
+      forLearner: "- You know s.",
+      strands: [{ assessment: "a", strand: "s" }],
+    },
+  };
   const teacher = probeDoneTool(gate, "teacher");
   assert.match(teacher.description, patterns.handoffOpening);
   assert.match(teacher.description, patterns.handoffArtifact);

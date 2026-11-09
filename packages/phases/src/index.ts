@@ -190,12 +190,6 @@ export interface ProbeGate {
 const probeDoneInputSchema = Type.Object({
   assessment: Type.Object(
     {
-      forLearner: Type.Optional(
-        Type.String({
-          description:
-            'Write to the learner in second person ("you"): a short markdown bullet list scaled to the assessment, roughly one or two bullets per strand. Cover what you have solid, where it got shaky, and what we\'ll work on first. Each bullet is one short plain sentence; grouping by strand with short bold labels is fine. No teaching instructions, confidence numbers, or floor/ceiling jargon.',
-        })
-      ),
       strands: Type.Array(
         Type.Object({
           strand: Type.String({
@@ -220,6 +214,10 @@ const probeDoneInputSchema = Type.Object({
             "Optional overall synthesis: his apparent goal and where the teaching should enter.",
         })
       ),
+      forLearner: Type.String({
+        description:
+          'Write to the learner in second person ("you"): a short markdown bullet list scaled to the assessment, roughly one or two bullets per strand. Cover what you have solid, where it got shaky, and what to work on first. Each bullet is one short plain sentence; grouping by strand with short bold labels is fine. No teaching instructions, confidence numbers, or floor/ceiling jargon.',
+      }),
     },
     { description: "The learner assessment — the probe's distilled output." }
   ),
@@ -284,8 +282,8 @@ const PROBE_DONE_DESCRIPTION: Record<ProbeContinuation, string> = {
     "complete: every strand the lesson depends on is bracketed (a floor he reliably gets right AND a " +
     "ceiling where it runs out), and his learning goal is concrete. The input IS the learner assessment — " +
     "one strand per dependency the lesson will rest on, with your read of where his edge sits on it " +
-    "(floor, ceiling, misconceptions, what to build from). It is saved and shown read-only to the learner " +
-    "as the stopping point for this probe-only session, without planning or teaching. Refused while a question is still open, and after " +
+    "(floor, ceiling, misconceptions, what to build from). The learner's starting point is saved and shown read-only, " +
+    "with tutor notes available behind a disclosure, as the stopping point for this probe-only session, without planning or teaching. Refused while a question is still open, and after " +
     "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.",
   /** LearnHarness src/agent/tools/probe.ts description at 713377f, verbatim. */
   teacher:

@@ -117,11 +117,14 @@ Both probe doctrines always request `assessment.forLearner`: a short markdown
 bullet list in second person, scaled to the assessment (roughly one or two
 bullets per strand, without a fixed cap). Each bullet is one short plain sentence;
 grouping by strand with short bold labels is fine. Cover what you have solid,
-where it got shaky and what comes first. Its optional schema field carries
-the same limits: no teaching instructions, confidence numbers or floor/ceiling
+where it got shaky and what comes first. Its required authoring field follows
+summary and carries the same limits: no teaching instructions, confidence numbers or floor/ceiling
 jargon. Existing strands and summary remain unchanged for the teacher; the native
 reader puts them behind a collapsed “What the tutor was given” disclosure. Old
-records without the field retain their original presentation. The owner’s reason
-and full upstream citations are in `docs/spec.md` §11 and `docs/decisions.md` §19.
+records without the field retain their original presentation; record/contract/wire
+schemas stay optional, while new tool calls missing it receive a correctable error.
+The owner’s reason and full upstream citations are in `docs/spec.md` §11 and `docs/decisions.md` §19.
 Provenance fixtures remain untouched; tests check the exact doctrine addition and
-all other upstream schema bytes, not live model compliance.
+all other upstream schema bytes after removing the property and its required-list
+entry, not live model compliance. Legacy wording says “what to work on first”
+without promising a teacher turn.

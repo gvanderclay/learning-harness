@@ -25,6 +25,8 @@ export const probeArgs = {
   question: "What happens on concurrent cache misses?",
 };
 export const assessment = {
+  forLearner:
+    "- You can trace independent cache reads.\n- Your next step is to trace callers sharing a request.",
   strands: [{ assessment: "Understands fan-out.", strand: "expiry" }],
 };
 export const promptsDirectory = join(

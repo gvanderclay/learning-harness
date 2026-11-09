@@ -20,7 +20,7 @@ const fixture = Value.Parse(
   )
 );
 
-test("probe_done schema retains every upstream byte except the optional learner field", () => {
+test("probe_done schema retains every upstream byte except the required learner field", () => {
   const schema = structuredClone(probeDoneSchema());
   const { forLearner: _learner, ...fields } =
     schema.properties.assessment.properties;
@@ -28,7 +28,13 @@ test("probe_done schema retains every upstream byte except the optional learner 
     JSON.stringify({
       ...schema,
       properties: {
-        assessment: { ...schema.properties.assessment, properties: fields },
+        assessment: {
+          ...schema.properties.assessment,
+          properties: fields,
+          required: schema.properties.assessment.required.filter(
+            (field) => field !== "forLearner"
+          ),
+        },
       },
     }),
     fixture.schema

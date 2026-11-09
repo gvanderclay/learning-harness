@@ -54,6 +54,8 @@ export const askArgs = {
   question: "How do you want to start?",
 };
 export const assessment = {
+  forLearner:
+    "- You can trace independent cache reads.\n- Your next step is to trace callers sharing a request.",
   strands: [
     {
       assessment: "Floor: cache misses. Ceiling: concurrent expiry.",

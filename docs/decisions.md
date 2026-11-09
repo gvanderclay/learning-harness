@@ -834,8 +834,8 @@ will assess compliance; offline checks establish only the text and compatibility
 
 **Decision (option A).** “There should be two different outputs: the information
 for the model and information for me. Why would I need to know what the model
-knows?” `probe_done.assessment` gains optional `forLearner`, always filled by
-the model as a short markdown bullet list in second person (“you”), scaled to the
+knows?” `probe_done.assessment` gains `forLearner`, required in new tool calls and
+optional in saved records and the wire. The model writes a short markdown bullet list in second person (“you”), scaled to the
 assessment (roughly one or two bullets per strand, without a fixed bullet cap).
 Each bullet is one short plain sentence; grouping by strand with short bold labels
 is fine (owner correction, 2026-11-08). Use plain words for what you have solid,
@@ -857,9 +857,22 @@ the learner’s starting point and the full teacher assessment separately.
 in full: schema 47–72, acknowledgment 94), `src/agent/tools/probe.ts` (read in
 full: description 55–61) and `src/agent/prompts/prober/10-probe-doctrine.md` (read
 in full: conclusion 33–35) expose the whole assessment to the learner. This is
-a deliberate owner-requested deviation (spec §11), adding only the optional
-learner field and its doctrine paragraph. Provenance tests retain all other
-schema bytes and the unchanged goal/strand reasoning; record tests round-trip
+a deliberate owner-requested deviation (spec §11), adding the learner field, its
+authoring requirement and its doctrine paragraph. Provenance tests remove the new
+property and required-list entry before comparing the other schema bytes and the
+unchanged goal/strand reasoning; record tests round-trip
 new and old assessments in v1/v2; offscreen tests check the list, collapsed notes,
 expansion state and legacy presentation. Offline checks do not establish model
 compliance or learning quality; the coordinator runs the live check after review.
+
+**Review correction (2026-11-08).** Keep the revised acknowledgments: upstream
+says the whole assessment is shown to the learner, which is no longer true after
+the owner’s split. Require `forLearner` only in the authoring tool schema so a
+missing field returns a correctable input error instead of silently showing tutor
+notes; record, contract and wire schemas remain optional for old sessions.
+Place the field after summary, following the tutor notes in schema order; effects
+on model authoring order have not been live-tested. The legacy doctrine and shared
+field description say “what to work on first”, and the legacy tool description
+separates the learner’s starting point from inspectable tutor notes. The unused
+`AssessmentView.swift` is removed after `git grep` found only its declaration and
+a historical plan mention; the production reader remains `SessionReadingContent`.

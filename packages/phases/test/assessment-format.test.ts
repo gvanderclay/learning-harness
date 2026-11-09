@@ -14,15 +14,21 @@ import {
 const learnerDescription =
   'Write to the learner in second person ("you"): a short markdown bullet list scaled to the assessment, roughly one or two bullets per strand. Cover what you have solid, where it got shaky, and what we\'ll work on first. Each bullet is one short plain sentence; grouping by strand with short bold labels is fine. No teaching instructions, confidence numbers, or floor/ceiling jargon.';
 const instruction = `Always fill \`assessment.forLearner\`. ${learnerDescription}`;
+const legacyDescription = learnerDescription.replace(
+  "what we'll work on first",
+  "what to work on first"
+);
+const legacyInstruction = `Always fill \`assessment.forLearner\`. ${legacyDescription}`;
 
 test("both probe doctrines require the separate learner list without reformatting tutor notes", async () => {
   const directory = join(import.meta.dirname, "../prompts");
-  for (const prompt of await Promise.all([
+  const [legacy, learning] = await Promise.all([
     loadProbePrompt(directory),
     loadLearningProbePrompt(directory),
-  ])) {
-    assert.ok(prompt.includes(instruction));
-  }
+  ]);
+  assert.ok(legacy.includes(legacyInstruction));
+  assert.ok(!legacy.includes("what we'll work on first"));
+  assert.ok(learning.includes(instruction));
   // LearnHarness 713377f src/agent/prompts/prober/10-probe-doctrine.md:33–35,
   // read in full: exactly one paragraph is added to its conclusion, all other bytes retained.
   const source = await readFile(
@@ -38,7 +44,7 @@ test("both probe doctrines require the separate learner list without reformattin
   assert.equal(conclusion(active), `${conclusion(source)}\n\n${instruction}`);
 });
 
-test("probe_done adds only an optional learner string to the upstream assessment schema", async () => {
+test("probe_done requires the learner string after the unchanged tutor fields", async () => {
   const schema = probeDoneSchema();
   const input = {
     assessment: {
@@ -50,9 +56,14 @@ test("probe_done adds only an optional learner string to the upstream assessment
   assert.equal(
     Value.Parse(Type.Object({ description: Type.String() }), fields.forLearner)
       .description,
-    learnerDescription
+    legacyDescription
   );
-  assert.ok(Value.Check(schema, input), "old authoring remains valid");
+  assert.deepEqual(Object.keys(fields), ["strands", "summary", "forLearner"]);
+  assert.equal(
+    Value.Check(schema, input),
+    false,
+    "new authoring must supply the learner list"
+  );
   assert.ok(
     Value.Check(schema, {
       assessment: { ...input.assessment, forLearner: "- You know s." },
@@ -76,3 +87,49 @@ test("probe_done adds only an optional learner string to the upstream assessment
   assert.ok(result.details.ok);
   assert.deepEqual(result.details.event.assessment, authored.assessment);
 });
+
+for (const continuation of ["assessment-only", "teacher"] as const) {
+  test(`probe_done without forLearner returns a correctable tool error: ${continuation}`, async () => {
+    let gateReads = 0;
+    const tool = probeDoneTool(() => {
+      gateReads += 1;
+      return {
+        conclusion: null,
+        pendingQuestions: 0,
+        source: { assistantId: "a", ordinal: 0 },
+      };
+    }, continuation);
+    const missing = {
+      assessment: {
+        strands: [{ assessment: "Floor: s. Ceiling: t.", strand: "s" }],
+      },
+    };
+    const refused = await tool.execute("missing", missing);
+    assert.equal(refused.isError, true);
+    assert.equal(refused.details.ok, false);
+    assert.equal(gateReads, 0, "invalid authoring cannot conclude");
+    const [error] = refused.content;
+    assert.ok(error?.type === "text");
+    assert.ok(
+      error.text.includes("forLearner"),
+      "the model can identify the missing field"
+    );
+    const repaired = await tool.execute("repaired", {
+      assessment: { ...missing.assessment, forLearner: "- You know s." },
+    });
+    assert.ok(repaired.details.ok);
+    assert.equal(gateReads, 1);
+    if (continuation === "assessment-only") {
+      assert.ok(
+        tool.description.includes(
+          "The learner's starting point is saved and shown read-only"
+        )
+      );
+      assert.ok(
+        !tool.description.includes(
+          "It is saved and shown read-only to the learner"
+        )
+      );
+    }
+  });
+}
