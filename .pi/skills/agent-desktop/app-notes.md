@@ -121,9 +121,16 @@ output; don't expect them in a redirect of the launcher's stdout.
 `pick`, `shot`); set `LH_PID` and `LH_WINDOW` to the instance you launched.
 
 - **Your own instance**: launch a separate copy against scratch state, e.g.
-  `LH_ALLOWED_FOLDERS_FILE=$PWD/.scratch/tmp/<run>/allowed-folders.json mise exec -- node scripts/live-app.ts --labs $PWD/.scratch/tmp/<run>/labs`
+  `LH_ALLOWED_FOLDERS_FILE=$PWD/.scratch/tmp/<run>/settings/allowed-folders.json mise exec -- node scripts/live-app.ts --labs $PWD/.scratch/tmp/<run>/labs`
   (after `just app-build`). The owner may have another instance open; check
   `cua.py windows` and touch only your pid. Stop yours by killing the launcher.
+- **Allowed-folders file** (source checked 2026-11-09): keep it outside the labs
+  tree, in a sibling settings directory as above. Its containing directory is a
+  protected root in [`scripts/live-backend.ts:117`](../../../scripts/live-backend.ts#L117);
+  reads below it are denied even when allowed. Putting the file in the labs or
+  lab root blocks those lab reads.
+- **Podman mounts** (live trial, 2026-11-08): mounts from `/tmp/...` failed;
+  use `/private/tmp/...` when scripting a live trial.
 - **Settings (⌘,)**: `press_key` with `"key":","` and `cmd` opens it (`"comma"`
   is rejected). While Settings is open, keyboard input to the main window is
   refused (`same_pid_keyboard_ambiguity`); close Settings with its close button

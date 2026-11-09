@@ -114,6 +114,16 @@ Notes for the coordinator, from 2026-11-08:
   (seen in live run 1, twice); prober asking a scope question before reading
   a file the learner named; probabilistic early refresh not taught (both
   live runs).
+- **Watch (copy rule), transfer:** the trial's transfer check restated the repair
+  given just before it, testing recall rather than a new case. The lab fragment
+  already asks for "a new case". If it recurs, read LearnHarness
+  `src/agent/prompts/teacher/30-question-principles.md` in full and copy its
+  new-application wording (713377f, lines 8–9; read in full for this note).
+- **Watch (copy rule), run steps:** the tutor wrote its own ~20-line shell block
+  instead of the lab's `just` recipes (`api-start`, `restart-api-flushdb`,
+  `run-k6`, `tail-api-logs`). Possible fix: one clause in
+  `packages/phases/prompts/teacher-shared/30-learner-files.md`, "prefer the lab's
+  existing recipes when giving run steps", recorded with its reason in spec §11.
 - Deferred: prose width (~70 ch); grouping the reading field with the check
   (`decisions.md` §13); About window.
 
