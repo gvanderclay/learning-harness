@@ -418,6 +418,12 @@ tables use 1 pt rules. No shadows or full-window tint.
 - Under the field, one quiet 14 pt line says what the tutor can read (text
   files in folders allowed in Settings, no execution or research tools); the
   full account sits in a closed "How the tutor works" disclosure.
+- Both entry disclosures ("How the tutor works" and "Legacy lab probes") toggle
+  from the whole label row, including its trailing space, as well as the native
+  chevron. Keep the plain label button without added hover or pressed chrome and
+  the native disclosure appearance, closed default, keyboard control and accessible
+  expansion state; the label adds no separate focus stop or accessibility control
+  (owner, 2026-11-08).
 - The sidebar, not the start screen, says where learning is saved: when it has
   no saved learning it shows one quiet line pointing to the goal field. Loading
   shows nothing and unavailable-record warnings stay distinct from empty.
