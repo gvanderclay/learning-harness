@@ -174,7 +174,7 @@ test("two probe_done calls in a batch save one conclusion and let the prober clo
   assert.equal(refused.message.isError, false);
   assert.deepEqual(success.message.content, [
     {
-      text: "Assessment recorded — it is saved and shown read-only to the learner. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
+      text: "Assessment recorded — the learner’s starting point is saved and available for read-only review. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
       type: "text",
     },
   ]);

@@ -96,8 +96,9 @@ Adaptations (reasons for `docs/spec.md` §11):
   use ungraded `ask_user_question`, not the copied conceptual prediction cycle.
   Tests check this instruction contract and unchanged upstream bytes, not live
   tutor compliance, durable hidden commitments or learning quality.
-- `learning-prober/10-probe-doctrine.md` now matches upstream except its
-  grounding section, which keeps upstream's `read` sentence and drops the
+- `learning-prober/10-probe-doctrine.md` restores upstream’s conclusion, with the
+  learner-list addition below, and adapts its grounding section, which keeps
+  upstream's `read` sentence and drops the
   unarmed `pdf`/`research` clauses: the temporary assessment-only
   stop is removed, since the teacher follows.
 - `learning-shared/30-learner-files.md` (prober): no lab at the start; a lab the
@@ -106,5 +107,21 @@ Adaptations (reasons for `docs/spec.md` §11):
   folders, text only); no execution/PDF/image/web/research or cross-session
   knowledge-graph tools.
 
-Learning `probe_done` uses upstream's description and acknowledgment; the
-legacy selected-lab probe keeps its assessment-only wording.
+Learning `probe_done` keeps upstream's description; its acknowledgment describes
+the learner’s starting point and the full teacher assessment separately. The
+legacy probe’s acknowledgment keeps its assessment-only stopping point.
+
+## Separate learner-facing starting point (owner, 2026-11-08)
+
+Both probe doctrines always request `assessment.forLearner`: a short markdown
+bullet list in second person, scaled to the assessment (roughly one or two
+bullets per strand, without a fixed cap). Each bullet is one short plain sentence;
+grouping by strand with short bold labels is fine. Cover what you have solid,
+where it got shaky and what comes first. Its optional schema field carries
+the same limits: no teaching instructions, confidence numbers or floor/ceiling
+jargon. Existing strands and summary remain unchanged for the teacher; the native
+reader puts them behind a collapsed “What the tutor was given” disclosure. Old
+records without the field retain their original presentation. The owner’s reason
+and full upstream citations are in `docs/spec.md` §11 and `docs/decisions.md` §19.
+Provenance fixtures remain untouched; tests check the exact doctrine addition and
+all other upstream schema bytes, not live model compliance.

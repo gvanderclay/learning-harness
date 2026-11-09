@@ -64,6 +64,7 @@ export type SessionId = string & { readonly sessionId: unique symbol };
 export type TurnId = string & { readonly turnId: unique symbol };
 export type CommandId = string & { readonly commandId: unique symbol };
 export interface ProbeAssessment {
+  readonly forLearner?: string;
   readonly strands: readonly {
     readonly strand: string;
     readonly assessment: string;

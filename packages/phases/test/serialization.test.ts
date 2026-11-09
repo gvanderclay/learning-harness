@@ -20,8 +20,19 @@ const fixture = Value.Parse(
   )
 );
 
-test("probe_done schema serialization matches the upstream fixture byte for byte", () => {
-  assert.equal(JSON.stringify(probeDoneSchema()), fixture.schema);
+test("probe_done schema retains every upstream byte except the optional learner field", () => {
+  const schema = structuredClone(probeDoneSchema());
+  const { forLearner: _learner, ...fields } =
+    schema.properties.assessment.properties;
+  assert.equal(
+    JSON.stringify({
+      ...schema,
+      properties: {
+        assessment: { ...schema.properties.assessment, properties: fields },
+      },
+    }),
+    fixture.schema
+  );
 });
 
 test("both probe_done refusals send the upstream serialized content", async () => {

@@ -80,7 +80,8 @@ enum WireMapping {
   static func assessment(_ value: Components.Schemas.Assessment) -> Assessment {
     Assessment(
       strands: value.strands.map { .init(name: $0.strand, assessment: $0.assessment) },
-      summary: value.summary
+      summary: value.summary,
+      forLearner: value.forLearner
     )
   }
 

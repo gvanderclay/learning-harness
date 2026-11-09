@@ -491,8 +491,11 @@ tables use 1 pt rules. No shadows or full-window tint.
   unfinished. Legacy lab probes are not listed; there is no Open Recent menu.
 
 ### Assessment
-- "Your starting point" as a page section: headline, then each strand as a
-  title and its text, then the summary.
+- "Your starting point" as a page section: headline, then a short learner-facing
+  list. The teacher’s strands and summary remain behind a collapsed “What the
+  tutor was given” disclosure, using the lab-spec disclosure style and session-local
+  expansion state (owner, 2026-11-08; `docs/decisions.md` §19). Old assessments
+  without the learner list retain the original strand titles, text and summary.
 
 ## Do's and Don'ts
 

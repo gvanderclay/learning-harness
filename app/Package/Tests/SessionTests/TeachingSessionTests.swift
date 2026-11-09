@@ -75,7 +75,7 @@ struct TeachingStateTests {
     #expect(state.phase == .probe)
     #expect(!state.probeConcluded)
     state.apply(.saved(revision: 4, item: .handoff(
-      id: "h", assessment: .init(strands: [.init(name: "S", assessment: "A")]))))
+      id: "h", assessment: .init(strands: [.init(name: "S", assessment: "A")], forLearner: nil))))
     #expect(state.phase == .plan)
     #expect(state.probeConcluded)
     #expect(!state.assessmentOnly, "learning continues with a teacher")
@@ -98,11 +98,11 @@ struct TeachingStateTests {
     #expect(legacy.assessmentOnly)
     var legacyLive = SessionState()
     legacyLive.apply(restored([], phase: .probe, mode: .assessmentOnly))
-    legacyLive.apply(.teacherReady(marker: "m", assessment: .init(strands: [])))
+    legacyLive.apply(.teacherReady(marker: "m", assessment: .init(strands: [], forLearner: nil)))
     #expect(legacyLive.assessmentOnly)
     var learningLive = SessionState()
     learningLive.apply(restored([], phase: .probe))
-    learningLive.apply(.teacherReady(marker: "m", assessment: .init(strands: [])))
+    learningLive.apply(.teacherReady(marker: "m", assessment: .init(strands: [], forLearner: nil)))
     #expect(learningLive.probeConcluded)
     #expect(!learningLive.assessmentOnly)
   }
@@ -181,7 +181,7 @@ struct TeachingModelTests {
   }
 
   private let assessment = ConversationItem.handoff(
-    id: "h", assessment: .init(strands: [.init(name: "S", assessment: "A")]))
+    id: "h", assessment: .init(strands: [.init(name: "S", assessment: "A")], forLearner: nil))
 
   @Test func learningComposerStaysAvailableAfterTheProbeAndLegacyStaysTerminal() async throws {
     let (learning, _) = try await open([assessment], phase: .plan)
@@ -337,7 +337,7 @@ struct TeachingModelTests {
 struct LabChoiceTests {
   private let id = SessionID("learning_" + String(repeating: "c", count: 32))
   private let assessment = ConversationItem.handoff(
-    id: "h", assessment: .init(strands: [.init(name: "S", assessment: "A")]))
+    id: "h", assessment: .init(strands: [.init(name: "S", assessment: "A")], forLearner: nil))
 
   private func open(
     _ history: [ConversationItem], phase: SessionSnapshot.Phase = .plan,

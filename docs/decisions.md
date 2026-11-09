@@ -829,3 +829,37 @@ and lacked presentation guidance. Saved markers retain their exact text
 (spec §6.2); newly saved v2 and legacy v1 markers receive the clause, but legacy
 probes still stop at assessment and never run a teacher. A live test after review
 will assess compliance; offline checks establish only the text and compatibility.
+
+## 19. Separate learner-facing starting point (owner, 2026-11-08)
+
+**Decision (option A).** “There should be two different outputs: the information
+for the model and information for me. Why would I need to know what the model
+knows?” `probe_done.assessment` gains optional `forLearner`, always filled by
+the model as a short markdown bullet list in second person (“you”), scaled to the
+assessment (roughly one or two bullets per strand, without a fixed bullet cap).
+Each bullet is one short plain sentence; grouping by strand with short bold labels
+is fine (owner correction, 2026-11-08). Use plain words for what you have solid,
+where it got shaky, and what we’ll work on first; no teaching instructions, confidence numbers or floor/ceiling jargon.
+The teacher’s existing strands and summary need no reformatting and remain
+unchanged, as does the handoff text. This replaces the initial bullets-in-strands
+scope; no such formatting instruction is retained.
+
+**Presentation and compatibility.** Under “Your starting point”, show the learner
+list and put the original strands and summary behind a collapsed “What the tutor
+was given” disclosure. Reuse the lab-spec disclosure pattern and session-local
+`expandedDisclosures`. Old saved assessments without `forLearner` render exactly
+as before. The optional field travels through saved conclusions, snapshot/history
+and teacher-ready events to the generated Swift client with an explicit mapping;
+there is no record migration or invented fallback list. Acknowledgments describe
+the learner’s starting point and the full teacher assessment separately.
+
+**Copy and evidence.** LearnHarness `713377f` `src/core/contracts/probe.ts` (read
+in full: schema 47–72, acknowledgment 94), `src/agent/tools/probe.ts` (read in
+full: description 55–61) and `src/agent/prompts/prober/10-probe-doctrine.md` (read
+in full: conclusion 33–35) expose the whole assessment to the learner. This is
+a deliberate owner-requested deviation (spec §11), adding only the optional
+learner field and its doctrine paragraph. Provenance tests retain all other
+schema bytes and the unchanged goal/strand reasoning; record tests round-trip
+new and old assessments in v1/v2; offscreen tests check the list, collapsed notes,
+expansion state and legacy presentation. Offline checks do not establish model
+compliance or learning quality; the coordinator runs the live check after review.

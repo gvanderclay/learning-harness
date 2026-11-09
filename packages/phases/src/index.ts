@@ -190,6 +190,12 @@ export interface ProbeGate {
 const probeDoneInputSchema = Type.Object({
   assessment: Type.Object(
     {
+      forLearner: Type.Optional(
+        Type.String({
+          description:
+            'Write to the learner in second person ("you"): a short markdown bullet list scaled to the assessment, roughly one or two bullets per strand. Cover what you have solid, where it got shaky, and what we\'ll work on first. Each bullet is one short plain sentence; grouping by strand with short bold labels is fine. No teaching instructions, confidence numbers, or floor/ceiling jargon.',
+        })
+      ),
       strands: Type.Array(
         Type.Object({
           strand: Type.String({
@@ -219,7 +225,7 @@ const probeDoneInputSchema = Type.Object({
   ),
 });
 
-export function probeDoneSchema(): TSchema {
+export function probeDoneSchema() {
   return probeDoneInputSchema;
 }
 
@@ -266,10 +272,10 @@ export type ProbeContinuation = "assessment-only" | "teacher";
 
 const PROBE_DONE_ACK_TEXT: Record<ProbeContinuation, string> = {
   "assessment-only":
-    "Assessment recorded — it is saved and shown read-only to the learner. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
-  /** LearnHarness src/core/contracts/probe.ts PROBE_DONE_ACK_TEXT at 713377f, verbatim. */
+    "Assessment recorded — the learner’s starting point is saved and available for read-only review. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
+  /** LearnHarness 713377f src/core/contracts/probe.ts:94; display wording adapted (spec §11). */
   teacher:
-    "Assessment recorded — it is shown to the learner now and the teacher plans from it. Say your closing sentence and end your turn; the teaching phase takes over from here.",
+    "Assessment recorded — the learner’s starting point is available now and the teacher plans from the full assessment. Say your closing sentence and end your turn; the teaching phase takes over from here.",
 };
 
 const PROBE_DONE_DESCRIPTION: Record<ProbeContinuation, string> = {

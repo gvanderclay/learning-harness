@@ -109,7 +109,7 @@ struct SessionStateTests {
   @Test func teacherReadyIsTerminalWithoutInventingLifecycle() {
     var state = SessionState()
     state.apply(.started(turn))
-    state.apply(.teacherReady(marker: "handoff", assessment: .init(strands: [])))
+    state.apply(.teacherReady(marker: "handoff", assessment: .init(strands: [], forLearner: nil)))
     #expect(state.probeConcluded)
     #expect(state.assessmentOnly)
     #expect(state.isRunning)

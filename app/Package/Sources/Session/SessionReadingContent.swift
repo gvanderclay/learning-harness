@@ -49,12 +49,8 @@ struct SessionReadingContent {
           pending = card
         }
       case .handoff(let assessment):
-        var blocks = [LessonBlock(.heading, "Your starting point")]
-        for strand in assessment.strands {
-          blocks += [.init(.subheading, strand.name), .init(.markdown, strand.assessment)]
-        }
-        if let summary = assessment.summary { blocks.append(.init(.markdown, summary)) }
-        sections.append(.init(id: entry.id, blocks: blocks))
+        sections.append(Self.assessmentSection(
+          id: entry.id, assessment, expanded: expandedDisclosures.contains(entry.id)))
       case .plan(let map):
         sections.append(Self.mapSection(
           id: entry.id, map: map, latest: entry.id == latestMap, position: position,
@@ -80,6 +76,26 @@ struct SessionReadingContent {
       .init(.label, "Tutor"), .init(.markdown, progress),
     ], streaming: true)])
     self.pending = pending
+  }
+
+  /// The learner gets a concise starting point; the teacher's full evidence remains inspectable.
+  /// A saved assessment without the learner field retains its original presentation.
+  private static func assessmentSection(
+    id: String, _ assessment: Assessment, expanded: Bool
+  ) -> LessonSection {
+    var notes: [LessonBlock] = []
+    for strand in assessment.strands {
+      notes += [.init(.subheading, strand.name), .init(.markdown, strand.assessment)]
+    }
+    if let summary = assessment.summary { notes.append(.init(.markdown, summary)) }
+    var blocks = [LessonBlock(.heading, "Your starting point")]
+    if let learner = assessment.forLearner {
+      blocks += [.init(.markdown, learner),
+                 .init(.disclosure, "What the tutor was given", children: notes)]
+    } else {
+      blocks += notes
+    }
+    return LessonSection(id: id, blocks: blocks, expanded: expanded)
   }
 
   /// The latest map is always readable and shows where the conversation sits on it.
