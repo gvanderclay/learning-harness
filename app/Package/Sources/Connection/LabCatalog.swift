@@ -52,13 +52,15 @@ public struct LabCatalog: Sendable {
     public let title: String?
     public let revision: Int
     /// What a saved learning session waits for while idle, from the list endpoint. Absent for
-    /// legacy probes and for sessions with nothing to answer or continue.
+    /// legacy probes and for sessions with nothing to answer, continue or retry.
     public let waiting: Waiting?
     public enum Waiting: String, Sendable, Equatable {
       /// An unanswered question.
       case answer
       /// A stopped or interrupted reply, or a teacher start, that only Continue resumes.
       case reply
+      /// A failed tutor reply that requires an explicit Retry reply.
+      case retry
     }
     public init(
       id: SessionID,

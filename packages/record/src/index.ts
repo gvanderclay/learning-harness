@@ -283,7 +283,7 @@ export interface SavedSessionSummary {
 }
 export interface SavedLearningSessionSummary extends SavedSessionSummary {
   readonly title: string;
-  readonly waiting?: "answer" | "reply";
+  readonly waiting?: "answer" | "reply" | "retry";
 }
 export interface StoredLearningSessions {
   readonly learningSessions: readonly SavedLearningSessionSummary[];

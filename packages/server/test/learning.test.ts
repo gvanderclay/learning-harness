@@ -43,6 +43,7 @@ for (const stopReason of ["aborted", "error", "stop"] as const) {
   test(`/v1/labs carries waiting for a ${stopReason} learning reply`, async (t) => {
     const f = await fixture(t, [
       fauxAssistantMessage("Saved reply.", { stopReason }),
+      fauxAssistantMessage("Recovered reply."),
     ]);
     const creation = await f.app.inject({
       headers,
@@ -70,14 +71,30 @@ for (const stopReason of ["aborted", "error", "stop"] as const) {
     if (stopReason === "aborted") {
       assert.equal(summary.waiting, "reply");
       assert.equal(opened.recovery.kind, "reply-aborted");
+    } else if (stopReason === "error") {
+      assert.equal(summary.waiting, "retry");
+      assert.equal(opened.recovery.kind, "reply-failed");
     } else {
       assert.ok(!("waiting" in summary));
-      assert.equal(
-        opened.recovery.kind,
-        stopReason === "error" ? "reply-failed" : "none"
-      );
+      assert.equal(opened.recovery.kind, "none");
     }
     assert.equal(f.core.state.callCount, 1, "discovery and open never infer");
+    if (stopReason === "error") {
+      assert.equal(
+        (await submitCommand(f.app, id, "retry", { kind: "continue" }))
+          .statusCode,
+        202
+      );
+      await settled(f.sessions, id);
+      const retried = await f.app.inject({ headers, url: "/v1/labs" });
+      const [recovered] = retried.json<LabsWire>().learningSessions;
+      assert.ok(recovered && !("waiting" in recovered));
+      assert.equal(
+        f.core.state.callCount,
+        2,
+        "only explicit Retry runs the tutor"
+      );
+    }
   });
 }
 

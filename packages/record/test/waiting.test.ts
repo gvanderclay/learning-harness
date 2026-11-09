@@ -22,7 +22,8 @@ for (const scenario of [
   { name: "interrupted turn", waiting: "reply" },
   { name: "settled record", waiting: undefined },
   { name: "answered question", waiting: undefined },
-  { name: "failed reply", waiting: undefined },
+  { name: "failed reply", waiting: "retry" },
+  { name: "failed turn with an open question", waiting: "answer" },
   { name: "aborted after a completed reply", waiting: undefined },
   { name: "pending teacher handoff", waiting: "reply" },
   { name: "question missing its saved card", waiting: "answer" },
@@ -69,6 +70,9 @@ for (const scenario of [
         break;
       case "aborted turn with an open question":
         await settle(record, turn, "aborted");
+        break;
+      case "failed turn with an open question":
+        await settle(record, turn, "failed");
         break;
       case "aborted after a completed reply":
         await end(

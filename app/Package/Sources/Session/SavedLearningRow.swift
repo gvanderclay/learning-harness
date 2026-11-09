@@ -21,12 +21,12 @@ public struct SavedLearningRow: Identifiable, Sendable, Equatable {
     created = saved.createdAt
   }
 
-  /// Wording shared with the session's own controls: "Continue stopped reply" and the
-  /// Learning menu's Continue Stopped Reply.
+  /// Quiet status wording; stopped replies use Continue, failed replies use Retry reply.
   static func status(_ waiting: LabCatalog.SavedSession.Waiting) -> String {
     switch waiting {
     case .answer: "Waiting for your answer"
     case .reply: "Reply stopped"
+    case .retry: "Reply failed"
     }
   }
 

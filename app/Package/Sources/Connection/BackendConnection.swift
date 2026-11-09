@@ -51,12 +51,19 @@ public actor BackendConnection {
                         updatedAt: saved.updatedAt, revision: saved.revision)
                 }, unavailableSessions: lab.unavailableSessions)
         },
-        learningSessions: wire.learningSessions.map { saved in
+        learningSessions: try wire.learningSessions.map { saved in
           .init(id: SessionID(saved.id),
                 mechanics: saved.mechanics.value1 != nil ? .choice : .recall,
                 completed: saved.phase.value1 == nil, createdAt: saved.createdAt,
                 updatedAt: saved.updatedAt, title: saved.title, revision: saved.revision,
-                waiting: saved.waiting.map { $0.value1 != nil ? .answer : .reply })
+                waiting: try saved.waiting.map {
+                  switch ($0.value1, $0.value2, $0.value3) {
+                  case (.answer?, nil, nil): .answer
+                  case (nil, .reply?, nil): .reply
+                  case (nil, nil, .retry?): .retry
+                  default: throw ConnectionFailure.invalidResponse
+                  }
+                })
         }, unavailableLearningSessions: wire.unavailableLearningSessions
       )
     case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)

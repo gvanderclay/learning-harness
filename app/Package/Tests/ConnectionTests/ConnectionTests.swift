@@ -101,12 +101,17 @@ struct ConnectionTests {
       """
     }
     let response = """
-    {"config":{"mechanics":"choice","storeId":"\(scope)"},"labs":[],"unavailableLearningSessions":0,"learningSessions":[\(row("a", "answer")),\(row("b", "reply")),\(row("c", nil))]}
+    {"config":{"mechanics":"choice","storeId":"\(scope)"},"labs":[],"unavailableLearningSessions":0,"learningSessions":[\(row("a", "answer")),\(row("b", "reply")),\(row("c", "retry")),\(row("d", nil))]}
     """
     let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
                         transport: StubTransport(response: response))
     let catalog = try await BackendConnection(client: client).catalog()
-    #expect(catalog.learningSessions.map(\.waiting) == [.answer, .reply, nil])
+    #expect(catalog.learningSessions.map { $0.waiting?.rawValue } == [
+      "answer",
+      "reply",
+      "retry",
+      nil
+    ])
   }
 
   @Test func generatedLearningCatalogAndLablessSnapshotMapSavedTitleWithoutInventingLab(

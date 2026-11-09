@@ -4,6 +4,7 @@ import { Value } from "typebox/value";
 import {
   CommandSchema,
   CreateSchema,
+  SavedLearningSessionSchema,
   StreamEventSchema,
   schemas,
 } from "../src/index.ts";
@@ -14,6 +15,33 @@ const context = Object.fromEntries(
     return [schema.$id, schema];
   })
 );
+
+test("saved learning accepts each waiting status and keeps it optional", () => {
+  const saved = {
+    createdAt: 1,
+    id: "learning_session",
+    mechanics: "choice",
+    phase: "probe",
+    revision: 1,
+    title: "Understand caching",
+    updatedAt: 2,
+  };
+  assert.equal(Value.Check(context, SavedLearningSessionSchema, saved), true);
+  for (const waiting of ["answer", "reply", "retry"]) {
+    assert.equal(
+      Value.Check(context, SavedLearningSessionSchema, { ...saved, waiting }),
+      true,
+      waiting
+    );
+  }
+  assert.equal(
+    Value.Check(context, SavedLearningSessionSchema, {
+      ...saved,
+      waiting: "unknown",
+    }),
+    false
+  );
+});
 
 function checkReferences(value: unknown): void {
   if (typeof value !== "object" || value === null) {
