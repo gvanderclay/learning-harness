@@ -3,6 +3,16 @@ import WebKit
 
 @MainActor
 final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+  private(set) var diagramFocus: DiagramFocusController?
+  private let presentDiagram: (DiagramFocusController, NSWindow) -> Bool
+
+  init(presentDiagram: @escaping (DiagramFocusController, NSWindow) -> Bool = {
+    $0.present(on: $1)
+  }) {
+    self.presentDiagram = presentDiagram
+    super.init()
+  }
+
   private let generation = UUID().uuidString
   private var revision = 0
   private var measurement = -1
@@ -85,6 +95,8 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
   }
 
   func cancel() {
+    diagramFocus?.close()
+    diagramFocus = nil
     cancelled = true
     renderTask?.cancel()
     renderTask = nil
@@ -133,7 +145,21 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
     _ userContentController: WKUserContentController,
     didReceive message: WKScriptMessage
   ) {
-    if message.name == "conversationHeight" {
+    if message.name == "diagramFocus", !cancelled,
+       message.frameInfo.isMainFrame, let view = message.webView,
+       let parent = view.window, parent.attachedSheet == nil,
+       let value = message.body as? [String: Any], let svg = value["svg"] as? String {
+      let available = parent.contentLayoutRect.size
+      let size = NSSize(width: max(360, available.width - 32),
+                        height: max(240, available.height - 32))
+      let focus = DiagramFocusController(svg: svg, size: size)
+      if presentDiagram(focus, parent) {
+        focus.onClose = { [weak self] in self?.diagramFocus = nil }
+        diagramFocus = focus
+      } else {
+        focus.close()
+      }
+    } else if message.name == "conversationHeight" {
       acceptHeight(message.body)
     } else if message.name == "conversationDisclosure", !cancelled,
               let value = message.body as? [String: Any],

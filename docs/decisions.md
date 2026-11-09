@@ -34,6 +34,50 @@ Performance numbers below come from owner-driven runs on one machine (macOS 27.0
 
 **References.** `spec.md` §10; `app/README.md` "Local content renderer"; `app/Package/Sources/Questions/{ConversationWebView,ConversationCoordinator,ScrollForwardingWebView,LessonCoordinator}.swift` and `Resources/`. Upstream: Sidekick `johnbean393/Sidekick@83b3e6e0` `Sidekick/Views/Chat/Markdown/ChatMarkdownWebView.swift`; WebKit `1bb4aac7` `Source/WebKit/UIProcess/mac/WKAppKitGestureController.mm`.
 
+### Diagram focus (owner-approved Z1, 2026-11-08)
+
+Large maps in the 980 pt column were unreadable (the owner’s first real run
+contained 36 nodes). Keep their inline appearance and add **Expand diagram**
+to both map and lesson Mermaid SVGs. A native document sheet reuses the clicked
+SVG with native labelled zoom-out/fit/zoom-in/close controls and Escape; drag
+pans, wheel zooms to the cursor and pinch magnifies. Fit is centered and is the
+floor, with upstream’s 16 px pad / 1.5× fit cap and 4× zoom ceiling.
+
+Read in full at LearnHarness `713377f`: `components/plan-block.tsx` (popup
+734–994), `components/pan-zoom.ts` (1–55), and `components/md-blocks.tsx`
+(Mermaid expand 158–227). A sheet replaces their overlay/backdrop because the
+conversation’s full-document web view has no viewport of its own and forwards
+vertical gestures to the native scroll view. The temporary focus web view has
+normal WebKit wheel delivery; the one persistent conversation view and native
+scroll policy above remain. Native controls and Escape replace overlay controls
+and backdrop dismissal. The expand button stays visible for agent pressing
+and discovery. A historical map expands its own saved SVG, consistent with the
+reader’s version history; upstream opens its latest live plan instead (spec §11).
+
+Offscreen `DiagramFocusTests` covers the bridge, 36-node rendering, fit on open,
+480/980 pt controls and bounds, cursor anchoring, drag/fit lock, native close and
+Escape without showing a window; `SessionDiagramFocusTests` covers the production
+saved-map and lesson path. Physical trackpad/pinch behavior and owner acceptance
+remain separate from these programmatic checks.
+
+**Review correction (2026-11-08).** The sheet now fills the parent’s
+`contentLayoutRect` minus 32 pt in each dimension (16 pt per edge), without the
+initial 1000 × 760 pt cap, so large windows provide their available reading area.
+The expand control stays on a non-scrolling figure wrapper while its SVG scrolls
+inside. A refused presentation retains no controller. Controls use the Mermaid
+overlay’s **Fit diagram to view** and **Close** labels. Read
+`components/session-overlay.tsx` in full at `713377f` (1–337; labels 231/308,
+transition 267–270); copy its 180 ms ease-out zoom transform, disabled before the
+initial fit and while dragging, with this app’s Reduce Motion override.
+
+**Known appearance limit.** Focus retains the clicked SVG’s appearance while its
+canvas follows the system; close and reopen after changing appearance. Rendering
+again would require carrying the source and coordinating another asynchronous
+Mermaid render with zoom state, beyond this bounded correction. This remains a
+recorded snapshot-reuse limitation, not claimed appearance-switch verification.
+Actual sheet presentation and physical input remain owner acceptance: open, Escape
+with the diagram focused, scroll-zoom, pinch, drag, resize, Close.
+
 ## 2. Reading-surface scroll follow (owner accepted 2026-11-05)
 
 **Decision.** New content is followed only while the reader is at the bottom of the whole reading column, native controls included. Scrolling away suspends following; returning to the bottom resumes it. Growth above the reader keeps the passage in place, anchored to an unchanged DOM block, or to a surviving section when its text was replaced (not word-level). The owner accepted it after a hands-on trackpad check.

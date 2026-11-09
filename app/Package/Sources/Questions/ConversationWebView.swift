@@ -16,6 +16,7 @@ struct ConversationWebView: NSViewRepresentable {
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(context.coordinator, name: "conversationHeight")
     configuration.userContentController.add(context.coordinator, name: "conversationDisclosure")
+    configuration.userContentController.add(context.coordinator, name: "diagramFocus")
     let view = ScrollForwardingWebView(frame: .zero, configuration: configuration)
     view.underPageBackgroundColor = .textBackgroundColor
     view.navigationDelegate = context.coordinator
@@ -33,6 +34,7 @@ struct ConversationWebView: NSViewRepresentable {
 
   static func dismantleNSView(_ view: WKWebView, coordinator: ConversationCoordinator) {
     coordinator.cancel()
+    view.configuration.userContentController.removeScriptMessageHandler(forName: "diagramFocus")
     view.stopLoading()
     view.navigationDelegate = nil
     view.configuration.userContentController
