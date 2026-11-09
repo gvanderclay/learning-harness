@@ -5,6 +5,8 @@ struct LearningIntroductionView: View {
   @Bindable var model: LabEntryModel
   let send: () -> Void
   @State private var goalSelection: TextSelection?
+  @State private var showsTutorDetails = false
+  nonisolated static let disclosureTitle = "How the tutor works"
 
   /// One line that stays visible; decisions §13 requires the start screen to say this.
   static let capabilitySummary =
@@ -66,15 +68,30 @@ struct LearningIntroductionView: View {
         Text(Self.capabilitySummary)
           .foregroundStyle(.secondary)
           .textSelection(.enabled)
-        DisclosureGroup("How the tutor works") {
+        DisclosureGroup(isExpanded: $showsTutorDetails) {
           Text(Self.capabilityDetails)
             .foregroundStyle(.secondary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 8)
+        } label: {
+          // The native disclosure remains the single keyboard/accessibility control.
+          Self.disclosureLabel(isExpanded: $showsTutorDetails)
+            .focusable(false)
+            .accessibilityHidden(true)
         }
+        .accessibilityLabel(Self.disclosureTitle)
       }
       .font(.system(size: 14))
     }
+  }
+
+  static func disclosureLabel(isExpanded: Binding<Bool>) -> some View {
+    Button { isExpanded.wrappedValue.toggle() } label: {
+      Text(Self.disclosureTitle)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+    }
+    .buttonStyle(DisclosureLabelButtonStyle())
   }
 }
