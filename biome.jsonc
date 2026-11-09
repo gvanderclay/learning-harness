@@ -16,6 +16,64 @@
   },
   "overrides": [
     {
+      // Keep LearnHarness 713377f's PDF layout/search/PNG algorithms recognizable.
+      // Sequential page work bounds memory and supports cancellation; CRC32 needs bits.
+      "includes": [
+        "packages/sources/src/pdf-markdown.ts",
+        "packages/sources/src/pdf-ops.ts",
+        "packages/sources/src/pdf-render.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off",
+            "noIncrementDecrement": "off",
+            "noNestedTernary": "off",
+            "useDefaultSwitchClause": "off",
+            "useUnicodeRegex": "off"
+          },
+          "performance": { "useTopLevelRegex": "off", "noAwaitInLoops": "off" },
+          "suspicious": {
+            "noControlCharactersInRegex": "off",
+            "noBitwiseOperators": "off",
+            "useIterableCallbackReturn": "off"
+          }
+        }
+      }
+    },
+    {
+      // One page at a time: release pdfjs page resources and check abort between pages.
+      "includes": ["packages/sources/src/pdf-store.ts"],
+      "linter": {
+        "rules": {
+          "performance": { "noAwaitInLoops": "off" },
+          "complexity": { "noExcessiveCognitiveComplexity": "off" }
+        }
+      }
+    },
+    {
+      // Copied upstream tests retain their assertions/regexes; store scenarios must run in order.
+      "includes": [
+        "packages/sources/test/pdf-*.test.ts",
+        "packages/sources/test/helpers/pdf-*.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off",
+            "noIncrementDecrement": "off",
+            "useUnicodeRegex": "off"
+          },
+          "performance": {
+            "noNamespaceImport": "off",
+            "useTopLevelRegex": "off",
+            "noAwaitInLoops": "off"
+          },
+          "suspicious": { "noBitwiseOperators": "off" }
+        }
+      }
+    },
+    {
       // Keep the pinned LearnHarness plan parser algorithm recognizable; provenance tests cover its source.
       "includes": ["packages/record/src/mermaid-plan.ts"],
       "linter": {
