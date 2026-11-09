@@ -250,7 +250,7 @@ public struct QuestionCardView: View {
         // Upstream uses the same option-row layout and radio circle in both modes
         // (LearnHarness question-dock.tsx 638–667). Keep our native radio control and
         // existing chooseDontKnow semantics: clear options and omit confidence.
-        Picker("Your answer", selection: Binding<Selection?>(
+        Picker("I don't know", selection: Binding<Selection?>(
           get: { card.draft.dontKnow ? .dontKnow : nil },
           set: { if $0 == .dontKnow { card.chooseDontKnow() } }
         )) {
@@ -258,6 +258,7 @@ public struct QuestionCardView: View {
         }
         .pickerStyle(.radioGroup)
         .labelsHidden()
+        .accessibilityValue(card.draft.dontKnow ? "Selected" : "Not selected")
       }
       if case .ask = card.content {
         Toggle(isOn: Binding(
