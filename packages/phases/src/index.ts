@@ -216,7 +216,7 @@ const probeDoneInputSchema = Type.Object({
       ),
       forLearner: Type.String({
         description:
-          'Write to the learner in second person ("you"): a short markdown bullet list scaled to the assessment, roughly one or two bullets per strand. Cover what you have solid, where it got shaky, and what to work on first. Each bullet is one short plain sentence; grouping by strand with short bold labels is fine. No teaching instructions, confidence numbers, or floor/ceiling jargon.',
+          'Write to the learner in second person ("you"): a short markdown bullet list scaled to the assessment, roughly one or two bullets per strand. Cover what you have solid, where it got shaky, and what to work on first, which must match the first teaching priority in your strands (and summary, if present), not the end goal. Each bullet is one short plain sentence; grouping by strand with short bold labels is fine. No teaching instructions, confidence numbers, floor/ceiling jargon, or words about the probe itself (sampled, probe, questions asked); use the learner\'s own terms, not names you coined.',
       }),
     },
     { description: "The learner assessment — the probe's distilled output." }
