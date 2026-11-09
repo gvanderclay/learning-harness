@@ -8,6 +8,79 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct ComposerKeyTests {
+  /// AX clients address the cell or its active editor; direct text insertion need not
+  /// arrive inside keyDown. These paths must enable Send without a Return committing it.
+  /// The host forces layout while waiting, so this proves draft synchronization and Send
+  /// state after layout; it cannot rule out deferred rendering in an inactive/occluded window
+  /// or the live report, and does not exercise Orca's actual input delivery.
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    "cellValue", "cellLegacyValue", "editorValue", "editorLegacyValue", "insertText",
+  ])
+  func inputWithoutKeyDownUpdatesSend(method: String) async throws {
+    OffscreenReadingHost.requestAccessibilityTree()
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    try await fixture.open(history: [], mode: .teacher)
+    try await fixture.wait("Enabled composer") {
+      fixture.descendants(of: NSTextField.self).contains {
+        $0.placeholderString == "Message the tutor" && $0.isEnabled
+      }
+    }
+    let field = try #require(fixture.descendants(of: NSTextField.self).first {
+      $0.placeholderString == "Message the tutor"
+    })
+    try #require(fixture.window.makeFirstResponder(field))
+    try await fixture.wait("Composer focus") {
+      field.currentEditor() === fixture.window.firstResponder && field.currentEditor() != nil
+    }
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    let cell = try #require(field.cell)
+    func edit(_ text: String) {
+      switch method {
+      case "cellValue": cell.setAccessibilityValue(text)
+      case "cellLegacyValue":
+        _ = cell.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"),
+                         with: text as NSString, with: "AXValue" as NSString)
+      case "editorValue": editor.setAccessibilityValue(text)
+      case "editorLegacyValue":
+        _ = editor.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"),
+                           with: text as NSString, with: "AXValue" as NSString)
+      default:
+        editor.insertText(
+          text,
+          replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+      }
+    }
+    func sendEnabled() -> Bool? {
+      func find(_ node: NSObject, depth: Int = 0) -> NSObject? {
+        guard depth < 12 else { return nil }
+        if node.responds(to: NSSelectorFromString("accessibilityLabel")),
+           node.value(forKey: "accessibilityLabel") as? String == "Send" { return node }
+        // WebKit's remote nodes don't implement these selectors; skip them safely.
+        guard node.responds(to: NSSelectorFromString("accessibilityChildrenInNavigationOrder"))
+        else { return nil }
+        return (node.value(forKey: "accessibilityChildrenInNavigationOrder") as? [NSObject] ?? [])
+          .lazy.compactMap { find($0, depth: depth + 1) }.first
+      }
+      return find(fixture.host)?.value(forKey: "accessibilityEnabled") as? Bool
+    }
+    try await fixture.wait("Empty Send is disabled") { sendEnabled() == false }
+    for text in ["Explain single-flight", " \n", "Follow-up"] {
+      edit(text)
+      #expect(editor.string == text)
+      try await fixture.wait("Input updates the draft and Send without Return") {
+        fixture.model.draft == text
+          && sendEnabled() == !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      }
+      #expect(field.stringValue == text)
+    }
+    fixture.sink.finish()
+    try await fixture.wait("Disconnection still disables Send with text present") {
+      fixture.model.isConnected == false && sendEnabled() == false
+    }
+    #expect(fixture.model.draft == "Follow-up")
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func typingImmediatelyAfterShiftReturnKeepsTheComposerNewline() async throws {
     let sent = ComposerMessages()
