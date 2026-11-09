@@ -172,6 +172,19 @@ const diagramWhitespace = /\s+/u;
   };
   const apply = (figure, entry) => {
     figure.replaceChildren(...inertSVG(entry.svg, nextID()));
+    const expand = document.createElement("button");
+    expand.type = "button";
+    expand.className = "diagram-expand";
+    expand.setAttribute("aria-label", "Expand diagram");
+    expand.title = "Expand diagram";
+    expand.innerHTML =
+      '<span aria-hidden="true"></span><span aria-hidden="true"></span>';
+    expand.addEventListener("click", () => {
+      window.webkit?.messageHandlers?.diagramFocus?.postMessage({
+        svg: figure.querySelector("svg").outerHTML,
+      });
+    });
+    figure.append(expand);
     figure.dataset.diagramState = "rendered";
     figure.removeAttribute("aria-busy");
     settle(figure);
@@ -354,3 +367,118 @@ const diagramWhitespace = /\s+/u;
     window.renderConversationDiagrams();
   });
 })();
+
+// LearnHarness 713377f components/pan-zoom.ts, copied fit-floor geometry.
+// Native focus sheets reuse the already rendered, inert SVG; no second Mermaid render.
+window.createDiagramFocus = (host, markup) => {
+  host.innerHTML = markup;
+  const svg = host.querySelector("svg");
+  const box = svg.viewBox.baseVal;
+  const size = { h: box.height, w: box.width };
+  svg.style.width = `${size.w}px`;
+  svg.style.height = `${size.h}px`;
+  svg.style.maxWidth = "none";
+  let view = { x: 0, y: 0, zoom: 1 };
+  let floor = 1;
+  let drag = null;
+  const viewport = () => ({ h: host.clientHeight, w: host.clientWidth });
+  const centered = (scale) => {
+    const v = viewport();
+    return {
+      x: (v.w - size.w * scale) / 2,
+      y: (v.h - size.h * scale) / 2,
+      zoom: scale,
+    };
+  };
+  const paint = () => {
+    svg.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+    host.style.cursor = drag ? "grabbing" : "grab";
+    if (view.zoom <= floor) {
+      host.style.cursor = "default";
+    }
+  };
+  const fit = () => {
+    view = centered(floor);
+    paint();
+  };
+  let previousSize = null;
+  const resize = () => {
+    const v = viewport();
+    if (previousSize?.w === v.w && previousSize?.h === v.h) {
+      return;
+    }
+    const wasFitted = !previousSize || view.zoom <= floor + 1e-9;
+    previousSize = v;
+    floor = Math.max(
+      0.02,
+      Math.min((v.w - 16) / size.w, (v.h - 16) / size.h, 1.5)
+    );
+    if (wasFitted || view.zoom <= floor) {
+      fit();
+    } else {
+      paint();
+    }
+  };
+  const zoom = (
+    factor,
+    x = host.clientWidth / 2,
+    y = host.clientHeight / 2
+  ) => {
+    const next = Math.min(Math.max(view.zoom * factor, floor), 4);
+    if (next === view.zoom) {
+      return;
+    }
+    if (next <= floor) {
+      fit();
+      return;
+    }
+    const k = next / view.zoom;
+    view = { x: x - (x - view.x) * k, y: y - (y - view.y) * k, zoom: next };
+    paint();
+  };
+  host.onpointerdown = (e) => {
+    if (e.button !== 0 || view.zoom <= floor) {
+      return;
+    }
+    drag = { px: e.clientX, py: e.clientY, x: view.x, y: view.y };
+    host.setPointerCapture(e.pointerId);
+    paint();
+  };
+  host.onpointermove = (e) => {
+    if (!drag || view.zoom <= floor) {
+      return;
+    }
+    view = {
+      ...view,
+      x: drag.x + e.clientX - drag.px,
+      y: drag.y + e.clientY - drag.py,
+    };
+    paint();
+  };
+  const endDrag = () => {
+    drag = null;
+    paint();
+  };
+  host.onpointerup = endDrag;
+  host.onpointercancel = endDrag;
+  // Unlike the reading view, the sheet uses ordinary WebKit wheel delivery.
+  host.onwheel = (e) => {
+    e.preventDefault();
+    const rect = host.getBoundingClientRect();
+    zoom(
+      Math.exp(-e.deltaY * (e.deltaMode === 1 ? 16 : 1) * 0.0015),
+      e.clientX - rect.left,
+      e.clientY - rect.top
+    );
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(host);
+  resize();
+  return {
+    fit,
+    get state() {
+      return { ...view, floor, height: size.h, width: size.w };
+    },
+    zoom,
+  };
+};

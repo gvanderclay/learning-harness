@@ -224,6 +224,7 @@ blockquote {
   margin-bottom: 0;
 }
 .diagram {
+  position: relative;
   margin: 0;
   overflow-x: auto;
 }
@@ -507,5 +508,84 @@ html {
   }
   .option-state {
     grid-column: 2;
+  }
+}
+
+.diagram-expand {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  color: GrayText;
+  cursor: pointer;
+  background: Canvas;
+  border: 0;
+  border-radius: 4px;
+}
+.diagram-expand:hover,
+.diagram-expand:focus-visible {
+  color: CanvasText;
+}
+.diagram-expand span::before,
+.diagram-expand span::after {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  content: "";
+  border-color: currentColor;
+  border-style: solid;
+}
+.diagram-expand span:first-child::before {
+  top: 5px;
+  left: 5px;
+  border-width: 1.5px 0 0 1.5px;
+}
+.diagram-expand span:first-child::after {
+  top: 5px;
+  right: 5px;
+  border-width: 1.5px 1.5px 0 0;
+}
+.diagram-expand span:last-child::before {
+  bottom: 5px;
+  left: 5px;
+  border-width: 0 0 1.5px 1.5px;
+}
+.diagram-expand span:last-child::after {
+  right: 5px;
+  bottom: 5px;
+  border-width: 0 1.5px 1.5px 0;
+}
+
+html:has(#diagram-focus),
+body:has(#diagram-focus) {
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+#diagram-focus {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+}
+#diagram-focus > svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+#diagram-focus svg [filter] {
+  filter: none;
+}
+
+@supports (user-select: none) {
+  #diagram-focus {
+    user-select: none;
   }
 }

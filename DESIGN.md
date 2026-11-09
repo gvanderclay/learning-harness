@@ -323,11 +323,30 @@ tables use 1 pt rules. No shadows or full-window tint.
 - Ungraded/Other and recall have no client grade. Other is a selected row.
   A skipped exchange shows no key/explanation.
 - "Why" and "Tutor's committed answer" remain plain HTML disclosures, closed by
-  default and the page's only interactive elements.
+  default. Diagram expand buttons are the other page controls.
 - An incomplete/pending diagram uses a quiet Drawing diagram… state, never visible
   source as loading UI. Rendered content stays until a replacement settles;
   actual failure explains why source is shown. The SVG cache is bounded and
   theme-specific; cached copies get distinct local IDs/references.
+
+### Diagram focus
+- Rendered map and lesson Mermaid diagrams add one small, always discoverable
+  corner button labelled **Expand diagram**. It overlays the existing diagram;
+  the inline SVG, layout and reading scroll policy stay unchanged. Pending and
+  failed diagrams have no expand button.
+- Expand opens a native document sheet titled **Diagram**, using the clicked
+  SVG and system canvas. One temporary web view owns only this focus view; the
+  persistent conversation page stays in place. The sheet fits within its parent
+  window and can resize (minimum content 360 × 240 pt).
+- Start centered at fit, with 16 pt fit breathing room and a maximum initial
+  scale of 1.5×. Fit is the zoom floor; zoom stops at 4×. Drag pans above fit;
+  wheel zooms around the cursor and pinch uses the same bounds. Native **Zoom
+  out**, **Fit diagram to screen**, **Zoom in** and **Close diagram** buttons
+  have accessible names. The quiet hint is “Drag to pan · scroll to zoom”.
+- Close or Escape dismisses the sheet and returns to the existing reader.
+  Native sheet dismissal replaces upstream’s backdrop dismissal; there is no
+  in-page backdrop or extra lesson chrome. Earlier maps expand their own saved
+  rendering. Resizing keeps an adjusted view unless the fit floor overtakes it.
 
 ### Open question
 - No enclosing card: the question text, then native controls. Single choice

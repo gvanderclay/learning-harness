@@ -3,6 +3,7 @@ import WebKit
 
 @MainActor
 final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+  private(set) var diagramFocus: DiagramFocusController?
   private let generation = UUID().uuidString
   private var revision = 0
   private var measurement = -1
@@ -85,6 +86,8 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
   }
 
   func cancel() {
+    diagramFocus?.close()
+    diagramFocus = nil
     cancelled = true
     renderTask?.cancel()
     renderTask = nil
@@ -133,7 +136,17 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
     _ userContentController: WKUserContentController,
     didReceive message: WKScriptMessage
   ) {
-    if message.name == "conversationHeight" {
+    if message.name == "diagramFocus", !cancelled,
+       message.frameInfo.isMainFrame, let view = message.webView,
+       let parent = view.window, parent.attachedSheet == nil,
+       let value = message.body as? [String: Any], let svg = value["svg"] as? String {
+      let size = NSSize(width: min(1000, max(360, parent.frame.width - 40)),
+                        height: min(760, max(240, parent.frame.height - 80)))
+      let focus = DiagramFocusController(svg: svg, size: size)
+      focus.onClose = { [weak self] in self?.diagramFocus = nil }
+      diagramFocus = focus
+      focus.present(on: parent)
+    } else if message.name == "conversationHeight" {
       acceptHeight(message.body)
     } else if message.name == "conversationDisclosure", !cancelled,
               let value = message.body as? [String: Any],
