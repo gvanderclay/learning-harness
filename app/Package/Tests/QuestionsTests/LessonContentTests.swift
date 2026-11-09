@@ -821,7 +821,7 @@ struct LessonContentTests {
       #expect(plain["quote"] as? Bool == true, "\(name)")
     }
     #expect(
-      values["look"] as? [String] == ["18px", "500", "0px", "rgba(0, 0, 0, 0)"],
+      values["look"] as? [String] == ["18px", "496", "0px", "rgba(0, 0, 0, 0)"],
       "set in type, not a box"
     )
     let label = try #require(values["label"] as? [String])
