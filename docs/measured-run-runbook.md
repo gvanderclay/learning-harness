@@ -51,8 +51,10 @@ changes are needed for this trial.
 7. **Run externally**, from `~/workspace/software-learning/cache-stampede`.
    Both lab folders give Compose the project name `cache-stampede`, so even
    stopped containers from `~/workspace/legacy-labs` collide. Stop that stack
-   first, or set `COMPOSE_PROJECT_NAME` for this copy. Both also use ports 3000,
-   5432 and 6379; a different project name does not free those ports.
+   first, or export `COMPOSE_PROJECT_NAME=cache-stampede-trial` in each shell
+   used below, so every `just` recipe and `podman compose ps -q api` uses this
+   copy. Both also use ports 3000, 5432 and 6379; a different project name does
+   not free those ports.
    Start the stack:
 
    ```sh
@@ -73,8 +75,9 @@ changes are needed for this trial.
    Restarting or stopping the API while `just tail-api-logs` follows can write
    every line twice (seen in the trial). Prefer
    `podman logs --since <start> --until <end> <api-container>` for the evidence
-   window. The recipe follows Compose service `api`; get its container ID with
-   `podman compose ps -q api` from the lab folder.
+   window. Use RFC 3339 UTC for `<start>` and `<end>`, e.g.
+   `2026-11-08T14:03:00Z`. The recipe follows Compose service `api`; get its
+   container ID with `podman compose ps -q api` from the lab folder.
 
 8. **Bring evidence back.** Pasting the k6 latency/error summary plus those logs
    and their window is the expected path. Optionally redirect the bounded log

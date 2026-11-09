@@ -124,11 +124,11 @@ output; don't expect them in a redirect of the launcher's stdout.
   `LH_ALLOWED_FOLDERS_FILE=$PWD/.scratch/tmp/<run>/settings/allowed-folders.json mise exec -- node scripts/live-app.ts --labs $PWD/.scratch/tmp/<run>/labs`
   (after `just app-build`). The owner may have another instance open; check
   `cua.py windows` and touch only your pid. Stop yours by killing the launcher.
-- **Allowed-folders file** (source checked 2026-11-09): keep it outside the labs
-  tree, in a sibling settings directory as above. Its containing directory is a
-  protected root in [`scripts/live-backend.ts:117`](../../../scripts/live-backend.ts#L117);
-  reads below it are denied even when allowed. Putting the file in the labs or
-  lab root blocks those lab reads.
+- **Allowed-folders file** (source checked 2026-11-09): its directory must not
+  be, or contain, the labs folder or any lab. Put the file in its own folder,
+  e.g. a sibling `settings/` as above. Its containing directory is a protected
+  root in [`scripts/live-backend.ts:117`](../../../scripts/live-backend.ts#L117);
+  reads below it are denied even when allowed.
 - **Podman mounts** (live trial, 2026-11-08): mounts from `/tmp/...` failed;
   use `/private/tmp/...` when scripting a live trial.
 - **Settings (⌘,)**: `press_key` with `"key":","` and `cmd` opens it (`"comma"`

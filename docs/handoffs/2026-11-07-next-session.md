@@ -118,7 +118,7 @@ Notes for the coordinator, from 2026-11-08:
   given just before it, testing recall rather than a new case. The lab fragment
   already asks for "a new case". If it recurs, read LearnHarness
   `src/agent/prompts/teacher/30-question-principles.md` in full and copy its
-  new-application wording (713377f, lines 8–9; read in full for this note).
+  new-application wording (read in full at 713377f; lines 8–9).
 - **Watch (copy rule), run steps:** the tutor wrote its own ~20-line shell block
   instead of the lab's `just` recipes (`api-start`, `restart-api-flushdb`,
   `run-k6`, `tail-api-logs`). Possible fix: one clause in
