@@ -1,4 +1,4 @@
-# Handoff: next session (as of 2026-11-08, after debug capture and flaky tests)
+# Handoff: next session (as of 2026-11-08, after measured runs and small fixes)
 
 Resume in `~/workspace/learning-harness`, in Orca. This is the
 current state; the history behind it is in
@@ -9,94 +9,76 @@ before 2026-11-07).
 
 ## State
 
-- `main` at 2a028ae (plus this handoff commit), the only branch; no extra
-  worktrees. `just check` exit 0 three times in a row on 2a028ae (load 6–11).
-  Untracked `.impeccable/` (Impeccable skill state) is the owner's; leave it.
-- Merged 2026-11-08 (Run `run_8a552dd103c3`):
-  - 7910e6d: last OCR test (`collapsedCheckKeepsOpenBesideItsTitle`) pinned
-    to Aqua and DarkAqua; every Vision OCR test is now appearance-pinned.
-  - 0b66fb4: opt-in debug capture. `just app-live --debug-capture` (or
-    `just app --debug-capture`) writes `requests.jsonl` and `events.jsonl`
-    (0600) to `~/Library/Application Support/dev.learningharness.app/debug/<session id>/`;
-    `just debug-session <id> --labs <dir>` renders a timeline. Codex build
-    picked from four; `decisions.md` §15, spec §11, `app/README.md`.
-  - e4e11b7, 5a15057: answer options, "I don't know", "Other" and the Why
-    key's option labels in system sans; lesson prose and stems stay New York
-    (`decisions.md` §16, DESIGN.md §Hierarchy). Multi-select "I don't know"
-    is a native row like single-select.
-  - 2a028ae: flaky `just check` fixed. Tests wait on real conditions; the faux
-    launcher sends the background reopen only after `finishedLaunching`;
-    `open -W` ESRCH on a fast-exiting app maps to exit 0; loading-spinner
-    delay has a test-controlled clock (`ControlledLoadingDelay`). Opus build
-    plus two Sol ports.
-- Two live Sol sessions (owner-approved one-offs, no lab, simulated learner):
-  reports `/tmp/lh-reports/task_d0915ef6bd8c.md` and
-  `/tmp/lh-reports/task_24c13577950b.md`; captures for run 2 in the debug
-  folder (session `learning_53f4a8ee230813aa757a4e3ec5e3e6f0`). Findings:
-  method followed; 4 empty or "This session has been paused." teacher
-  replies, each right after a learner answer, 0 reasoning tokens; reasoning
-  near zero on most calls at `medium` (real, not a reporting artefact);
-  cache hit 94.5 %.
-- Empty reply after an answer is an upstream LearnHarness bug too (issue
-  #482, #455); unmerged PR #480 proposes one auto-continue then Retry.
-  Comparison: `/tmp/lh-reports/task_a915f08a7c88.md`. Owner: leave it unless
-  the PR gets traction.
-- Launch Services had 55 stale `dev.learningharness.app` registrations from
-  deleted worktrees; unregistered. The Dock icon now shows for `just app-live`.
+- `main` at f9bda59 (plus this handoff commit), the only branch; no extra
+  worktrees. `just check` exit 0 on f9bda59. Untracked `.impeccable/` is the
+  owner's; leave it.
+- Merged 2026-11-08, Run `run_ac2a04fba76c` (build steps and measured runs,
+  plan `docs/build-measured-runs-plan.md`, `decisions.md` §17), all Codex-built,
+  Claude-reviewed:
+  - 3642a1a (W1): lab fragment `teacher-shared/30-learner-files.md` gains the
+    Crux-vs-tooling help ladder, outcome (number or yes/no) + confidence % +
+    because before a run, tutor's number private, learner explains the gap
+    before one tagged transfer check, pasted or `read` evidence; spec §11 row
+    updated; worker brief: Claude workers run long jobs in the foreground.
+  - 284f170, 307ec1c (W2): faux `MEASURED_RUN_FIXTURE` through prediction,
+    missing evidence, gap and both transfer mechanics, granted/denied reads.
+  - ae6f57b (W3): Swift generated-client journey tests; owner runbook
+    `docs/measured-run-runbook.md`.
+  - 3b97b68: runbook points at the clean labs folder below.
+- Merged 2026-11-08, Run `run_a9dfdb0a9d04` (small fixes, owner "B"):
+  - 099f65e: sidebar status "Reply failed" (`waiting: "retry"`) for a failed
+    tutor reply; exhaustive Swift mapping of the generated enum.
+  - e541f15: one-item multi-select "I don't know" has an AX label and selected
+    state; composer input-path tests. The grey Send arrow after agent typing
+    did not reproduce offscreen; likely an inactive-window render delay, only
+    when an agent types into a background window. Left alone (owner not asked).
+  - f9bda59: New York at CSS 500 measured as the variable Medium axis (glyph
+    width ~0.13% wider than named Medium 496, far below Semibold 568); no CSS
+    change, recorded in `decisions.md` §14. `/tmp` citations in decisions
+    replaced by their conclusions.
+- Clean labs folder for the owner's trial (owner, 2026-11-08):
+  `~/workspace/software-learning/cache-stampede`, a copy without old
+  `sessions/` or `results/`; `~/workspace/legacy-labs` untouched (owner:
+  keep it). Launch with `just app-live --labs ~/workspace/software-learning
+  --model gpt-6.1-sol --mechanics choice`. Not a git repo yet.
+- A Codex worker got `permission_denied` from `orca computer get-app-state`
+  while `orca computer permissions --json` reported Accessibility granted
+  (details in `/tmp/lh-reports/task_cc3d35041bc8.md`); unresolved.
 
 ## In flight
 
-- None. Run `run_8a552dd103c3` has no running tasks (failed tasks there are
-  cancelled competitors or refused launches).
+- None. Runs `run_ac2a04fba76c` and `run_a9dfdb0a9d04` have no running tasks.
 
 ## Waiting on the owner
 
+- The measured-run trial, following `docs/measured-run-runbook.md`: add
+  `## Who writes` to `software-learning/cache-stampede/spec.md` by hand first.
+  Owner: "eventually".
 - Sidebar acceptance at the Mac (full screen, active-window selection, hidden
   sidebar after relaunch): optional.
-- Their own session at the Mac (option C) to judge the teaching: whenever
-  they are there.
-- Small fixes, unapproved: Send arrow looked disabled after agent typing
-  (unchecked with real typing); VoiceOver label for the one-item multi-select
-  "I don't know" radio group; `decisions.md` §16 cites a `/tmp` evidence
-  path; sidebar status for a failed reply; New York at weight 500 looks
-  near-semibold.
 
 ## Next
 
-**Build steps and measured runs, approved with the plan's recommended
-defaults** (owner, 2026-11-08: "Handoff A with defaults"). Plan:
-`docs/build-measured-runs-plan.md`; the five choices are its recommendations:
-1 one measured run plus build-help doctrine, no agent-written code;
-2 typed outcome + confidence % + because, no new tool;
-3 tutor's number kept private by doctrine, not stored;
-4 pasted results, plus `read` of learner-named run files in already-granted
-folders (update spec §11's stale "no result-file reads" row);
-5 learner writes predictions/observations and runs; tutor explains; no code
-changes; owner adds the cache-stampede `## Who writes` section by hand.
-
-First tasks (plan "Worker split"): record the approval and the five choices in
-`decisions.md` and the plan's status line; then W1 (lab doctrine and docs) and
-W2 (faux measured-run path) in parallel; W3 (Swift journey and owner runbook)
-after W2; review per diff. Re-check the plan's file:line citations against
-current code first (written 2026-11-07, before debug capture and the flaky
-fixes).
+**Owner's measured-run trial, then act on what it shows.** Nothing to build
+until the owner runs it. When they report: read their notes and, if they used
+`--debug-capture`, `just debug-session <id> --labs ~/workspace/software-learning`;
+judge against `decisions.md` §17 and the runbook; propose fixes under the copy
+rule. Optional meanwhile, only if asked: make `software-learning` the default
+labs folder, or `git init` it (course-repo plan wants a fresh history).
 
 Notes for the coordinator, from 2026-11-08:
 - Owner's rule for agents: use the best tool for the job; every merge still
-  gets a review by a model that did not write it. Owner added (same day):
-  Codex/Sol implement and Claude reviews is a fine default.
+  gets a review by a model that did not write it. Codex implements and Claude
+  reviews is the default.
+- Follow-ups: `orca orchestration send --to dispatch:<ctx>` (creates a
+  follow-up task the worker can report on). `--to <worker handle>` delivers a
+  plain message with no task, and the worker's `worker_done` is then rejected.
+  `send` has no `--body-file`; use `--body "$(cat file)"`.
 - Pi workers on a chosen model: `orca agent launch --agent pi --worktree
   name:<wt> --surface terminal`, then `orca terminal send` `/model
-  <provider/id>` (Shift+Tab for thinking level), then `worker-start --task
-  … --terminal <handle>`. Orca refuses `--model` for pi and hermes. Don't
-  start Pi from `terminal create`: it skips the pi-orca config.
-- Hermes terminals fail Orca's readiness check; the owner stopped Hermes
-  (Kimi uses their OpenCode Go quota). DeepSeek on Go is fine (cheap).
-- Claude Code workers end their turn while a background job runs; tell them
-  to poll their job output without ending the turn. Add this to
-  `docs/orca-worker-brief.md`.
-- Several builders on one Mac push load past 400; cap stressors and verify
-  the winner's `just check` on a quiet machine.
+  <provider/id>`, then `worker-start --task … --terminal <handle>`. Orca
+  refuses `--model` for pi and hermes.
+- Hermes terminals fail Orca's readiness check; the owner stopped Hermes.
 - Before removing a worktree, unregister its app:
   `lsregister -u <wt>/app/.build/xcode/Build/Products/Debug/LearningHarness.app`.
 - Watch LearnHarness PR #480 / issue #482 each session; `../learnharness`
