@@ -5,6 +5,29 @@ Resume in `~/workspace/learning-harness`. This continues
 notes; its Orca-specific "How work runs" doesn't apply in Paseo). Read
 `AGENTS.md`, `docs/spec.md` and `docs/decisions.md` §17–§19 first.
 
+## Update (Paseo session, after this handoff)
+
+T1–T3 below are done and merged; `just check` exit 0 on `main` 738cf70.
+Each was Codex-built (gpt-6.1-sol), reviewed by Claude Opus, with one fix round.
+
+- T1, merge 3650b80 (202e3da, 997f11b): `forLearner` says what comes first
+  "must match where your summary says teaching should enter (without a
+  summary, the strand teaching starts from), not the end goal". It also bans
+  words about the probe itself and names the learner never saw. The text is
+  the same in both doctrines and the schema description; the test, spec §11,
+  decisions §19 and the prompts README are updated. The review fix replaced
+  "first teaching priority in your strands": strands have no order. The live
+  check (~$0.20) has not been run and needs the owner's OK. The second-person
+  strand watch item still stands.
+- T2+T3, merge 738cf70 (087178d, a72e689): runbook step 7 (export
+  `COMPOSE_PROJECT_NAME` or stop the old stack; bounded `podman logs` with
+  RFC 3339 times); `app-notes.md` (the allowed-folders file's directory must
+  not be or contain the labs folder; `/private/tmp` for Podman); two watch
+  items in `2026-11-07-next-session.md` "Later".
+- Paseo: Codex workers in the sandbox ask permission for `pnpm install`,
+  `just check` (loopback/watchers) and git writes in worktrees.
+- Reports: `/tmp/lh-reports/paseo-t1-*.md`, `paseo-t23-*.md`.
+
 ## State
 
 - `main` at be748f0 (plus this handoff commit); no extra worktrees of ours.
