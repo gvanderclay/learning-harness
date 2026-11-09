@@ -924,8 +924,9 @@ books:
   - The reader gets the PDF's outline (table of contents) with page numbers.
   - Each PDF's extracted text, triage signals, outline and passage vectors are
     stored once per file hash and model revision, so later calls skip the work.
-  - Search by meaning: about 250-word passages ending at page ends (short pages
-    join into a page range; `scripts/extract.mjs` in the evidence), embedded with
+  - Search by meaning: passages of up to 250 words that end at a page end once
+    they hold at least 120 words, so short pages join into a page range
+    (`scripts/extract.mjs` in the evidence), embedded with
     **EmbeddingGemma 2** (Apache-2.0, int8/Q8, about 310 MB, 768 dimensions), run
     locally through **node-llama-cpp** on Metal (owner, “2. A”). Brute-force
     cosine over in-memory vectors; no vector database. Upstream's regex/literal
