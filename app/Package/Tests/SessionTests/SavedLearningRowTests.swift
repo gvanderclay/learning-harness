@@ -25,12 +25,23 @@ struct SavedLearningRowTests {
   @Test(arguments: [
     (LabCatalog.SavedSession.Waiting?.some(.answer), String?.some("Waiting for your answer")),
     (.some(.reply), .some("Reply stopped")),
+    (.some(.retry), .some("Reply failed")),
     (nil, nil),
   ])
   func statusFollowsWaiting(waiting: LabCatalog.SavedSession.Waiting?,
                             status: String?) throws {
     let row = SavedLearningRow(try saved(waiting: waiting))
     #expect(row.status == status)
+  }
+
+  @Test func failedReplyUsesTheExistingStatusAndDateLines() throws {
+    let waiting = try #require(LabCatalog.SavedSession.Waiting(rawValue: "retry"))
+    let row = SavedLearningRow(try saved(waiting: waiting))
+    #expect(row.status == "Reply failed")
+    #expect(row.detailLines(relativeTo: Self.reference, locale: Self.locale)
+      == ["Reply failed", "Updated 2 hours ago"])
+    #expect(row.accessibilityLabel(relativeTo: Self.reference, locale: Self.locale)
+      == "Understand replication, Reply failed, Updated 2 hours ago")
   }
 
   /// Status and date are separate lines so each reads in full at the default and narrowest
@@ -90,7 +101,7 @@ struct SavedLearningRowFitTests {
   /// seconds-old row like the owner's "Updated 33 sec…", and the other wordings.
   nonisolated static let cases: [(LabCatalog.SavedSession.Waiting?, TimeInterval)] = [
     (.answer, 2 * 60 * 60), (.answer, 33), (.answer, 59 * 60), (.reply, 3 * 7 * 24 * 60 * 60),
-    (nil, 33),
+    (.retry, 2 * 60 * 60), (nil, 33),
   ]
 
   @Test(arguments: cases)

@@ -312,8 +312,9 @@ function summaryWaiting(
     case "reply-aborted":
     case "teacher-pending":
       return "reply";
-    case "none":
     case "reply-failed":
+      return "retry";
+    case "none":
       return;
     default: {
       const exhaustive: never = recovery;

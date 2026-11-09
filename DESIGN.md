@@ -449,9 +449,10 @@ tables use 1 pt rules. No shadows or full-window tint.
   ago", "Updated yesterday"), one line each so both read in full down to the
   200 pt sidebar (2026-11-08; a joined line truncated to "Updated 33 sec…").
   Status is text, never colour: **Waiting for your answer**, **Reply stopped**,
-  or none (date only). The empty and unavailable messages wrap rather than
-  taking the sidebar's one-line row limit. Selection is the unmodified system
-  sidebar selection (no custom background or tint); it is grey in an inactive window.
+  **Reply failed** (Retry reply), or none (date only). The empty and unavailable
+  messages wrap rather than taking the sidebar's one-line row limit. Selection is
+  the unmodified system sidebar selection (no custom background or tint); it is
+  grey in an inactive window.
 - The selection is this window's open session; the start screen selects
   nothing. Choosing a row opens it in this window through Resume's path: the
   previous session's view disconnects and its draft is kept; a running turn

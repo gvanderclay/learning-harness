@@ -1127,6 +1127,12 @@
                 "enum": [
                   "reply"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "retry"
+                ]
               }
             ]
           }

@@ -334,7 +334,11 @@ export const SavedLearningSessionSchema = named(
       ...SavedSessionSchema.properties,
       title: Type.String(),
       waiting: Type.Optional(
-        Type.Union([Type.Literal("answer"), Type.Literal("reply")])
+        Type.Union([
+          Type.Literal("answer"),
+          Type.Literal("reply"),
+          Type.Literal("retry"),
+        ])
       ),
     },
     { $id: "SavedLearningSession" }
