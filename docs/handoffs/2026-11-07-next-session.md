@@ -9,7 +9,7 @@ before 2026-11-07).
 
 ## State
 
-- `main` at f9bda59 (plus this handoff commit), the only branch; no extra
+- `main` at f0799d6 (plus this handoff commit), the only branch; no extra
   worktrees. `just check` exit 0 on f9bda59. Untracked `.impeccable/` is the
   owner's; leave it.
 - Merged 2026-11-08, Run `run_ac2a04fba76c` (build steps and measured runs,
@@ -36,6 +36,25 @@ before 2026-11-07).
     width ~0.13% wider than named Medium 496, far below Semibold 568); no CSS
     change, recorded in `decisions.md` §14. `/tmp` citations in decisions
     replaced by their conclusions.
+- Merged later on 2026-11-08 (Run `run_a9dfdb0a9d04`), from the owner's first
+  real run (`software-learning`, session `learning_f7518da2…`):
+  - 96a6add: the whole "How the tutor works" / "Legacy lab probes" line
+    toggles, not just the chevron. Real-click check not done (owner).
+  - 9aa1a9b: maps and lesson Mermaid diagrams get an expand control that opens
+    a native zoom/pan sheet (copied from LearnHarness `plan-block.tsx`). Owner
+    acceptance checklist: `/tmp/lh-reports/task_a756b1a34de4.md`.
+  - f0799d6: `HANDOFF_TEXT` asks for the plan as "a short high-level overview
+    of my course (a few sentences or a short list, not an essay), without
+    restating what the map shows" (spec §11, `decisions.md` §18). Live tests:
+    baseline `/tmp/lh-reports/task_7d4ee85a7d55.md` (plans 2.5–3.2k chars),
+    after `/tmp/lh-reports/task_84857d3755b1.md` (0.5–0.9k chars). Watch: 1 of
+    4 runs asked the plan question as plain text (no card); overviews dropped
+    most "why this order". Broad goals still give 28–41-node maps.
+  - `just check` exit 0 on f0799d6.
+- `orca computer get-app-state` returns permission_denied to the coordinator
+  and workers (2026-11-08) although permissions report granted; live replays
+  drive the backend's HTTP API instead (`/tmp/lh-specs/live3/backend.mjs`,
+  `lh.py`).
 - Clean labs folder for the owner's trial (owner, 2026-11-08):
   `~/workspace/software-learning/cache-stampede`, a copy without old
   `sessions/` or `results/`; `~/workspace/legacy-labs` untouched (owner:
@@ -56,6 +75,11 @@ before 2026-11-07).
   Owner: "eventually".
 - Sidebar acceptance at the Mac (full screen, active-window selection, hidden
   sidebar after relaunch): optional.
+- Real-window checks: disclosure label click; diagram zoom sheet (checklist
+  above).
+- Narrower prose lines (~70 ch; "A" in the plan-text question): offered,
+  not chosen. Optional "why this order" wording for the reminder (~$0.30 live
+  test): offered, owner to judge after the next real run.
 
 ## Next
 
