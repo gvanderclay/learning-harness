@@ -10,6 +10,9 @@ import Testing
 struct ComposerKeyTests {
   /// AX clients address the cell or its active editor; direct text insertion need not
   /// arrive inside keyDown. These paths must enable Send without a Return committing it.
+  /// The host forces layout while waiting, so this proves draft synchronization and Send
+  /// state after layout; it cannot rule out deferred rendering in an inactive/occluded window
+  /// or the live report, and does not exercise Orca's actual input delivery.
   @Test(.timeLimit(.minutes(1)), arguments: [
     "cellValue", "cellLegacyValue", "editorValue", "editorLegacyValue", "insertText",
   ])
