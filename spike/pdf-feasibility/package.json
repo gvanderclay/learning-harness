@@ -1,0 +1,14 @@
+{
+  "name": "@learning-harness/spike-pdf-feasibility",
+  "private": true,
+  "type": "module",
+  "description": "Step 0 feasibility check for PDF reading (docs/pdf-reading-plan.md). Not product code.",
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.4.0",
+    "@learning-harness/models": "workspace:*",
+    "@napi-rs/canvas": "1.1.0",
+    "minisearch": "7.2.0",
+    "node-llama-cpp": "3.22.3",
+    "pdfjs-dist": "6.3.289"
+  }
+}
