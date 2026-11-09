@@ -60,6 +60,24 @@ Escape without showing a window; `SessionDiagramFocusTests` covers the productio
 saved-map and lesson path. Physical trackpad/pinch behavior and owner acceptance
 remain separate from these programmatic checks.
 
+**Review correction (2026-11-08).** The sheet now fills the parent’s
+`contentLayoutRect` minus 32 pt in each dimension (16 pt per edge), without the
+initial 1000 × 760 pt cap, so large windows provide their available reading area.
+The expand control stays on a non-scrolling figure wrapper while its SVG scrolls
+inside. A refused presentation retains no controller. Controls use the Mermaid
+overlay’s **Fit diagram to view** and **Close** labels. Read
+`components/session-overlay.tsx` in full at `713377f` (1–337; labels 231/308,
+transition 267–270); copy its 180 ms ease-out zoom transform, disabled before the
+initial fit and while dragging, with this app’s Reduce Motion override.
+
+**Known appearance limit.** Focus retains the clicked SVG’s appearance while its
+canvas follows the system; close and reopen after changing appearance. Rendering
+again would require carrying the source and coordinating another asynchronous
+Mermaid render with zoom state, beyond this bounded correction. This remains a
+recorded snapshot-reuse limitation, not claimed appearance-switch verification.
+Actual sheet presentation and physical input remain owner acceptance: open, Escape
+with the diagram focused, scroll-zoom, pinch, drag, resize, Close.
+
 ## 2. Reading-surface scroll follow (owner accepted 2026-11-05)
 
 **Decision.** New content is followed only while the reader is at the bottom of the whole reading column, native controls included. Scrolling away suspends following; returning to the bottom resumes it. Growth above the reader keeps the passage in place, anchored to an unchanged DOM block, or to a surviving section when its text was replaced (not word-level). The owner accepted it after a hands-on trackpad check.

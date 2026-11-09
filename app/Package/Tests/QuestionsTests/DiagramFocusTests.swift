@@ -50,11 +50,11 @@ struct DiagramFocusTests {
     #expect(2000 * floor <= view.bounds.height)
     let buttons = controls(focus.panel.contentView!)
     #expect(Set(buttons.compactMap { $0.accessibilityLabel() }) == [
-      "Zoom in", "Zoom out", "Fit diagram to screen", "Close diagram"
+      "Zoom in", "Zoom out", "Fit diagram to view", "Close"
     ])
     let plus = try #require(buttons.first { $0.accessibilityLabel() == "Zoom in" })
     let minus = try #require(buttons.first { $0.accessibilityLabel() == "Zoom out" })
-    let fit = try #require(buttons.first { $0.accessibilityLabel() == "Fit diagram to screen" })
+    let fit = try #require(buttons.first { $0.accessibilityLabel() == "Fit diagram to view" })
     plus.performClick(nil)
     let enlarged = try await state(view)
     #expect((enlarged["zoom"] as? Double ?? 0) > floor)
@@ -77,7 +77,7 @@ struct DiagramFocusTests {
     #expect(stillFitted["zoom"] as? Double == floor)
     var closed = false
     focus.onClose = { closed = true }
-    let close = try #require(buttons.first { $0.accessibilityLabel() == "Close diagram" })
+    let close = try #require(buttons.first { $0.accessibilityLabel() == "Close" })
     close.performClick(nil)
     #expect(closed)
     #expect(focus.panel.isVisible == false)
@@ -86,9 +86,10 @@ struct DiagramFocusTests {
   @Test(.timeLimit(.minutes(1)))
   func expandBridgeOpensTheRenderedSVGAndCloseKeepsTheReader() async throws {
     let page = OffscreenWebPage()
-    let coordinator = ConversationCoordinator()
+    // Inject presentation success: exercise retention and close without showing a window.
+    let coordinator = ConversationCoordinator(presentDiagram: { _, _ in true })
     page.view.configuration.userContentController.add(coordinator, name: "diagramFocus")
-    let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
+    let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1776, height: 1114),
                           styleMask: [.titled], backing: .buffered, defer: false)
     parent.isReleasedWhenClosed = false
     parent.contentView = page.view
@@ -107,7 +108,7 @@ struct DiagramFocusTests {
       window.renderConversation([{id:'map', expanded:true, blocks:[{kind:'markdown',
         text:'```mermaid\ngraph TD\n'+nodes.concat(edges).join('\n')+'\n```'}]}], 'focus', 1);
       await window.renderConversationDiagrams();
-      window.inlineSVG = document.querySelector('.diagram > svg');
+      window.inlineSVG = document.querySelector('.diagram-scroll > svg');
       window.inlineMarkup = inlineSVG.outerHTML;
       document.querySelector('.diagram-expand').click();
       return {};
@@ -115,6 +116,10 @@ struct DiagramFocusTests {
     )
     try await waitUntil { coordinator.diagramFocus?.ready == true }
     let focus = try #require(coordinator.diagramFocus)
+    #expect(focus.panel.contentLayoutRect.width == parent.contentLayoutRect.width - 32)
+    #expect(focus.panel.contentLayoutRect.height == parent.contentLayoutRect.height - 32)
+    #expect(focus.panel.contentLayoutRect.width > 1000)
+    #expect(focus.panel.contentLayoutRect.height > 760)
     let opened = try await focus.webView.boundedJavaScript(
       "return {text: document.getElementById('diagram-focus').textContent, state: window.diagramFocus.state}"
     )
@@ -131,7 +136,7 @@ struct DiagramFocusTests {
     #expect(coordinator.diagramFocus == nil)
     #expect(parent.contentView === page.view)
     let unchanged = try await page.run(
-      "return {same: document.querySelector('.diagram > svg') === inlineSVG && inlineSVG.outerHTML === inlineMarkup}"
+      "return {same: document.querySelector('.diagram-scroll > svg') === inlineSVG && inlineSVG.outerHTML === inlineMarkup}"
     )
     #expect(unchanged["same"] as? Bool == true)
     #expect(parent.isVisible == false)
@@ -176,6 +181,81 @@ struct DiagramFocusTests {
     #expect(values["dy"] as? Double == 35)
     #expect(values["floor"] as? Bool == true)
     #expect(values["locked"] as? Bool == true)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func wideDiagramsKeepExpandVisibleAndZoomEasesOnlyOutsideDragging() async throws {
+    let page = OffscreenWebPage(width: 600)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.run(
+      #"""
+      window.renderConversation([{id:'wide',expanded:true,blocks:[{kind:'markdown',
+        text:'```mermaid\nflowchart LR\nA --> B\n```'}]}], 'wide', 1);
+      await window.renderConversationDiagrams();
+      const figure = document.querySelector('.diagram');
+      const svg = figure.querySelector('svg');
+      svg.style.width = '2000px'; svg.style.maxWidth = 'none';
+      const scroller = figure.querySelector('.diagram-scroll') ?? figure;
+      const button = figure.querySelector('.diagram-expand');
+      const before = button.getBoundingClientRect().left;
+      scroller.scrollLeft = 500;
+      const shift = button.getBoundingClientRect().left - before;
+      const host = document.createElement('div');
+      host.style.cssText = 'width:600px;height:400px;position:relative';
+      document.body.append(host);
+      const focus = window.createDiagramFocus(host, '<svg viewBox="0 0 2000 1200"></svg>');
+      focus.zoom(2);
+      const chart = host.querySelector('svg');
+      const zoomTransition = chart.style.transition;
+      host.setPointerCapture = () => {};
+      host.dispatchEvent(new PointerEvent('pointerdown', {button:0, clientX:20, clientY:20}));
+      const dragTransition = chart.style.transition;
+      host.dispatchEvent(new PointerEvent('pointerup'));
+      return {shift, scrolled: scroller.scrollLeft, zoomTransition, dragTransition,
+        endTransition: chart.style.transition,
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches};
+      """#
+    )
+    #expect(result["scrolled"] as? Double == 500)
+    #expect(result["shift"] as? Double == 0)
+    let transition = result["reduced"] as? Bool == true ? "none" : "transform 180ms ease-out"
+    #expect(result["zoomTransition"] as? String == transition)
+    #expect(result["dragTransition"] as? String == "none")
+    #expect(result["endTransition"] as? String == transition)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func refusedPresentationDoesNotRetainAHiddenFocusView() async throws {
+    let page = OffscreenWebPage()
+    var attempts = 0
+    weak var rejected: DiagramFocusController?
+    let coordinator = ConversationCoordinator(presentDiagram: { focus, parent in
+      attempts += 1
+      rejected = focus
+      return focus.present(on: parent)
+    })
+    let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+    parent.isReleasedWhenClosed = false
+    parent.contentView = page.view
+    page.view.configuration.userContentController.add(coordinator, name: "diagramFocus")
+    defer {
+      coordinator.cancel()
+      page.view.configuration.userContentController
+        .removeScriptMessageHandler(forName: "diagramFocus")
+      page.view.stopLoading()
+      parent.close()
+    }
+    try await page.load()
+    _ = try await page.view.boundedJavaScript(
+      "window.webkit.messageHandlers.diagramFocus.postMessage({svg:'<svg viewBox=\"0 0 100 100\"></svg>'}); return true"
+    )
+    try await waitUntil { attempts == 1 }
+    #expect(coordinator.diagramFocus == nil)
+    #expect(rejected == nil)
+    #expect(parent.attachedSheet == nil)
+    #expect(parent.isVisible == false)
   }
 
   private func controls(_ view: NSView) -> [NSButton] {

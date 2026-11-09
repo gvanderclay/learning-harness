@@ -226,6 +226,8 @@ blockquote {
 .diagram {
   position: relative;
   margin: 0;
+}
+.diagram-scroll {
   overflow-x: auto;
 }
 /* Neo sequence actors also carry SVG shadow filters outside themeVariables. */

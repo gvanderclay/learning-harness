@@ -337,16 +337,21 @@ tables use 1 pt rules. No shadows or full-window tint.
 - Expand opens a native document sheet titled **Diagram**, using the clicked
   SVG and system canvas. One temporary web view owns only this focus view; the
   persistent conversation page stays in place. The sheet fits within its parent
-  window and can resize (minimum content 360 × 240 pt).
+  content layout area with a 16 pt margin per edge and no fixed size cap, and
+  can resize (minimum content 360 × 240 pt).
 - Start centered at fit, with 16 pt fit breathing room and a maximum initial
   scale of 1.5×. Fit is the zoom floor; zoom stops at 4×. Drag pans above fit;
   wheel zooms around the cursor and pinch uses the same bounds. Native **Zoom
-  out**, **Fit diagram to screen**, **Zoom in** and **Close diagram** buttons
+  out**, **Fit diagram to view**, **Zoom in** and **Close** buttons
   have accessible names. The quiet hint is “Drag to pan · scroll to zoom”.
 - Close or Escape dismisses the sheet and returns to the existing reader.
   Native sheet dismissal replaces upstream’s backdrop dismissal; there is no
   in-page backdrop or extra lesson chrome. Earlier maps expand their own saved
   rendering. Resizing keeps an adjusted view unless the fit floor overtakes it.
+- Zoom transforms ease out over 180 ms, following LearnHarness. Initial fit and
+  dragging are immediate; Reduce Motion removes the transition.
+- Known limit: a focus view retains the colors of the appearance in which it
+  opened. After changing appearance, close and expand again to refresh them.
 
 ### Open question
 - No enclosing card: the question text, then native controls. Single choice

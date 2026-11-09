@@ -32,9 +32,11 @@ final class DiagramFocusController: NSObject, WKNavigationDelegate {
     webView.loadFileURL(Self.document, allowingReadAccessTo: LessonCoordinator.directory)
   }
 
-  func present(on parent: NSWindow) {
-    guard parent.isVisible, parent.attachedSheet == nil else { return }
+  @discardableResult
+  func present(on parent: NSWindow) -> Bool {
+    guard parent.isVisible, parent.attachedSheet == nil else { return false }
     parent.beginSheet(panel)
+    return true
   }
 
   func close() {
@@ -52,7 +54,7 @@ final class DiagramFocusController: NSObject, WKNavigationDelegate {
     button.bezelStyle = .rounded
     button.setAccessibilityLabel(label)
     button.toolTip = label
-    if label == "Close diagram" {
+    if label == "Close" {
       button.keyEquivalent = "\u{1b}"
       button.keyEquivalentModifierMask = []
     }
@@ -65,12 +67,12 @@ final class DiagramFocusController: NSObject, WKNavigationDelegate {
     let controls = NSStackView(views: [
       button("Zoom out", symbol: "minus", action: #selector(zoomOut)),
       button(
-        "Fit diagram to screen",
+        "Fit diagram to view",
         symbol: "arrow.up.left.and.arrow.down.right",
         action: #selector(fit)
       ),
       button("Zoom in", symbol: "plus", action: #selector(zoomIn)),
-      button("Close diagram", symbol: "xmark", action: #selector(dismiss)),
+      button("Close", symbol: "xmark", action: #selector(dismiss)),
     ])
     controls.orientation = .horizontal
     controls.spacing = 8

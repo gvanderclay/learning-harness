@@ -171,7 +171,10 @@ const diagramWhitespace = /\s+/u;
     }
   };
   const apply = (figure, entry) => {
-    figure.replaceChildren(...inertSVG(entry.svg, nextID()));
+    const scroller = document.createElement("div");
+    scroller.className = "diagram-scroll";
+    scroller.append(...inertSVG(entry.svg, nextID()));
+    figure.replaceChildren(scroller);
     const expand = document.createElement("button");
     expand.type = "button";
     expand.className = "diagram-expand";
@@ -381,6 +384,8 @@ window.createDiagramFocus = (host, markup) => {
   let view = { x: 0, y: 0, zoom: 1 };
   let floor = 1;
   let drag = null;
+  let settled = false;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const viewport = () => ({ h: host.clientHeight, w: host.clientWidth });
   const centered = (scale) => {
     const v = viewport();
@@ -391,6 +396,10 @@ window.createDiagramFocus = (host, markup) => {
     };
   };
   const paint = () => {
+    svg.style.transition =
+      drag || !settled || reducedMotion.matches
+        ? "none"
+        : "transform 180ms ease-out";
     svg.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
     host.style.cursor = drag ? "grabbing" : "grab";
     if (view.zoom <= floor) {
@@ -474,6 +483,11 @@ window.createDiagramFocus = (host, markup) => {
   const observer = new ResizeObserver(resize);
   observer.observe(host);
   resize();
+  // Apply the initial fit with transitions off before allowing smooth user zoom.
+  svg.getBoundingClientRect();
+  settled = true;
+  paint();
+  reducedMotion.addEventListener("change", paint);
   return {
     fit,
     get state() {

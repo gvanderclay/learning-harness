@@ -4,6 +4,15 @@ import WebKit
 @MainActor
 final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   private(set) var diagramFocus: DiagramFocusController?
+  private let presentDiagram: (DiagramFocusController, NSWindow) -> Bool
+
+  init(presentDiagram: @escaping (DiagramFocusController, NSWindow) -> Bool = {
+    $0.present(on: $1)
+  }) {
+    self.presentDiagram = presentDiagram
+    super.init()
+  }
+
   private let generation = UUID().uuidString
   private var revision = 0
   private var measurement = -1
@@ -140,12 +149,16 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
        message.frameInfo.isMainFrame, let view = message.webView,
        let parent = view.window, parent.attachedSheet == nil,
        let value = message.body as? [String: Any], let svg = value["svg"] as? String {
-      let size = NSSize(width: min(1000, max(360, parent.frame.width - 40)),
-                        height: min(760, max(240, parent.frame.height - 80)))
+      let available = parent.contentLayoutRect.size
+      let size = NSSize(width: max(360, available.width - 32),
+                        height: max(240, available.height - 32))
       let focus = DiagramFocusController(svg: svg, size: size)
-      focus.onClose = { [weak self] in self?.diagramFocus = nil }
-      diagramFocus = focus
-      focus.present(on: parent)
+      if presentDiagram(focus, parent) {
+        focus.onClose = { [weak self] in self?.diagramFocus = nil }
+        diagramFocus = focus
+      } else {
+        focus.close()
+      }
     } else if message.name == "conversationHeight" {
       acceptHeight(message.body)
     } else if message.name == "conversationDisclosure", !cancelled,
