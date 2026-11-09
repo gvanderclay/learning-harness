@@ -878,9 +878,11 @@ separates the learner’s starting point from inspectable tutor notes. The unuse
 a historical plan mention; the production reader remains `SessionReadingContent`.
 
 **Wording correction (2026-11-09, handoff T1).** The learner list's starting point
-must match the first teaching priority in the strands (and summary, if present),
-not the end goal. The summary is optional in the authoring schema, so this clause
-also works without it. Exclude words about the probe itself (sampled, probe,
+must match where the summary says teaching should enter (without a summary, the
+strand teaching starts from), not the end goal. The T1 review correction uses the
+summary's own entry-point description as the anchor: strands have no priority field
+or specified order. The summary is optional in the authoring schema, so the fallback
+defines the no-summary case. Exclude words about the probe itself (sampled, probe,
 questions asked); use the learner's own terms, not coined names. Apply both clauses
 to both probe doctrines and the shared field description, preserving the legacy
 “what to work on first” phrasing. This extends our existing deviation, based on the
