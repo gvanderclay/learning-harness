@@ -181,12 +181,6 @@ maths inside an option keep their own faces. Tables keep one
 face across header and body cells, with the existing header weight and tabular
 numerals for comparing numeric values.
 
-Serif medium uses CSS weight **496**, the named New York Medium face's variable
-weight. WebKit uses the numeric axis directly: 500 is slightly heavier than native
-Medium (496), while native Semibold is 568. `NewYorkWeightTests` compares the
-rendered 16/18 px text with native New York in pinned Aqua and DarkAqua.
-System sans medium stays at 500.
-
 Learner messages, typed answers, Other and saved thinking use the `learner-text`
 token (system sans, `system-ui, sans-serif`). It matches the native typing fields
 and distinguishes the learner's voice from the tutor's lesson. “Renders as typed” still means
@@ -199,8 +193,8 @@ installed fonts, with no added font files.
 ### Hierarchy
 - **Headline** (system sans, 500, 22px): section headings in the page, such as "Your
   starting point".
-- **Title** (medium, 16px): system sans at 500 for "Your answer" and assessment
-  strand names; serif at 496 for saved question stems. Correctness is a 14 px chip
+- **Title** (500, 16px): system sans for "Your answer" and assessment
+  strand names; serif for saved question stems. Correctness is a 14 px chip
   attached to the answer heading, not a detached title.
 - **Body** (400, 16px, 1.5 / 24px): serif lesson prose and question stems;
   system sans for tutor-authored options, typed learner answers and the
@@ -208,7 +202,7 @@ installed fonts, with no added font files.
   face. Answered-card option descriptions keep their 14 px label size.
 - **Label** (400, 14px, quiet label colour): authorship and field labels.
   Natively, slider stop numbers use `.caption`.
-- **Key idea** (serif, 496 / Medium, 18px, 1.45): a tutor's `> [!IMPORTANT]` callout, under a
+- **Key idea** (serif, 500, 18px, 1.45): a tutor's `> [!IMPORTANT]` callout, under a
   14 px medium "Key idea" label in the review-label colour with a 32 px rule.
   No box, fill or colour; size and weight carry the emphasis.
 

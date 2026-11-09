@@ -486,15 +486,12 @@ the system sans; DESIGN.md sizes unchanged. Native SwiftUI controls stay system.
 Line length (~125 characters at the 980 pt column) is noted, not changed; the
 shared 980 pt width (§3) stands unless the owner reopens it.
 
-**New York Medium verification (2026-11-08, owner-approved follow-up).** WebKit
-renders `ui-serif` at 500 as a continuous New York variable-font instance,
-not synthesized Regular or rounded-up Semibold. Native `.NewYork-Medium` uses
-`wght` 496; `.NewYork-Semibold` uses 568. At 16/18 px the test phrase measures
-537.2977/598.1688 pt at CSS 500, versus 536.6167/597.3989 pt in native Medium.
-The two serif medium rules (saved question stems and Key idea text) therefore
-use 496 to render the designed Medium face; sans rules retain 500.
-`NewYorkWeightTests` checks production text against native Medium within
-0.01 pt in pinned Aqua/DarkAqua, with 400/500/600 variable-axis controls.
+**New York Medium verification (2026-11-08, owner's call).** Offscreen WebKit
+measurements at 16/18 px in pinned Aqua/DarkAqua show CSS 500 renders New York
+on its variable `wght` axis at 500, within 0.13% of named Medium (496) and well
+below Semibold (568). The reported near-Semibold impression is New York Medium
+itself, not synthesized Regular or rounded-up Semibold. Keep CSS 500 and the
+existing DESIGN.md typography unchanged.
 
 **Prose width (owner, 2026-11-07): deferred.** Proposed: prose capped at about
 70 characters, with tables, diagrams, the map and code keeping the full 980 pt.

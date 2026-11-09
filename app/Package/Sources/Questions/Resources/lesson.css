@@ -390,14 +390,6 @@ html {
 .lesson-review > .review-kind + .lesson-markdown {
   font-weight: 500;
 }
-/* New York's named Medium is wght 496; WebKit uses the numeric variable axis
-   directly (NewYorkWeightTests). Scope this to the reading serif: answer
-   fragments and option rows keep system sans at 500, including their callouts. */
-.lesson-markdown:not(.answer-text, .option-content > .lesson-markdown)
-  .lesson-callout,
-.lesson-review > .review-kind + .lesson-markdown:not(.answer-text) {
-  font-weight: 496;
-}
 .response-heading {
   display: flex;
   flex-wrap: wrap;
