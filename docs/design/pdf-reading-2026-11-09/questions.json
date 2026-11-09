@@ -1,0 +1,710 @@
+{
+ "frozenAt": "2026-11-09T21:57:47.544Z",
+ "note": "Labels are 1-based PDF page indices. A passage is relevant if its page span overlaps a range for its book. Frozen before any retrieval run.",
+ "questions": [
+  {
+   "id": "B01",
+   "type": "book",
+   "q": "What is write skew, and how is it different from a lost update?",
+   "rel": {
+    "DDIA": [
+     [
+      268,
+      273
+     ]
+    ]
+   },
+   "how": "I: \"write skew 246-251\" -> 268-273; R: 269-270 doctors example + \"generalization of the lost update\"; O: Write Skew and Phantoms 268"
+  },
+  {
+   "id": "B02",
+   "type": "book",
+   "q": "How does two-phase commit work, and what happens if the coordinator crashes?",
+   "rel": {
+    "DDIA": [
+     [
+      376,
+      381
+     ],
+     [
+      385,
+      385
+     ]
+    ]
+   },
+   "how": "I: 2PC 355-359 -> 377-381, coordinator recovery 363 -> 385; O: Atomic Commit and 2PC 376; R: 376-381, 385"
+  },
+  {
+   "id": "B03",
+   "type": "book",
+   "q": "How does the token bucket algorithm work for rate limiting?",
+   "rel": {
+    "Xu": [
+     [
+      55,
+      58
+     ]
+    ]
+   },
+   "how": "O: Xu ch4 51-69; R: 55 intro of token bucket through 57-58 pros/cons"
+  },
+  {
+   "id": "B04",
+   "type": "book",
+   "q": "Why does consistent hashing use virtual nodes?",
+   "rel": {
+    "Xu": [
+     [
+      79,
+      83
+     ],
+     [
+      93,
+      94
+     ]
+    ]
+   },
+   "how": "O: Xu ch5; R: 79-80 two issues of basic approach, 81-82 virtual nodes, 83; Xu ch6 93-94 partition with virtual nodes / heterogeneity"
+  },
+  {
+   "id": "B05",
+   "type": "book",
+   "q": "What are sloppy quorums and hinted handoff?",
+   "rel": {
+    "DDIA": [
+     [
+      205,
+      206
+     ]
+    ],
+    "Xu": [
+     [
+      101,
+      102
+     ]
+    ]
+   },
+   "how": "O: DDIA Sloppy Quorums and Hinted Handoff 205; R: DDIA 205-206; G+R: Xu 101-102 temporary failures / hinted handoff"
+  },
+  {
+   "id": "B06",
+   "type": "book",
+   "q": "How do SSTables and LSM-trees work?",
+   "rel": {
+    "DDIA": [
+     [
+      98,
+      101
+     ]
+    ],
+    "Xu": [
+     [
+      105,
+      106
+     ]
+    ]
+   },
+   "how": "I: LSM-trees 76-79 -> 98-101; R: DDIA 98-101; R: Xu 105-106 write path memtable -> SSTable"
+  },
+  {
+   "id": "B07",
+   "type": "book",
+   "q": "How does snapshot isolation use multi-version concurrency control?",
+   "rel": {
+    "DDIA": [
+     [
+      259,
+      263
+     ]
+    ]
+   },
+   "how": "O: Snapshot Isolation and Repeatable Read 259; R: 260-263 (MVCC figure 7-7 on 262)"
+  },
+  {
+   "id": "B08",
+   "type": "book",
+   "q": "How does Twitter's Snowflake approach generate unique IDs?",
+   "rel": {
+    "Xu": [
+     [
+      114,
+      117
+     ]
+    ]
+   },
+   "how": "O: Xu ch7; G+R: 114 options incl. snowflake, 115-116 deep dive bit layout, 117 wrap-up"
+  },
+  {
+   "id": "B09",
+   "type": "book",
+   "q": "What is change data capture?",
+   "rel": {
+    "DDIA": [
+     [
+      476,
+      479
+     ]
+    ]
+   },
+   "how": "I: change data capture 454-457 -> 476-479; R: 476-478"
+  },
+  {
+   "id": "B10",
+   "type": "book",
+   "q": "What is event sourcing, and how is it different from change data capture?",
+   "rel": {
+    "DDIA": [
+     [
+      479,
+      482
+     ]
+    ]
+   },
+   "how": "I: event sourcing 457-459 -> 479-481; R: 479-482 (commands and events 481)"
+  },
+  {
+   "id": "B11",
+   "type": "book",
+   "q": "What does linearizability mean?",
+   "rel": {
+    "DDIA": [
+     [
+      346,
+      352
+     ]
+    ]
+   },
+   "how": "I: linearizability 324-338, definition 325-329 -> 347-351; O: Linearizability 346; R: 346-352"
+  },
+  {
+   "id": "B12",
+   "type": "book",
+   "q": "How do vector clocks detect conflicting writes?",
+   "rel": {
+    "Xu": [
+     [
+      97,
+      99
+     ]
+    ],
+    "DDIA": [
+     [
+      210,
+      213
+     ]
+    ]
+   },
+   "how": "G+R: Xu 97-99 versioning and vector clocks; O+R: DDIA Detecting Concurrent Writes, version vectors 210-213"
+  },
+  {
+   "id": "B14",
+   "type": "book",
+   "q": "How do fencing tokens protect a distributed lock?",
+   "rel": {
+    "DDIA": [
+     [
+      324,
+      326
+     ]
+    ]
+   },
+   "how": "I: fencing 302-304 -> 324-326; R: 324 lease bug figure 8-4, 325-326 fencing tokens"
+  },
+  {
+   "id": "B16",
+   "type": "book",
+   "q": "Fan-out on write versus fan-out on read for a news feed: what are the trade-offs?",
+   "rel": {
+    "Xu": [
+     [
+      171,
+      173
+     ]
+    ]
+   },
+   "how": "O: Xu ch11; R: 171-173 fanout service push vs pull model pros/cons"
+  },
+  {
+   "id": "B17",
+   "type": "book",
+   "q": "How does a trie support search autocomplete?",
+   "rel": {
+    "Xu": [
+     [
+      206,
+      210
+     ],
+     [
+      212,
+      213
+     ]
+    ]
+   },
+   "how": "O: Xu ch13; G (trie) + R: 206-210 trie and optimisations, 212-213 trie build and storage"
+  },
+  {
+   "id": "B18",
+   "type": "book",
+   "q": "How does a gossip protocol detect failed nodes?",
+   "rel": {
+    "Xu": [
+     [
+      100,
+      101
+     ]
+    ]
+   },
+   "how": "G+R: Xu 100-101 failure detection, gossip, heartbeat counters (DDIA 238 mentions gossip only for routing, excluded)"
+  },
+  {
+   "id": "B19",
+   "type": "book",
+   "q": "How does column-oriented storage use bitmap encoding to compress columns?",
+   "rel": {
+    "DDIA": [
+     [
+      119,
+      121
+     ]
+    ]
+   },
+   "how": "I: bitmap indexes 97 -> 119; O: Column Compression 119; R: 119-121"
+  },
+  {
+   "id": "B20",
+   "type": "book",
+   "q": "What is the CAP theorem, and is it useful for choosing a database?",
+   "rel": {
+    "DDIA": [
+     [
+      358,
+      360
+     ]
+    ],
+    "Xu": [
+     [
+      90,
+      92
+     ]
+    ]
+   },
+   "how": "I: CAP theorem 336-338 -> 358-360; R: DDIA 358-360; R: Xu 90-92 CAP in KV-store chapter"
+  },
+  {
+   "id": "L01",
+   "type": "learner",
+   "q": "After a user saves their profile and refreshes, they sometimes see the old version. Why, and how do I fix it?",
+   "rel": {
+    "DDIA": [
+     [
+      184,
+      186
+     ]
+    ]
+   },
+   "how": "O: Reading Your Own Writes 184; R: 185 Figure 5-3 read-after-write, 186 solutions"
+  },
+  {
+   "id": "L02",
+   "type": "learner",
+   "q": "How do I make sure a customer isn't charged twice if the payment request gets retried?",
+   "rel": {
+    "DDIA": [
+     [
+      539,
+      541
+     ]
+    ]
+   },
+   "how": "I: idempotence by unique IDs 518 -> 540, idempotent operations 517 -> 539; R: 539-541 duplicate suppression, request_id example 12-2"
+  },
+  {
+   "id": "L03",
+   "type": "learner",
+   "q": "My users table is too big for one database server. How should I split it across several machines?",
+   "rel": {
+    "Xu": [
+     [
+      28,
+      30
+     ]
+    ],
+    "DDIA": [
+     [
+      221,
+      226
+     ]
+    ]
+   },
+   "how": "R: Xu 28-30 horizontal scaling / sharding; O+R: DDIA ch6 partitioning intro 221-223, by key range / hash 224-226"
+  },
+  {
+   "id": "L04",
+   "type": "learner",
+   "q": "One celebrity's posts are overloading the single database server that holds their data. What can I do?",
+   "rel": {
+    "DDIA": [
+     [
+      227,
+      227
+     ]
+    ],
+    "Xu": [
+     [
+      30,
+      30
+     ],
+     [
+      172,
+      172
+     ]
+    ]
+   },
+   "how": "I: hot spots due to celebrities 205 -> 227; R: DDIA 227; R: Xu 30 celebrity problem, Xu 172 celebrities pull model / hotkey"
+  },
+  {
+   "id": "L05",
+   "type": "learner",
+   "q": "In an interview, how do I estimate the requests per second and storage a Twitter-like service needs?",
+   "rel": {
+    "Xu": [
+     [
+      34,
+      40
+     ]
+    ]
+   },
+   "how": "O: Xu ch2 back-of-the-envelope 34-41; R: 39-40 Twitter QPS and storage example, 34-38 basics"
+  },
+  {
+   "id": "L06",
+   "type": "learner",
+   "q": "Two people edit the same record at the same time and one person's change silently disappears. How do I prevent that?",
+   "rel": {
+    "DDIA": [
+     [
+      265,
+      268
+     ]
+    ],
+    "Xu": [
+     [
+      252,
+      252
+     ]
+    ]
+   },
+   "how": "I: lost updates 242-246 -> 264-268; R: DDIA 265-268 (264 is copy-on-write B-trees, excluded); R: Xu 252 sync conflict"
+  },
+  {
+   "id": "L07",
+   "type": "learner",
+   "q": "How do I keep my search index in sync with my main database?",
+   "rel": {
+    "DDIA": [
+     [
+      474,
+      478
+     ]
+    ]
+   },
+   "how": "I: keeping systems in sync 452-453 -> 474-475, CDC 476-479; R: 474-475 dual writes, 476-478 CDC"
+  },
+  {
+   "id": "L08",
+   "type": "learner",
+   "q": "If my main database server dies, how does another server take over?",
+   "rel": {
+    "DDIA": [
+     [
+      179,
+      180
+     ]
+    ],
+    "Xu": [
+     [
+      12,
+      13
+     ]
+    ]
+   },
+   "how": "I: failover 157 -> 179; R: DDIA 179-180 leader failure failover; R: Xu 12-13 master offline, slave promoted"
+  },
+  {
+   "id": "L09",
+   "type": "learner",
+   "q": "Why can't I trust server timestamps to decide which write happened last?",
+   "rel": {
+    "DDIA": [
+     [
+      208,
+      208
+     ],
+     [
+      313,
+      316
+     ]
+    ]
+   },
+   "how": "O: Relying on Synchronized Clocks 313; R: 313-316 timestamps for ordering events / LWW, 208 last write wins"
+  },
+  {
+   "id": "L10",
+   "type": "learner",
+   "q": "How can one server tell whether another server has crashed or is just slow?",
+   "rel": {
+    "DDIA": [
+     [
+      302,
+      306
+     ]
+    ],
+    "Xu": [
+     [
+      100,
+      101
+     ]
+    ]
+   },
+   "how": "O: Detecting Faults 302, Timeouts and Unbounded Delays 303; R: 302-306; R: Xu 100-101 heartbeat/gossip failure detection"
+  },
+  {
+   "id": "L11",
+   "type": "learner",
+   "q": "How do I stop a single client from flooding my API with too many requests?",
+   "rel": {
+    "Xu": [
+     [
+      51,
+      62
+     ]
+    ]
+   },
+   "how": "O: Xu ch4 rate limiter; R: 51-54 purpose and placement, 55-62 algorithms (63-69 also on topic but deeper)"
+  },
+  {
+   "id": "L12",
+   "type": "learner",
+   "q": "How do I send alerts to users' phones on both iPhone and Android?",
+   "rel": {
+    "Xu": [
+     [
+      153,
+      156
+     ]
+    ]
+   },
+   "how": "O: Xu ch10; R: 153 iOS push / APNs, 154 Android FCM + SMS + email, 155-156 contact info and sending flow"
+  },
+  {
+   "id": "L13",
+   "type": "learner",
+   "q": "How should a chat app show whether a friend is currently online?",
+   "rel": {
+    "Xu": [
+     [
+      194,
+      197
+     ]
+    ]
+   },
+   "how": "G (presence) + R: Xu 194-197 online presence, heartbeat, status fanout"
+  },
+  {
+   "id": "L14",
+   "type": "learner",
+   "q": "How does a chat server get new messages to a phone without the phone constantly asking for them?",
+   "rel": {
+    "Xu": [
+     [
+      180,
+      184
+     ]
+    ]
+   },
+   "how": "R: Xu 180 polling, 181-182 long polling, 183 WebSocket, 184 high-level design"
+  },
+  {
+   "id": "L15",
+   "type": "learner",
+   "q": "How does a file-sync app like Dropbox avoid uploading the whole file again after a small edit?",
+   "rel": {
+    "Xu": [
+     [
+      253,
+      256
+     ]
+    ]
+   },
+   "how": "G (delta sync, block server) + R: Xu 253 block servers, 255-256 block server deep dive / delta sync"
+  },
+  {
+   "id": "L16",
+   "type": "learner",
+   "q": "Our reporting queries over billions of sales rows are slow on the main transactional database. What should we do?",
+   "rel": {
+    "DDIA": [
+     [
+      113,
+      121
+     ]
+    ]
+   },
+   "how": "O: Transaction Processing or Analytics 112, Data Warehousing 113, Column-Oriented Storage 117; R: 113-121"
+  },
+  {
+   "id": "L18",
+   "type": "learner",
+   "q": "What happens to a queued job if the worker processing it crashes halfway through?",
+   "rel": {
+    "DDIA": [
+     [
+      467,
+      468
+     ]
+    ]
+   },
+   "how": "O: Messaging Systems 463; R: 467 \"Acknowledgments and redelivery\", 468 redelivery and ordering"
+  },
+  {
+   "id": "L19",
+   "type": "learner",
+   "q": "Can a long garbage-collection pause make two servers both think they hold the same lock?",
+   "rel": {
+    "DDIA": [
+     [
+      318,
+      321
+     ],
+     [
+      324,
+      325
+     ]
+    ]
+   },
+   "how": "O: Process Pauses 317; R: 318-321 lease example and GC pauses, 324-325 the leader and the lock / fencing"
+  },
+  {
+   "id": "L20",
+   "type": "learner",
+   "q": "How do I serve users from two regions so the site stays up if one data center goes down?",
+   "rel": {
+    "Xu": [
+     [
+      23,
+      24
+     ]
+    ],
+    "DDIA": [
+     [
+      190,
+      192
+     ]
+    ]
+   },
+   "how": "R: Xu 23-24 data centers / geoDNS / failover; O+R: DDIA multi-leader use cases, multi-datacenter operation 190-192"
+  },
+  {
+   "id": "L21",
+   "type": "learner",
+   "q": "My web app hits the database on every page load. How should I put a cache in front of it, and what should I watch out for?",
+   "rel": {
+    "Xu": [
+     [
+      15,
+      16
+     ]
+    ]
+   },
+   "how": "R: Xu 15-16 cache tier, read-through, considerations (expiry, consistency, SPOF, eviction)"
+  },
+  {
+   "id": "L22",
+   "type": "learner",
+   "q": "How do I handle users uploading large videos and convert them into formats that play on different devices?",
+   "rel": {
+    "Xu": [
+     [
+      224,
+      227
+     ],
+     [
+      229,
+      235
+     ]
+    ]
+   },
+   "how": "O: Xu ch14; G (transcod) + R: 224-227 upload flow and transcoding, 229-235 transcoding deep dive"
+  },
+  {
+   "id": "N01",
+   "type": "none",
+   "q": "How does the OAuth 2.0 authorization code flow with PKCE work?",
+   "rel": {},
+   "how": "G: \"oauth\" only DDIA 154, a passing mention of OAuth as a public API example; nothing on the flow"
+  },
+  {
+   "id": "N02",
+   "type": "none",
+   "q": "How do I validate a JWT's signature and rotate the signing keys?",
+   "rel": {},
+   "how": "G: no \"jwt\"/\"json web token\" in either book"
+  },
+  {
+   "id": "N03",
+   "type": "none",
+   "q": "How does the circuit breaker pattern stop cascading failures between microservices?",
+   "rel": {},
+   "how": "G: no \"circuit breaker\"; \"cascading failures\" only as one-line mentions (DDIA 31, 236)"
+  },
+  {
+   "id": "N04",
+   "type": "none",
+   "q": "How do I add distributed tracing with spans and trace-context propagation across services?",
+   "rel": {},
+   "how": "G: no tracing/OpenTelemetry/span-context hits"
+  },
+  {
+   "id": "N05",
+   "type": "none",
+   "q": "What is the Interface Segregation Principle in SOLID?",
+   "rel": {},
+   "how": "G: no \"liskov\"/\"interface segregation\"; \"SOLID\" hits are DDIA 404 references (other sense)"
+  },
+  {
+   "id": "N06",
+   "type": "none",
+   "q": "How does an HNSW index find approximate nearest neighbours for vector search?",
+   "rel": {},
+   "how": "G: no \"HNSW\"; DDIA 451 one sentence on k-nearest neighbours in batch ML, DDIA 110 fuzzy indexes; neither answers"
+  },
+  {
+   "id": "N07",
+   "type": "none",
+   "q": "How should I hash and salt user passwords, bcrypt or Argon2?",
+   "rel": {},
+   "how": "G: no bcrypt/argon/\"password hash\"; \"password\" only DDIA 541, 560 in passing"
+  },
+  {
+   "id": "N08",
+   "type": "none",
+   "q": "How do I prevent a cache stampede when a popular cache key expires?",
+   "rel": {},
+   "how": "G: no \"stampede\"/\"thundering herd\"; adjacent but not answering: Xu 15-16 (expiry policy), DDIA 227 (hot keys in partitions)"
+  },
+  {
+   "id": "N09",
+   "type": "none",
+   "q": "How do Kubernetes liveness and readiness probes work?",
+   "rel": {},
+   "how": "G: \"liveness\" in DDIA 330-331 means safety vs liveness properties (lexical trap); Kubernetes only named DDIA 440, 528"
+  },
+  {
+   "id": "N10",
+   "type": "none",
+   "q": "What is the difference between the Strategy and Observer design patterns?",
+   "rel": {},
+   "how": "G: no \"observer pattern\"/\"strategy pattern\"; \"design pattern\" DDIA 526, 528 unrelated"
+  }
+ ]
+}

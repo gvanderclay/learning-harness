@@ -892,3 +892,84 @@ began with capacity and guarantees; “Your sampled frontend knowledge…”, �
 registry” and “failed flights” introduced probe-speak and names absent from the
 learner's `inFlight` code. The tutor-notes voice remains watch-only. The extended
 regression checks the text and copied conclusion; no new live check is authorized.
+
+## 20. Reading the learner's PDFs (owner, 2026-11-09)
+
+**Why.** In a continued learning session the owner asked the tutor to read the
+files in their allowed roadmap folder. The tutor read the Markdown and said
+truthfully that its tools cannot read PDFs (§13: text only). The folder's two PDFs
+are whole books: Kleppmann, *Designing Data-Intensive Applications* (613 pages,
+24 MB, about 357k text tokens) and Xu, *System Design Interview* (269 pages,
+10 MB, about 72k text tokens). The owner chose to add PDF reading (“1. A”), then
+asked for book support with search by meaning (“B”), researched with local models
+allowed and Apple's frameworks checked.
+
+**Decision.** Copy LearnHarness's PDF reader, run synchronously, and extend it for
+books:
+
+- The tutor (new-learning prober and teacher) gets upstream's `pdf {path,
+  question}` tool under the existing allowed-folder policy. The reader sub-agent's
+  prompt, tools (`pdf_info`, `pdf_extract`, `pdf_search`, `pdf_render`), limits and
+  failure wording are copied from LearnHarness `713377f`
+  (`src/agent/tools/jobs.ts`, `src/agent/subagents/pdf-reader.ts`, `pdf-ops.ts`,
+  `pdf-markdown.ts`, `headless.ts`; read in full, `design/pdf-reading-2026-11-09/pdf-copy-plan.md`).
+- **Synchronous.** The tool runs the reader inside the turn and returns upstream's
+  delivery text as its own result, because the background-job and wake machinery
+  (spec §6.5) is unbuilt and turns already reject new input while running.
+- **Single model.** The reader uses the session's model, not upstream's vision
+  slot. On a model without image input, `pdf_render` is not offered and the reader
+  is told rendering is unavailable (owner default; upstream has no guard).
+- **Book extensions** (owner, “A” then “B”):
+  - The reader gets the PDF's outline (table of contents) with page numbers.
+  - Each PDF's extracted text, triage signals, outline and passage vectors are
+    stored once per file hash and model revision, so later calls skip the work.
+  - Search by meaning: about 250-word passages within one page, embedded with
+    **EmbeddingGemma 2** (Apache-2.0, int8/Q8, about 310 MB, 768 dimensions), run
+    locally through **node-llama-cpp** on Metal (owner, “2. A”). Brute-force
+    cosine over in-memory vectors; no vector database. Upstream's regex/literal
+    `pdf_search` stays as the exact-words mode; results are not fused, because no
+    fusion beat the model alone.
+  - When the best match scores below a calibrated threshold (about 0.70 cosine
+    for this model and chunker), the reader is told the books may not cover the
+    question; results are not dropped.
+  - Results and citations give both PDF page index and printed page label
+    (Kleppmann: PDF page = printed page + 22).
+  - The brief adds short verbatim quotes with page numbers; code checks each quote
+    against that page's extracted text and marks any that fail.
+- The model is downloaded on first use from a pinned Hugging Face revision,
+  checked by hash, after telling the learner. Book text never leaves the machine
+  for indexing.
+
+**Evidence** (all in `design/pdf-reading-2026-11-09/`; local runs, no model calls):
+
+- Providers: pi-ai 1.4.0 messages carry only text and images
+  (`pi-ai/dist/types.d.ts:252-270`, checked), so native PDF input would need a
+  payload rewrite per provider. OpenAI and Anthropic document their PDF input as
+  extracted text plus page images, the same method as the reader. A 613-page
+  book exceeds our models' 272k context.
+- Agents: Claude Code, OpenCode and Aider give the main model the PDF; PDF MCP
+  servers expose the reader's triage → search → read → render workflow. None uses
+  a reader sub-agent; the copy rule keeps upstream's.
+- Apple: `NLEmbedding.sentenceEmbedding` and `NLContextualEmbedding` scored 5/13
+  and 6/13 top-5 hits against BM25's 11/13 on the two books; Foundation Models has
+  no embedding API; macOS 27's `SpotlightSearchTool` exposes no vectors or scores.
+- Open models, frozen 49-question set (39 answerable, 10 not covered), top-5 hits:
+  BM25 27–31, EmbeddingGemma 2 37, Qwen3-Embedding-0.6B 38, all fusions 36–37.
+  On learner phrasing: embeddings 19–20/21, BM25 11–14/21. EmbeddingGemma 2 via
+  llama.cpp: 74 s and 0.55 GB for both books, ranking identical to ONNX; Qwen3
+  took twice the time and three times the memory, and its ONNX int8 vectors
+  varied with batch contents.
+- Limits: one person wrote and labelled the questions (before any run); no
+  exact-lookup questions; two books only; threshold margin thin (lowest answerable
+  0.703). node-llama-cpp packaging, ChatGPT sign-in image input and native addon
+  signing are unverified.
+
+**Copy-rule note.** Search by meaning, stored book data, outlines, printed labels
+and checked quotes are not forced by this app's setup; they are the owner's choice
+on the evidence above, recorded as deviations in spec §11. LearnHarness has no
+semantic search: `pdf_search` is regex or literal (`pdf-ops.ts:216-252`), and its
+only embeddings, for the knowledge graph, were deleted by an upstream owner ruling
+of 2026-09-23 (`src/core/settings.ts:408-418`).
+
+**Not yet authorized.** Building. The first worker task is a feasibility check
+(`pdf-reading-plan.md`, step 0); its one live call needs the owner's explicit OK.
