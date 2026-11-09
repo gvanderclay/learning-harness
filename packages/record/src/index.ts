@@ -92,8 +92,9 @@ export interface ProbeRefusalDetails {
 }
 export interface ProbeHandoff {
   readonly conclusionId: string;
-  /** LearnHarness HANDOFF_TEXT as it was when saved. Stored, so a prompt edit never rewrites old
-   * model-facing history or its cache prefix (graft from candidate 1). */
+  /** LearnHarness HANDOFF_TEXT (plus the spec §11 clause) as it was when saved.
+   * Stored, so a prompt edit never rewrites old model-facing history or its cache prefix
+   * (graft from candidate 1). */
   readonly content: string;
   readonly id: string;
   readonly kind: "probe-handoff";
