@@ -876,3 +876,19 @@ field description say “what to work on first”, and the legacy tool descripti
 separates the learner’s starting point from inspectable tutor notes. The unused
 `AssessmentView.swift` is removed after `git grep` found only its declaration and
 a historical plan mention; the production reader remains `SessionReadingContent`.
+
+**Wording correction (2026-11-09, handoff T1).** The learner list's starting point
+must match where the summary says teaching should enter (without a summary, the
+strand teaching starts from), not the end goal. The T1 review correction uses the
+summary's own entry-point description as the anchor: strands have no priority field
+or specified order. The summary is optional in the authoring schema, so the fallback
+defines the no-summary case. Exclude words about the probe itself (sampled, probe,
+questions asked); use the learner's own terms, not coined names. Apply both clauses
+to both probe doctrines and the shared field description, preserving the legacy
+“what to work on first” phrasing. This extends our existing deviation, based on the
+live-check evidence recorded in `handoffs/2026-11-08-paseo-next.md` T1: the broad
+goal's last bullet pointed to complete designs although summary, handoff and plan
+began with capacity and guarantees; “Your sampled frontend knowledge…”, “in-flight
+registry” and “failed flights” introduced probe-speak and names absent from the
+learner's `inFlight` code. The tutor-notes voice remains watch-only. The extended
+regression checks the text and copied conclusion; no new live check is authorized.

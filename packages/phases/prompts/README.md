@@ -117,10 +117,13 @@ Both probe doctrines always request `assessment.forLearner`: a short markdown
 bullet list in second person, scaled to the assessment (roughly one or two
 bullets per strand, without a fixed cap). Each bullet is one short plain sentence;
 grouping by strand with short bold labels is fine. Cover what you have solid,
-where it got shaky and what comes first. Its required authoring field follows
-summary and carries the same limits: no teaching instructions, confidence numbers or floor/ceiling
-jargon. Existing strands and summary remain unchanged for the teacher; the native
-reader puts them behind a collapsed “What the tutor was given” disclosure. Old
+where it got shaky and what comes first, matching where the summary says teaching
+should enter (without a summary, the strand teaching starts from), not the end goal.
+Its required authoring field follows summary and carries the same limits: no
+teaching instructions, confidence numbers, floor/ceiling jargon or words about
+the probe itself (sampled, probe, questions asked); use the learner's own terms,
+not coined names. Existing strands and summary remain unchanged for the teacher;
+the native reader puts them behind a collapsed “What the tutor was given” disclosure. Old
 records without the field retain their original presentation; record/contract/wire
 schemas stay optional, while new tool calls missing it receive a correctable error.
 The owner’s reason and full upstream citations are in `docs/spec.md` §11 and `docs/decisions.md` §19.
