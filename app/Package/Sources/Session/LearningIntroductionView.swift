@@ -6,6 +6,7 @@ struct LearningIntroductionView: View {
   let send: () -> Void
   @State private var goalSelection: TextSelection?
   @State private var showsTutorDetails = false
+  nonisolated static let disclosureTitle = "How the tutor works"
 
   /// One line that stays visible; decisions §13 requires the start screen to say this.
   static let capabilitySummary =
@@ -79,7 +80,7 @@ struct LearningIntroductionView: View {
             .focusable(false)
             .accessibilityHidden(true)
         }
-        .accessibilityLabel("How the tutor works")
+        .accessibilityLabel(Self.disclosureTitle)
       }
       .font(.system(size: 14))
     }
@@ -87,10 +88,10 @@ struct LearningIntroductionView: View {
 
   static func disclosureLabel(isExpanded: Binding<Bool>) -> some View {
     Button { isExpanded.wrappedValue.toggle() } label: {
-      Text("How the tutor works")
+      Text(Self.disclosureTitle)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(DisclosureLabelButtonStyle())
   }
 }

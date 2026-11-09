@@ -10,7 +10,7 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct EntryDisclosureTests {
-  @Test(arguments: ["How the tutor works", "Legacy lab probes"])
+  @Test(arguments: [LearningIntroductionView.disclosureTitle, SavedLearningView.disclosureTitle])
   func labelActionTogglesItsExpansionBinding(_ label: String) async throws {
     OffscreenReadingHost.requestAccessibilityTree()
     let fixture = OffscreenReadingHost()
@@ -19,7 +19,7 @@ struct EntryDisclosureTests {
     let binding = Binding(get: { expanded }, set: { expanded = $0 })
     // Host the production label before the parent hides its duplicate AX/focus stop.
     // Pressing this button exercises the label's action, rather than the chevron's action.
-    fixture.host.rootView = label == "How the tutor works"
+    fixture.host.rootView = label == LearningIntroductionView.disclosureTitle
       ? AnyView(LearningIntroductionView.disclosureLabel(isExpanded: binding))
       : AnyView(SavedLearningView.disclosureLabel(isExpanded: binding))
     try await fixture.wait("Pressable label \(label)") {
@@ -36,12 +36,12 @@ struct EntryDisclosureTests {
     #expect(expanded == false)
   }
 
-  @Test(arguments: ["How the tutor works", "Legacy lab probes"])
+  @Test(arguments: [LearningIntroductionView.disclosureTitle, SavedLearningView.disclosureTitle])
   func nativeDisclosureStartsClosedAndExposesItsExpansionState(_ label: String) async throws {
     OffscreenReadingHost.requestAccessibilityTree()
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
-    if label == "How the tutor works" {
+    if label == LearningIntroductionView.disclosureTitle {
       let entry = LabEntryModel(
         transport: EntryBackend().transport,
         persistence: .init(read: { _ in .init() }, write: { _, _ in }), open: { _ in }
@@ -67,6 +67,23 @@ struct EntryDisclosureTests {
       // Native AXDisclosureTriangle reports collapsed/expanded through AXValue (0/1).
       try disclosure().value(forKey: "accessibilityValue") as? Bool
     }
+    func expectOneNativeDisclosure() {
+      var seen = Set<ObjectIdentifier>()
+      func collect(_ element: NSObject) -> [NSObject] {
+        guard seen.insert(ObjectIdentifier(element)).inserted else { return [] }
+        let matches = element
+          .value(forKey: "accessibilityLabel") as? String == label ? [element] : []
+        let children = ["accessibilityChildrenInNavigationOrder", "accessibilityChildren"]
+          .flatMap { element.value(forKey: $0) as? [Any] ?? [] }
+          .compactMap { $0 as? NSObject }
+        return matches + children.flatMap(collect)
+      }
+      let matches = collect(fixture.host)
+      let roles = matches.compactMap { $0.value(forKey: "accessibilityRole") as? String }
+      #expect(matches.count == 1, "One title exposes exactly one control; roles: \(roles)")
+      #expect(roles == ["AXDisclosureTriangle"], "No duplicate label AXButton is exposed")
+    }
+    expectOneNativeDisclosure()
     #expect(try disclosure()
       .value(forKey: "accessibilityRole") as? String == "AXDisclosureTriangle")
     #expect(try expanded() == false, "Disclosures start closed and expose their expansion state")

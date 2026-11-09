@@ -8,6 +8,7 @@ struct SavedLearningView: View {
   let resume: (LabCatalog.SavedSession) -> Void
   let select: (LabCatalog.Lab) -> Void
   @State private var showsLegacyProbes = false
+  nonisolated static let disclosureTitle = "Legacy lab probes"
 
   var body: some View {
     VStack(alignment: .leading, spacing: 28) {
@@ -36,17 +37,17 @@ struct SavedLearningView: View {
             .focusable(false)
             .accessibilityHidden(true)
         }
-        .accessibilityLabel("Legacy lab probes")
+        .accessibilityLabel(Self.disclosureTitle)
       }
     }
   }
 
   static func disclosureLabel(isExpanded: Binding<Bool>) -> some View {
     Button { isExpanded.wrappedValue.toggle() } label: {
-      Text("Legacy lab probes")
+      Text(Self.disclosureTitle)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(DisclosureLabelButtonStyle())
   }
 }
