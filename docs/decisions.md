@@ -486,6 +486,14 @@ the system sans; DESIGN.md sizes unchanged. Native SwiftUI controls stay system.
 Line length (~125 characters at the 980 pt column) is noted, not changed; the
 shared 980 pt width (§3) stands unless the owner reopens it.
 
+**New York Medium verification (2026-11-08, owner's call).** Offscreen WebKit
+measurements at 16/18 px in pinned Aqua/DarkAqua show CSS 500 renders New York
+on its variable `wght` axis at 500, well below Semibold (568); its glyph-run
+widths are about 0.13% wider than named Medium (`wght` 496). The reported
+near-Semibold impression is New York Medium
+itself, not synthesized Regular or rounded-up Semibold. Keep CSS 500 and the
+existing DESIGN.md typography unchanged.
+
 **Prose width (owner, 2026-11-07): deferred.** Proposed: prose capped at about
 70 characters, with tables, diagrams, the map and code keeping the full 980 pt.
 The owner's concern about a narrower column is cramped tables and diagrams. It
@@ -516,7 +524,8 @@ in a hideable sidebar, modelled on ChatGPT and Claude for Mac plus a status line
 the start screen gets no saved list and its former closed "Saved learning"
 disclosure is removed. Legacy v1 lab probes stay in the start screen's existing
 disclosure only. There is no Open Recent menu. The owner said yes to the HIG
-answers (`/tmp/lh-specs/saved-list-hig-report.md`, from the HIG pages it cites):
+review's conclusions. The sidebar fits the list/detail flow, with discoverable
+initial visibility, menu equivalents and accurate date wording as follows:
 the sidebar is **shown by default** and remembered per window, because HIG
 Sidebars says "Avoid hiding the sidebar by default to ensure that it remains
 discoverable" (a hideable sidebar still meets "no required sidebar" above);
@@ -561,8 +570,8 @@ and `requests.jsonl` beneath `~/Library/Application Support/dev.learningharness.
 outside the course directory, with 0700 directories and 0600 files. These private
 files have no automatic expiry. Do not share raw captures.
 
-**Reason.** The owner-run Sol session (`/tmp/lh-reports/task_d0915ef6bd8c.md`)
-reported three short “This session has been paused.” teacher replies and 0–48
+**Reason.** The owner-run Sol session reported three short
+“This session has been paused.” teacher replies and 0–48
 reasoning tokens at medium thinking. Saved messages do not establish what the
 adapter sent or what the provider returned before normalization. Capture observes
 those boundaries without changing the payload, thinking level or teaching method;
@@ -680,13 +689,16 @@ the answered-options test checks both correct-answer labels and serif explanatio
 The reported missing answered-row KaTeX superscript was reproduced in the old
 offscreen snapshot harness, then shown in a later snapshot and a PDF of the same
 DOM with unchanged CSS. The first measurement used fallback glyph metrics;
-the later one used the settled KaTeX italic font. Waiting on `document.fonts.ready`
+the later one used the settled KaTeX italic font. The bundled
+`app/Package/Sources/Questions/Resources/Vendor/katex.css` declares
+`font-display: block`, so glyphs can be invisible while the requested font loads.
+Waiting on `document.fonts.ready`
 before layout did not wait for fonts layout had not requested yet. The temporary
 follow-up capture harness forces layout before waiting for fonts and takes a
 settled snapshot. No production
 math/CSS change: this evidence establishes a capture-time font artifact, not
-answered-row clipping. Evidence and all eight follow-up captures are in
-`/tmp/lh-specs/answer-followups/`; native-window acceptance was not repeated.
+answered-row clipping. The investigation and eight follow-up captures were
+temporary evidence, not archived; native-window acceptance was not repeated.
 
 ## 17. Build steps and measured runs (owner, 2026-11-08, "Handoff A with defaults")
 
