@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { guardedPath, snapshot } from "./access.ts";
-import { deniedCheck, type Protection, realSourcePath } from "./paths.ts";
+import { isWithin, type Protection, realSourcePath } from "./paths.ts";
 import {
   extractPages,
   openPdfBytes,
@@ -22,6 +22,8 @@ export interface PdfLibraryOptions {
   /** Byte-only seam for offline verification; default is pdfjs. Never accepts a path. */
   readonly openDocument?: PdfOpener;
   readonly protection: Protection;
+  /** Entire subtree must be covered by explicit protectedRoots, named and canonical,
+   * both here and in every call's SourceAccess. Directory-only denials do not suffice. */
   readonly storeDirectory: string;
 }
 
@@ -162,9 +164,19 @@ function requireProtectedStore(
   directory: string,
   protection: Protection
 ): void {
-  const denied = deniedCheck(protection);
-  // Check both spellings, including symlink ancestors of a not-yet-created store.
-  if (!(denied(directory) && denied(realSourcePath(directory)))) {
+  // A predicate denying the directory (e.g. basename-only .env) says nothing
+  // about descendants. Only explicit roots establish subtree protection.
+  // Match deniedCheck's named/canonical roots, including missing descendants,
+  // without treating arbitrary denied predicates or home denials as store roots.
+  const roots = protection.protectedRoots.flatMap((root) => [
+    resolve(root),
+    realSourcePath(resolve(root)),
+  ]);
+  if (
+    ![directory, realSourcePath(directory)].every((path) =>
+      roots.some((root) => isWithin(path, root))
+    )
+  ) {
     throw new Error(
       "PDF storeDirectory must be a protected location under the source-access policy"
     );

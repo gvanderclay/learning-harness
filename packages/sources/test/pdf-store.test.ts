@@ -19,6 +19,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import {
   memoryFolders,
   PdfLibrary,
+  type SourceAccess,
   SourceAccessError,
   sourceTools,
 } from "../src/index.ts";
@@ -219,6 +220,175 @@ test("store must be protected at construction and under each caller's policy", a
     assert.equal(result.isError, true, name);
   }
   await assert.rejects(f.library.info(entry, f.access), SourceAccessError);
+});
+
+function pdfCalls(library: PdfLibrary, path: string, access: SourceAccess) {
+  return [
+    () => library.probe(path, access),
+    () => library.info(path, access),
+    () => library.extract(path, access, "all"),
+    () => library.search(path, access, "force"),
+    () => library.outline(path, access),
+    () => library.render(path, access, [1]),
+  ];
+}
+
+test("basename-only .env store protection is refused without writes", async (t) => {
+  const f = await fixture(t);
+  const storeDirectory = join(f.allowed, ".env");
+  assert.throws(
+    () =>
+      new PdfLibrary({
+        protection: { home: f.home, protectedRoots: [] },
+        storeDirectory,
+      }),
+    /protected/u
+  );
+  await assert.rejects(stat(storeDirectory), { code: "ENOENT" });
+  assert.equal(f.builds(), 0);
+});
+
+test("custom directory-only denial is insufficient store protection", async (t) => {
+  const f = await fixture(t);
+  const storeDirectory = join(f.allowed, "store");
+  assert.throws(
+    () =>
+      new PdfLibrary({
+        protection: {
+          denied: (path) => path === storeDirectory,
+          home: f.home,
+          protectedRoots: [],
+        },
+        storeDirectory,
+      }),
+    /protected/u
+  );
+  await assert.rejects(stat(storeDirectory), { code: "ENOENT" });
+  assert.equal(f.builds(), 0);
+});
+
+test("every PDF call refuses weaker basename-only or directory-only store protection before IO", async (t) => {
+  const f = await fixture(t);
+  const storeDirectory = join(f.allowed, ".env");
+  const library = new PdfLibrary({
+    openDocument: () => {
+      assert.fail("a weaker caller must be refused before opening the PDF");
+    },
+    protection: { home: f.home, protectedRoots: [storeDirectory] },
+    storeDirectory,
+  });
+  for (const protection of [
+    { home: f.home, protectedRoots: [] },
+    {
+      denied: (path: string) => path === storeDirectory,
+      home: f.home,
+      protectedRoots: [],
+    },
+  ]) {
+    const access = {
+      folders: {
+        ...f.access.folders,
+        read: () => {
+          assert.fail(
+            "store protection must be checked before reading allowed folders"
+          );
+        },
+      },
+      protection,
+    };
+    for (const run of pdfCalls(library, f.file, access)) {
+      await assert.rejects(run, /protected/u);
+    }
+  }
+  await assert.rejects(stat(storeDirectory), { code: "ENOENT" });
+});
+
+test("explicit store roots protect descendants from all learner tools and PDF entry points", async (t) => {
+  const f = await fixture(t);
+  const storeDirectory = join(f.allowed, ".env");
+  const protection = { home: f.home, protectedRoots: [storeDirectory] };
+  const access = { folders: f.access.folders, protection };
+  const library = new PdfLibrary({ protection, storeDirectory });
+  await library.info(f.file, access);
+  const entry = join(storeDirectory, f.hash, "text.json");
+  for (const tool of sourceTools(access)) {
+    const result = await tool.execute("test", {
+      path: entry,
+      pattern: ".",
+    } as never);
+    assert.equal(result.isError, true, tool.name);
+    assert.match(
+      JSON.stringify(result.content),
+      /protected location/u,
+      tool.name
+    );
+  }
+  for (const run of pdfCalls(library, entry, access)) {
+    await assert.rejects(run, SourceAccessError);
+  }
+});
+
+test("explicit symlink roots cover named and canonical store descendants, including missing directories", async (t) => {
+  const f = await fixture(t);
+  await mkdir(join(f.home, "private"));
+  const link = join(f.allowed, "private-link");
+  await symlink(join(f.home, "private"), link);
+  const storeDirectory = join(link, "new", "store");
+  const protection = { home: f.home, protectedRoots: [link] };
+  const access = { folders: f.access.folders, protection };
+  const library = new PdfLibrary({ protection, storeDirectory });
+  await library.info(f.file, access);
+  await f.access.folders.write({ folders: [f.home] });
+  const canonical = await realpath(storeDirectory);
+  for (const directory of [storeDirectory, canonical]) {
+    const entry = join(directory, f.hash, "text.json");
+    for (const tool of sourceTools(access)) {
+      const result = await tool.execute("test", {
+        path: entry,
+        pattern: ".",
+      } as never);
+      assert.equal(result.isError, true, tool.name);
+      assert.match(
+        JSON.stringify(result.content),
+        /protected location/u,
+        tool.name
+      );
+    }
+    for (const run of pdfCalls(library, entry, access)) {
+      await assert.rejects(run, SourceAccessError);
+    }
+  }
+});
+
+test("store containment requires both spellings and respects root boundaries", async (t) => {
+  const f = await fixture(t);
+  const privateRoot = join(f.home, "private");
+  await mkdir(privateRoot);
+  const escapingLink = join(privateRoot, "escape");
+  await symlink(f.allowed, escapingLink);
+  const intoPrivate = join(f.allowed, "private-link");
+  await symlink(privateRoot, intoPrivate);
+  for (const storeDirectory of [
+    join(escapingLink, "store"),
+    join(intoPrivate, "store"),
+    join(f.home, "private-sibling", "store"),
+  ]) {
+    assert.throws(
+      () => new PdfLibrary({ protection: f.access.protection, storeDirectory }),
+      /protected/u
+    );
+  }
+  assert.throws(
+    () =>
+      new PdfLibrary({
+        protection: {
+          home: f.home,
+          protectedRoots: [join(f.storeDirectory, "child")],
+        },
+        storeDirectory: f.storeDirectory,
+      }),
+    /protected/u
+  );
 });
 
 test("store-served extraction and search equal direct page-local conversion", async (t) => {
