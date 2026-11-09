@@ -9,6 +9,9 @@ The upstream composed prompt remains verbatim in
 `../test/fixtures/learnharness-prober.txt`. Active fragments are unchanged
 except for the two adaptations below (`docs/spec.md` §11).
 
+PDF reading is approved but not built (`docs/decisions.md` §20). The "no PDF"
+wording below and in the prompt fragments stays until the `pdf` tool lands.
+
 The source files are:
 
 - `src/agent/system-prompt.md`.
