@@ -82,7 +82,8 @@ struct SessionReadingContentTests {
       .init(id: "reply", content: .text(author: .tutor, markdown: "Reply", failed: true)),
       .init(id: "tool", content: .interruptedTool("Interrupted tool")),
       .init(id: "assessment", content: .handoff(.init(
-        strands: [.init(name: "Strand", assessment: "Evidence")], summary: "Summary"
+        strands: [.init(name: "Strand", assessment: "Evidence")], summary: "Summary",
+        forLearner: nil
       ))),
     ]
     let reading = SessionReadingContent(entries: entries, progress: "Partial")

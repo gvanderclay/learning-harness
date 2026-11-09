@@ -43,7 +43,7 @@ import {
   unansweredCalls,
 } from "./support.ts";
 
-const savedReadOnly = /saved and shown read-only/u;
+const savedReadOnly = /saved and available for read-only review/u;
 const immediateTeaching =
   /call plan_init|teaching phase takes over|teacher plans from it/u;
 

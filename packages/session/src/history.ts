@@ -172,6 +172,9 @@ function revealWire(shown: Reveal): RevealWire {
 
 export function assessmentWire(assessment: ProbeAssessment): AssessmentWire {
   return {
+    ...(assessment.forLearner === undefined
+      ? {}
+      : { forLearner: assessment.forLearner }),
     strands: assessment.strands.map((strand) => ({ ...strand })),
     ...(assessment.summary === undefined
       ? {}

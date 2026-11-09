@@ -81,7 +81,17 @@ struct LiveBackendTests {
     let ready = try await settled(backend, id)
     #expect(ready.phase == .plan)
     #expect(ready.continuation == nil)
-    #expect(ready.history.contains { if case .handoff = $0 { true } else { false } })
+    let assessment = try #require(ready.history.compactMap { item -> Assessment? in
+      if case .handoff(_, let assessment) = item { return assessment }
+      return nil
+    }.first)
+    #expect(assessment
+      .forLearner ==
+      "- You can follow independent cache reads.\n- You'll start by tracing shared requests, where your explanation got shaky.")
+    #expect(assessment.strands == [.init(
+      name: "Cache misses", assessment: "Floor: independent reads. Ceiling: coordination."
+    )])
+    #expect(assessment.summary == "Start with fan-out, then coordinate misses.")
     let reopened = try await backend.open(id)
     #expect(reopened.history == ready.history)
     let unauthorized = BackendConnection(address: .init(url: url, bearer: "wrong"))

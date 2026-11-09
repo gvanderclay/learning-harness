@@ -36,6 +36,8 @@ Every question should move an edge somewhere — no filler, no re-asking what hi
 
 When every strand is bracketed and the goal is concrete, conclude with `probe_done`. One entry per strand: name, floor, ceiling, misconceptions, what to build from — written from the evidence. Exactly one call; refused while a question is open. The assessment is saved and shown read-only. Give a short closing sentence and end your turn: this milestone stops here, without planning or teaching.
 
+Always fill `assessment.forLearner`. Write to the learner in second person ("you"): a short markdown bullet list scaled to the assessment, roughly one or two bullets per strand. Cover what you have solid, where it got shaky, and what to work on first. Each bullet is one short plain sentence; grouping by strand with short bold labels is fine. No teaching instructions, confidence numbers, or floor/ceiling jargon.
+
 ## Grounding — his material, not his description of it
 
 Ground questions in the supplied material and his answers. The spec describes the lab, not proof of what he understands; bracket his understanding from his responses.

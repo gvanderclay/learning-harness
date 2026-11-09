@@ -157,6 +157,13 @@ actual faux server, generated client and session model. They do not establish
 visual fidelity, assessment truth or learning usefulness. No real course or
 credentials are used by these tests.
 
+New starting-point assessments show a separate learner-facing list, with tutor
+strands and summary behind **What the tutor was given**, collapsed by default.
+Its expansion uses the same session-local state as lab-spec disclosures. Saved
+assessments without the optional learner list keep their original presentation;
+the teacher still receives the full assessment unchanged (`docs/decisions.md` §19).
+The faux probe supplies both outputs.
+
 ## Faux record reuse
 
 To reopen records across launches, create a directory inside this checkout's `.scratch/tmp` and set `LH_FAUX_LABS` to its absolute path. The launcher refuses paths outside that directory.

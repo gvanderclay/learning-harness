@@ -5,6 +5,25 @@ import Testing
 @testable import Connection
 
 struct TeachingWireMappingTests {
+  @Test(arguments: [false, true])
+  func learnerAssessmentMapsInHistoryAndTeacherReady(legacy: Bool) throws {
+    let field = legacy ? "" : #", "forLearner":"- You can trace reads.""#
+    let assessment = #"{"strands":[{"strand":"s","assessment":"Floor: s. Ceiling: t (70%)."}],"summary":"Build from s."\#(field)}"#
+    let expected = Assessment(
+      strands: [.init(name: "s", assessment: "Floor: s. Ceiling: t (70%).")],
+      summary: "Build from s.", forLearner: legacy ? nil : "- You can trace reads.")
+    #expect(try item(#"{"kind":"handoff","id":"h","assessment":\#(assessment)}"#)
+      == .handoff(id: "h", assessment: expected))
+    let event = try decode(
+      Components.Schemas.StreamEvent.self,
+      #"{"type":"teacher_ready","markerId":"h","assessment":\#(assessment)}"#)
+    guard case .teacherReady("h", let actual) = try WireMapping.update(event) else {
+      Issue.record("Expected teacher-ready assessment")
+      return
+    }
+    #expect(actual == expected)
+  }
+
   private let id = "learning_" + String(repeating: "d", count: 32)
 
   private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {

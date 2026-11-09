@@ -159,6 +159,7 @@ export const RevealSchema = named(
 export const AssessmentSchema = named(
   Type.Object(
     {
+      forLearner: Type.Optional(Type.String()),
       strands: Type.Array(
         Type.Object({ assessment: Type.String(), strand: Type.String() }),
         { minItems: 1 }

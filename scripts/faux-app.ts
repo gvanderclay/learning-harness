@@ -415,6 +415,8 @@ async function fauxResponse(
   return fauxAssistantMessage(
     fauxToolCall("probe_done", {
       assessment: {
+        forLearner:
+          "- You can follow independent cache reads.\n- You'll start by tracing shared requests, where your explanation got shaky.",
         strands: [
           {
             assessment: "Floor: independent reads. Ceiling: coordination.",

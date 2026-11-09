@@ -277,13 +277,18 @@ test("plan_init saves a validated map and returns correctable errors for invalid
   assert.ok(large.details.ok && large.details.tree.nodes.length === 41);
 });
 
-test("learning probe_done hands off with upstream's description and acknowledgment; legacy stays assessment-only", async () => {
+test("learning probe_done preserves the upstream handoff with a learner-display acknowledgment; legacy stays assessment-only", async () => {
   const gate = () => ({
     conclusion: null,
     pendingQuestions: 0,
     source: { assistantId: "a", ordinal: 0 },
   });
-  const input = { assessment: { strands: [{ assessment: "a", strand: "s" }] } };
+  const input = {
+    assessment: {
+      forLearner: "- You know s.",
+      strands: [{ assessment: "a", strand: "s" }],
+    },
+  };
   const teacher = probeDoneTool(gate, "teacher");
   assert.match(teacher.description, patterns.handoffOpening);
   assert.match(teacher.description, patterns.handoffArtifact);
@@ -292,7 +297,7 @@ test("learning probe_done hands off with upstream's description and acknowledgme
   assert.ok(handedBlock?.type === "text");
   assert.equal(
     handedBlock.text,
-    "Assessment recorded — it is shown to the learner now and the teacher plans from it. Say your closing sentence and end your turn; the teaching phase takes over from here."
+    "Assessment recorded — the learner’s starting point is available now and the teacher plans from the full assessment. Say your closing sentence and end your turn; the teaching phase takes over from here."
   );
   const legacy = probeDoneTool(gate);
   assert.match(legacy.description, patterns.assessmentOnly);

@@ -11,8 +11,10 @@ public struct Assessment: Sendable, Equatable {
   }
   public let strands: [Strand]
   public let summary: String?
-  public init(strands: [Strand], summary: String? = nil) {
+  public let forLearner: String?
+  public init(strands: [Strand], summary: String? = nil, forLearner: String?) {
     self.strands = strands
     self.summary = summary
+    self.forLearner = forLearner
   }
 }

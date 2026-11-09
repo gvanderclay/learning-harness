@@ -194,6 +194,7 @@ export const answerDetailsSchema = Type.Object({
 export const probeSuccessSchema = Type.Object({
   event: Type.Object({
     assessment: Type.Object({
+      forLearner: Type.Optional(Type.String()),
       strands: Type.Array(
         Type.Object({ assessment: Type.String(), strand: Type.String() })
       ),

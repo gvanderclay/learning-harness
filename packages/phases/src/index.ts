@@ -214,12 +214,16 @@ const probeDoneInputSchema = Type.Object({
             "Optional overall synthesis: his apparent goal and where the teaching should enter.",
         })
       ),
+      forLearner: Type.String({
+        description:
+          'Write to the learner in second person ("you"): a short markdown bullet list scaled to the assessment, roughly one or two bullets per strand. Cover what you have solid, where it got shaky, and what to work on first. Each bullet is one short plain sentence; grouping by strand with short bold labels is fine. No teaching instructions, confidence numbers, or floor/ceiling jargon.',
+      }),
     },
     { description: "The learner assessment — the probe's distilled output." }
   ),
 });
 
-export function probeDoneSchema(): TSchema {
+export function probeDoneSchema() {
   return probeDoneInputSchema;
 }
 
@@ -266,10 +270,10 @@ export type ProbeContinuation = "assessment-only" | "teacher";
 
 const PROBE_DONE_ACK_TEXT: Record<ProbeContinuation, string> = {
   "assessment-only":
-    "Assessment recorded — it is saved and shown read-only to the learner. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
-  /** LearnHarness src/core/contracts/probe.ts PROBE_DONE_ACK_TEXT at 713377f, verbatim. */
+    "Assessment recorded — the learner’s starting point is saved and available for read-only review. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
+  /** LearnHarness 713377f src/core/contracts/probe.ts:94; display wording adapted (spec §11). */
   teacher:
-    "Assessment recorded — it is shown to the learner now and the teacher plans from it. Say your closing sentence and end your turn; the teaching phase takes over from here.",
+    "Assessment recorded — the learner’s starting point is available now and the teacher plans from the full assessment. Say your closing sentence and end your turn; the teaching phase takes over from here.",
 };
 
 const PROBE_DONE_DESCRIPTION: Record<ProbeContinuation, string> = {
@@ -278,8 +282,8 @@ const PROBE_DONE_DESCRIPTION: Record<ProbeContinuation, string> = {
     "complete: every strand the lesson depends on is bracketed (a floor he reliably gets right AND a " +
     "ceiling where it runs out), and his learning goal is concrete. The input IS the learner assessment — " +
     "one strand per dependency the lesson will rest on, with your read of where his edge sits on it " +
-    "(floor, ceiling, misconceptions, what to build from). It is saved and shown read-only to the learner " +
-    "as the stopping point for this probe-only session, without planning or teaching. Refused while a question is still open, and after " +
+    "(floor, ceiling, misconceptions, what to build from). The learner's starting point is saved and shown read-only, " +
+    "with tutor notes available behind a disclosure, as the stopping point for this probe-only session, without planning or teaching. Refused while a question is still open, and after " +
     "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.",
   /** LearnHarness src/agent/tools/probe.ts description at 713377f, verbatim. */
   teacher:

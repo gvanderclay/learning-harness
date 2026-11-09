@@ -275,13 +275,13 @@ public final class SessionModel {
     }
   }
 
-  /// A disclosure toggled in the page: an answered question's reveal, an earlier map or a spec.
+  /// A disclosure toggled in the page: an answer reveal, tutor notes, an earlier map or a spec.
   func setDisclosure(_ id: String, expanded: Bool) {
     guard let sessionID, let entry = entries.first(where: { "saved:" + $0.id == id }) else {
       return
     }
     switch entry.content {
-    case .plan, .labMaterial, .sourceRead:
+    case .handoff, .plan, .labMaterial, .sourceRead:
       if expanded { openedDisclosures[sessionID, default: []].insert(entry.id) }
       else { openedDisclosures[sessionID]?.remove(entry.id) }
     default:

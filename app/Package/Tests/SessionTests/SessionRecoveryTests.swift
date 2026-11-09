@@ -415,7 +415,7 @@ struct SessionRecoveryTests {
       .question(id: q.id, content: q, answer: .skipped, reveal: nil),
       .handoff(
         id: "assessment",
-        assessment: .init(strands: [.init(name: "Cache", assessment: "Saved")])
+        assessment: .init(strands: [.init(name: "Cache", assessment: "Saved")], forLearner: nil)
       )
     ], phase: .plan)
     try await model.retryPending()

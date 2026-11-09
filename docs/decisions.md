@@ -829,3 +829,50 @@ and lacked presentation guidance. Saved markers retain their exact text
 (spec §6.2); newly saved v2 and legacy v1 markers receive the clause, but legacy
 probes still stop at assessment and never run a teacher. A live test after review
 will assess compliance; offline checks establish only the text and compatibility.
+
+## 19. Separate learner-facing starting point (owner, 2026-11-08)
+
+**Decision (option A).** “There should be two different outputs: the information
+for the model and information for me. Why would I need to know what the model
+knows?” `probe_done.assessment` gains `forLearner`, required in new tool calls and
+optional in saved records and the wire. The model writes a short markdown bullet list in second person (“you”), scaled to the
+assessment (roughly one or two bullets per strand, without a fixed bullet cap).
+Each bullet is one short plain sentence; grouping by strand with short bold labels
+is fine (owner correction, 2026-11-08). Use plain words for what you have solid,
+where it got shaky, and what we’ll work on first; no teaching instructions, confidence numbers or floor/ceiling jargon.
+The teacher’s existing strands and summary need no reformatting and remain
+unchanged, as does the handoff text. This replaces the initial bullets-in-strands
+scope; no such formatting instruction is retained.
+
+**Presentation and compatibility.** Under “Your starting point”, show the learner
+list and put the original strands and summary behind a collapsed “What the tutor
+was given” disclosure. Reuse the lab-spec disclosure pattern and session-local
+`expandedDisclosures`. Old saved assessments without `forLearner` render exactly
+as before. The optional field travels through saved conclusions, snapshot/history
+and teacher-ready events to the generated Swift client with an explicit mapping;
+there is no record migration or invented fallback list. Acknowledgments describe
+the learner’s starting point and the full teacher assessment separately.
+
+**Copy and evidence.** LearnHarness `713377f` `src/core/contracts/probe.ts` (read
+in full: schema 47–72, acknowledgment 94), `src/agent/tools/probe.ts` (read in
+full: description 55–61) and `src/agent/prompts/prober/10-probe-doctrine.md` (read
+in full: conclusion 33–35) expose the whole assessment to the learner. This is
+a deliberate owner-requested deviation (spec §11), adding the learner field, its
+authoring requirement and its doctrine paragraph. Provenance tests remove the new
+property and required-list entry before comparing the other schema bytes and the
+unchanged goal/strand reasoning; record tests round-trip
+new and old assessments in v1/v2; offscreen tests check the list, collapsed notes,
+expansion state and legacy presentation. Offline checks do not establish model
+compliance or learning quality; the coordinator runs the live check after review.
+
+**Review correction (2026-11-08).** Keep the revised acknowledgments: upstream
+says the whole assessment is shown to the learner, which is no longer true after
+the owner’s split. Require `forLearner` only in the authoring tool schema so a
+missing field returns a correctable input error instead of silently showing tutor
+notes; record, contract and wire schemas remain optional for old sessions.
+Place the field after summary, following the tutor notes in schema order; effects
+on model authoring order have not been live-tested. The legacy doctrine and shared
+field description say “what to work on first”, and the legacy tool description
+separates the learner’s starting point from inspectable tutor notes. The unused
+`AssessmentView.swift` is removed after `git grep` found only its declaration and
+a historical plan mention; the production reader remains `SessionReadingContent`.

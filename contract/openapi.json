@@ -444,6 +444,9 @@
           "strands"
         ],
         "properties": {
+          "forLearner": {
+            "type": "string"
+          },
           "strands": {
             "type": "array",
             "items": {

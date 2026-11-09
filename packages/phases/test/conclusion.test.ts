@@ -52,7 +52,7 @@ test("conclusion uses the call occurrence, assessment and deterministic event id
   });
 });
 
-test("probe_done's schema accepts LearnHarness's assessment shape and rejects malformed authoring", async () => {
+test("probe_done's schema accepts the copied assessment plus learner list and rejects malformed authoring", async () => {
   assert.equal(Value.Check(probeDoneSchema(), doneInput), true);
   const malformed = [
     {},
@@ -174,7 +174,7 @@ test("two probe_done calls in a batch save one conclusion and let the prober clo
   assert.equal(refused.message.isError, false);
   assert.deepEqual(success.message.content, [
     {
-      text: "Assessment recorded — it is saved and shown read-only to the learner. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
+      text: "Assessment recorded — the learner’s starting point is saved and available for read-only review. Say your closing sentence and end your turn; this probe-only session stops here, without planning or teaching.",
       type: "text",
     },
   ]);
@@ -195,26 +195,38 @@ test("two probe_done calls in a batch save one conclusion and let the prober clo
   assert.deepEqual(handoff.conclusion.assessment, assessment);
 });
 
-test("malformed probe_done retries through the Agent without concluding first", async (t) => {
-  const { record } = await fresh(t);
-  const turn = await accept(record);
-  await run(record, turn, [
-    fauxAssistantMessage(fauxToolCall("probe_done", { assessment: "wrong" }), {
-      stopReason: "toolUse",
-    }),
-    () => {
-      assert.deepEqual(phase(record.view()), { kind: "probe" });
-      assert.equal(record.view().entries.at(-1)?.kind, "tool");
-      return fauxAssistantMessage(fauxToolCall("probe_done", doneInput), {
-        stopReason: "toolUse",
-      });
+for (const [name, input] of [
+  ["malformed assessment", { assessment: "wrong" }],
+  [
+    "missing learner list",
+    {
+      assessment: { strands: assessment.strands, summary: assessment.summary },
     },
-    fauxAssistantMessage("The probe is complete."),
-  ]);
-  const errors = record
-    .view()
-    .entries.filter((entry) => entry.kind === "tool" && entry.message.isError);
-  assert.equal(errors.length, 1);
-  assert.equal(record.view().phaseEvents.length, 1);
-  await settle(record, turn);
-});
+  ],
+] as const) {
+  test(`probe_done retries ${name} through the Agent without concluding first`, async (t) => {
+    const { record } = await fresh(t);
+    const turn = await accept(record);
+    await run(record, turn, [
+      fauxAssistantMessage(fauxToolCall("probe_done", input), {
+        stopReason: "toolUse",
+      }),
+      () => {
+        assert.deepEqual(phase(record.view()), { kind: "probe" });
+        assert.equal(record.view().entries.at(-1)?.kind, "tool");
+        return fauxAssistantMessage(fauxToolCall("probe_done", doneInput), {
+          stopReason: "toolUse",
+        });
+      },
+      fauxAssistantMessage("The probe is complete."),
+    ]);
+    const errors = record
+      .view()
+      .entries.filter(
+        (entry) => entry.kind === "tool" && entry.message.isError
+      );
+    assert.equal(errors.length, 1);
+    assert.equal(record.view().phaseEvents.length, 1);
+    await settle(record, turn);
+  });
+}

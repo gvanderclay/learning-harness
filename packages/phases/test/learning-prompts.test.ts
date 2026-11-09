@@ -40,11 +40,11 @@ test("goal prober copies pinned upstream goal/strand reasoning and preserves all
   }
   const [, doctrine] = learning;
   assert.ok(doctrine);
-  // Increment 2 restores upstream's whole doctrine, conclusion included; the grounding section
-  // keeps upstream's `read` line and drops its unarmed pdf/research clauses.
-  const beforeGrounding = (text: string) =>
-    text.slice(0, text.indexOf("## Grounding"));
-  assert.equal(beforeGrounding(doctrine), beforeGrounding(source.trim()));
+  // Goal/strand reasoning stays verbatim; assessment-format.test.ts checks the sole conclusion
+  // addition. Grounding keeps upstream's `read` line and drops unarmed pdf/research clauses.
+  const beforeConclusion = (text: string) =>
+    text.slice(0, text.indexOf("## 5."));
+  assert.equal(beforeConclusion(doctrine), beforeConclusion(source.trim()));
   assert.doesNotMatch(doctrine, assessmentOnly);
   assert.match(doctrine, readGrounding);
   assert.doesNotMatch(doctrine, unarmedJobs);
