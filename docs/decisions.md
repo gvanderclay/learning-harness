@@ -473,7 +473,7 @@ teaching/check-flow handoff, item 1.
   Folder…** opening the system folder picker, Remove, and a note that read
   contents are sent to the model provider. No typed paths.
 - The teacher gets upstream's `read`, `ls`, `find` and `grep`, text only: no
-  image or PDF reading. Upstream's mandatory sensitive-location and `.env`
+  image or PDF reading. (PDF reading is approved but not built: §20.) Upstream's mandatory sensitive-location and `.env`
   denials, canonical containment, output caps, continuation notices and walk
   timeouts are copied. Results are ordinary saved tool results, so resume shows
   what was read.
@@ -900,7 +900,8 @@ files in their allowed roadmap folder. The tutor read the Markdown and said
 truthfully that its tools cannot read PDFs (§13: text only). The folder's two PDFs
 are whole books: Kleppmann, *Designing Data-Intensive Applications* (613 pages,
 24 MB, about 357k text tokens) and Xu, *System Design Interview* (269 pages,
-10 MB, about 72k text tokens). The owner chose to add PDF reading (“1. A”), then
+10 MB, about 72k text tokens); page counts from Spotlight metadata, sizes from
+`du`, tokens as extracted characters ÷ 4 with pdfjs (coordinator, 2026-11-09). The owner chose to add PDF reading (“1. A”), then
 asked for book support with search by meaning (“B”), researched with local models
 allowed and Apple's frameworks checked.
 
@@ -923,19 +924,22 @@ books:
   - The reader gets the PDF's outline (table of contents) with page numbers.
   - Each PDF's extracted text, triage signals, outline and passage vectors are
     stored once per file hash and model revision, so later calls skip the work.
-  - Search by meaning: about 250-word passages within one page, embedded with
+  - Search by meaning: about 250-word passages ending at page ends (short pages
+    join into a page range; `scripts/extract.mjs` in the evidence), embedded with
     **EmbeddingGemma 2** (Apache-2.0, int8/Q8, about 310 MB, 768 dimensions), run
     locally through **node-llama-cpp** on Metal (owner, “2. A”). Brute-force
     cosine over in-memory vectors; no vector database. Upstream's regex/literal
     `pdf_search` stays as the exact-words mode; results are not fused, because no
-    fusion beat the model alone.
-  - When the best match scores below a calibrated threshold (about 0.70 cosine
-    for this model and chunker), the reader is told the books may not cover the
+    fusion beat the model alone on MRR@10 (0.79–0.87 against 0.87).
+  - When the best match scores below a threshold (about 0.70 cosine for this
+    model and chunker, tuned on the evaluation set and to be recalibrated), the reader is told the books may not cover the
     question; results are not dropped.
   - Results and citations give both PDF page index and printed page label
     (Kleppmann: PDF page = printed page + 22).
   - The brief adds short verbatim quotes with page numbers; code checks each quote
     against that page's extracted text and marks any that fail.
+- No setting switches `pdf` off (owner default: this app has no tool settings;
+  upstream lets users toggle it, `src/core/pending.ts:87`).
 - The model is downloaded on first use from a pinned Hugging Face revision,
   checked by hash, after telling the learner. Book text never leaves the machine
   for indexing.
@@ -954,9 +958,11 @@ books:
   and 6/13 top-5 hits against BM25's 11/13 on the two books; Foundation Models has
   no embedding API; macOS 27's `SpotlightSearchTool` exposes no vectors or scores.
 - Open models, frozen 49-question set (39 answerable, 10 not covered), top-5 hits:
-  BM25 27–31, EmbeddingGemma 2 37, Qwen3-Embedding-0.6B 38, all fusions 36–37.
+  BM25 27–31, EmbeddingGemma 2 37, Qwen3-Embedding-0.6B 38, fusions 36–38 with
+  none above the model's 0.87 MRR@10.
   On learner phrasing: embeddings 19–20/21, BM25 11–14/21. EmbeddingGemma 2 via
-  llama.cpp: 74 s and 0.55 GB for both books, ranking identical to ONNX; Qwen3
+  llama.cpp: 74 s and 0.55 GB for both books, with the same top-5 metrics as ONNX
+  (vector cosine 0.9998); Qwen3
   took twice the time and three times the memory, and its ONNX int8 vectors
   varied with batch contents.
 - Limits: one person wrote and labelled the questions (before any run); no

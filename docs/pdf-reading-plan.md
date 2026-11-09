@@ -8,39 +8,45 @@ for the search results).
 
 ## Step 0: feasibility check (no product code)
 
-Goal: find out whether the three unverified pieces work in this repo before
-building on them. Work in a scratch package or `spike/`, not in `packages/`.
+Goal: find out whether the unverified pieces work in this repo before building
+on them. `docs/orca-worker-brief.md` limits apply. Put code in a new
+`spike/pdf-feasibility/` folder; model downloads and outputs go outside the repo
+(for example `/tmp/pdf-feasibility/`). No changes in `packages/` or `app/`.
 
 1. **node-llama-cpp with EmbeddingGemma 2.** Add node-llama-cpp to a scratch
    workspace package under Node 24 (`mise.toml`) and pnpm. Download the
    EmbeddingGemma 2 Q8_0 GGUF from a pinned Hugging Face revision into a scratch
-   folder outside the repo and check its hash. Embed the passages from both of
-   the owner's books (rebuild them with pdfjs: about 250 words, never across a
-   page) and rerun the frozen set in
-   `design/pdf-reading-2026-11-09/questions.json`. Pass: top-5 hits and MRR@10
-   within one question of the Homebrew llama.cpp run in `embeddings-eval2.md`
-   (37/39, 0.87); report time and memory for both books. Note the query and
-   document prefixes the model card requires.
+   folder outside the repo and check its hash. Rebuild the passages from both of
+   the owner's books with `design/pdf-reading-2026-11-09/scripts/extract.mjs`
+   (expect 1,219 passages) and rerun the frozen set in `questions.json` with the
+   same scoring as `scripts/eval2.mjs`. Pass: top-5 hits 36–38 of 39 and MRR@10
+   0.85–0.89 (the reference run, Homebrew llama.cpp under Node 25.7, gave 37 and
+   0.87). Report time and memory for both books, and the query and document
+   prefixes the model card requires.
 2. **Page rendering.** Render five pages of each book (one text-heavy, one
    diagram, one table, one equation-heavy if present) with pdfjs-dist into
    `@napi-rs/canvas`, as upstream's `headless.ts` (465–575) does. Report whether
    it installs and loads under pnpm and Node 24, and how pdfjs's
-   `standard_fonts/` resolves under pnpm. If it fails, try mupdf.js (WASM) and
-   report the same.
+   `standard_fonts/` resolves under pnpm. Pass: it installs and loads, and every
+   chosen page renders non-blank with legible text at 150 DPI (attach the
+   images' paths). If it fails, try mupdf.js (WASM) against the same rule.
 3. **Native modules in the signed app.** Find how the backend ships today
    (spec §13 first open question; `app/project.yml`, `scripts/`). Report what
    node-llama-cpp's Metal binary and `@napi-rs/canvas` would need to be signed
-   and loaded from the app bundle under the hardened runtime. A written answer
-   with evidence is enough; building a notarized app is not required.
-4. **ChatGPT sign-in and page images.** *Needs the owner's explicit OK before
-   running; about $0.01 against the owner's plan.* With the app's own credential
-   store, send one request to `gpt-6-luna` carrying one rendered page as an image
+   and loaded from the app bundle under the hardened runtime. Pass: the steps
+   and entitlements are named with a cited source for each. Building a
+   notarized app is not required.
+4. **ChatGPT sign-in and page images.** *Live call: the worker does not run it
+   unless this spec, as sent, states that the owner approved it.* Otherwise the
+   worker prepares the script and stops, returning the question to the
+   coordinator. Cost about $0.01 against the owner's plan. Credentials come
+   only through the app's own credential store. Send one request to `gpt-6-luna` carrying one rendered page as an image
    in a user message (as upstream's reader does, `pdf-reader.ts` 335–355) and ask
-   a question only the image answers. Report whether it is accepted and the
-   usage figures returned.
+   a question only the image answers. Pass: the request is accepted and the
+   answer is correct; report the usage figures returned.
 
 Report: pass or fail per item with measurements, versions, the exact commands,
-and what is still unverified. No changes in `packages/` or `app/`.
+and what is still unverified.
 
 ## Later steps (specified after step 0 reports)
 

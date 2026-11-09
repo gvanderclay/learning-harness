@@ -9,7 +9,9 @@
       "!contract",
       "!app/Package/Sources/API/openapi.json",
       "!app/Package/Sources/Questions/Resources/Vendor",
-      "!app/**/.build"
+      "!app/**/.build",
+      // Scratch evaluation scripts kept verbatim as research evidence (decisions.md §20).
+      "!docs/design/pdf-reading-2026-11-09/scripts"
     ]
   },
   "overrides": [

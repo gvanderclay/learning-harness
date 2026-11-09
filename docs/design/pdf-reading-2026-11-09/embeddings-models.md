@@ -1,3 +1,5 @@
+> **Superseded on fusion and the 8-question results by `embeddings-eval2.md`:** on the frozen 49-question set no fusion beat EmbeddingGemma 2 alone on MRR@10, so the hybrid recipe below is not the decision (`decisions.md` §20).
+
 # Local embeddings for book search: models, runtimes, storage, hosted options (2026-11-09)
 
 Scope: everything except Apple frameworks. "Measured" = run here on an M1 Max with 64 GB RAM, Node 25.7.0, transformers.js 4.3.2 and onnxruntime-node 1.30.0. "Inferred" = my reasoning, not tested. Scripts are in `/tmp/embed-models/scripts/`, outputs in `/tmp/embed-models/out/` (`eval-all.txt` has every top-5 list), and downloads (about 1.75 GB) in `/tmp/embed-models/dl/`. No book text went to any hosted service.
