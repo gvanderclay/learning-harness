@@ -1,8 +1,8 @@
 # Phases
 
-The public API composes the probe prompt, constructs the probe tool registry,
-folds saved `probe-concluded` events, and projects a settled record for the
-teacher. It does not run the teacher or queue a handoff wake.
+The public API composes the prober and teacher prompts, constructs their tool
+registries, folds saved `probe-concluded` events, and projects a settled record
+for the teacher. The session runs the turns and the handoff.
 
 ## LearnHarness sources
 
@@ -18,10 +18,11 @@ The code in `src/index.ts` follows these LearnHarness files:
 - `src/core/prompt-segments.ts` supplies the numbered-fragment grammar.
 - `src/agent/teacher-agent.ts` supplies `composeInstructions` trimming,
   empty-fragment filtering, and separators.
-- `src/core/contracts/probe.ts` supplies the unchanged assessment schema;
-  its acknowledgment is adapted to the saved read-only stopping point.
-- `src/agent/tools/probe.ts` supplies the tool description (adapted to the
-  probe-only stopping point) and unchanged refusal text.
+- `src/core/contracts/probe.ts` supplies the assessment schema (plus the
+  learner-facing `forLearner` field) and the acknowledgment, whose display
+  wording is adapted (`docs/spec.md` §11).
+- `src/agent/tools/probe.ts` supplies the tool description verbatim and the
+  unchanged refusal text.
 - `src/agent/tool-execute.ts` supplies the JSON refusal and text acknowledgment
   result convention.
 - `src/core/phases.ts` supplies the probe-to-plan transition. LearnHarness
@@ -32,10 +33,10 @@ The code in `src/index.ts` follows these LearnHarness files:
 
 The record package already owns marker creation and the copied
 `HANDOFF_TEXT` from `src/core/contracts/chat.ts` (plus the spec §11 clause).
-Phases reads that marker's stored text, not a current constant. It remains a future planning seam, not
-an active probe instruction: session settlement saves the marker after the
-closing continuation, and later commands are refused at the boundary.
-Neither opening a concluded session nor settlement requests a teacher turn.
+Phases reads that marker's stored text, not a current constant. Session
+settlement saves the marker after the closing continuation; the session then
+starts a fresh teacher turn in the same live run, or offers Continue when the
+run did not complete. Opening a concluded session never requests a turn.
 Historic markers, results and lab material are not rewritten.
 
 ## Slice adaptations
@@ -58,25 +59,25 @@ Successful details contain an explicit event with the canonical assessment
 and call occurrence. Phase selection folds only those saved events.
 The event id is deterministic from the assistant id and tool-call ordinal.
 
-Prompt startup requires the base, prober doctrine, and every copied shared
-fragment. It never falls back to a smaller prompt. Prompt overrides are
+Prompt startup requires the base, the agent's phase fragments, every copied
+shared fragment and the agent's learner-files variant (`learning-shared/` or
+`teacher-shared/`), composed under the shared fragment's name so it keeps
+its place. It never falls back to a smaller prompt. Prompt overrides are
 outside this slice.
 
-The tracer stops at a durable teacher handoff. A faux-provider test sends
-the handoff through an Agent with a stand-in teacher prompt and no tools.
-Q12 proves the request shape, including the leading prompt, full history,
-and stored user-role marker. It does not prove parity with LearnHarness's
-real teacher prompt, tools, or behavior. No production teacher turn runs.
-These adaptations and their reasons are recorded in `docs/spec.md` §11.
+A faux-provider test sends the handoff through an Agent with a stand-in
+teacher prompt and no tools, proving the request shape: the leading prompt,
+full history and stored user-role marker. The session tests cover the real
+teacher turn. These adaptations and their reasons are recorded in
+`docs/spec.md` §11.
 
 ## Goal-first learning (increments 2–3)
 
-New learning records (`view.kind === "learning"`) continue past the probe:
+Learning records continue past the probe:
 
 - `phase` folds the record's `learningPhase` (LearnHarness `phaseAt3Lh`,
   713377f): probe, then plan after the saved conclusion, then teach at the
-  first nodeId-tagged quiz/explain call of any outcome. Legacy records stop at
-  plan.
+  first nodeId-tagged quiz/explain call of any outcome.
 - `loadTeacherPrompt` and `teacherTurn` copy `createTeacherTools`: the
   mechanic's `quiz`/`explain` with required `type` and `nodeId`,
   `ask_user_question` and `plan_init`. The session appends the bounded
@@ -102,9 +103,10 @@ New learning records (`view.kind === "learning"`) continue past the probe:
 Run `mise exec -- node --test "packages/phases/test/*.test.ts"`.
 
 The prompt tests pin the untouched upstream fixture's hash and compare the
-seven unedited fragments (including confidence guidance) byte for byte,
-while explicitly checking the two documented adaptations and unchanged
-strand/bracketing section. The fixture
+base and the six copied shared fragments (including confidence guidance)
+byte for byte, in the files and in the composed goal prober, while
+explicitly checking the documented adaptations and the unchanged
+goal/strand reasoning. The fixture
 was generated by LearnHarness's own `composeInstructions("prober")`.
 [The fixture provenance](test/fixtures/README.md) records the command.
 

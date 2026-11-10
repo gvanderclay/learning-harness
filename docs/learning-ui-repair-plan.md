@@ -98,8 +98,8 @@ the tool/API and permission-storage details; those details are not settled here.
 This approves local allowed-folder reference access, not GitHub/web fetching,
 research workers, arbitrary host access, PDFs/images, file writes, execution,
 RAG, course restructuring or a new cross-session knowledge system. A URL alone
-does not become readable through local file access. Legacy v1 probe prompts and
-assessment-only behavior remain unchanged. Adapt only new-learning capability
+does not become readable through local file access. The original legacy-v1
+preservation clause is superseded by `decisions.md` §21 (2026-11-10), which removes that flow. Adapt only learning capability
 wording required to describe the implemented tools truthfully; record forced
 deviations in spec §11. Do not transplant broad upstream home-directory access.
 

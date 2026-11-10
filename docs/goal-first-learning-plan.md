@@ -2,6 +2,10 @@
 
 Status: **owner approved the bounded plan** (“I think so”, 2026-11-06). Increments 1–3 are implemented; increment 4's scripted evidence-transfer path is implemented, with the real owner-run experiment and usefulness verdict still pending. Final combined verification is recorded below. The owner asked the assistant to keep working until owner input is needed, balancing Claude and OpenAI delegates. Approval is for this scope, not for live requests or desktop control. Completion evidence is recorded with each increment.
 
+## Compatibility superseded (2026-11-10)
+
+`decisions.md` §21 removes the selected-lab v1 flow: the owner is the only user, has no saved data worth preserving, and wants no backward compatibility. All legacy-preservation, both-kind resume and pending-v1-start promises below are historical implementation boundaries/evidence, superseded by that decision. Only goal-first v2 learning remains, with unchanged prompts, teaching, wire history and optional in-session lab choice. Old records/starts are unsupported/ignored, not migrated.
+
 ## Approved follow-up after the owner trial
 
 The owner approved `learning-ui-repair-plan.md` (2026-11-06): repair completed-answer recognition and streaming/Mermaid first, then add bounded read-only learner-reference folders. That follow-up deliberately revises the flat completed-answer design and narrowly extends this slice's local-source non-goal. It does not retroactively make the original implementation visually accepted, validate assessments/teaching, or authorize a new live trial. The implementation/evidence below remains the historical record for the initial slice.
@@ -18,8 +22,8 @@ This is one thin vertical slice, not a course platform. The reference is the own
 - Give new records a versioned learning format and a distinct ID namespace, e.g. `learning_<hash>`. Creation identity depends on the immutable creation request, **not** the later lab choice. Keep create-ID/payload mismatch detection and Swift/backend identity parity.
 - Initially no lab is associated. Reading a spec or mentioning a lab in a plan does not attach it. When the learner explicitly chooses **Use this lab** within the session, save that association and the supplied spec snapshot through one idempotent command. The ID, path, questions, assessment, plan and receipts do not change or move.
 - Support at most one associated lab in this slice. Do not invent a multi-lab scheduler, automatic switching, a synthetic “general” lab, or a second conversation whose summary replaces the first.
-- Existing v1 `<lab>/sessions/*.json` remain in place and retain their probe-only contract, including unfinished probes. Do not rewrite their saved assessments/material/markers or automatically enroll them in teaching. Retain the existing read/repair behaviour; this is not a promise that repair never writes.
-- Discovery/resume covers both record kinds. Legacy IDs use existing per-lab lookup; new IDs locate the neutral directory directly. Neither discovery nor open/watch sends a tutor request. The tagged identity also prevents ambiguous ownership across old/new storage.
+- Existing v1 `<lab>/sessions/*.json` are no longer supported or discovered (§21); they are never converted to teaching sessions.
+- Discovery/resume covers goal-first learning in the neutral directory only. Neither discovery nor open/watch sends a tutor request. Tagged identity remains independent of lab choice.
 
 This is the approved new-session architecture choice. Alternatives rejected for this slice: silently assigning cache-stampede at creation; moving/renaming a live record after lab selection; splitting probe and teaching into separate histories; migrating all historical records just to add new learning.
 
@@ -90,7 +94,7 @@ Before the owner resumes the real lab, agree/add its still-missing `## Who write
 | Proposed map, confirmation and revision; position derived from tagged calls | Native controls, persistent content page, bundled Mermaid, reading-follow behaviour | Native plan presentation, not a port of the React floating-DAG UI |
 | Referenced material informs a route rather than becoming the syllabus | Existing safe catalog/spec projections | Bounded course reads first; optional lab association, external work and measured-outcome predictions are our lab adaptation |
 
-Pin new copied sources to upstream `713377f366771e3e4730e6acd1bc290e0ebc6d6e` with provenance fixtures/tests. Do not refresh the current unchanged shared fragments wholesale. The core teacher copy set is `05-method`, `10-planning`, `20-teaching`, `28-predictions`, `30-question-principles`. Keep legacy prompts intact. New-learning material/capability instructions must tell the truth about supplied/read course material and missing optional tools.
+Pin new copied sources to upstream `713377f366771e3e4730e6acd1bc290e0ebc6d6e` with provenance fixtures/tests. Do not refresh the current unchanged shared fragments wholesale. The core teacher copy set is `05-method`, `10-planning`, `20-teaching`, `28-predictions`, `30-question-principles`. The original legacy-prompt preservation requirement is superseded by §21; keep every fragment composed by learning byte-identical. New-learning material/capability instructions must tell the truth about supplied/read course material and missing optional tools.
 
 The app still has no research/PDF/demo/visual/image workers or general learner-file tools. Omit capability-specific teacher fragments `40-jobs`, `50-demos`, `55-images` from this bounded registry and adapt references to absent capabilities, including research in planning, only as required; record each proposed deviation and reason in spec §11 **when implementation is approved**, not as an unreviewed method improvement. Preserve the unchanged voice/accuracy/thinking/question/confidence/formatting doctrine. This scope deliberately does not reproduce the roadmap-repo interaction yet; that needs an approved material-access/mount boundary, not permissive host reads.
 

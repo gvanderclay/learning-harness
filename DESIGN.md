@@ -131,7 +131,7 @@ controls.
 ### Primary
 - **System accent** (AccentColor): only on the one prominent action per
   screen, via the bordered-prominent button style: Submit answer in a
-  session; a legacy probe's Resume (or Retry start) on entry. Nothing is tinted by hand.
+  session; Retry start on entry. Nothing is tinted by hand.
 
 ### Neutral
 - **Canvas** (Canvas; natively the text background colour): the whole
@@ -274,9 +274,9 @@ tables use 1 pt rules. No shadows or full-window tint.
 ## Components
 
 ### Toolbar
-- One compact unified toolbar (`.unifiedCompact`) showing the lab slug as
-  the title for legacy probes and the saved goal for new learning (one line,
-  at most 80 characters), the phase ("Probe", "Probe complete") in the quiet colour, and
+- One compact unified toolbar (`.unifiedCompact`) showing the saved goal as
+  the title (one line, at most 80 characters), the phase ("Probe", "Plan",
+  "Teach") in the quiet colour, and
   Reconnect and Abort as icon buttons with help text. Development controls
   are a popover. No inert controls.
 - The start-screen window title is **Learning Harness**. New windows default
@@ -417,7 +417,7 @@ tables use 1 pt rules. No shadows or full-window tint.
   changes to the saved list say “Updating folders…”.
 
 ### Entry
-- When there is no saved learning or legacy probe, introduce the goal → questions
+- When there is no saved learning, introduce the goal → questions
   → approved plan → teaching path in two calm lines beside the goal field. Ask
   the learner to type a goal; no carousel, modal or persisted onboarding flag.
   Unavailable records and previously unfinished starts do not count as first
@@ -430,20 +430,17 @@ tables use 1 pt rules. No shadows or full-window tint.
   an ordinary failure offers explicit Retry. Only a cancelled owner hands recovery
   to another window. Closing the window stops waiting and leaves the owner's
   recovery running.
-- "What do you want to learn?" comes first, then the legacy probes as a closed
-  disclosure. Saved learning is resumed from the sidebar (below); the start
-  screen has no saved list and no Resume card for it (owner, 2026-11-08, "B").
-  Only when the current saved session is a legacy probe, which the sidebar does
-  not list, does **Resume learning** come first: headline, the probe's title in
-  medium weight, a quiet one-line note and a prominent Resume.
+- "What do you want to learn?" comes first, then **Reload learning**. Saved
+  learning is resumed from the sidebar (below); the start screen has no saved
+  list and no Resume card (owner, 2026-11-08, "B"). The selected-lab probe
+  entry, its disclosure and its Resume card were removed (decisions §21).
 - The goal field is a rounded-border field with the composer's icon-only Send
   beside it; Return sends, Shift-Return inserts a newline. A pending start
   hides Send and shows a named, prominent Retry start.
 - Under the field, one quiet 14 pt line says what the tutor can read (text
   files in folders allowed in Settings, no execution or research tools); the
   full account sits in a closed "How the tutor works" disclosure.
-- Both entry disclosures ("How the tutor works" and "Legacy lab probes") toggle
-  from the whole label row, including its trailing space, as well as the native
+- The "How the tutor works" disclosure toggles from the whole label row, including its trailing space, as well as the native
   chevron. The label button keeps its appearance unchanged when hovered or pressed;
   its style returns the label without added effects. Keep the native disclosure
   appearance, closed default, keyboard control and accessible
@@ -488,7 +485,7 @@ tables use 1 pt rules. No shadows or full-window tint.
   nothing. Choosing a row opens it in this window through Resume's path: the
   previous session's view disconnects and its draft is kept; a running turn
   keeps running. Rows are disabled while a session opens or a start is
-  unfinished. Legacy lab probes are not listed; there is no Open Recent menu.
+  unfinished. There is no Open Recent menu.
 
 ### Assessment
 - "Your starting point" as a page section: headline, then a short learner-facing

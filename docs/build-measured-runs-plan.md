@@ -1,4 +1,4 @@
-Status: approved 2026-11-08 with the five recommended defaults (`decisions.md` §17, "Handoff A with defaults"); the planning review below is retained as written.
+Status: approved 2026-11-08 with the five recommended defaults (`decisions.md` §17, "Handoff A with defaults"); the planning review below is retained as written. Legacy-v1 preservation clauses are historical and superseded by the flow's removal on 2026-11-10 (`decisions.md` §21); the learning teacher and optional lab are unchanged.
 
 # Draft: build assistance and one measured run
 

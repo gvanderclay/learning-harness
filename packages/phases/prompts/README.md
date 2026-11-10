@@ -1,49 +1,36 @@
-# Probe prompt
+# Prompts
 
 Copied from LearnHarness (https://github.com/amosblomqvist/learnharness),
 commit dc4c398d5167865b84b0ccb3ec809eb88bf8f65f.
 LearnHarness is licensed under the GNU Affero General Public License v3.0.
 These copies retain that license. See `LICENSE` at the repository root.
 
-The upstream composed prompt remains verbatim in
-`../test/fixtures/learnharness-prober.txt`. Active fragments are unchanged
-except for the two adaptations below (`docs/spec.md` §11).
-
-PDF reading is approved but not built (`docs/decisions.md` §20). The "no PDF"
-wording below and in the prompt fragments stays until the `pdf` tool lands.
-
-The source files are:
+The upstream composed prober prompt remains verbatim in
+`../test/fixtures/learnharness-prober.txt`. The base and six shared
+fragments are copied from it unchanged:
 
 - `src/agent/system-prompt.md`.
-- `src/agent/prompts/prober/10-probe-doctrine.md`.
 - `src/agent/prompts/shared/10-voice.md`.
 - `src/agent/prompts/shared/15-accuracy.md`.
 - `src/agent/prompts/shared/16-mental-model.md`.
 - `src/agent/prompts/shared/20-question-tools.md`.
 - `src/agent/prompts/shared/25-confidence.md`.
-- `src/agent/prompts/shared/30-learner-files.md`.
 - `src/agent/prompts/shared/40-formatting.md`.
+
+Upstream's `shared/30-learner-files.md` has no unchanged copy: each agent
+composes its own adapted variant (`learning-shared/` for the prober,
+`teacher-shared/` for the teacher) under that name, so it sorts into the
+same place. The prober doctrine is `learning-prober/10-probe-doctrine.md`.
+Both are described below. The lab-first probe's adapted doctrine and
+learner-files fragment were removed with that flow.
 
 Composition follows `src/agent/prompt-segments.ts`,
 `src/core/prompt-segments.ts`, and `composeInstructions` in
-`src/agent/teacher-agent.ts`. The shared base precedes the sorted prober
+`src/agent/teacher-agent.ts`. The shared base precedes the sorted phase
 fragments and then the sorted shared appendix. Each fragment is trimmed.
 Empty fragments are omitted. The separator is `"\n\n---\n\n"`.
-
-## Probe-only adaptations
-
-- `prober/10-probe-doctrine.md`: use supplied evidence, check the current aim
-  against the selected lab before graded probing (clarify only when needed,
-  propose trimming/refocusing when useful, learner decides), and stop at a
-  saved read-only assessment, with no planning or teacher phase afterward.
-  Other labs, research and course edits are deferred; strand reasoning,
-  bracketing and ordinary within-probe corrective feedback are unchanged.
-- `shared/30-learner-files.md`: the whole selected spec plus conversation is
-  available, not filesystem/search/execution/PDF/research/persistent-map
-  tools. Ask for the necessary excerpt when material is missing.
-
-All other fragments remain verbatim. Static and faux tests check composition,
-provenance and request boundaries, not real tutor compliance.
+Static and faux tests check composition, provenance and request boundaries,
+not real tutor compliance.
 
 ## Goal-first learning (increment 1)
 
@@ -60,8 +47,7 @@ paragraph is retained: its tools are absent, so the prober just probes.
 `learning-shared/30-learner-files.md` describes conversation/excerpts only:
 no selected lab, automatic material, or host/course access. Learning composition
 uses that replacement and the goal prober with the existing base and six
-unchanged shared fragments; it does not refresh legacy prompt copies.
-The legacy loader and all legacy prompt files are unchanged.
+unchanged shared fragments.
 
 ## Goal-first learning (increment 2): the teacher
 
@@ -110,13 +96,12 @@ Adaptations (reasons for `docs/spec.md` §11):
   folders, text only); no execution/PDF/image/web/research or cross-session
   knowledge-graph tools.
 
-Learning `probe_done` keeps upstream's description; its acknowledgment describes
-the learner’s starting point and the full teacher assessment separately. The
-legacy probe’s acknowledgment keeps its assessment-only stopping point.
+`probe_done` keeps upstream's description; its acknowledgment describes
+the learner’s starting point and the full teacher assessment separately.
 
 ## Separate learner-facing starting point (owner, 2026-11-08)
 
-Both probe doctrines always request `assessment.forLearner`: a short markdown
+The probe doctrine always requests `assessment.forLearner`: a short markdown
 bullet list in second person, scaled to the assessment (roughly one or two
 bullets per strand, without a fixed cap). Each bullet is one short plain sentence;
 grouping by strand with short bold labels is fine. Cover what you have solid,
@@ -132,5 +117,5 @@ schemas stay optional, while new tool calls missing it receive a correctable err
 The owner’s reason and full upstream citations are in `docs/spec.md` §11 and `docs/decisions.md` §19.
 Provenance fixtures remain untouched; tests check the exact doctrine addition and
 all other upstream schema bytes after removing the property and its required-list
-entry, not live model compliance. Legacy wording says “what to work on first”
-without promising a teacher turn.
+entry, not live model compliance. The `probe_done` schema's field description
+says “what to work on first”; the doctrine says “what we'll work on first”.

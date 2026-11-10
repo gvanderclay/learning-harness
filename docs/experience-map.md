@@ -1,6 +1,6 @@
 # Approved end-goal experience map
 
-Status: owner-confirmed goal-first revision, 2026-11-05 (`decisions.md` §10). This supersedes the earlier lab-first new-session journey. The bounded implementation and verification status is in `goal-first-learning-plan.md`; legacy lab probes retain the tracer's assessment-only ending. This is a lightweight journey and screen map, not an implementation commitment or a claim of current capability. Product context and the first milestone's constraints live in `../PRODUCT.md`.
+Status: owner-confirmed goal-first revision, 2026-11-05 (`decisions.md` §10). This supersedes the earlier lab-first new-session journey. The bounded implementation and verification status is in `goal-first-learning-plan.md`. The selected-lab probe flow was removed on 2026-11-10 (`decisions.md` §21). This is a lightweight journey and screen map, not an implementation commitment or a claim of current capability. Product context and the first milestone's constraints live in `../PRODUCT.md`.
 
 ## Journey
 
@@ -61,7 +61,7 @@ Premium pass: with no saved learning at all, the entry itself briefly introduces
 goal → questions → a plan the learner approves → teaching, then points to typing
 a goal. The capability line and closed “How the tutor works” disclosure remain.
 The introduction stays the same after Send while a fresh start is in progress.
-Only when there is no saved learning, legacy probe or current session does the
+Only when there is no saved learning or current session does the
 saved-learning area explain that conversations will appear there; unavailable
 records retain their warning instead of being treated as first use.
 An empty lab chooser explains that learning can continue without a lab and how
@@ -105,9 +105,9 @@ Tutor work and question preparation remain immediate action feedback after Send
 or Answer. An idle empty conversation invites a first message; loading, tutor
 work and recovery use their existing feedback without another reading-area status.
 
-## Existing lab-scoped probe interaction flow
+## Historical lab-scoped probe interaction flow
 
-Historical approval for the implemented tracer, not the goal-first entry specification. Preserve its answer, confidence, recovery and reading-surface behavior unless explicitly revised; the new-session introduction/start controls need a later bounded design. Previously confirmed after the interaction interview:
+Historical approval for the selected-lab tracer, not the goal-first entry specification. Its lab start (item 1) and assessment-only ending were removed on 2026-11-10 (`decisions.md` §21). Its answer, confidence, recovery and reading-surface behavior still apply to goal-first learning unless explicitly revised. Previously confirmed after the interaction interview:
 
 1. **Start:** show a short introduction with the lab goal, what the tutor can see and what the probe will produce; begin on explicit **Start probe**. This applies to new sessions, not resume.
 2. **Reference:** expose the supplied spec through an on-demand **Lab context** control, not a permanently visible reference pane.
