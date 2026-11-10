@@ -18,6 +18,7 @@ import {
   type PdfOpener,
 } from "./pdf-ops.ts";
 
+export const PDF_TEXT_VERSION = 2;
 const nullableLabel = Type.Union([Type.String(), Type.Null()]);
 const PageSchema = Type.Object(
   {
@@ -31,6 +32,7 @@ const PageSchema = Type.Object(
     markdown: Type.String(),
     math_density: Type.Number({ maximum: 1, minimum: 0 }),
     number: Type.Integer({ minimum: 1 }),
+    rawText: Type.String(),
     text_length: Type.Integer({ minimum: 0 }),
   },
   { additionalProperties: false }
@@ -50,7 +52,7 @@ const EntrySchema = Type.Object(
     pageCount: Type.Integer({ minimum: 1 }),
     pages: Type.Array(PageSchema),
     pdfjsVersion: Type.Literal(PDFJS_VERSION),
-    version: Type.Literal(1),
+    version: Type.Literal(PDF_TEXT_VERSION),
   },
   { additionalProperties: false }
 );
@@ -198,6 +200,12 @@ async function build(
         markdown: converted.kind === "text" ? converted.markdown : "",
         math_density: Math.round(mathDensity(text) * 10_000) / 10_000,
         number: n,
+        // Research extract.mjs: raw item order and whitespace, NOT formatted Markdown.
+        rawText: content.items
+          .map((item) => ("str" in item ? item.str : ""))
+          .join(" ")
+          .replace(/\s+/gu, " ")
+          .trim(),
         text_length: text.length,
       });
       page.cleanup();
@@ -210,7 +218,7 @@ async function build(
       pageCount: doc.numPages,
       pages,
       pdfjsVersion: PDFJS_VERSION,
-      version: 1,
+      version: PDF_TEXT_VERSION,
     };
   } finally {
     await task.destroy();

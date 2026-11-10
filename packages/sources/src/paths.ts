@@ -79,6 +79,30 @@ export function realSourcePath(absolute: string): string {
   }
 }
 
+export function requireProtectedDirectory(
+  directory: string,
+  protection: Protection,
+  name = "PDF storeDirectory"
+): void {
+  // A predicate denying the directory (e.g. basename-only .env) says nothing
+  // about descendants. Only explicit roots establish subtree protection.
+  // Match deniedCheck's named/canonical roots, including missing descendants,
+  // without treating arbitrary denied predicates or home denials as store roots.
+  const roots = protection.protectedRoots.flatMap((root) => [
+    resolve(root),
+    realSourcePath(resolve(root)),
+  ]);
+  if (
+    ![directory, realSourcePath(directory)].every((path) =>
+      roots.some((root) => isWithin(path, root))
+    )
+  ) {
+    throw new Error(
+      `${name} must be a protected location under the source-access policy`
+    );
+  }
+}
+
 function protectedRealPath(absolute: string): string {
   try {
     return realSourcePath(absolute);

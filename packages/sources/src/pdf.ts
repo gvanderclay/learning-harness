@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { guardedPath, snapshot } from "./access.ts";
-import { isWithin, type Protection, realSourcePath } from "./paths.ts";
+import { type Protection, requireProtectedDirectory } from "./paths.ts";
 import {
   extractPages,
   openPdfBytes,
+  PDFJS_VERSION,
   type PdfInfo,
   type PdfOpener,
   searchPages,
@@ -15,8 +16,23 @@ import {
   type RenderPdfOptions,
   renderDocumentPages,
 } from "./pdf-render.ts";
-import { type PdfOutlineEntry, storedPdf } from "./pdf-store.ts";
+import {
+  PDF_TEXT_VERSION,
+  type PdfOutlineEntry,
+  storedPdf,
+} from "./pdf-store.ts";
 import type { SourceAccess } from "./tools.ts";
+
+export interface PdfRawPage {
+  readonly label: string | null;
+  readonly number: number;
+  readonly rawText: string;
+}
+export interface PdfSnapshot {
+  readonly contentHash: string;
+  readonly extractionVersion: string;
+  readonly pages: readonly PdfRawPage[];
+}
 
 export interface PdfLibraryOptions {
   /** Byte-only seam for offline verification; default is pdfjs. Never accepts a path. */
@@ -37,7 +53,7 @@ export class PdfLibrary {
   readonly #opener: PdfOpener;
   constructor(options: PdfLibraryOptions) {
     this.#storeDirectory = resolve(options.storeDirectory);
-    requireProtectedStore(this.#storeDirectory, options.protection);
+    requireProtectedDirectory(this.#storeDirectory, options.protection);
     this.#opener = options.openDocument ?? openPdfBytes;
   }
   async #source(
@@ -46,7 +62,7 @@ export class PdfLibrary {
     signal?: AbortSignal,
     validate?: () => void
   ) {
-    requireProtectedStore(this.#storeDirectory, access.protection);
+    requireProtectedDirectory(this.#storeDirectory, access.protection);
     const policy = await snapshot(access.folders, access.protection);
     const absolute = guardedPath(path, policy);
     validate?.();
@@ -64,6 +80,12 @@ export class PdfLibrary {
   async #entry(path: string, access: SourceAccess, signal?: AbortSignal) {
     const { absolute, bytes } = await this.#source(path, access, signal);
     const hash = createHash("sha256").update(bytes).digest("hex");
+    // Recheck descendants too: an existing per-hash/file symlink cannot move
+    // private text outside the explicitly protected subtree.
+    requireProtectedDirectory(
+      join(this.#storeDirectory, hash, "text.json"),
+      access.protection
+    );
     return {
       absolute,
       entry: await storedPdf(
@@ -73,6 +95,24 @@ export class PdfLibrary {
         this.#opener,
         signal
       ),
+      hash,
+    };
+  }
+  /** Guarded immutable/copy snapshot; no source path or unchecked hash lookup. */
+  async snapshot(
+    path: string,
+    access: SourceAccess,
+    signal?: AbortSignal
+  ): Promise<PdfSnapshot> {
+    const { hash, entry } = await this.#entry(path, access, signal);
+    return {
+      contentHash: hash,
+      extractionVersion: `raw-items-v${PDF_TEXT_VERSION}/pdfjs-${PDFJS_VERSION}`,
+      pages: entry.pages.map(({ number, label, rawText }) => ({
+        label,
+        number,
+        rawText,
+      })),
     };
   }
   /** Cheap parse-only probe: no page walk or stored entry. */
@@ -156,29 +196,6 @@ export class PdfLibrary {
       pages,
       options,
       signal
-    );
-  }
-}
-
-function requireProtectedStore(
-  directory: string,
-  protection: Protection
-): void {
-  // A predicate denying the directory (e.g. basename-only .env) says nothing
-  // about descendants. Only explicit roots establish subtree protection.
-  // Match deniedCheck's named/canonical roots, including missing descendants,
-  // without treating arbitrary denied predicates or home denials as store roots.
-  const roots = protection.protectedRoots.flatMap((root) => [
-    resolve(root),
-    realSourcePath(resolve(root)),
-  ]);
-  if (
-    ![directory, realSourcePath(directory)].every((path) =>
-      roots.some((root) => isWithin(path, root))
-    )
-  ) {
-    throw new Error(
-      "PDF storeDirectory must be a protected location under the source-access policy"
     );
   }
 }

@@ -14,9 +14,15 @@ export {
   deniedCheck,
   isSensitivePath,
   type Protection,
+  requireProtectedDirectory,
   SourceAccessError,
 } from "./paths.ts";
-export { PdfLibrary, type PdfLibraryOptions } from "./pdf.ts";
+export {
+  PdfLibrary,
+  type PdfLibraryOptions,
+  type PdfRawPage,
+  type PdfSnapshot,
+} from "./pdf.ts";
 export {
   mathDensity,
   type PdfInfo,
