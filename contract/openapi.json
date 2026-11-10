@@ -987,8 +987,8 @@
           "mechanics",
           "phase",
           "revision",
-          "title",
-          "updatedAt"
+          "updatedAt",
+          "title"
         ],
         "properties": {
           "createdAt": {
@@ -1041,11 +1041,11 @@
             "type": "integer",
             "minimum": 0
           },
-          "title": {
-            "type": "string"
-          },
           "updatedAt": {
             "type": "number"
+          },
+          "title": {
+            "type": "string"
           },
           "waiting": {
             "anyOf": [

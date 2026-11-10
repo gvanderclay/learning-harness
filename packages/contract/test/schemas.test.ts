@@ -16,6 +16,23 @@ const context = Object.fromEntries(
   })
 );
 
+test("saved learning keeps the original property and required order", () => {
+  const required = [
+    "createdAt",
+    "id",
+    "mechanics",
+    "phase",
+    "revision",
+    "updatedAt",
+    "title",
+  ];
+  assert.deepEqual(SavedLearningSessionSchema.required, required);
+  assert.deepEqual(Object.keys(SavedLearningSessionSchema.properties), [
+    ...required,
+    "waiting",
+  ]);
+});
+
 test("saved learning accepts each waiting status and keeps it optional", () => {
   const saved = {
     createdAt: 1,

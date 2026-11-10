@@ -121,9 +121,7 @@ test("loading refuses every missing required source file instead of composing a 
         await assert.rejects(
           load(copy),
           (error: unknown) =>
-            error instanceof Error &&
-            (error.message.includes(missing) ||
-              ("code" in error && error.code === "ENOENT"))
+            error instanceof Error && error.message.includes(missing)
         );
       })
     )

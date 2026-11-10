@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { Context } from "@earendil-works/pi-ai";
 import {
@@ -13,6 +13,7 @@ import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
+  lab,
   labsDirectory,
   pending,
   probeArgs,
@@ -25,6 +26,8 @@ const tool = (name: string, input: Parameters<typeof fauxToolCall>[1]) =>
 
 const protectedLocation = /protected location/u;
 const noAllowedFolders = /no accessible allowed folders/u;
+const privateSentinel = "PRIVATE-ANSWER-KEY-7f3a";
+const privateText = /PRIVATE-ANSWER-KEY-7f3a/u;
 
 test("the prober reads allowed learner files", async (t) => {
   const labs = await labsDirectory(t);
@@ -157,6 +160,74 @@ test("the teacher reads allowed learner files; history shows exactly what it rec
         tool: "read",
       },
     ]
+  );
+});
+
+test("orphaned <lab>/sessions records stay closed to read and grep under an allowed parent; nothing private reaches the model or history", async (t) => {
+  const labs = await labsDirectory(t);
+  // A lab-first record left on disk: the app no longer opens it, but it may hold answer keys.
+  const orphaned = join(labs, lab, "sessions", `${"a".repeat(32)}.json`);
+  await mkdir(dirname(orphaned), { recursive: true });
+  await writeFile(orphaned, JSON.stringify({ secret: privateSentinel }));
+  const notes = join(labs, "notes");
+  await mkdir(notes);
+  await writeFile(join(notes, "public.md"), "ANSWER-KEY public note\n");
+  // Assertions inside a scripted step run in the provider; this flag proves they all passed.
+  let checked = false;
+  const scripted = faux([
+    tool("probe_done", doneArgs),
+    fauxAssistantMessage("Starting point saved."),
+    tool("read", { path: orphaned }),
+    tool("grep", { path: orphaned, pattern: "ANSWER-KEY" }),
+    tool("grep", { path: labs, pattern: "ANSWER-KEY" }),
+    (context) => {
+      const [read, grepFile, grepParent] = context.messages
+        .filter((message) => message.role === "toolResult")
+        .slice(-3);
+      for (const refused of [read, grepFile]) {
+        assert.ok(refused?.role === "toolResult" && refused.isError);
+        const block = refused.content.find((item) => item.type === "text");
+        assert.ok(block?.type === "text");
+        assert.match(block.text, protectedLocation);
+      }
+      assert.ok(grepParent?.role === "toolResult" && !grepParent.isError);
+      const found = JSON.stringify(grepParent.content);
+      assert.ok(found.includes("public.md"), "the walk searched the parent");
+      assert.ok(
+        !found.includes(join(lab, "sessions")),
+        "the walk skipped the records"
+      );
+      assert.doesNotMatch(JSON.stringify(context.messages), privateText);
+      checked = true;
+      return fauxAssistantMessage("Those records are closed to me.");
+    },
+  ]);
+  const folders = join(labs, "allowed.json");
+  await writeFile(folders, JSON.stringify({ folders: [labs] }));
+  const sessions = await Sessions.start({
+    labsDirectory: labs,
+    models: scripted.runtime,
+    promptsDirectory,
+    sources: { folders: new FolderFile(folders), protectedRoots: [] },
+  });
+  t.after(() => sessions.close());
+  const session = await sessions.createLearning({
+    createId: "orphaned-records",
+    mechanics: "choice",
+  });
+  await send(session, "goal", { kind: "message", text: "Learn caching." });
+  await send(session, "records", {
+    kind: "message",
+    text: "What do the old session files say?",
+  });
+  assert.equal(scripted.remainingResponses(), 0);
+  assert.ok(checked, "the final request saw every tool result");
+  const { record } = session.view();
+  assert.doesNotMatch(JSON.stringify(record), privateText);
+  assert.doesNotMatch(JSON.stringify(history(record)), privateText);
+  assert.equal(
+    await readFile(orphaned, "utf8"),
+    JSON.stringify({ secret: privateSentinel })
   );
 });
 

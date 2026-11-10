@@ -316,14 +316,15 @@ const MechanicsSchema = Type.Union([
 ]);
 export const SavedLearningSessionSchema = named(
   Type.Object(
+    // biome-ignore assist/source/useSortedKeys: preserve the original catalog response and required-field order.
     {
       createdAt: Type.Number(),
       id: Id,
       mechanics: MechanicsSchema,
       phase: PhaseSchema,
       revision: Type.Integer({ minimum: 0 }),
-      title: Type.String(),
       updatedAt: Type.Number(),
+      title: Type.String(),
       waiting: Type.Optional(
         Type.Union([
           Type.Literal("answer"),

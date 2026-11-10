@@ -274,16 +274,14 @@ export interface RecordHandle {
   ) => CommandReceipt | "id-reused" | null;
   view: () => RecordView;
 }
-export interface SavedSessionSummary {
+export interface SavedLearningSessionSummary {
   readonly createdAt: number;
   readonly id: SessionId;
   readonly mechanics: Mechanics;
   readonly phase: "probe" | "plan" | "teach";
   readonly revision: number;
-  readonly updatedAt: number;
-}
-export interface SavedLearningSessionSummary extends SavedSessionSummary {
   readonly title: string;
+  readonly updatedAt: number;
   readonly waiting?: "answer" | "reply" | "retry";
 }
 export interface StoredLearningSessions {
