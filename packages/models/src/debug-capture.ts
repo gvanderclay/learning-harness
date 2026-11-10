@@ -16,6 +16,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
+import { defaultAppPaths } from "@learning-harness/storage";
 
 const CAP_BYTES = 20 * 1024 * 1024;
 // Upstream's normalized field matcher, extended for credential-looking suffixes.
@@ -24,10 +25,7 @@ const PRIVATE_FIELD =
 const UNSAFE_ID = /[^a-zA-Z0-9_-]/gu;
 
 export function debugCaptureDirectory(): string {
-  return join(
-    homedir(),
-    "Library/Application Support/dev.learningharness.app/debug"
-  );
+  return defaultAppPaths(homedir()).debugCaptureDirectory;
 }
 
 function snapshot(value: unknown): unknown {

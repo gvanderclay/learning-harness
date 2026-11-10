@@ -1069,3 +1069,22 @@ teaching-method deviation; visible-window/physical-input acceptance remains open
 **Preserve.** Goal-first prompt and tool-description bytes, prober → handoff → teacher → plan/questions, PDF/file tools, saved history/events, recovery/Continue, sidebar and native goal entry remain unchanged. The optional in-session Use this lab command, association/snapshot, contained lab reads, catalog and chooser are not legacy. The learning snapshot's `continuation: teacher` remains a literal so deleting the other mode changes no learning event. The existing denial of reads from old `<lab>/sessions/` directories remains security policy, not a compatibility loader. Independent format versions (plan tree, PDFs, settings) and the HTTP `/v1` prefix do not identify the removed record flow.
 
 **Acceptance boundary.** Offline tests/builds and prompt-byte comparison do not establish live tutor quality or native visual acceptance. No live provider request, desktop operation, external lab command or course-data edit is authorized by this removal.
+
+## 22. Centralize private-storage defaults (owner-approved increment 1)
+
+**Intent.** Reduce repeated storage knowledge in small, independently reviewed
+increments: shared defaults first, focused session storage setup next, and
+file-replacement consolidation only if actual callers become simpler. This is
+a maintainability refactor, not a general storage framework or policy overhaul.
+
+**Delivered slice.** `@learning-harness/storage` is a Node-builtins-only leaf
+with pure `defaultAppPaths(home)`, defining the existing credential, allowed-folder
+settings, debug-capture, PDF-store and PDF-model defaults once. Models, the live
+launcher and Session consume it; callers retain environment/option precedence,
+relative override resolution, admission/protection rules and lazy creation.
+
+**Boundary.** Only defaults move in this increment. Session setup/admission
+extraction and any shared file replacement remain future increments, subject
+to independent review and full gates. No permission, durability, alias,
+canonicalization, error, record, native, model-request, prompt or wire change is
+part of this slice.

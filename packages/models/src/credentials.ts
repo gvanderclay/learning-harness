@@ -12,7 +12,7 @@ import {
   unlink,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
   AuthOperationOptions,
@@ -20,6 +20,8 @@ import type {
   CredentialInfo,
   CredentialStore,
 } from "@earendil-works/pi-ai";
+
+import { defaultAppPaths } from "@learning-harness/storage";
 
 interface AuthFile {
   credentials: Record<string, Credential>;
@@ -68,10 +70,7 @@ export class CredentialFileStore implements CredentialStore {
 
   constructor(
     path = process.env.LH_CREDENTIALS_FILE ??
-      join(
-        homedir(),
-        "Library/Application Support/dev.learningharness.app/credentials.json"
-      ),
+      defaultAppPaths(homedir()).credentialsFile,
     lockTimeoutMs = 30_000
   ) {
     this.path = resolve(path);

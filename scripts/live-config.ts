@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { debugCaptureDirectory } from "@learning-harness/models";
+import { defaultAppPaths } from "@learning-harness/storage";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
@@ -35,30 +35,26 @@ export function liveOptions(
   root: string,
   environment: NodeJS.ProcessEnv
 ) {
-  const appSupport = join(
-    homedir(),
-    "Library/Application Support/dev.learningharness.app"
-  );
+  const defaults = defaultAppPaths(homedir());
   const options = {
     credentialsFile: resolve(
-      environment.LH_CREDENTIALS_FILE ?? join(appSupport, "credentials.json")
+      environment.LH_CREDENTIALS_FILE ?? defaults.credentialsFile
     ),
     debugCaptureDirectory: undefined as string | undefined,
     foldersFile: resolve(
-      environment.LH_ALLOWED_FOLDERS_FILE ??
-        join(appSupport, "allowed-folders.json")
+      environment.LH_ALLOWED_FOLDERS_FILE ?? defaults.foldersFile
     ),
     labsDirectory: join(homedir(), "workspace/legacy-labs"),
     mechanics: "choice" as "choice" | "recall",
     modelId: "gpt-6-luna",
-    pdfModelDirectory: join(appSupport, "pdf-models"),
-    pdfStoreDirectory: join(appSupport, "pdf-store"),
+    pdfModelDirectory: defaults.pdfModelDirectory,
+    pdfStoreDirectory: defaults.pdfStoreDirectory,
     promptsDirectory: join(root, "packages/phases/prompts"),
   };
   for (let index = 0; index < args.length; ) {
     const key = args[index];
     if (key === "--debug-capture") {
-      options.debugCaptureDirectory = debugCaptureDirectory();
+      options.debugCaptureDirectory = defaults.debugCaptureDirectory;
       index += 1;
       continue;
     }
