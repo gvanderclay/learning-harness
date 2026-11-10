@@ -1012,3 +1012,36 @@ approved narrowly during implementation; existing callers omit the field.
 Offscreen/static checks at 420/520 pt are not live appearance, physical input,
 real-provider/book quality or signed native-runtime acceptance. No step-5 trial
 is authorized by these tests.
+
+### Step 5 status addendum (2026-11-09)
+
+Steps 1–4 are merged (step 4: 4cb7770, CLEAN delta review and passing main gate).
+
+**Coordinator-reported live results (2026-11-09; no in-repo trial record):** a
+separately authorized bounded live trial with gpt-6.1-sol on both books ran;
+`pdf-reading-plan.md` records the results and remaining acceptance work.
+
+The checked-quote blank-line separator fix 7181b2a merged as bdc5f49.
+`design/pdf-reading-step3.md` records the parser fix and offline replay: removing
+only the separator blank line in one captured read returned five verified and
+two unverified quotes. The raw responses of the two originally warned direct
+reads were not captured; the blank-line cause is proven only for the captured read.
+
+**Coordinator-reported live results (2026-11-09; no in-repo trial record):** after
+the fix, five live reader deliveries—two direct reruns of the reads that had warned
+and three inside real sessions (two opening-question phase, one teacher)—each
+returned a checked-quote section with at least one verified quote and no appendix
+warning. Some individual quotes were still correctly marked unverified. With the
+book named once and no further prompting, the opening-question phase read it
+unprompted. The teacher made no PDF read of its own in one seven-step run (n=1);
+a teacher read was observed when the learner asked for a book check.
+
+This is not the owner's own study-session trial or acceptance of native
+light/narrow presentation or live download cancel/retry/error.
+
+The saved-result follow-up uses the existing serialized `OffscreenReadingTests`
+host: synthetic success, appendix WARNING and explicit failure deliveries in
+Aqua/DarkAqua at 480/1036 pt content-window widths. It checks neutral file labels,
+disclosures/Show all, exact plain delivery text, wrapping/bounds and contrast,
+and writes disposable full-document PNGs. No product presentation change or
+teaching-method deviation; visible-window/physical-input acceptance remains open.
