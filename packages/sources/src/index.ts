@@ -16,6 +16,23 @@ export {
   type Protection,
   SourceAccessError,
 } from "./paths.ts";
+export { PdfLibrary, type PdfLibraryOptions } from "./pdf.ts";
+export {
+  mathDensity,
+  type PdfInfo,
+  type PdfPageInfo,
+  type PdfSearchHit,
+  parsePageSpec,
+} from "./pdf-ops.ts";
+export {
+  MAX_PDF_CANVAS_PIXELS,
+  MAX_PDF_CANVAS_SIDE,
+  pdfCanvasGeometry,
+  providerSafePng,
+  type RenderedPdfPage,
+  type RenderPdfOptions,
+} from "./pdf-render.ts";
+export type { PdfOutlineEntry } from "./pdf-store.ts";
 export {
   type SourceAccess,
   type SourceReadDetails,

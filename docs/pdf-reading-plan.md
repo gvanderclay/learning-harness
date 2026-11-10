@@ -52,7 +52,7 @@ and what is still unverified.
 
 1. `packages/sources`: copied pdf ops (info, extract, search, render), outline
    and printed page labels, under the allowed-folder policy; per-file store keyed
-   by content hash.
+   by content hash. **Built (step 1):** guarded model-free operations and private text store; reader/tool wiring stays deferred.
 2. Embedding index: model download with consent and hash check, passage
    chunker, vectors stored with the model revision, search by meaning, weak-match
    threshold calibrated on the frozen set.
