@@ -2,6 +2,8 @@ import Foundation
 import Testing
 import WebKit
 
+@testable import WebKitTestSupport
+
 /// The offscreen helpers end every wait: a test can fail, but never hang on WebKit.
 /// Never settles. The resolver stays reachable: WebKit rejects a call whose promise can no
 /// longer resolve once that resolver is collected.
@@ -9,6 +11,77 @@ private let neverSettles = "await new Promise(resolve => { window.keepPending = 
 
 @MainActor
 struct BoundedWebKitTests {
+  @Test(.timeLimit(.minutes(1)))
+  func firstSettlementKeepsItsValueAndUnderlyingError() async throws {
+    let value = try await waitForWebKit("Immediate answer") { wait in
+      wait.settle(.success(WebKitValue(value: 42)))
+      wait.settle(.failure(WebKitWaitFailed(description: "Ignored second answer")))
+    }
+    #expect(value as? Int == 42)
+
+    let underlying = NSError(domain: "BoundedWebKitTests", code: 7)
+    let failure = await #expect(throws: NSError.self) {
+      _ = try await waitForWebKit("Immediate failure") { wait in
+        wait.settle(.failure(underlying))
+        wait.settle(.success(WebKitValue(value: "Ignored second answer")))
+      }
+    }
+    #expect(failure === underlying)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func anAlreadyCancelledWaitRejectsEvenAnImmediateAnswer() async throws {
+    // Both creation and cancellation happen on the main actor before the task can run.
+    let pending = Task { @MainActor in
+      _ = try await waitForWebKit("Already cancelled") { wait in
+        wait.settle(.success(WebKitValue(value: 42)))
+      }
+    }
+    pending.cancel()
+    await #expect(throws: CancellationError.self) { try await pending.value }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func javaScriptAdaptersKeepArgumentsWorldsAndTheirDistinctNullResults() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let world = WKContentWorld.world(name: "BoundedWebKitTests")
+    let argument = "Quotes \" and a newline\nremain an argument"
+    let value = try await page.view.boundedJavaScript(
+      "window.boundedWaitArgument = input; return window.boundedWaitArgument;",
+      arguments: ["input": argument], in: nil, contentWorld: world
+    )
+    #expect(value as? String == argument)
+    #expect(try await page.view.boundedJavaScript(
+      "return window.boundedWaitArgument;", contentWorld: world
+    ) as? String == argument)
+    #expect(try await page.view.boundedEvaluateJavaScript(
+      "typeof window.boundedWaitArgument"
+    ) as? String == "undefined")
+    #expect(try await page.view.boundedEvaluateJavaScript("6 * 7") as? Int == 42)
+    let asyncNull = try await page.view.boundedJavaScript("return null;")
+    let evaluatedNull = try await page.view.boundedEvaluateJavaScript("null")
+    #expect(asyncNull == nil)
+    #expect(evaluatedNull is NSNull)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func javaScriptAdaptersForwardWebKitErrors() async throws {
+    let page = OffscreenWebPage()
+    try await page.load()
+    defer { page.view.stopLoading() }
+    // Invalid syntax fails in WebKit, not at the native deadline.
+    let called = await #expect(throws: WKError.self) {
+      _ = try await page.view.boundedJavaScript("}")
+    }
+    let evaluated = await #expect(throws: WKError.self) {
+      _ = try await page.view.boundedEvaluateJavaScript("}")
+    }
+    #expect(called?.code == .javaScriptExceptionOccurred)
+    #expect(evaluated?.code == .javaScriptExceptionOccurred)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func aScriptThatNeverFinishesFailsAtItsDeadline() async throws {
     let page = OffscreenWebPage()

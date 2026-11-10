@@ -3,6 +3,7 @@ import Testing
 import WebKit
 
 @testable import Questions
+@testable import WebKitTestSupport
 
 @MainActor
 struct DiagramFocusTests {

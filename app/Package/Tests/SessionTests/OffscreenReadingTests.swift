@@ -4,6 +4,7 @@ import Testing
 import WebKit
 
 @testable import Session
+@testable import WebKitTestSupport
 
 // AppKit window/layout lifecycle is process-global; do not run hidden windows concurrently.
 @Suite(.serialized)

@@ -5,6 +5,7 @@ import Testing
 import WebKit
 
 @testable import Session
+@testable import WebKitTestSupport
 
 // Extend the serialized hidden-window suite: use its production SessionView, snapshot feed,
 // renderer, disclosure bridge and native layout rather than a parallel presentation fixture.

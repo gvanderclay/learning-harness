@@ -1113,3 +1113,20 @@ empty/relative options, record denials and lazy setup without a store lease.
 Existing faux source/PDF revocation, capture and shutdown regressions remain.
 Offline gates do not establish live-provider, book-data or native-UI acceptance;
 those are outside this increment.
+
+## 23. One bounded WebKit test wait (owner-approved consolidation)
+
+**Delivered slice.** The nonshipping `WebKitTestSupport` SwiftPM target under
+`app/Package/Tests/` owns the shared callback settlement/deadline/cancellation
+mechanism and the two bounded `WKWebView` JavaScript adapters. QuestionsTests and
+SessionTests depend on it with explicit `@testable` imports of internal declarations.
+No product or production-target dependency is added; strict Swift 6 and
+warnings-as-errors settings remain.
+
+This deletes the second implementation rather than broadening the abstraction.
+The 20-second defaults, explicit Duration overrides, errors, exactly-once
+settlement and late-answer handling are unchanged. Questions' `OffscreenWebPage`
+keeps its bundled resources, navigation delegate and load-issued seam locally.
+Session's production-view hosting, layout pumping and separate eight-second
+readiness/quiet-geometry polling remain local and unchanged. No renderer, UI,
+teaching-method or shipping behavior changes.
