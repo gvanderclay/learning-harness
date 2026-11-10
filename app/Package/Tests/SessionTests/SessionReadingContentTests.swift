@@ -101,26 +101,42 @@ struct SessionReadingContentTests {
     #expect(reading.sections[4].blocks == [.init(.label, "Tutor"), .init(.markdown, "Partial")])
   }
 
-  @Test func disclosureChangesOnlyItsSavedCard() {
-    let saved = QuestionCard(id: CardID("saved"), content: .recall(text: "Saved", details: nil),
-                             restored: .recall(answer: "Answer", committed: "Key", thinking: nil))
-    let pending = QuestionCard(
-      id: CardID("pending"),
-      content: .recall(text: "Pending", details: nil),
-      restored: nil
+  @Test func disclosureChangesOnlyItsSavedCard() async throws {
+    let savedQuestion = QuestionPresentation.recall(
+      id: QuestionID("saved"), text: "Saved", details: nil
     )
-    let entries: [SessionModel.Entry] = [
-      .init(id: "saved", content: .question(saved)), .init(
-        id: "pending",
-        content: .question(pending)
-      ),
-    ]
-    SessionReadingContent.setDisclosure("saved:saved", expanded: true, entries: entries)
-    SessionReadingContent.setDisclosure("saved:pending", expanded: true, entries: entries)
-    SessionReadingContent.setDisclosure("missing", expanded: false, entries: entries)
+    let pendingQuestion = QuestionPresentation.recall(
+      id: QuestionID("pending"), text: "Pending", details: nil
+    )
+    let model = SessionModel(transport: .init(
+      watch: { session in
+        AsyncThrowingStream { feed in
+          feed.yield(.restored(.init(
+            id: session, revision: 0, history: [
+              .question(id: savedQuestion.id, content: savedQuestion,
+                        answer: .recall(text: "Answer", thinking: nil),
+                        reveal: .recall(committedAnswer: "Key")),
+              .question(id: pendingQuestion.id, content: pendingQuestion, answer: nil, reveal: nil),
+            ], phase: .probe, continuation: nil
+          )))
+          feed.yield(.ended(revision: 0, continuation: nil))
+        }
+      },
+      submit: { _, _, _ in throw ConnectionFailure.invalidResponse }, abort: { _ in }
+    ))
+    defer { model.close() }
+    try await model.open(SessionID("disclosure"))
+    guard case .question(let saved) = model.entries[0].content,
+          case .question(let pending) = model.entries[1].content else {
+      Issue.record("Expected saved and pending cards")
+      return
+    }
+    model.setDisclosure("saved:saved", expanded: true)
+    model.setDisclosure("saved:pending", expanded: true)
+    model.setDisclosure("missing", expanded: false)
     #expect(saved.explanationExpanded)
     #expect(pending.explanationExpanded == false)
-    #expect(SessionReadingContent(entries: entries, progress: "").sections[0].expanded)
+    #expect(model.reading.sections[0].expanded)
   }
 
   @Test func adjacentReadsShareOneLineAndDisclosure() {
