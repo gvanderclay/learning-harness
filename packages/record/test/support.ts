@@ -41,7 +41,7 @@ export function removeLabs(labs: string): Promise<void> {
 }
 
 export function sessionPath(labs: string, id: SessionId): string {
-  return join(labs, lab, "sessions", `${id}.json`);
+  return join(labs, ".learning-harness", "sessions", `${id}.json`);
 }
 
 export function command(id: string): CommandId {
@@ -108,12 +108,7 @@ export async function createRecord(
   store: RecordStore,
   createId = "create-1"
 ): Promise<RecordHandle> {
-  return await store.create({
-    createId,
-    initialMaterial: () => Promise.resolve("The cache-stampede lab spec."),
-    lab,
-    mechanics: "choice",
-  });
+  return await store.createLearning({ createId, mechanics: "choice" });
 }
 
 export async function submit(

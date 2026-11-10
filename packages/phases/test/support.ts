@@ -72,15 +72,7 @@ export async function fresh(
     await store.close();
     await rm(labs, { force: true, recursive: true });
   });
-  const record = await store.create({
-    createId: "probe",
-    initialMaterial: () =>
-      Promise.resolve(
-        "Goal: understand cache expiry. Crux: concurrent misses."
-      ),
-    lab: "cache-stampede",
-    mechanics,
-  });
+  const record = await store.createLearning({ createId: "probe", mechanics });
   return { labs, record, store };
 }
 

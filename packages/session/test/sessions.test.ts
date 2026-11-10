@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import type { SessionId } from "@learning-harness/record";
 import { SessionNotFoundError } from "../src/index.ts";
-import { afterEachSave, create, id, lab, start } from "./support.ts";
+import { afterEachSave, create, id, start } from "./support.ts";
 
 const message = { kind: "message", text: "Start this lab." } as const;
 const closedError = /closed/u;
@@ -85,10 +85,7 @@ test("a command submitted after close starts never reaches the model and saves n
   assert.equal(counter.requested, 0);
   const { sessions: later } = await start(t, [], labs);
   const reopened = (await later.open(session.id)).view().record;
-  assert.deepEqual(
-    reopened.entries.map((entry) => entry.id),
-    ["lab-material"]
-  );
+  assert.deepEqual(reopened.entries, []);
   assert.equal(reopened.turn.kind, "none");
 });
 
@@ -167,7 +164,7 @@ for (const call of ["create", "open"] as const) {
     const { sessions: next } = await start(t, [], labs);
     const pending =
       call === "create"
-        ? next.create({ createId: "another", lab, mechanics: "choice" })
+        ? next.createLearning({ createId: "another", mechanics: "choice" })
         : next.open(existing.id);
     const closing = next.close();
     await assert.rejects(pending, closedError);

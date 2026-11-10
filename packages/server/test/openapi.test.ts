@@ -15,7 +15,6 @@ const eventNames = [
   "message_end",
   "question",
   "snapshot",
-  "teacher_ready",
   "text_delta",
   "tool_call_start",
 ];
@@ -49,7 +48,6 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
     "/health",
     "/v1/labs",
     "/v1/learning-sessions",
-    "/v1/sessions",
     "/v1/sessions/{id}",
     "/v1/sessions/{id}/abort",
     "/v1/sessions/{id}/commands",

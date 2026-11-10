@@ -10,7 +10,6 @@ import type { FastifyInstance } from "fastify";
 import {
   assessment,
   command,
-  create,
   fixture,
   headers,
   lab,
@@ -131,9 +130,5 @@ test("use-lab: reading never associates; one explicit choice saves material once
   assert.equal(blocked.statusCode, 409);
   assert.equal(blocked.json<{ code: string }>().code, "pending-question");
 
-  const legacy = await create(f.app, "legacy");
-  const notLearning = await command(f.app, legacy, "use", choose);
-  assert.equal(notLearning.statusCode, 409);
-  assert.equal(notLearning.json<{ code: string }>().code, "not-learning");
   assert.equal(f.core.getPendingResponseCount(), 0);
 });

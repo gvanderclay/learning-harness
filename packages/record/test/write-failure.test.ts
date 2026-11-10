@@ -118,7 +118,7 @@ it("a directory sync failure after the rename leaves the outcome unknown: the ha
   const view = reopened.record.view();
   assert.deepEqual(
     view.entries.map((entry) => entry.id),
-    ["lab-material", "input:m1"]
+    ["input:m1"]
   );
   const receipt = reopened.record.receipt(command("m1"), input);
   assert.ok(receipt && receipt !== "id-reused");

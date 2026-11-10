@@ -76,7 +76,7 @@ for (const mechanics of ["choice", "recall"] as const) {
     assert.ok(marker?.kind === "probe-handoff");
     assert.ok(marker.content.includes("call plan_init"));
     const savedText = await readFile(
-      join(labs, "cache-stampede", "sessions", `${savedView.id}.json`),
+      join(labs, ".learning-harness", "sessions", `${savedView.id}.json`),
       "utf8"
     );
     assert.ok(savedText.includes(JSON.stringify(marker.content)));
@@ -104,7 +104,6 @@ for (const mechanics of ["choice", "recall"] as const) {
     assert.deepEqual(
       handoff.messages.map((message) => message.role),
       [
-        "user",
         "user",
         "assistant",
         "toolResult",
@@ -196,7 +195,7 @@ test("projection uses historic marker bytes and timestamps, not today's handoff 
   );
 });
 
-test("a bare conclusion call remains probe, but a saved success recovers to teacher-ready without replay", async (t) => {
+test("a bare conclusion call remains probe, but a saved success recovers to the teacher handoff without replay", async (t) => {
   const { labs, record, store } = await fresh(t);
   const turn = await accept(record);
   const call = fauxToolCall("probe_done", doneInput, { id: "done" });

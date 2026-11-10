@@ -42,8 +42,7 @@ function duplicates(values: readonly string[]): string[] {
 
 function questionProblems(
   entry: AssistantEntry,
-  before: readonly TranscriptEntry[],
-  learning: boolean
+  before: readonly TranscriptEntry[]
 ): string[] {
   const calls = toolCalls(entry.message);
   if (
@@ -77,7 +76,7 @@ function questionProblems(
         nodeIds,
       });
       if (
-        !(learning && before.some((item) => item.kind === "probe-handoff")) ||
+        !before.some((item) => item.kind === "probe-handoff") ||
         built.kind !== "valid" ||
         built.entry.face.nodeId !== question.face.nodeId ||
         built.entry.face.type !== question.face.type
@@ -197,11 +196,7 @@ function handoffProblems(entries: readonly TranscriptEntry[]): string[] {
 
 function teachingProblems(file: SessionFile): string[] {
   const problems: string[] = [];
-  if (
-    file.version === 2 &&
-    file.teacherHandoff &&
-    file.teacherHandoff.kind !== "none"
-  ) {
+  if (file.teacherHandoff && file.teacherHandoff.kind !== "none") {
     const handoff = file.teacherHandoff;
     if (
       !(
@@ -239,7 +234,6 @@ function teachingProblems(file: SessionFile): string[] {
         ? planFromMermaid(call.arguments.mermaid)
         : null;
     if (
-      file.version !== 2 ||
       file.teacherHandoff?.kind !== "consumed" ||
       !expected?.ok ||
       !isDeepStrictEqual(expected, entry.message.details)
@@ -251,9 +245,6 @@ function teachingProblems(file: SessionFile): string[] {
 }
 
 function associationProblems(file: SessionFile): string[] {
-  if (file.version !== 2) {
-    return [];
-  }
   const material = file.entries.filter(
     (candidate) =>
       candidate.kind === "user" && candidate.origin === "lab-material"
@@ -290,9 +281,8 @@ function associationProblems(file: SessionFile): string[] {
 export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
-    ...(file.version === 2 &&
-    (file.id !== learningSessionIdFor(file.createId) ||
-      associationProblems(file).length > 0)
+    ...(file.id !== learningSessionIdFor(file.createId) ||
+    associationProblems(file).length > 0
       ? ["learning identity or material does not match its neutral record"]
       : []),
     ...duplicates(entries.map((entry) => entry.id)).map(
@@ -300,11 +290,7 @@ export function fileProblems(file: SessionFile): string[] {
     ),
     ...entries.flatMap((entry, index) => {
       if (entry.kind === "assistant") {
-        return questionProblems(
-          entry,
-          entries.slice(0, index),
-          file.version === 2
-        );
+        return questionProblems(entry, entries.slice(0, index));
       }
       const problem =
         entry.kind === "tool" ? toolProblem(entries, index, entry) : undefined;

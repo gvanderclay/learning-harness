@@ -9,7 +9,6 @@ import {
   CommandSchema,
   CreatedSchema,
   CreateLearningSchema,
-  CreateSchema,
   HealthSchema,
   LabsSchema,
   PdfModelCancelSchema,
@@ -338,20 +337,6 @@ function registerRoutes(
         });
       }
       return await reply.code(202).send(service.current());
-    }
-  );
-  routes.post(
-    "/v1/sessions",
-    {
-      schema: {
-        body: ref(CreateSchema),
-        operationId: "createSession",
-        response: { ...failureResponses, 201: ref(CreatedSchema) },
-      },
-    },
-    async (request, reply) => {
-      const session = await readySessions().create(request.body);
-      return reply.code(201).send({ id: session.id });
     }
   );
   routes.post(

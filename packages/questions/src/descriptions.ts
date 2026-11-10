@@ -34,7 +34,7 @@ const recallDescription =
   "ONE question per turn: call a single recall, then end your turn — his answer determines the next.";
 
 // Teacher mechanical descriptions copied from LearnHarness tools.ts at
-// 713377f366771e3e4730e6acd1bc290e0ebc6d6e. Legacy text above is unchanged.
+// 713377f366771e3e4730e6acd1bc290e0ebc6d6e. Prober text above is unchanged.
 function quizDescription(delta: {
   name: "quiz" | "probe";
   nodeId: boolean;

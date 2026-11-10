@@ -88,7 +88,7 @@ async function fixture(
   return { path, record, root, store };
 }
 
-test("handoff intent is saved only at settlement; consumption is exactly once and a legacy probe never enrolls", async (t) => {
+test("handoff intent is saved only at settlement; consumption is exactly once", async (t) => {
   const { record, path } = await fixture(t);
   const turn = await conclusion(record);
   assert.deepEqual(record.view().teacherHandoff, { kind: "none" });
@@ -102,10 +102,7 @@ test("handoff intent is saved only at settlement; consumption is exactly once an
     kind: "pending",
   });
   const durable = decodeFile(JSON.parse(await readFile(path, "utf8")));
-  assert.equal(
-    durable.version === 2 && durable.teacherHandoff?.kind,
-    "pending"
-  );
+  assert.equal(durable.teacherHandoff?.kind, "pending");
   const teacher = await consume(record);
   const before = record.view().revision;
   const twice = await record.commit({ kind: "teacher-handoff", now: 80 });

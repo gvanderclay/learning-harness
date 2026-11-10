@@ -11,8 +11,8 @@ import {
   stat,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { createdFile, decodeFile, type SessionFile } from "./file.ts";
-import { isSessionId, learningSessionIdFor, sessionIdFor } from "./ids.ts";
+import { decodeFile, type SessionFile } from "./file.ts";
+import { isSessionId, learningSessionIdFor } from "./ids.ts";
 import {
   type CommandId,
   type CommitResult,
@@ -26,7 +26,6 @@ import {
   type RecordView,
   type RepairReport,
   type SavedLearningSessionSummary,
-  type SavedSessionSummary,
   type SessionId,
   type StoredLab,
   type StoredLearningSessions,
@@ -93,20 +92,15 @@ function withView(result: CommitResult, view: RecordView): CommitResult {
   return "view" in result ? { ...result, view } : result;
 }
 
-export async function atomicReplace(
-  path: string,
-  text: string,
-  noFollow = false
-): Promise<void> {
+async function atomicReplace(path: string, text: string): Promise<void> {
   try {
     const temp = `${path}.${process.pid}.tmp`;
-    const flags = noFollow
-      ? // biome-ignore lint/suspicious/noBitwiseOperators: open(2) flags are a bit set; never follow a neutral temp-file symlink.
-        constants.O_WRONLY |
-        constants.O_CREAT |
-        constants.O_TRUNC |
-        constants.O_NOFOLLOW
-      : "w";
+    const flags =
+      // biome-ignore lint/suspicious/noBitwiseOperators: open(2) flags are a bit set; never follow a record temp-file symlink.
+      constants.O_WRONLY |
+      constants.O_CREAT |
+      constants.O_TRUNC |
+      constants.O_NOFOLLOW;
     const file = await open(temp, flags);
     try {
       await file.writeFile(text);
@@ -127,7 +121,7 @@ export async function atomicReplace(
 
 async function save(path: string, file: SessionFile): Promise<SessionFile> {
   const { saved, text } = encodeReadable(file);
-  await atomicReplace(path, text, file.version === 2);
+  await atomicReplace(path, text);
   return saved;
 }
 
@@ -172,42 +166,10 @@ async function readRecord(path: string): Promise<SessionFile | undefined> {
   return decodeFile(value);
 }
 
-function assertRecordIdentity(
-  file: SessionFile,
-  id: SessionId,
-  lab: string
-): void {
-  if (
-    file.version !== 1 ||
-    file.id !== id ||
-    file.lab !== lab ||
-    sessionIdFor(lab, file.createId) !== id
-  ) {
-    throw new RecordFileError("The session record does not match its path.");
-  }
-}
-
-function assertSameCreation(
-  existing: {
-    readonly lab?: string;
-    readonly mechanics: SessionFile["mechanics"];
-  },
-  input: Parameters<RecordStore["create"]>[0]
-): void {
-  if (existing.lab !== input.lab || existing.mechanics !== input.mechanics) {
-    throw new RecordAccessError(
-      "id-reused",
-      `createId ${input.createId} already names a ${existing.mechanics} session of lab ${existing.lab}.`
-    );
-  }
-}
-
 class Handle implements RecordHandle {
   readonly #path: string;
-  readonly #validatePath: (() => Promise<void>) | undefined;
-  readonly #readLab:
-    | ((lab: string) => Promise<{ id: string; spec: string }>)
-    | undefined;
+  readonly #validatePath: () => Promise<void>;
+  readonly #readLab: (lab: string) => Promise<{ id: string; spec: string }>;
   #file: SessionFile;
   #view: RecordView;
   #refusal: unknown;
@@ -216,8 +178,8 @@ class Handle implements RecordHandle {
   constructor(
     path: string,
     file: SessionFile,
-    validatePath?: () => Promise<void>,
-    readLab?: (lab: string) => Promise<{ id: string; spec: string }>
+    validatePath: () => Promise<void>,
+    readLab: (lab: string) => Promise<{ id: string; spec: string }>
   ) {
     this.#path = path;
     this.#validatePath = validatePath;
@@ -270,12 +232,8 @@ class Handle implements RecordHandle {
       receiptFor(this.#file, change.command, change.input) === null &&
       !internalTurnCollision(this.#file, change.command) &&
       !labUseRefusal(this.#file, change.input.lab) &&
-      this.#file.version === 2 &&
       !this.#file.association
     ) {
-      if (!this.#readLab) {
-        throw new Error("No contained lab reader is available.");
-      }
       // Direct loader: using Store.#serial here would deadlock close(), which awaits this handle.
       labContext = await this.#readLab(change.input.lab);
     }
@@ -285,8 +243,8 @@ class Handle implements RecordHandle {
     }
     const { saved, text } = encodeReadable(next);
     try {
-      await this.#validatePath?.();
-      await atomicReplace(this.#path, text, this.#file.version === 2);
+      await this.#validatePath();
+      await atomicReplace(this.#path, text);
     } catch (error) {
       this.#refusal = error;
       throw error;
@@ -323,13 +281,6 @@ function summaryWaiting(
   }
 }
 
-function summaryPhase(file: SessionFile): "probe" | "plan" | "teach" {
-  if (file.version === 2) {
-    return learningPhase(file.entries);
-  }
-  return toView(file).phaseEvents.length > 0 ? "plan" : "probe";
-}
-
 class Store implements RecordStore {
   readonly #root: string;
   readonly #lease: number;
@@ -340,10 +291,6 @@ class Store implements RecordStore {
   constructor(root: string, lease: number) {
     this.#root = root;
     this.#lease = lease;
-  }
-
-  create(input: Parameters<RecordStore["create"]>[0]): Promise<RecordHandle> {
-    return this.#serial(() => this.#create(input));
   }
 
   createLearning(
@@ -404,51 +351,11 @@ class Store implements RecordStore {
     const handle = new Handle(
       path,
       saved,
-      file.version === 2
-        ? () => this.#validateLearningPath(path, id)
-        : undefined,
+      () => this.#validateLearningPath(path, id),
       (lab) => this.#readLab(lab)
     );
     this.#handles.set(id, handle);
     return { handle, report };
-  }
-
-  async #create(
-    input: Parameters<RecordStore["create"]>[0]
-  ): Promise<RecordHandle> {
-    if (input.createId.length === 0) {
-      throw new Error("createId must not be empty.");
-    }
-    const id = sessionIdFor(input.lab, input.createId);
-    const directory = await this.#sessionsDirectory(input.lab);
-    if (!directory) {
-      throw new Error("The sessions directory was not created.");
-    }
-    const path = join(directory, `${id}.json`);
-    const live = this.#live(id);
-    if (live) {
-      assertSameCreation(live.view(), input);
-      return live;
-    }
-    await removeStaleTemps(path);
-    const existing = await readRecord(path);
-    if (existing) {
-      assertRecordIdentity(existing, id, input.lab);
-      assertSameCreation(existing, input);
-      return (await this.#adopt(id, path, existing)).handle;
-    }
-    const now = Date.now();
-    const file = createdFile({
-      content: await input.initialMaterial(),
-      createId: input.createId,
-      id,
-      lab: input.lab,
-      mechanics: input.mechanics,
-      now,
-    });
-    const handle = new Handle(path, await save(path, file));
-    this.#handles.set(id, handle);
-    return handle;
   }
 
   async #learningChild(
@@ -523,11 +430,7 @@ class Store implements RecordStore {
   }
 
   static #learningIdentity(file: SessionFile, id: SessionId): void {
-    if (
-      file.version !== 2 ||
-      file.id !== id ||
-      learningSessionIdFor(file.createId) !== id
-    ) {
+    if (file.id !== id || learningSessionIdFor(file.createId) !== id) {
       throw new RecordFileError("The learning record does not match its path.");
     }
   }
@@ -634,7 +537,7 @@ class Store implements RecordStore {
     const results = await Promise.all(
       names.map(async (name) => {
         const id = name.slice(0, -5);
-        if (!(isSessionId(id) && id.startsWith("learning_"))) {
+        if (!isSessionId(id)) {
           return;
         }
         try {
@@ -653,7 +556,7 @@ class Store implements RecordStore {
             createdAt: file.createdAt,
             id,
             mechanics: file.mechanics,
-            phase: summaryPhase(file),
+            phase: learningPhase(file.entries),
             revision: file.revision,
             title: learningTitle(file.entries),
             updatedAt: file.updatedAt,
@@ -692,9 +595,7 @@ class Store implements RecordStore {
     if (live) {
       return { record: live, repair: noRepair };
     }
-    const found = id.startsWith("learning_")
-      ? await this.#findLearning(id)
-      : await this.#find(id);
+    const found = await this.#findLearning(id);
     if (!found) {
       return null;
     }
@@ -738,56 +639,6 @@ class Store implements RecordStore {
     return realLab;
   }
 
-  async #sessionsDirectory(
-    lab: string,
-    create = true
-  ): Promise<string | undefined> {
-    const realLab = await this.#labDirectory(lab);
-    const sessions = join(realLab, "sessions");
-    if (create) {
-      const made = await mkdir(sessions, { recursive: true }).catch(
-        (error: unknown) => {
-          // An existing file or file symlink is classified by the same layout check as discovery.
-          if (isErrno(error, "EEXIST")) {
-            return;
-          }
-          throw error;
-        }
-      );
-      if (made !== undefined) {
-        await syncDirectory(realLab);
-      }
-    }
-    const realSessions = await realpath(sessions).catch((error: unknown) => {
-      if (!create && isErrno(error, "ENOENT")) {
-        return;
-      }
-      if (isErrno(error, "ELOOP")) {
-        throw new RecordAccessError(
-          "invalid-lab",
-          "The sessions directory contains a symlink loop."
-        );
-      }
-      throw error;
-    });
-    if (!realSessions) {
-      return undefined;
-    }
-    if (!contains(realLab, realSessions)) {
-      throw new RecordAccessError(
-        "invalid-lab",
-        `Sessions of lab ${lab} resolve outside the lab.`
-      );
-    }
-    if (!(await stat(realSessions)).isDirectory()) {
-      throw new RecordAccessError(
-        "invalid-lab",
-        `Sessions of lab ${lab} are not a directory.`
-      );
-    }
-    return realSessions;
-  }
-
   async #labs(): Promise<string[]> {
     return (await readdir(this.#root, { withFileTypes: true }))
       .filter((lab) => lab.isDirectory() && labNamePattern.test(lab.name))
@@ -811,87 +662,6 @@ class Store implements RecordStore {
     }
     const path = await realpath(candidate);
     return contains(directory, path) ? path : undefined;
-  }
-
-  async #locateRecord(
-    lab: string,
-    id: SessionId
-  ): Promise<{ path: string; file: SessionFile } | undefined> {
-    const directory = await this.#sessionsDirectory(lab, false).catch(
-      (error: unknown) => {
-        if (error instanceof RecordAccessError || isErrno(error, "ENOENT")) {
-          return;
-        }
-        throw error;
-      }
-    );
-    if (!directory) {
-      return undefined;
-    }
-    const path = await Store.#recordPath(directory, `${id}.json`);
-    const file = path ? await readRecord(path) : undefined;
-    if (!(path && file)) {
-      return undefined;
-    }
-    assertRecordIdentity(file, id, lab);
-    return { file, path };
-  }
-
-  async #find(
-    id: SessionId
-  ): Promise<{ path: string; file: SessionFile } | undefined> {
-    let failure: RecordFileError | undefined;
-    for (const lab of await this.#labs()) {
-      try {
-        // biome-ignore lint/performance/noAwaitInLoops: a misplaced/corrupt candidate must not shadow its valid owner in a later lab.
-        const found = await this.#locateRecord(lab, id);
-        if (found) {
-          return found;
-        }
-      } catch (error) {
-        if (!(error instanceof RecordFileError)) {
-          throw error;
-        }
-        failure ??= error;
-      }
-    }
-    // Keep the original typed record error if candidates exist but none is a valid owner.
-    if (failure) {
-      throw failure;
-    }
-    return undefined;
-  }
-
-  static async #summary(
-    directory: string,
-    lab: string,
-    name: string
-  ): Promise<SavedSessionSummary | undefined> {
-    const id = name.slice(0, -5);
-    if (!isSessionId(id) || id.startsWith("learning_")) {
-      return undefined;
-    }
-    try {
-      const path = await Store.#recordPath(directory, name);
-      const file = path ? await readRecord(path) : undefined;
-      if (!file) {
-        return undefined;
-      }
-      assertRecordIdentity(file, id, lab);
-      return {
-        createdAt: file.createdAt,
-        id,
-        mechanics: file.mechanics,
-        phase: toView(file).phaseEvents.length > 0 ? "plan" : "probe",
-        revision: file.revision,
-        updatedAt: file.updatedAt,
-      };
-    } catch (error) {
-      if (error instanceof RecordFileError || isErrno(error, "ENOENT")) {
-        return undefined;
-      }
-      throw error;
-    }
   }
 
   async #readLab(id: string): ReturnType<RecordStore["readLab"]> {
@@ -919,29 +689,7 @@ class Store implements RecordStore {
   async #listedLab(id: string): Promise<StoredLab | undefined> {
     try {
       const { spec } = await this.#readLab(id);
-      const directory = await this.#sessionsDirectory(id, false);
-      const names = directory
-        ? (await readdir(directory)).filter((name) => name.endsWith(".json"))
-        : [];
-      const summaries = directory
-        ? await Promise.all(
-            names.map((name) => Store.#summary(directory, id, name))
-          )
-        : [];
-      const sessions = summaries
-        .filter((item): item is SavedSessionSummary => item !== undefined)
-        .sort(
-          (a, b) =>
-            b.updatedAt - a.updatedAt ||
-            b.createdAt - a.createdAt ||
-            a.id.localeCompare(b.id)
-        );
-      return {
-        id,
-        sessions,
-        spec,
-        unavailableSessions: names.length - sessions.length,
-      };
+      return { id, spec };
     } catch (error) {
       if (error instanceof RecordAccessError || isErrno(error, "ENOENT")) {
         return undefined;
@@ -956,11 +704,7 @@ class Store implements RecordStore {
     );
     return labs
       .filter((lab): lab is StoredLab => lab !== undefined)
-      .sort(
-        (a, b) =>
-          (b.sessions[0]?.updatedAt ?? 0) - (a.sessions[0]?.updatedAt ?? 0) ||
-          a.id.localeCompare(b.id)
-      );
+      .sort((a, b) => a.id.localeCompare(b.id));
   }
 }
 

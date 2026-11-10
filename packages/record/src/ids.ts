@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { CommandId, SessionId, TurnId } from "./index.ts";
 
-const sessionIdPattern = /^(?:learning_)?[0-9a-f]{32}$/u;
+const sessionIdPattern = /^learning_[0-9a-f]{32}$/u;
 const turnPrefix = "turn:";
 
 export function isSessionId(value: string): value is SessionId {
@@ -14,17 +14,6 @@ export function isCommandId(value: string): value is CommandId {
 
 export function isTurnId(value: string): value is TurnId {
   return value.startsWith(turnPrefix) && value.length > turnPrefix.length;
-}
-
-export function sessionIdFor(lab: string, createId: string): SessionId {
-  const id = createHash("sha256")
-    .update(JSON.stringify([lab, createId]))
-    .digest("hex")
-    .slice(0, 32);
-  if (!isSessionId(id)) {
-    throw new Error("A sha256 prefix is always a session id.");
-  }
-  return id;
 }
 
 /** Canonical creation identity, shared with the native durable Start intent. */

@@ -225,10 +225,7 @@ function userItems(
       },
     ];
   }
-  // A legacy record's initial lab material stays out of its history, as before.
-  return entry.origin === "lab-material" &&
-    view.kind === "learning" &&
-    view.lab !== undefined
+  return entry.origin === "lab-material" && view.lab !== undefined
     ? [
         {
           id: entry.id,
@@ -431,13 +428,10 @@ function planWire(view: RecordView): SnapshotWire["plan"] {
 export function snapshot(view: SessionView): SnapshotWire {
   const plan = planWire(view.record);
   return {
-    continuation:
-      view.record.kind === "learning" ? "teacher" : "assessment-only",
+    continuation: "teacher",
     history: [...history(view.record)],
     id: view.record.id,
-    ...(view.record.kind === "learning" || view.record.lab === undefined
-      ? { title: view.record.title ?? "New learning" }
-      : {}),
+    title: view.record.title ?? "New learning",
     ...(view.record.lab === undefined ? {} : { lab: view.record.lab }),
     phase: phase(view.record).kind,
     ...(plan ? { plan } : {}),

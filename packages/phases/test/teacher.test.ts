@@ -18,7 +18,6 @@ const directory = join(import.meta.dirname, "../prompts");
 const SEPARATOR = "\n\n---\n\n";
 const RESEARCH_CLAUSE = "dispatch research to check it";
 const patterns = {
-  assessmentOnly: /without planning or teaching/u,
   cacheMiss: /cache-miss/u,
   cycle: /would create a cycle/u,
   dispatchResearch: /dispatch research/u,
@@ -277,7 +276,7 @@ test("plan_init saves a validated map and returns correctable errors for invalid
   assert.ok(large.details.ok && large.details.tree.nodes.length === 41);
 });
 
-test("learning probe_done preserves the upstream handoff with a learner-display acknowledgment; legacy stays assessment-only", async () => {
+test("probe_done preserves the upstream handoff with a learner-display acknowledgment", async () => {
   const gate = () => ({
     conclusion: null,
     pendingQuestions: 0,
@@ -289,7 +288,7 @@ test("learning probe_done preserves the upstream handoff with a learner-display 
       strands: [{ assessment: "a", strand: "s" }],
     },
   };
-  const teacher = probeDoneTool(gate, "teacher");
+  const teacher = probeDoneTool(gate);
   assert.match(teacher.description, patterns.handoffOpening);
   assert.match(teacher.description, patterns.handoffArtifact);
   const handed = await teacher.execute("x", input);
@@ -299,6 +298,4 @@ test("learning probe_done preserves the upstream handoff with a learner-display 
     handedBlock.text,
     "Assessment recorded — the learner’s starting point is available now and the teacher plans from the full assessment. Say your closing sentence and end your turn; the teaching phase takes over from here."
   );
-  const legacy = probeDoneTool(gate);
-  assert.match(legacy.description, patterns.assessmentOnly);
 });

@@ -1,7 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { SessionAccessError } from "./index.ts";
-
 const titlePattern = /^#\s+\S/u;
 const titlePrefix = /^#\s+/u;
 const goalHeading = /^##\s+Goal\s*$/u;
@@ -29,29 +25,4 @@ export function labIntroduction(
     goal: section.split(paragraphBreak)[0] ?? "",
     name: title || fallback,
   };
-}
-
-async function readSpec(path: string): Promise<string | undefined> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return;
-    }
-    throw error;
-  }
-}
-
-export async function labMaterial(
-  labsDirectory: string,
-  lab: string
-): Promise<string> {
-  const spec = await readSpec(join(labsDirectory, lab, "spec.md"));
-  if (spec === undefined) {
-    throw new SessionAccessError("missing-lab");
-  }
-  return [
-    `This session works on the lab ${lab}. Its spec, ${lab}/spec.md:`,
-    spec.trim(),
-  ].join("\n\n");
 }

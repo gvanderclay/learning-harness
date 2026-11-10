@@ -44,6 +44,8 @@ export function journeyReusingCallIds(): FauxResponseStep[] {
       }
     ),
     fauxAssistantMessage("Your starting-point assessment is saved."),
+    // The automatic handoff's fresh teacher turn.
+    fauxAssistantMessage("Let's plan from your starting point."),
   ];
 }
 

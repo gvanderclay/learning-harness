@@ -158,7 +158,7 @@ for (const failure of ["returned", "thrown"] as const) {
   }
 }
 
-test("failure after saved conclusion is terminal: no retry or teacher run", async (t) => {
+test("failure after saved conclusion starts no automatic teacher; retrying runs the teacher, not the prober", async (t) => {
   const { sessions, scripted } = await start(t, [
     fauxAssistantMessage(fauxToolCall("probe_done", doneArgs), {
       stopReason: "toolUse",
@@ -167,17 +167,29 @@ test("failure after saved conclusion is terminal: no retry or teacher run", asyn
       errorMessage: "PRIVATE failure",
       stopReason: "error",
     }),
-    fauxAssistantMessage("Must never teach."),
+    (context) => {
+      // The leading system message carries the registry as sent (as teaching.test.ts reads it).
+      const [first] = context.messages;
+      const names = (
+        first?.role === "system" ? (first.toolsAdded ?? []) : []
+      ).map(({ name }) => name);
+      assert.ok(names.includes("plan_init"));
+      assert.ok(!names.includes("probe_done"));
+      return fauxAssistantMessage("Let's plan.");
+    },
   ]);
   const session = await create(sessions);
   await send(session, "start", opening);
   assert.equal(session.view().record.phaseEvents.length, 1);
-  assert.deepEqual(session.view().recovery, { kind: "none" });
-  assert.deepEqual(
-    await session.submit({ action: { kind: "continue" }, id: id("retry") }),
-    { kind: "refused", reason: "teacher-boundary" }
-  );
+  assert.deepEqual(session.view().recovery, {
+    kind: "reply-failed",
+    turn: "turn:start",
+  });
   assert.equal(scripted.remainingResponses(), 1);
+  const resumed = await send(session, "retry", { kind: "continue" });
+  assert.equal(resumed.kind, "accepted");
+  assert.equal(scripted.remainingResponses(), 0);
+  assert.deepEqual(session.view().recovery, { kind: "none" });
 });
 
 test("pending sibling question takes precedence over failed reply recovery", async (t) => {

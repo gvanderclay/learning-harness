@@ -9,10 +9,8 @@ import { drive, journeyReusingCallIds } from "./journey.ts";
 import {
   assessment,
   create,
-  id,
   promptsDirectory,
   record,
-  spec,
   start,
 } from "./support.ts";
 
@@ -21,6 +19,10 @@ function segments(events: readonly StreamEvent[]): StreamEvent[][] {
   let current: StreamEvent[] | undefined;
   for (const event of events) {
     if (event.type === "agent_start") {
+      // The automatic handoff starts the teacher's turn before the prober's run ends.
+      if (current) {
+        found.push(current);
+      }
       current = [];
     }
     current?.push(event);
@@ -32,19 +34,10 @@ function segments(events: readonly StreamEvent[]): StreamEvent[][] {
   return found;
 }
 
-test("a faux journey probes, refuses then accepts probe_done, reaches teacher-ready and reopens with the same history", async (t) => {
+test("a faux journey probes, refuses then accepts probe_done, hands off to the teacher and reopens with the same history", async (t) => {
   const { labs, scripted, sessions } = await start(t, journeyReusingCallIds());
   const session = await create(sessions);
-  const [material] = session.view().record.entries;
-  assert.ok(material?.kind === "user" && material.origin === "lab-material");
-  assert.equal(typeof material.message.content, "string");
-  assert.ok(String(material.message.content).includes(spec.trim()));
-  assert.ok(
-    !String(material.message.content).includes(
-      "Floor: cache hits. Ceiling: eviction."
-    )
-  );
-  assert.ok(!String(material.message.content).includes("None yet."));
+  assert.deepEqual(session.view().record.entries, []);
 
   const feed = await session.watch();
   const events = record(feed);
@@ -82,32 +75,29 @@ test("a faux journey probes, refuses then accepts probe_done, reaches teacher-re
     ordinal: 0,
   });
   assert.deepEqual(
-    view.entries.slice(-2).map((entry) => entry.kind),
-    ["assistant", "probe-handoff"]
+    view.entries.slice(-3).map((entry) => entry.kind),
+    ["assistant", "probe-handoff", "assistant"]
   );
   const handoff = session.teacherHandoff();
   assert.ok(handoff);
-  assert.equal(handoff.messages.at(-1)?.role, "user");
+  assert.equal(handoff.messages.at(-2)?.role, "user");
+  assert.equal(handoff.messages.at(-1)?.role, "assistant");
   assert.ok(handoff.messages.every((message) => message.role !== "system"));
-  assert.deepEqual(
-    await session.submit({
-      action: { kind: "message", text: "Teach me." },
-      id: id("m2"),
-    }),
-    { kind: "refused", reason: "teacher-boundary" }
-  );
 
   const seen = await events;
   assert.equal(seen[0]?.type, "snapshot");
   const turns = segments(seen);
-  assert.equal(turns.length, 4);
+  assert.equal(turns.length, 5);
+  assert.equal(
+    turns[3]?.some((event) => event.type === "agent_end"),
+    false,
+    "the concluding turn hands off before its run ends"
+  );
   for (const turn of turns) {
     const lastSave = turn.findLastIndex(
       (event) => event.type === "message_end"
     );
-    const firstLate = turn.findIndex(
-      (event) => event.type === "question" || event.type === "teacher_ready"
-    );
+    const firstLate = turn.findIndex((event) => event.type === "question");
     assert.ok(firstLate === -1 || firstLate > lastSave);
   }
   assert.deepEqual(
@@ -116,10 +106,9 @@ test("a faux journey probes, refuses then accepts probe_done, reaches teacher-re
         event.type === "question" ? [event.question.kind] : []
       )
     ),
-    [["probe"], ["ask"], ["probe"], []]
+    [["probe"], ["ask"], ["probe"], [], []]
   );
-  assert.equal(turns[3]?.at(-2)?.type, "teacher_ready");
-  const closing = assistants.at(-1);
+  const closing = assistants.at(-2);
   assert.ok(closing);
   assert.equal(
     turns[3]
@@ -130,6 +119,18 @@ test("a faux journey probes, refuses then accepts probe_done, reaches teacher-re
       )
       .join(""),
     "Your starting-point assessment is saved."
+  );
+  const teacher = assistants.at(-1);
+  assert.ok(teacher);
+  assert.equal(
+    turns[4]
+      ?.flatMap((event) =>
+        event.type === "text_delta" && event.messageId === teacher.id
+          ? [event.text]
+          : []
+      )
+      .join(""),
+    "Let's plan from your starting point."
   );
   const published = new Map(
     seen.flatMap((event) =>

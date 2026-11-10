@@ -13,7 +13,7 @@ export const previewControlPath = resolve(
 const Control = Type.Object(
   {
     port: Type.Integer({ maximum: 65_535, minimum: 1 }),
-    session: Type.String({ pattern: "^[a-f0-9]{32}$" }),
+    session: Type.String({ pattern: "^learning_[a-f0-9]{32}$" }),
     token: Type.String({ pattern: "^[a-f0-9]{64}$" }),
   },
   { additionalProperties: false }

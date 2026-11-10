@@ -69,8 +69,8 @@ export async function prepareQuestionPreview(
   sessions: Sessions,
   timeoutMs = 15_000
 ): Promise<Session["id"]> {
-  const session = await sessions.create({
-    lab: "cache-stampede",
+  const session = await sessions.createLearning({
+    createId: randomUUID(),
     mechanics: "choice",
   });
   await settlePreviewCommand(

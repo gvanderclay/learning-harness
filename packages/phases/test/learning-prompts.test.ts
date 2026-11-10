@@ -4,11 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Type } from "typebox";
-import {
-  loadLearningProbePrompt,
-  loadProbePrompt,
-  probeTurn,
-} from "../src/index.ts";
+import { loadLearningProbePrompt, probeTurn } from "../src/index.ts";
 
 const pasteExcerpt = /add the folder in the app's Settings or paste/u;
 const assessmentOnly = /without planning or teaching/u;
@@ -21,7 +17,7 @@ const noCapabilities =
   /no execution, standalone image, web or research tools, and no cross-session knowledge-graph tools/u;
 const directory = join(import.meta.dirname, "../prompts");
 
-test("goal prober copies pinned upstream goal/strand reasoning and preserves all seven unchanged legacy fragments", async () => {
+test("goal prober copies pinned upstream goal/strand reasoning and keeps the base and six shared fragments verbatim", async () => {
   const source = await readFile(
     new URL("fixtures/learnharness-goal-prober.txt", import.meta.url),
     "utf8"
@@ -33,10 +29,20 @@ test("goal prober copies pinned upstream goal/strand reasoning and preserves all
   const learning = (await loadLearningProbePrompt(directory)).split(
     "\n\n---\n\n"
   );
-  const legacy = (await loadProbePrompt(directory)).split("\n\n---\n\n");
+  // The base and the six shared fragments, as composed upstream (prompts.test.ts pins the hash).
+  const upstream = (
+    await readFile(
+      new URL("fixtures/learnharness-prober.txt", import.meta.url),
+      "utf8"
+    )
+  ).split("\n\n---\n\n");
   assert.equal(learning.length, 9);
   for (const index of [0, 2, 3, 4, 5, 6, 8]) {
-    assert.equal(learning[index], legacy[index], `unchanged fragment ${index}`);
+    assert.equal(
+      learning[index],
+      upstream[index],
+      `unchanged fragment ${index}`
+    );
   }
   const [, doctrine] = learning;
   assert.ok(doctrine);
@@ -68,9 +74,7 @@ test("goal prober copies pinned upstream goal/strand reasoning and preserves all
     const prompt = learning.join("\n\n---\n\n");
     const quizzing = mechanics === "choice" ? "probe" : "recall";
     assert.deepEqual(
-      probeTurn(prompt, mechanics, gate, "teacher").tools.map(
-        (tool) => tool.name
-      ),
+      probeTurn(prompt, mechanics, gate).tools.map((tool) => tool.name),
       [quizzing, "ask_user_question", "probe_done"]
     );
     // Upstream createProberTools order: quizzing, ask, learner files, then probe_done.
@@ -79,7 +83,6 @@ test("goal prober copies pinned upstream goal/strand reasoning and preserves all
         prompt,
         mechanics,
         gate,
-        "teacher",
         ["read", "ls", "find", "grep"].map(fileTool)
       ).tools.map((tool) => tool.name),
       [

@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import type { StreamEvent } from "@learning-harness/contract";
 import {
-  loadProbePrompt,
+  loadLearningProbePrompt,
   phase,
   projectHistory,
 } from "@learning-harness/phases";
@@ -24,7 +24,6 @@ import { history } from "../src/history.ts";
 import type { Session } from "../src/index.ts";
 import {
   afterEachSave,
-  assessment,
   create,
   doneArgs,
   failSave,
@@ -42,64 +41,6 @@ import {
   start,
   unansweredCalls,
 } from "./support.ts";
-
-const savedReadOnly = /saved and available for read-only review/u;
-const immediateTeaching =
-  /call plan_init|teaching phase takes over|teacher plans from it/u;
-
-test("conclusion saves a read-only assessment and stops without sending the stored future handoff to a teacher", async (t) => {
-  let requests = 0;
-  const { labs, scripted, sessions } = await start(t, [
-    () => {
-      requests += 1;
-      return fauxAssistantMessage(
-        fauxToolCall("probe_done", doneArgs, { id: "d" }),
-        { stopReason: "toolUse" }
-      );
-    },
-    (context) => {
-      requests += 1;
-      const result = context.messages.at(-1);
-      assert.ok(
-        result?.role === "toolResult" && result.toolName === "probe_done"
-      );
-      assert.match(JSON.stringify(result.content), savedReadOnly);
-      assert.doesNotMatch(JSON.stringify(context.messages), immediateTeaching);
-      return fauxAssistantMessage("Your starting-point assessment is saved.");
-    },
-    fauxAssistantMessage("A teacher turn must not run."),
-  ]);
-  const session = await create(sessions);
-  await send(session, "start", { kind: "message", text: "Start this lab." });
-  assert.equal(requests, 2, "probe call and closing continuation only");
-  assert.equal(scripted.remainingResponses(), 1);
-  const saved = session.view().record;
-  assert.deepEqual(saved.phaseEvents[0]?.assessment, assessment);
-  assert.equal(
-    saved.entries.at(-1)?.kind,
-    "probe-handoff",
-    "record seam is retained, not executed"
-  );
-  await Promise.all(
-    (
-      [{ kind: "continue" }, { kind: "message", text: "Teach now." }] as const
-    ).map(async (action) => {
-      assert.deepEqual(
-        await session.submit({ action, id: id(`late-${action.kind}`) }),
-        { kind: "refused", reason: "teacher-boundary" }
-      );
-    })
-  );
-  await sessions.close();
-  const reopened = await start(
-    t,
-    [fauxAssistantMessage("No automatic resume.")],
-    labs
-  );
-  const restored = await reopened.sessions.open(session.id);
-  assert.deepEqual(restored.view().record, saved);
-  assert.equal(reopened.scripted.remainingResponses(), 1);
-});
 
 const start1 = { kind: "message", text: "Start this lab." } as const;
 const refusedWhileOpen = {
@@ -171,7 +112,7 @@ test("two probe_done calls in one batch save one conclusion and refuse the secon
   assert.ok(session.teacherHandoff());
 });
 
-test("[probe_done, invalid question] concludes, refuses the question without a card, and recovers to teacher-ready after any crash", async (t) => {
+test("[probe_done, invalid question] concludes, refuses the question without a card, and keeps the teacher handoff after any crash", async (t) => {
   const snapshots: string[] = [];
   const { sessions } = await start(t, [
     fauxAssistantMessage(
@@ -186,6 +127,7 @@ test("[probe_done, invalid question] concludes, refuses the question without a c
       assert.ok(last?.role === "toolResult" && last.isError);
       return fauxAssistantMessage("Your edge is bracketed.");
     },
+    fauxAssistantMessage("Let's plan from your starting point."),
   ]);
   const session = await create(sessions);
   const stop = afterEachSave(t, async (path) => {
@@ -214,18 +156,19 @@ test("[probe_done, invalid question] concludes, refuses the question without a c
       assert.equal(
         restored.teacherHandoff() !== null,
         saved.phaseEvents.length > 0,
-        `save ${index + 1} keeps teacher-ready recovery`
+        `save ${index + 1} keeps the teacher handoff`
       );
     })
   );
-  assert.equal(snapshots.length, 6);
+  // Six prober saves, then the automatic handoff, the teacher's reply and its settlement.
+  assert.equal(snapshots.length, 9);
 });
 
 for (const scenario of [
   "after a bare conclusion",
   "after a conclusion beside an invalid question",
 ] as const) {
-  test(`a question the closing continuation asks ${scenario} is refused, saved as an error, and ends the run`, async (t) => {
+  test(`a question the closing continuation asks ${scenario} is refused, saved as an error, and ends the prober's run`, async (t) => {
     const first =
       scenario === "after a bare conclusion"
         ? [fauxToolCall("probe_done", doneArgs, { id: "d" })]
@@ -239,11 +182,11 @@ for (const scenario of [
         fauxToolCall("probe", probeArgs, { id: "q" }),
         toolUse
       ),
-      fauxAssistantMessage("never requested"),
+      fauxAssistantMessage("Let's plan from your starting point."),
     ]);
     const session = await create(sessions);
     await send(session, "m1", start1);
-    assert.equal(scripted.remainingResponses(), 1);
+    assert.equal(scripted.remainingResponses(), 0, "the teacher follows");
     const view = session.view().record;
     assert.equal(phase(view).kind, "plan");
     assert.deepEqual(view.questions, []);
@@ -252,7 +195,10 @@ for (const scenario of [
     assert.deepEqual(refusal?.message.content, [
       { text: closedQuestions, type: "text" },
     ]);
-    assert.equal(view.entries.at(-1)?.kind, "probe-handoff");
+    assert.deepEqual(
+      view.entries.slice(-2).map((entry) => entry.kind),
+      ["probe-handoff", "assistant"]
+    );
     assert.ok(session.teacherHandoff());
     assert.deepEqual(session.view().recovery, { kind: "none" });
   });
@@ -296,14 +242,16 @@ function withOlderCard(text: string): string {
   return JSON.stringify(file);
 }
 
-async function assertTeacherReady(session: Session): Promise<void> {
+async function assertTeacherPending(session: Session): Promise<void> {
   const view = session.view();
   assert.equal(phase(view.record).kind, "plan");
   assert.deepEqual(pending(view.record), [], "no card survives the conclusion");
-  assert.deepEqual(view.recovery, { kind: "none" });
+  assert.deepEqual(view.recovery, {
+    conclusionId: view.record.phaseEvents[0]?.id,
+    kind: "teacher-pending",
+  });
   const connected = (await settled(session)).map((event) => event.type);
   assert.ok(!connected.includes("question"));
-  assert.ok(connected.includes("teacher_ready"));
   assert.ok(
     !history(view.record).some((item) => item.kind === "question"),
     "no card in the history either"
@@ -315,13 +263,6 @@ async function assertTeacherReady(session: Session): Promise<void> {
     [],
     "every call in the teacher's input has a result"
   );
-  for (const action of [{ kind: "continue" }, start1] as const) {
-    assert.deepEqual(
-      // biome-ignore lint/performance/noAwaitInLoops: both commands go to one session, one at a time.
-      await session.submit({ action, id: id(`late-${action.kind}`) }),
-      { kind: "refused", reason: "teacher-boundary" }
-    );
-  }
 }
 
 async function reopenTwice(
@@ -331,7 +272,7 @@ async function reopenTwice(
 ): Promise<Session> {
   const first = await start(t, [fauxAssistantMessage("never requested")], labs);
   const restored = await first.sessions.open(sessionId);
-  await assertTeacherReady(restored);
+  await assertTeacherPending(restored);
   assert.equal(first.scripted.remainingResponses(), 1, "opening runs nothing");
   await first.sessions.close();
   const repaired = await readFile(sessionFile(labs, sessionId), "utf8");
@@ -347,7 +288,7 @@ async function reopenTwice(
 }
 
 for (const saved of ["as saved now", "as older code saved it, with a card"]) {
-  test(`a crash after the closing continuation's question is saved, before its refusal, reopens teacher-ready with no card and every call answered (${saved})`, async (t) => {
+  test(`a crash after the closing continuation's question is saved, before its refusal, reopens teacher-pending with no card and every call answered (${saved})`, async (t) => {
     const snapshots: string[] = [];
     const { sessions } = await start(t, concludeThenAsk());
     const session = await create(sessions);
@@ -370,7 +311,7 @@ for (const saved of ["as saved now", "as older code saved it, with a card"]) {
 }
 
 for (const outcome of ["unchanged", "unknown"] as const) {
-  test(`a failed save (${outcome}) of the refusal of a question asked after the conclusion reopens teacher-ready with no card`, async (t) => {
+  test(`a failed save (${outcome}) of the refusal of a question asked after the conclusion reopens teacher-pending with no card`, async (t) => {
     const { labs, sessions } = await start(t, concludeThenAsk());
     const session = await create(sessions);
     const feed = await session.watch();
@@ -525,7 +466,7 @@ test("a mixed valid and invalid question batch keeps the valid placeholder for t
 });
 
 test("every request is rebuilt from the committed record under one leading system message that is never saved", async (t) => {
-  const prompt = await loadProbePrompt(promptsDirectory);
+  const prompt = await loadLearningProbePrompt(promptsDirectory);
   let session: Awaited<ReturnType<typeof create>> | undefined;
   const requests: { messages: unknown[]; committed: unknown[] }[] = [];
   const respond =
@@ -569,7 +510,7 @@ test("every request is rebuilt from the committed record under one leading syste
       "toolsAdded" in system &&
         Array.isArray(system.toolsAdded) &&
         system.toolsAdded.map((tool: { name: string }) => tool.name).join() ===
-          "probe,ask_user_question,probe_done"
+          "probe,ask_user_question,read,ls,find,grep,pdf,probe_done"
     );
     assert.deepEqual(rest, committed);
   }

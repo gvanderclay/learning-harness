@@ -5,10 +5,7 @@ import { lastRole } from "./transcript.ts";
 export function canContinue(view: RecordView): boolean {
   const role = lastRole(view.entries);
   return (
-    !(
-      (view.kind !== "learning" && view.phaseEvents.length > 0) ||
-      view.questions.some((state) => state.kind === "pending")
-    ) &&
+    !view.questions.some((state) => state.kind === "pending") &&
     (view.turn.kind === "interrupted" ||
       role === "user" ||
       role === "toolResult")

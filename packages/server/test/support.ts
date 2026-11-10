@@ -14,7 +14,7 @@ import { createServer } from "../src/app.ts";
 export const lab = "cache-stampede";
 export const token = "test-per-launch-secret";
 export const headers = { authorization: `Bearer ${token}` };
-export const missingId = "0".repeat(32);
+export const missingId = `learning_${"0".repeat(32)}`;
 export const probeArgs = {
   correctAnswer: "many",
   explanation: "PRIVATE SOLUTION: each reader reaches the database.",
@@ -88,8 +88,8 @@ export async function create(
   const response = await app.inject({
     headers,
     method: "POST",
-    payload: { createId, lab, mechanics: "choice" },
-    url: "/v1/sessions",
+    payload: { createId, mechanics: "choice" },
+    url: "/v1/learning-sessions",
   });
   assert.equal(response.statusCode, 201, response.body);
   const value: unknown = response.json();
@@ -140,7 +140,7 @@ export async function settled(sessions: Sessions, id: string): Promise<void> {
   }
 }
 
-const sessionIdPattern = /^(?:learning_)?[0-9a-f]{32}$/u;
+const sessionIdPattern = /^learning_[0-9a-f]{32}$/u;
 
 function validSessionId(value: string): Parameters<Sessions["open"]>[0] {
   function isId(id: string): id is Parameters<Sessions["open"]>[0] {

@@ -145,7 +145,12 @@ test("actual backend child is isolated, receives IPC config, authenticates app a
   assert.equal(child.mechanics, "recall");
   assert.equal(app.labs.config.mechanics, "recall");
   assert.equal(app.labs.labs[0].goal, "A real lab goal.");
-  assert.deepEqual(app.labs.labs[0].sessions, []);
+  assert.deepEqual(Object.keys(app.labs.labs[0]).sort(), [
+    "goal",
+    "id",
+    "name",
+  ]);
+  assert.deepEqual(app.labs.learningSessions, []);
   assert.deepEqual(await readdir(join(f.config.labsDirectory, "example")), [
     "spec.md",
   ]);

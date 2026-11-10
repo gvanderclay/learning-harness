@@ -112,11 +112,11 @@ export function create(
   sessions: Sessions,
   mechanics: Mechanics = "choice"
 ): Promise<Session> {
-  return sessions.create({ createId: "journey", lab, mechanics });
+  return sessions.createLearning({ createId: "journey", mechanics });
 }
 
 export function sessionFile(labs: string, session: SessionId): string {
-  return join(labs, lab, "sessions", `${session}.json`);
+  return join(labs, ".learning-harness", "sessions", `${session}.json`);
 }
 
 export async function savedText(

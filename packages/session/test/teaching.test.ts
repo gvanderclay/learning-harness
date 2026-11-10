@@ -203,7 +203,6 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
     1,
     "no agent_end between prober settlement and the teacher"
   );
-  assert.ok(!stream.some((event) => event.type === "teacher_ready"));
   assert.deepEqual(
     requests.map((request) => request.label),
     ["probe", "conclude", "closing", "propose", "ask-confirm"]
@@ -473,32 +472,4 @@ test("a node removed by a later map keeps its historical questions, answers and 
   await sessions.close();
   const reopened = await start(t, [], labs);
   check(await reopened.sessions.open(session.id));
-});
-
-test("legacy selected-lab probes keep their terminal assessment, teacher_ready and refusals", async (t) => {
-  const { scripted, sessions } = await start(t, [
-    fauxAssistantMessage(
-      fauxToolCall("probe_done", doneArgs, { id: "d" }),
-      toolUse
-    ),
-    fauxAssistantMessage("Saved."),
-    fauxAssistantMessage("A teacher must not run."),
-  ]);
-  const session = await sessions.create({
-    createId: "legacy",
-    lab: "cache-stampede",
-    mechanics: "choice",
-  });
-  await send(session, "m1", { kind: "message", text: "Start this lab." });
-  assert.equal(scripted.remainingResponses(), 1);
-  const wire = snapshot(session.view());
-  assert.equal(wire.continuation, "assessment-only");
-  assert.equal(wire.phase, "plan");
-  assert.deepEqual(
-    await session.submit({ action: { kind: "continue" }, id: id("c") }),
-    {
-      kind: "refused",
-      reason: "teacher-boundary",
-    }
-  );
 });

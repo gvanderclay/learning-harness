@@ -215,7 +215,7 @@ export const placeholderSchema = Type.Object({
 });
 
 const sessionId = Type.Unsafe<SessionId>(
-  Type.String({ pattern: "^[0-9a-f]{32}$" })
+  Type.String({ pattern: "^learning_[0-9a-f]{32}$" })
 );
 const turnId = Type.Unsafe<TurnId>(Type.String({ pattern: "^turn:." }));
 const commandId = Type.Unsafe<CommandId>(Type.String({ minLength: 1 }));
@@ -283,47 +283,37 @@ const fileFields = {
   turn,
   updatedAt: Type.Number(),
 };
-export const fileSchema = Type.Union([
-  Type.Object({
+export const fileSchema = Type.Object(
+  {
     ...fileFields,
-    lab: Type.String({ minLength: 1 }),
-    version: Type.Literal(1),
-  }),
-  Type.Object(
-    {
-      ...fileFields,
-      association: Type.Optional(
+    association: Type.Optional(
+      Type.Object({
+        lab: Type.String({
+          minLength: 1,
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+        }),
+        materialEntryId: Type.String({ minLength: 1 }),
+        spec: Type.String(),
+      })
+    ),
+    kind: Type.Literal("learning"),
+    teacherHandoff: Type.Optional(
+      Type.Union([
+        Type.Object({ kind: Type.Literal("none") }),
         Type.Object({
-          lab: Type.String({
-            minLength: 1,
-            pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$",
-          }),
-          materialEntryId: Type.String({ minLength: 1 }),
-          spec: Type.String(),
-        })
-      ),
-      id: Type.Unsafe<SessionId>(
-        Type.String({ pattern: "^learning_[0-9a-f]{32}$" })
-      ),
-      kind: Type.Literal("learning"),
-      teacherHandoff: Type.Optional(
-        Type.Union([
-          Type.Object({ kind: Type.Literal("none") }),
-          Type.Object({
-            automatic: Type.Boolean(),
-            conclusionId: Type.String(),
-            kind: Type.Literal("pending"),
-          }),
-          Type.Object({
-            conclusionId: Type.String(),
-            kind: Type.Literal("consumed"),
-            turn: turnId,
-          }),
-        ])
-      ),
-      version: Type.Literal(2),
-    },
-    { additionalProperties: false }
-  ),
-]);
+          automatic: Type.Boolean(),
+          conclusionId: Type.String(),
+          kind: Type.Literal("pending"),
+        }),
+        Type.Object({
+          conclusionId: Type.String(),
+          kind: Type.Literal("consumed"),
+          turn: turnId,
+        }),
+      ])
+    ),
+    version: Type.Literal(2),
+  },
+  { additionalProperties: false }
+);
 export const versioned = Type.Object({ version: Type.Unknown() });

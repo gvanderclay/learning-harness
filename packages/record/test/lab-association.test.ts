@@ -7,7 +7,6 @@ import { associatedLabMaterial } from "../src/lab-material.ts";
 import {
   assistant,
   call,
-  createRecord,
   end,
   labsDirectory,
   probeArgs,
@@ -135,7 +134,7 @@ test("use-lab atomically keeps stable neutral identity, exact material and one a
   assert.equal((await reopened.listLearning()).learningSessions[0]?.id, id);
 });
 
-test("busy, pending, legacy and second-lab gates refuse without reading unsafe/missing material or changing records", async (t) => {
+test("busy, pending and second-lab gates refuse without reading unsafe/missing material or changing records", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
   const store = await openStore(root);
@@ -184,11 +183,6 @@ test("busy, pending, legacy and second-lab gates refuse without reading unsafe/m
     { kind: "conflict", reason: "lab-already-associated" }
   );
   assert.equal(record.view(), associated);
-  const legacy = await createRecord(store);
-  assert.deepEqual(
-    await submit(legacy, "legacy", { kind: "use-lab", lab: "missing" }),
-    { kind: "conflict", reason: "not-learning" }
-  );
 });
 
 test("missing spec leaves acceptance absent and the handle usable for a later explicit retry", async (t) => {
