@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import os from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import {
@@ -14,6 +16,7 @@ import { tinyPdf } from "./helpers/tiny-pdf.ts";
 import { id, labsDirectory, promptsDirectory, send } from "./support.ts";
 
 const denied = /protected|Access denied/u;
+const refusedDirectory = /outside the course and credential\/agent locations/u;
 async function privateRoot() {
   await mkdir(resolve(".scratch/tmp"), { recursive: true });
   return await mkdtemp(resolve(".scratch/tmp/pdf-lifecycle-"));
@@ -81,6 +84,72 @@ test("all configured PDF roots stay private through an allowed parent and symlin
     }),
     Error
   );
+});
+
+test("PDF directory admission refuses named and canonical aliases of synthetic sensitive home roots", async (t) => {
+  const labs = await labsDirectory(t);
+  const root = await privateRoot();
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const home = join(root, "home");
+  await mkdir(join(home, ".pi"), { recursive: true });
+  t.mock.method(os, "homedir", () => home);
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const roots = await Promise.all(
+    [".ssh", ".pi/agent"].map(async (sensitive) => {
+      const target = join(
+        root,
+        sensitive === ".ssh" ? "ssh-target" : "agent-target"
+      );
+      await mkdir(join(target, "existing"), { recursive: true });
+      await symlink(target, join(home, sensitive));
+      return { sensitive, target };
+    })
+  );
+  for (const { sensitive, target } of roots) {
+    for (const directory of [
+      target,
+      join(target, "existing"),
+      join(target, "missing/child"),
+      join(home, sensitive),
+      join(home, sensitive, "existing"),
+      join(home, sensitive, "missing/child"),
+    ]) {
+      for (const field of ["storeDirectory", "modelDirectory"] as const) {
+        // biome-ignore lint/performance/noAwaitInLoops: each admission case closes any unexpectedly opened lease before the next.
+        await t.test(`${sensitive}/${field}/${directory}`, async () => {
+          await assert.rejects(async () => {
+            const manager = await Sessions.start({
+              labsDirectory: labs,
+              models: faux([]).runtime,
+              pdf: {
+                modelDirectory: join(root, "safe-models"),
+                storeDirectory: join(root, "safe-store"),
+                [field]: directory,
+              },
+              promptsDirectory,
+            });
+            await manager.close();
+          }, refusedDirectory);
+        });
+      }
+    }
+  }
+  const [ssh, agent] = roots;
+  assert.ok(ssh && agent);
+  const manager = await Sessions.start({
+    labsDirectory: labs,
+    models: faux([]).runtime,
+    pdf: {
+      modelDirectory: `${agent.target}-sibling/models`,
+      storeDirectory: `${ssh.target}-sibling/store`,
+    },
+    promptsDirectory,
+  });
+  await manager.close();
 });
 
 test("tutor Abort drains a nested reader but not independent consent; shutdown drains acquisition and releases lease even if semantic disposal fails", async (t) => {

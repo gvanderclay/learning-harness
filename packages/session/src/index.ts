@@ -52,8 +52,8 @@ import {
   type TurnId,
 } from "@learning-harness/record";
 import {
+  deniedCheck,
   type FolderSource,
-  isSensitivePath,
   memoryFolders,
   PdfLibrary,
   type SourceAccess,
@@ -978,6 +978,7 @@ export class Sessions {
         join(homedir(), ".agents"),
       ],
     };
+    const deniedDirectory = deniedCheck(reserved);
     for (const { path, physical } of privatePaths) {
       const inside = (root: string, child: string) => {
         const rel = relative(root, child);
@@ -990,8 +991,8 @@ export class Sessions {
         [path, physical].some(
           (candidate) => inside(labs, candidate) || inside(candidate, labs)
         ) ||
-        isSensitivePath(path, reserved) ||
-        isSensitivePath(physical, reserved)
+        deniedDirectory(path) ||
+        deniedDirectory(physical)
       ) {
         throw new Error(
           "PDF private directories must be outside the course and credential/agent locations."

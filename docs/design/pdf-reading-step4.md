@@ -84,7 +84,11 @@ reconciliation follows, never an automatic POST or lesson answer. The app-scoped
 model is shared across windows like AllowedFoldersModel. View-managed observation
 runs only while Settings is visible and status is pending/uncertain, with
 cancellable observation/action tasks; reopening refreshes status. Closing Settings
-does not cancel approved backend work. Existing folder empty/error/loading/picker
+does not cancel approved backend work. After a polling GET failure, successful
+explicit Check Status reconciliation restarts the view-owned observer even if
+pending stayed true; another GET error does not automatically restart polling.
+The same managed task is cancelled on disappearance and refreshed on reopening.
+Existing folder empty/error/loading/picker
 behavior, session/composer/focus/target and appearance are retained.
 
 ## Resource ownership and private paths
@@ -95,7 +99,10 @@ Live config explicitly sends pdfStoreDirectory/pdfModelDirectory through private
 IPC. Defaults are sibling pdf-store/pdf-models below
 `~/Library/Application Support/dev.learningharness.app/`.
 Actual override roots (named/canonical) enter every SourceAccess protection before
-construction. Course overlap and sensitive credential/agent paths are refused;
+construction. Admission uses the existing named/canonical deniedCheck policy
+against both configured candidate spellings, including canonical aliases of
+sensitive home roots and reserved agent roots, before constructing services.
+Course overlap and sensitive credential/agent paths are refused;
 subtree/symlink checks remain reader/library-owned. Faux launches inject isolated
 throwaway roots, fake readiness/acquisition/embedding and synthetic PDFs, never
 HOME weights/native inference.
@@ -114,9 +121,17 @@ ctx=pdf-reader, owning turn and optional toolCall on requests/events/notes.
 Session supplies the saved assistant-ID/ordinal occurrence, since provider call
 IDs can repeat across batches within one turn.
 Existing capture callers omit toolCall. Timeline pairs only foreground requests
-with saved foreground replies; request-start markers retain slots when payloads
-are missing/capped, otherwise incomplete lists yield unavailable association
-instead of a guess. Reader accounting is labelled separately.
+with saved foreground replies only when one independent foreground capture
+sequence has exactly the saved response count, unique request IDs, and every
+surviving row of the other stream is an identity/order-consistent subsequence.
+A partially missing first/middle start marker does not shift a surviving suffix
+onto earlier responses; an independently complete payload list can be used if
+the markers agree. Two incomplete streams (including capped prefixes), duplicate
+IDs or conflicting order/identities yield unavailable associations, not guesses.
+This remains best-effort correlation, not durable response identity: coordinated
+loss/replacement of rows in both streams cannot be proven absent by counts and
+mutual consistency. No record/capture format change is introduced. Reader
+accounting is labelled separately.
 
 Wire SourceRead adds pdf; Swift Connection and mapping preserve exact delivery.
 Neutral “PDF reader result for …” works for success and failure. Adjacent reads,

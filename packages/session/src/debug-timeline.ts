@@ -273,7 +273,7 @@ function responseItems(
       t: Math.max(started, finished),
       text: [
         ...before.map(inputSummary),
-        `Foreground request association: ${String(request?.request ?? "unavailable (capture absent/capped)")}`,
+        `Foreground request association: ${String(request?.request ?? "unavailable (capture incomplete or inconsistent)")}`,
         responseSummary(entry as unknown as Row),
       ].join("\n\n"),
     });
@@ -304,6 +304,53 @@ function eventBlock(row: Row, fullSystem: boolean): string {
     ...row,
     event: { ...event, ...(event.response ? { response } : {}) },
   });
+}
+
+/** A complete positional sequence is best-effort evidence, not a durable response ID.
+ * Individual capture writes may fail anywhere, not just at the cap. Require unique
+ * identities and agreement with every surviving row of the other independent stream. */
+function foregroundAssociations(
+  payloads: Row[],
+  starts: Row[],
+  responseCount: number
+): Row[] {
+  const identities = (rows: Row[]) => {
+    const ids = rows.map((row) => row.request);
+    return (
+      ids.every((id) => typeof id === "string" && id.length > 0) &&
+      new Set(ids).size === ids.length
+    );
+  };
+  if (!(identities(payloads) && identities(starts))) {
+    return [];
+  }
+  const orderedSubset = (partial: Row[], complete: Row[]) => {
+    let previous = -1;
+    return partial.every((row) => {
+      const index = complete.findIndex((item) => item.request === row.request);
+      if (index <= previous) {
+        return false;
+      }
+      const candidate = complete[index];
+      if (
+        !candidate ||
+        (row.ctx !== undefined &&
+          candidate.ctx !== undefined &&
+          row.ctx !== candidate.ctx)
+      ) {
+        return false;
+      }
+      previous = index;
+      return true;
+    });
+  };
+  if (starts.length === responseCount && orderedSubset(payloads, starts)) {
+    return starts;
+  }
+  if (payloads.length === responseCount && orderedSubset(starts, payloads)) {
+    return payloads;
+  }
+  return [];
 }
 
 function turnSection(
@@ -338,14 +385,11 @@ function turnSection(
   const responseCount = entries.filter(
     (entry) => entry.kind === "assistant" && entry.turn === turn
   ).length;
-  // Start markers retain slots even when payload capture is absent/capped. Without
-  // markers and a complete foreground list, decline to invent an index association.
-  let associations: Row[] = [];
-  if (starts.length) {
-    associations = starts;
-  } else if (foreground.length === responseCount) {
-    associations = foreground;
-  }
+  const associations = foregroundAssociations(
+    foreground,
+    starts,
+    responseCount
+  );
   items.push(...responseItems(turn, entries, associations));
   const deltas = new Map<string, { t: number; counts: Map<string, number> }>();
   for (const row of events.filter((event) => event.turn === turn)) {
@@ -417,6 +461,7 @@ export async function debugSession(input: {
     `Record: ${path}`,
     `Captures: ${directory}`,
     "Private diagnostic timeline; review before sharing.",
+    "Request associations are best-effort capture correlation, not durable response identities.",
     reasoningTotals(record.entries),
   ];
   for (const capture of [requests, events]) {
