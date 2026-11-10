@@ -10,7 +10,6 @@ import {
   create,
   fixture,
   headers,
-  lab,
   promptsDirectory,
   settled,
   token,
@@ -34,7 +33,7 @@ test("checking an exact command gives inert authoritative acceptance evidence an
     202
   );
   await settled(f.sessions, id);
-  const path = join(f.labs, lab, "sessions", `${id}.json`);
+  const path = join(f.labs, ".learning-harness", "sessions", `${id}.json`);
   const before = await readFile(path, "utf8");
   assert.deepEqual((await check()).json(), { accepted: true });
   assert.equal(

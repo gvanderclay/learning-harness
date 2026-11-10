@@ -131,7 +131,7 @@ struct OffscreenTeachingTests {
           id: "h",
           assessment: .init(strands: [.init(name: "S", assessment: "A")], forLearner: nil)),
         .plan(id: "p1", map: map),
-      ], phase: .plan, mode: .teacher)
+      ], phase: .plan)
     let web = try await webView(fixture)
     func evaluate(_ script: String) async throws -> String? {
       try await web.boundedEvaluateJavaScript(script) as? String

@@ -96,19 +96,12 @@ export function questionsIn(input: {
   readonly before: readonly TranscriptEntry[];
   readonly mechanics: Mechanics;
   readonly message: AssistantMessage;
-  readonly learning?: boolean;
 }): QuestionEntry[] {
-  if (
-    !runsTools(input.message) ||
-    input.message.stopReason === "length" ||
-    (conclusions(input.before).length > 0 && !input.learning)
-  ) {
+  if (!runsTools(input.message) || input.message.stopReason === "length") {
     return [];
   }
-  const teaching =
-    input.learning &&
-    input.before.some((entry) => entry.kind === "probe-handoff");
-  // The running prober cannot pose after its own conclusion, even in a learning record.
+  const teaching = input.before.some((entry) => entry.kind === "probe-handoff");
+  // The running prober cannot pose after its own conclusion; only the teacher can.
   if (conclusions(input.before).length > 0 && !teaching) {
     return [];
   }
@@ -342,12 +335,11 @@ export function closeDangling(
 export function keepFinalQuestions(
   call: Call,
   batch: Batch,
-  finalBatch: boolean,
-  learning = false
+  finalBatch: boolean
 ): boolean {
   return (
     finalBatch &&
-    (!batch.afterConclusion || (learning && batch.afterHandoff)) &&
+    (!batch.afterConclusion || batch.afterHandoff) &&
     call.question !== undefined
   );
 }
@@ -379,21 +371,14 @@ export function learningPhase(
 
 export function toView(file: SessionFile): RecordView {
   return {
-    entries: file.entries,
-    ...(file.version === 2 ? { kind: "learning" as const } : {}),
     currentPlan: savedPlans(file.entries).at(-1) ?? null,
+    entries: file.entries,
     id: file.id,
+    kind: "learning",
     plans: savedPlans(file.entries),
-    teacherHandoff:
-      file.version === 2
-        ? (file.teacherHandoff ?? { kind: "none" })
-        : { kind: "none" },
-    ...(file.version === 1
-      ? { lab: file.lab }
-      : {
-          title: learningTitle(file.entries),
-          ...(file.association ? { lab: file.association.lab } : {}),
-        }),
+    teacherHandoff: file.teacherHandoff ?? { kind: "none" },
+    title: learningTitle(file.entries),
+    ...(file.association ? { lab: file.association.lab } : {}),
     mechanics: file.mechanics,
     phaseEvents: conclusions(file.entries),
     questions: questionStates(file.entries),

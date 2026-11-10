@@ -13,11 +13,6 @@ export type Decision =
   | { readonly kind: "accept"; readonly startsRun: boolean }
   | { readonly kind: "refuse"; readonly reason: Refusal };
 
-/** The legacy selected-lab tracer ends at its assessment; new learning continues to the teacher. */
-function pastTeacherBoundary(view: RecordView): boolean {
-  return view.kind !== "learning" && view.phaseEvents.length > 0;
-}
-
 function decideAction(view: RecordView, action: DurableInput): Decision {
   const pending = view.questions.filter((state) => state.kind === "pending");
   switch (action.kind) {
@@ -43,9 +38,6 @@ function decideAction(view: RecordView, action: DurableInput): Decision {
         : { kind: "refuse", reason: "cannot-continue" };
     case "use-lab":
       // Same gates as the record's own, checked again there before it reads the spec.
-      if (view.kind !== "learning") {
-        return { kind: "refuse", reason: "not-learning" };
-      }
       if (pending.length > 0) {
         return { kind: "refuse", reason: "pending-question" };
       }
@@ -78,9 +70,6 @@ export function decide(
   }
   if (active) {
     return { kind: "refuse", reason: "busy" };
-  }
-  if (pastTeacherBoundary(view)) {
-    return { kind: "refuse", reason: "teacher-boundary" };
   }
   return decideAction(view, command.action);
 }

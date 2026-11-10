@@ -166,7 +166,7 @@ export interface RecordView {
   readonly currentPlan: SavedPlan | null;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
-  readonly kind?: "learning";
+  readonly kind: "learning";
   readonly lab?: string;
   readonly mechanics: Mechanics;
   readonly phaseEvents: readonly ProbeConcluded[];
@@ -234,8 +234,7 @@ export type CommitResult =
         | "already-answered"
         | "cannot-continue"
         | "busy"
-        | "lab-already-associated"
-        | "not-learning";
+        | "lab-already-associated";
     }
   | { readonly kind: "unknown-question" };
 export interface RepairReport {
@@ -275,16 +274,14 @@ export interface RecordHandle {
   ) => CommandReceipt | "id-reused" | null;
   view: () => RecordView;
 }
-export interface SavedSessionSummary {
+export interface SavedLearningSessionSummary {
   readonly createdAt: number;
   readonly id: SessionId;
   readonly mechanics: Mechanics;
   readonly phase: "probe" | "plan" | "teach";
   readonly revision: number;
-  readonly updatedAt: number;
-}
-export interface SavedLearningSessionSummary extends SavedSessionSummary {
   readonly title: string;
+  readonly updatedAt: number;
   readonly waiting?: "answer" | "reply" | "retry";
 }
 export interface StoredLearningSessions {
@@ -293,19 +290,10 @@ export interface StoredLearningSessions {
 }
 export interface StoredLab {
   readonly id: string;
-  readonly sessions: readonly SavedSessionSummary[];
   readonly spec: string;
-  /** Unreadable, unsupported or unsafe records are omitted, not repaired. */
-  readonly unavailableSessions: number;
 }
 export interface RecordStore {
   close: () => Promise<void>;
-  create: (input: {
-    readonly lab: string;
-    readonly mechanics: Mechanics;
-    readonly createId: string;
-    readonly initialMaterial: () => Promise<string>;
-  }) => Promise<RecordHandle>;
   createLearning: (input: {
     readonly mechanics: Mechanics;
     readonly createId: string;

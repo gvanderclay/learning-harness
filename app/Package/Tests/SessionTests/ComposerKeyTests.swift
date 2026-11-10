@@ -20,7 +20,7 @@ struct ComposerKeyTests {
     OffscreenReadingHost.requestAccessibilityTree()
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
-    try await fixture.open(history: [], mode: .teacher)
+    try await fixture.open(history: [])
     try await fixture.wait("Enabled composer") {
       fixture.descendants(of: NSTextField.self).contains {
         $0.placeholderString == "Message the tutor" && $0.isEnabled
@@ -89,7 +89,7 @@ struct ComposerKeyTests {
       return Acceptance(command: command, revision: 1)
     }
     defer { fixture.close() }
-    try await fixture.open(history: [], mode: .teacher)
+    try await fixture.open(history: [])
     try await fixture.wait("Enabled composer") {
       fixture.descendants(of: NSTextField.self).contains {
         $0.placeholderString == "Message the tutor" && $0.isEnabled

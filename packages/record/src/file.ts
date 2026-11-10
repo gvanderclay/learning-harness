@@ -11,7 +11,12 @@ import {
 import { fileProblems } from "./invariants.ts";
 import { fileSchema, versioned } from "./schema.ts";
 
-interface SessionFileFields {
+export interface SessionFile {
+  readonly association?: {
+    readonly lab: string;
+    readonly spec: string;
+    readonly materialEntryId: string;
+  };
   readonly commands: readonly {
     readonly receipt: CommandReceipt;
     readonly fingerprint: string;
@@ -20,33 +25,17 @@ interface SessionFileFields {
   readonly createId: string;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
+  readonly kind: "learning";
   readonly mechanics: Mechanics;
   readonly revision: number;
+  readonly teacherHandoff?: TeacherHandoff;
   readonly turn: TurnState;
   readonly updatedAt: number;
-}
-export interface SessionFileV1 extends SessionFileFields {
-  readonly lab: string;
-  readonly version: 1;
-}
-export interface LearningSessionFile extends SessionFileFields {
-  readonly association?: {
-    readonly lab: string;
-    readonly spec: string;
-    readonly materialEntryId: string;
-  };
-  readonly kind: "learning";
-  readonly teacherHandoff?: TeacherHandoff;
   readonly version: 2;
 }
-export type SessionFile = SessionFileV1 | LearningSessionFile;
 
 export function decodeFile(value: unknown): SessionFile {
-  if (
-    Value.Check(versioned, value) &&
-    value.version !== 1 &&
-    value.version !== 2
-  ) {
+  if (Value.Check(versioned, value) && value.version !== 2) {
     throw new RecordFileError(
       `Session record version ${JSON.stringify(value.version)} is not supported.`,
       undefined,
@@ -68,34 +57,4 @@ export function decodeFile(value: unknown): SessionFile {
     );
   }
   return value;
-}
-
-export function createdFile(input: {
-  readonly content: string;
-  readonly createId: string;
-  readonly id: SessionId;
-  readonly lab: string;
-  readonly mechanics: Mechanics;
-  readonly now: number;
-}): SessionFileV1 {
-  return {
-    commands: [],
-    createdAt: input.now,
-    createId: input.createId,
-    entries: [
-      {
-        id: "lab-material",
-        kind: "user",
-        message: { content: input.content, role: "user", timestamp: input.now },
-        origin: "lab-material",
-      },
-    ],
-    id: input.id,
-    lab: input.lab,
-    mechanics: input.mechanics,
-    revision: 1,
-    turn: { kind: "none" },
-    updatedAt: input.now,
-    version: 1,
-  };
 }

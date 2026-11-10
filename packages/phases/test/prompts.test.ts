@@ -1,22 +1,19 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { compose, loadProbePrompt, probeTurn } from "../src/index.ts";
-import { doneInput } from "./support.ts";
+import {
+  compose,
+  loadLearningProbePrompt,
+  loadTeacherPrompt,
+} from "../src/index.ts";
 
 const directory = fileURLToPath(new URL("../prompts/", import.meta.url));
-const unsupportedTools =
-  /`(?:read|find|ls|grep|pdf|research|list_sessions|list_propositions)`/u;
-const unsupportedInstructions =
-  /never ask him to paste|locating and reading them is your job|hand off to the teaching phase|teaching phase takes over|teacher plans from it|This session measures understanding; it does not teach/u;
-const readOnlyAssessment = /saved, read-only assessment/u;
-const probeOnlyStop =
-  /probe-only session stops here, without planning or teaching/u;
+const unexpectedShared = /Unexpected shared/u;
 
-test("upstream provenance is untouched; only the two documented prompt fragments differ", async () => {
+test("upstream provenance is untouched; the shared appendix holds only the six copied fragments", async () => {
   const original = await readFile(
     new URL("fixtures/learnharness-prober.txt", import.meta.url)
   );
@@ -25,86 +22,39 @@ test("upstream provenance is untouched; only the two documented prompt fragments
     "978f21a5223716cdcb603e19b7d716b722b8f959c907dcb1260ce48ad527ec42"
   );
   const upstream = original.toString("utf8").split("\n\n---\n\n");
-  const active = (await loadProbePrompt(directory)).split("\n\n---\n\n");
-  assert.equal(active.length, 9);
   assert.equal(upstream.length, 9);
-  // spec §11: doctrine and material access only; confidence guidance stays upstream.
-  for (const index of [0, 2, 3, 4, 5, 6, 8]) {
-    assert.equal(active[index], upstream[index], `unchanged fragment ${index}`);
-  }
-  for (const index of [1, 7]) {
-    assert.notEqual(
-      active[index],
-      upstream[index],
-      `adapted fragment ${index}`
-    );
-  }
-  const strands = (text: string) =>
-    text.slice(text.indexOf("## 3."), text.indexOf("## 5."));
-  assert.ok(active[1] && upstream[1]);
-  assert.equal(
-    strands(active[1]),
-    strands(upstream[1]),
-    "strand bracketing is unchanged"
+  const shared = (await readdir(join(directory, "shared"))).toSorted();
+  assert.deepEqual(shared, [
+    "10-voice.md",
+    "15-accuracy.md",
+    "16-mental-model.md",
+    "20-question-tools.md",
+    "25-confidence.md",
+    "40-formatting.md",
+  ]);
+  // Upstream fragments 2–6 and 8 are the shared appendix around its learner-files fragment (7).
+  const copied = await Promise.all(
+    shared.map((name) => readFile(join(directory, "shared", name), "utf8"))
+  );
+  assert.deepEqual(
+    copied.map((text) => text.trim()),
+    [2, 3, 4, 5, 6, 8].map((index) => upstream[index])
   );
 });
 
-test("composed active instructions and armed tools describe only the probe's capabilities and stopping point", async () => {
-  const prompt = await loadProbePrompt(directory);
-  assert.ok(prompt.includes("two measurements"));
-  assert.ok(prompt.includes("whole selected lab spec plus this conversation"));
-  assert.ok(
-    prompt.includes(
-      "no filesystem, search, execution, PDF, research, or persistent-map tools"
-    )
-  );
-  assert.ok(prompt.includes("ask him to paste the necessary excerpt"));
-  assert.ok(prompt.includes("Before graded probing, find his current aim"));
-  assert.ok(prompt.includes("selected lab's Goal and Crux fit it"));
-  assert.ok(prompt.includes("do not ask him to repeat them"));
-  assert.ok(prompt.includes("let him decide before probing that scope"));
-  assert.ok(
-    prompt.includes(
-      "Other-lab suggestions, research, and course edits are deferred"
-    )
-  );
-  assert.ok(prompt.includes("Questions, not teaching or orientation"));
-  assert.ok(prompt.includes("assessment is saved and shown read-only"));
-  assert.ok(prompt.includes("written from the evidence"));
-  assert.ok(prompt.includes("one question at a time"));
-
-  await Promise.all(
-    (["choice", "recall"] as const).map(async (mechanics) => {
-      const plan = probeTurn(prompt, mechanics, () => ({
-        conclusion: null,
-        pendingQuestions: 0,
-        source: { assistantId: "a", ordinal: 0 },
-      }));
-      assert.deepEqual(
-        plan.tools.map((tool) => tool.name),
-        [
-          mechanics === "choice" ? "probe" : "recall",
-          "ask_user_question",
-          "probe_done",
-        ]
-      );
-      const done = plan.tools.at(-1);
-      assert.ok(done);
-      const result = await done.execute("d", doneInput);
-      const activeText = [
-        plan.systemPrompt,
-        ...plan.tools.map((tool) => tool.description),
-        JSON.stringify(done.parameters),
-        ...result.content.flatMap((block) =>
-          block.type === "text" ? [block.text] : []
-        ),
-      ].join("\n");
-      assert.doesNotMatch(activeText, unsupportedTools);
-      assert.doesNotMatch(activeText, unsupportedInstructions);
-      assert.match(done.description, readOnlyAssessment);
-      assert.match(JSON.stringify(result.content), probeOnlyStop);
-    })
-  );
+test("each learner-files variant composes in the shared learner-files position", async () => {
+  const variant = (name: string) =>
+    readFile(join(directory, name, "30-learner-files.md"), "utf8");
+  const [prober, teacher, proberFiles, teacherFiles] = await Promise.all([
+    loadLearningProbePrompt(directory),
+    loadTeacherPrompt(directory),
+    variant("learning-shared"),
+    variant("teacher-shared"),
+  ]);
+  const probeParts = prober.split("\n\n---\n\n");
+  const teacherParts = teacher.split("\n\n---\n\n");
+  assert.equal(probeParts.at(-2), proberFiles.trim());
+  assert.equal(teacherParts.at(-2), teacherFiles.trim());
 });
 
 test("composition trims, omits empty and nonnumbered fragments, and sorts each appendix independently", () => {
@@ -134,27 +84,59 @@ test("loading refuses every missing required source file instead of composing a 
   await mkdir(scratch, { recursive: true });
   const root = await mkdtemp(join(scratch, "phase-prompts-"));
   t.after(() => rm(root, { force: true, recursive: true }));
-  const required = [
+  const shared = [
     "system-prompt.md",
-    "prober/10-probe-doctrine.md",
     "shared/10-voice.md",
     "shared/15-accuracy.md",
     "shared/16-mental-model.md",
     "shared/20-question-tools.md",
     "shared/25-confidence.md",
-    "shared/30-learner-files.md",
     "shared/40-formatting.md",
   ];
+  const loaders = [
+    {
+      load: loadLearningProbePrompt,
+      required: [
+        ...shared,
+        "learning-prober/10-probe-doctrine.md",
+        "learning-shared/30-learner-files.md",
+      ],
+    },
+    {
+      load: loadTeacherPrompt,
+      required: [
+        ...shared,
+        "teacher/05-method.md",
+        "teacher/40-jobs.md",
+        "teacher-shared/30-learner-files.md",
+      ],
+    },
+  ];
   await Promise.all(
-    required.map(async (missing, index) => {
-      const copy = join(root, String(index));
-      await cp(directory, copy, { recursive: true });
-      await rm(join(copy, missing));
-      await assert.rejects(
-        loadProbePrompt(copy),
-        (error: unknown) =>
-          error instanceof Error && error.message.includes(missing)
-      );
-    })
+    loaders.flatMap(({ load, required }, loader) =>
+      required.map(async (missing, index) => {
+        const copy = join(root, `${loader}-${index}`);
+        await cp(directory, copy, { recursive: true });
+        await rm(join(copy, missing));
+        await assert.rejects(
+          load(copy),
+          (error: unknown) =>
+            error instanceof Error && error.message.includes(missing)
+        );
+      })
+    )
   );
+});
+
+test("a stray shared learner-files fragment is refused, not silently replaced", async (t) => {
+  const scratch = join(import.meta.dirname, "../../../.scratch/tmp");
+  await mkdir(scratch, { recursive: true });
+  const root = await mkdtemp(join(scratch, "phase-prompts-"));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  await cp(directory, root, { recursive: true });
+  await cp(
+    join(root, "learning-shared", "30-learner-files.md"),
+    join(root, "shared", "30-learner-files.md")
+  );
+  await assert.rejects(loadLearningProbePrompt(root), unexpectedShared);
 });

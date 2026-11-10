@@ -15,7 +15,7 @@ struct SessionReadingEmptyStateTests {
     let id = SessionID(String(repeating: "a", count: 32))
     fixture.sink.yield(.restored(.init(
       id: id, lab: nil, revision: 0, history: [], phase: .probe,
-      continuation: nil, mode: .teacher
+      continuation: nil
     )))
     let opening = Task { try await fixture.model.open(id) }
     try await fixture.wait("Opening session") { fixture.model.isConnecting }
@@ -41,7 +41,7 @@ struct SessionReadingEmptyStateTests {
     defer { fixture.close() }
     try await fixture.open(history: [
       .text(id: "goal", author: .learner, text: "Understand replication", failed: false)
-    ], mode: .teacher)
+    ])
     #expect(SessionReadingView.emptySessionHint(fixture.model) == nil)
   }
 }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Value } from "typebox/value";
 import {
   CommandSchema,
-  CreateSchema,
+  CreateLearningSchema,
   SavedLearningSessionSchema,
   StreamEventSchema,
   schemas,
@@ -15,6 +15,23 @@ const context = Object.fromEntries(
     return [schema.$id, schema];
   })
 );
+
+test("saved learning keeps the original property and required order", () => {
+  const required = [
+    "createdAt",
+    "id",
+    "mechanics",
+    "phase",
+    "revision",
+    "updatedAt",
+    "title",
+  ];
+  assert.deepEqual(SavedLearningSessionSchema.required, required);
+  assert.deepEqual(Object.keys(SavedLearningSessionSchema.properties), [
+    ...required,
+    "waiting",
+  ]);
+});
 
 test("saved learning accepts each waiting status and keeps it optional", () => {
   const saved = {
@@ -87,16 +104,36 @@ test("commands are structurally strict without duplicating lenient answer policy
     false
   );
   assert.equal(
-    Value.Check(context, CreateSchema, {
+    Value.Check(context, CreateLearningSchema, {
       createId: "c",
-      lab: "../escape",
+      lab: "retired-lab-start",
       mechanics: "choice",
     }),
     false
   );
 });
 
+test("learning creation has no lab and rejects retired creation fields", () => {
+  assert.equal(
+    Value.Check(context, CreateLearningSchema, {
+      createId: "c",
+      mechanics: "choice",
+    }),
+    true
+  );
+  assert.ok(!context.CreateSession);
+  assert.ok(!context.SavedSession);
+});
+
 test("stream discriminants reject unknown variants and missing payloads", () => {
+  assert.equal(
+    Value.Check(context, StreamEventSchema, {
+      assessment: { strands: [] },
+      markerId: "h",
+      type: "teacher_ready",
+    }),
+    false
+  );
   assert.equal(
     Value.Check(context, StreamEventSchema, {
       turnId: "turn:m",

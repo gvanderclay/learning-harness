@@ -1,9 +1,11 @@
 # record
 
-The root public API owns versioned records, explicit phase/handoff facts, receipt
-replay, save-time question validation, repair, contained course reads and atomic
-file storage. Legacy v1 selected-lab probes remain probe-only. New learning v2
-records retain their identity and neutral storage path after optional lab use.
+The root public API owns v2 learning records, explicit phase/handoff facts,
+receipt replay, save-time question validation, repair, contained course reads and
+atomic file storage. Records retain their identity and neutral storage path after
+optional lab use. Version 1 records are unsupported, never migrated or rewritten;
+the retired per-lab sessions namespace is not traversed. The lab catalog exposes
+only IDs and contained specs, not historical records.
 
 ## Copied plan substrate
 
@@ -46,7 +48,7 @@ when cancellation arrives during its fsync; an older turn cannot be rewritten.
 `RecordStore.readLab(id)` reuses the catalog's canonical contained-spec loader.
 It never selects a lab or writes a record. The `use-lab` durable input contains
 only the lab id. Within the record lane, Handle first checks exact receipt replay,
-busy/pending state, record kind and any prior association. Only a first allowed
+busy/pending state and any prior association. Only a first allowed
 attachment reads material. It atomically saves the association, exact raw spec
 snapshot, fixed user-role material message, receipt and turn ticket.
 A retry after deletion/spec edits returns the saved receipt without rereading;

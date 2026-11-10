@@ -25,7 +25,7 @@ import {
 interface Expected {
   readonly pending: number;
   readonly phase: "probe" | "plan" | "teach";
-  readonly recovery: "none" | "continue-required";
+  readonly recovery: "none" | "continue-required" | "teacher-pending";
 }
 
 const probing = (open: number): Expected => ({
@@ -38,10 +38,20 @@ const interrupted: Expected = {
   phase: "probe",
   recovery: "continue-required",
 };
-const teacherReady: Expected = { pending: 0, phase: "plan", recovery: "none" };
+/** Concluded, the teacher not yet run: reopening offers an explicit Continue to the teacher. */
+const teacherPending: Expected = {
+  pending: 0,
+  phase: "plan",
+  recovery: "teacher-pending",
+};
+const teaching = (recovery: Expected["recovery"]): Expected => ({
+  pending: 0,
+  phase: "plan",
+  recovery,
+});
 
 const reloadAfterEachSave: readonly (readonly [string, Expected])[] = [
-  ["create with lab material", probing(0)],
+  ["create", probing(0)],
   ["accept the first message", interrupted],
   ["first question", probing(1)],
   ["settle", probing(1)],
@@ -54,16 +64,22 @@ const reloadAfterEachSave: readonly (readonly [string, Expected])[] = [
   ["settle", probing(1)],
   ["accept the answer", interrupted],
   ["bare probe_done call", interrupted],
-  ["successful conclusion", teacherReady],
-  ["closing sentence", teacherReady],
-  ["settle with the handoff", teacherReady],
+  ["successful conclusion", teacherPending],
+  ["closing sentence", teacherPending],
+  ["settle with the handoff", teacherPending],
+  ["automatic teacher handoff", teaching("continue-required")],
+  ["teacher reply", teaching("continue-required")],
+  ["settle the teacher turn", teaching("none")],
 ];
 
 function summary(view: RecordView, recovery: string): Expected {
   return {
     pending: pending(view).length,
     phase: phase(view).kind,
-    recovery: recovery === "none" ? "none" : "continue-required",
+    recovery:
+      recovery === "none" || recovery === "teacher-pending"
+        ? recovery
+        : "continue-required",
   };
 }
 
@@ -82,7 +98,7 @@ async function captureJourney(
   return { final: session.view().record, snapshots };
 }
 
-test("a crash after each save of the journey reloads to the crash table's state, and Continue appears only after an interrupted turn", async (t) => {
+test("a crash after each save of the journey reloads to the crash table's state, and Continue appears only after an interrupted turn or a pending teacher handoff", async (t) => {
   const { final, snapshots } = await captureJourney(t);
   assert.equal(snapshots.length, reloadAfterEachSave.length);
   const savedIds = final.entries.map((entry) => entry.id);
@@ -129,7 +145,7 @@ test("a crash after each save of the journey reloads to the crash table's state,
         1,
         `${label}: opening never runs the model`
       );
-      if (expected.recovery === "continue-required") {
+      if (expected.recovery !== "none") {
         const resumed = await session.submit({
           action: { kind: "continue" },
           id: id(`continue-${index}`),

@@ -2,7 +2,7 @@ import Connection
 import SwiftUI
 
 /// The window's hideable saved-learning sidebar (owner, 2026-11-08; decisions §14): newest
-/// first, this window's open session selected. Legacy probes stay on the start screen.
+/// first, this window's open session selected.
 public struct SavedLearningSidebar: View {
   private let rows: [SavedLearningRow]
   private let loaded: Bool

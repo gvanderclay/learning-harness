@@ -107,6 +107,7 @@ function view(input: {
     currentPlan: null,
     entries: input.entries ?? [user, assistant("a1")],
     id: sessionId,
+    kind: "learning",
     lab: "cache-stampede",
     mechanics: "choice",
     phaseEvents: input.concluded ? [conclusion] : [],
@@ -131,7 +132,7 @@ const receipt: CommandReceipt = { id: commandId, revision: 2, turn };
 const command = (action: DurableInput) => ({ action, id: "c1" });
 
 describe("decide", () => {
-  it("replays a saved receipt before checking a running turn or the teacher boundary", () => {
+  it("replays a saved receipt before checking a running turn", () => {
     assert.deepEqual(
       decide(view({ concluded: true }), true, command(message), receipt),
       {
@@ -156,23 +157,6 @@ describe("decide", () => {
         reason: "busy",
       }
     );
-  });
-
-  it("refuses every action at the teacher boundary", () => {
-    for (const action of [message, continueInput, answerTo(first.id)]) {
-      assert.deepEqual(
-        decide(
-          view({
-            concluded: true,
-            questions: [{ entry: first, kind: "pending" }],
-          }),
-          false,
-          command(action),
-          null
-        ),
-        { kind: "refuse", reason: "teacher-boundary" }
-      );
-    }
   });
 
   it("refuses a message while a question is pending", () => {

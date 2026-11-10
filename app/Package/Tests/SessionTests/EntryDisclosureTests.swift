@@ -10,7 +10,7 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct EntryDisclosureTests {
-  @Test(arguments: [LearningIntroductionView.disclosureTitle, SavedLearningView.disclosureTitle])
+  @Test(arguments: [LearningIntroductionView.disclosureTitle])
   func labelActionTogglesItsExpansionBinding(_ label: String) async throws {
     OffscreenReadingHost.requestAccessibilityTree()
     let fixture = OffscreenReadingHost()
@@ -19,9 +19,7 @@ struct EntryDisclosureTests {
     let binding = Binding(get: { expanded }, set: { expanded = $0 })
     // Host the production label before the parent hides its duplicate AX/focus stop.
     // Pressing this button exercises the label's action, rather than the chevron's action.
-    fixture.host.rootView = label == LearningIntroductionView.disclosureTitle
-      ? AnyView(LearningIntroductionView.disclosureLabel(isExpanded: binding))
-      : AnyView(SavedLearningView.disclosureLabel(isExpanded: binding))
+    fixture.host.rootView = AnyView(LearningIntroductionView.disclosureLabel(isExpanded: binding))
     try await fixture.wait("Pressable label \(label)") {
       (try? fixture.accessibilityElement(label)) != nil
     }
@@ -36,29 +34,16 @@ struct EntryDisclosureTests {
     #expect(expanded == false)
   }
 
-  @Test(arguments: [LearningIntroductionView.disclosureTitle, SavedLearningView.disclosureTitle])
+  @Test(arguments: [LearningIntroductionView.disclosureTitle])
   func nativeDisclosureStartsClosedAndExposesItsExpansionState(_ label: String) async throws {
     OffscreenReadingHost.requestAccessibilityTree()
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
-    if label == LearningIntroductionView.disclosureTitle {
-      let entry = LabEntryModel(
-        transport: EntryBackend().transport,
-        persistence: .init(read: { _ in .init() }, write: { _, _ in }), open: { _ in }
-      )
-      fixture.host.rootView = AnyView(LearningIntroductionView(model: entry, send: {}))
-    } else {
-      fixture.host.rootView = AnyView(SavedLearningView(
-        catalog: .init(storeID: String(repeating: "a", count: 64), mechanics: .recall,
-                       labs: [.init(
-                         id: "cache",
-                         name: "Cache",
-                         goal: "Cache misses",
-                         sessions: []
-                       )]),
-        resume: { _ in }, select: { _ in }
-      ))
-    }
+    let entry = LabEntryModel(
+      transport: EntryBackend().transport,
+      persistence: .init(read: { _ in .init() }, write: { _, _ in }), open: { _ in }
+    )
+    fixture.host.rootView = AnyView(LearningIntroductionView(model: entry, send: {}))
     try await fixture.wait("Native disclosure \(label)") {
       (try? fixture.accessibilityElement(label)) != nil
     }

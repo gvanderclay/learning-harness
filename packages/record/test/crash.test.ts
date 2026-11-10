@@ -130,7 +130,7 @@ describe("crash table", () => {
     assert.deepEqual(repair.interrupted, []);
     assert.deepEqual(
       reopened.view().entries.map((entry) => entry.id),
-      ["lab-material", "input:m1", "a1", "r1"]
+      ["input:m1", "a1", "r1"]
     );
     assert.equal(reopened.view().turn.kind, "interrupted");
     const resumed = await submit(reopened, "c1", { kind: "continue" });
@@ -412,7 +412,7 @@ describe("crash table", () => {
     assert.deepEqual(repair.interrupted, []);
     assert.deepEqual(
       reopened.view().entries.map((entry) => entry.kind),
-      ["user", "user", "assistant"]
+      ["user", "assistant"]
     );
     assert.deepEqual(reopened.view().turn, {
       id: turn,

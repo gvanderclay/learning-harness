@@ -15,7 +15,7 @@ struct SessionRecoveryLiveBackendTests {
     let url = try #require(URL(string: address))
     let token = try #require(environment["LH_TOKEN"])
     let backend = BackendConnection(address: .init(url: url, bearer: token))
-    let id = try await backend.create(lab: "cache-stampede", recall: false, createID: UUID())
+    let id = try await backend.createLearning(recall: false, createID: UUID())
     let opening = "RECOVERY FIXTURE \(fault) \(UUID().uuidString)"
     let command = CommandID(UUID())
     #expect(try await backend.commandAccepted(id, id: command, action: .message(opening)) == false)

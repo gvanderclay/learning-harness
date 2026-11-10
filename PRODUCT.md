@@ -24,7 +24,7 @@ The first acceptance milestone is a useful real ChatGPT probe, judged through th
 
 - Lesson, questions, plan and discussion stay in the app. Coding and commands stay in the learner's external editor and terminal.
 - Preserve an easy way to resume existing learning. Starting something new begins with “What do you want to learn?”, not a mandatory lab picker. The tutor helps propose the route and suitable lab; the learner approves it.
-- The owner approved [`docs/goal-first-learning-plan.md`](docs/goal-first-learning-plan.md) and asked the assistant to continue until owner input is needed. New learning starts without a lab, continues from assessment into a proposed plan and teaching, and may explicitly attach one suitable existing lab without changing conversation or identity (`docs/decisions.md` §§11–12). Legacy lab probes retain their original assessment-only ending. The plan records implementation and offline-test status; hands-on acceptance remains separate.
+- The owner approved [`docs/goal-first-learning-plan.md`](docs/goal-first-learning-plan.md) and asked the assistant to continue until owner input is needed. New learning starts without a lab, continues from assessment into a proposed plan and teaching, and may explicitly attach one suitable existing lab without changing conversation or identity (`docs/decisions.md` §§11–12). Goal-first learning is the only supported flow; the selected-lab probe flow was removed on 2026-11-10 (`docs/decisions.md` §21). The plan records implementation and offline-test status; hands-on acceptance remains separate.
 - Course material lives in a separate repo. Its current location and deferred migration are recorded in `docs/course-repo-plan.md`; this work does not move it.
 - A session preserves the conversation across activities. The end-goal journey and screen grouping are in `docs/experience-map.md`.
 - The owner approved the next [UI/stability repair and bounded reference-access slice](docs/learning-ui-repair-plan.md) after the real goal-first trial. Repair completed-answer recognition and streamed Markdown/Mermaid first; then add read-only learner-allowed local reference folders. The completed-answer/streaming pass is implemented and checked offline; the owner accepted the broader presentation, requesting a narrow option-row alignment fix. That does not establish measured live-response performance. Reference-folder access is still unimplemented. Existing sessions stay intact.
@@ -33,7 +33,7 @@ The first acceptance milestone is a useful real ChatGPT probe, judged through th
 
 ### First real-probe milestone
 
-This section records the historical selected-lab tracer and its limits. Its lab-first entry is superseded for new learning by the approved goal-first slice. These assessment-only limits still apply to legacy v1 records, not to new learning's teacher continuation.
+Historical. This section records the selected-lab tracer and its limits. It was superseded by the approved goal-first slice and removed on 2026-11-10 (`docs/decisions.md` §21); its assessment-only ending no longer applies to any supported record.
 
 - Use the existing implementation in `app/` for the trial before deciding what to replace.
 - Supply the selected lab spec automatically. The tutor's context is that spec plus the conversation; no file tools, execution or research initially. Prompts must describe these limits honestly.

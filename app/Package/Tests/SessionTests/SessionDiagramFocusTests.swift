@@ -20,7 +20,7 @@ struct SessionDiagramFocusTests {
       .plan(id: "map", map: map),
       .text(id: "lesson", author: .tutor,
             text: "```mermaid\nflowchart LR\nClient --> Cache\n```", failed: false),
-    ], phase: .teach, mode: .teacher)
+    ], phase: .teach)
     try await fixture.wait("Reader web view must attach") {
       fixture.descendants(of: WKWebView.self).isEmpty == false
     }

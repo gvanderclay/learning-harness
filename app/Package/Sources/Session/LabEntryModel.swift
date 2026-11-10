@@ -5,11 +5,8 @@ import Observation
 @MainActor @Observable
 public final class LabEntryModel {
   public private(set) var catalog: LabCatalog?
-  public private(set) var selected: LabCatalog.Lab?
   public private(set) var current: LabCatalog.SavedSession?
-  public private(set) var currentLab: LabCatalog.Lab?
   public private(set) var showingSession = false
-  public private(set) var choosing = false
   public private(set) var busy = false {
     // A refresh asked for while busy runs once the transaction settles, so its trigger
     // (a turn ending, a question appearing) is not lost.
@@ -48,7 +45,7 @@ public final class LabEntryModel {
   public var canUseDevelopmentControls: Bool {
     entryStateKnown && memory != nil && !busy && !hasPendingStart
   }
-  /// Saved learning for the sidebar, newest first. Legacy probes stay on the start screen.
+  /// Saved learning for the sidebar, newest first.
   public var savedRows: [SavedLearningRow] { SavedLearningRow.rows(catalog) }
   /// This window's open session, the sidebar's selection; nil on the start screen.
   public var openSessionID: SessionID? { showingSession ? opened : nil }
@@ -60,7 +57,6 @@ public final class LabEntryModel {
     // Recovery always uses the saved request, even if the editable draft changes.
     if hasPendingStart { return true }
     guard openingWords.count <= 4000 else { return false }
-    if let selected { return LabCatalog.isStartableLabID(selected.id) }
     return !openingWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
@@ -88,9 +84,7 @@ public final class LabEntryModel {
     catalog = nil
     entryStateKnown = false
     memory = nil
-    selected = nil
     current = nil
-    currentLab = nil
     defer { busy = false }
     do {
       let loaded = try await transport.catalog()
@@ -100,19 +94,15 @@ public final class LabEntryModel {
       entryStateKnown = true
       restoreCurrent()
       isFirstLearning = current == nil && !hasPendingStart &&
-        loaded.learningSessions.isEmpty && loaded.unavailableLearningSessions == 0 &&
-        loaded.labs.allSatisfy { $0.sessions.isEmpty && $0.unavailableSessions == 0 }
+        loaded.learningSessions.isEmpty && loaded.unavailableLearningSessions == 0
       if let pending = memory?.pending {
         loadingMessage = "Restoring your start…"
-        selected = loaded.labs.first { $0.id == pending.lab }
         openingWords = pending.text
         if automaticallyRecoverStart {
           try await finishStart()
         } else {
           error = "A saved Start must be restored before opening another session. Retry to restore it."
         }
-      } else {
-        choosing = current == nil
       }
     } catch {
       if !Task
@@ -124,36 +114,10 @@ public final class LabEntryModel {
     }
   }
 
-  public func chooseAnother() {
-    guard entryStateKnown, !busy, !hasPendingStart else { return }
-    selected = nil
-    choosing = true
-    showingSession = false
-    opened = nil
-    error = nil
-  }
-
-  public func select(_ lab: LabCatalog.Lab) {
-    guard entryStateKnown, !busy, !hasPendingStart,
-          catalog?.labs.contains(where: { $0.id == lab.id }) == true else { return }
-    selected = lab
-    openingWords = ""
-    error = nil
-  }
-
-  public func back() {
-    guard entryStateKnown, !busy, !hasPendingStart else { return }
-    selected = nil
-    choosing = current == nil
-    error = nil
-  }
-
   public func showEntry() async {
     guard !busy else { return }
     showingSession = false
     opened = nil
-    selected = nil
-    choosing = false
     await load()
   }
 
@@ -196,8 +160,7 @@ public final class LabEntryModel {
 
   private func open(_ saved: LabCatalog.SavedSession) async -> Bool {
     guard entryStateKnown, !busy, !hasPendingStart, let catalog, var memory,
-          (catalog.learningSessions.contains(where: { $0.id == saved.id }) ||
-            catalog.labs.contains(where: { $0.sessions.contains(where: { $0.id == saved.id }) }))
+          catalog.learningSessions.contains(where: { $0.id == saved.id })
     else { return false }
     loadingMessage = "Opening your session…"
     busy = true
@@ -227,10 +190,7 @@ public final class LabEntryModel {
     defer { busy = false }
     do {
       if memory.pending == nil {
-        let text = selected != nil &&
-          openingWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-          ? "Start the probe for this lab." : openingWords
-        memory.pending = .init(lab: selected?.id, mechanics: catalog.mechanics, text: text,
+        memory.pending = .init(mechanics: catalog.mechanics, text: openingWords,
                                createID: UUID(), commandID: UUID())
         // Persist both IDs and the exact payload BEFORE either network mutation.
         try save(memory, scope: catalog.storeID)
@@ -264,11 +224,9 @@ public final class LabEntryModel {
       guard refreshed.storeID == catalog.storeID else { throw ConnectionFailure.invalidResponse }
       self.catalog = refreshed
       self.memory = latest
-      selected = nil
       openingWords = ""
       restoreCurrent()
       isFirstLearning = false
-      choosing = current == nil
       return
     }
     guard let latestIntent = latest.pending, latestIntent.createID == intent.createID else {
@@ -286,16 +244,10 @@ public final class LabEntryModel {
         "Another window could not restore this start. Retry to check its saved state."
       )
     }
-    if let lab = intent.lab, !catalog.labs.contains(where: { $0.id == lab }) {
-      throw ConnectionFailure
-        .invalid("The selected lab is no longer available. Your start is kept.")
-    }
     try Task.checkCancellation()
     let id: SessionID
     if let saved = intent.session {
       id = SessionID(saved)
-    } else if let lab = intent.lab {
-      id = try await transport.create(lab, intent.mechanics, intent.createID)
     } else {
       id = try await transport.createLearning(intent.mechanics, intent.createID)
     }
@@ -436,17 +388,11 @@ public final class LabEntryModel {
 
   private func restoreCurrent() {
     guard let catalog else { return }
-    let candidates: [(LabCatalog.Lab?, LabCatalog.SavedSession)] =
-      catalog.labs.flatMap { lab in lab.sessions.map { (lab, $0) } } +
-      catalog.learningSessions.map { (nil, $0) }
-    let ordered = candidates.sorted {
-      if $0.1.updatedAt != $1.1.updatedAt { return $0.1.updatedAt > $1.1.updatedAt }
-      if $0.1.createdAt != $1.1.createdAt { return $0.1.createdAt > $1.1.createdAt }
-      if $0.0?.id != $1.0?.id { return ($0.0?.id ?? "") < ($1.0?.id ?? "") }
-      return $0.1.id.value < $1.1.id.value
+    let ordered = catalog.learningSessions.sorted {
+      if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
+      if $0.createdAt != $1.createdAt { return $0.createdAt > $1.createdAt }
+      return $0.id.value < $1.id.value
     }
-    let chosen = ordered.first { $0.1.id.value == memory?.current } ?? ordered.first
-    currentLab = chosen?.0
-    current = chosen?.1
+    current = ordered.first { $0.id.value == memory?.current } ?? ordered.first
   }
 }

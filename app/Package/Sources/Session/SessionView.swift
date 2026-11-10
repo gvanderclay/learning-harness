@@ -38,21 +38,19 @@ public struct SessionView: View {
           .foregroundStyle(.secondary)
           .help(model.positionTitle.map { "You are here: \($0)" } ?? phaseLabel)
       }
-      if model.mode == .teacher {
-        ToolbarItem(placement: .automatic) {
-          if let lab = model.associatedLab {
-            Text("Lab: \(lab)").foregroundStyle(.secondary)
-              .help("This session uses the \(lab) lab")
-          } else {
-            Button("Use a lab", systemImage: "books.vertical") { showingLabs.toggle() }
-              .help("Choose a lab for this session")
-              .popover(isPresented: $showingLabs) {
-                LabChooserView(labs: labs, block: model.labChoiceBlock) { lab in
-                  showingLabs = false
-                  run { try await model.useLab(lab) }
-                }
+      ToolbarItem(placement: .automatic) {
+        if let lab = model.associatedLab {
+          Text("Lab: \(lab)").foregroundStyle(.secondary)
+            .help("This session uses the \(lab) lab")
+        } else {
+          Button("Use a lab", systemImage: "books.vertical") { showingLabs.toggle() }
+            .help("Choose a lab for this session")
+            .popover(isPresented: $showingLabs) {
+              LabChooserView(labs: labs, block: model.labChoiceBlock) { lab in
+                showingLabs = false
+                run { try await model.useLab(lab) }
               }
-          }
+            }
         }
       }
       ToolbarItemGroup(placement: .primaryAction) {
@@ -92,7 +90,7 @@ public struct SessionView: View {
         }
         .disabled(model.isSubmitting)
       }
-      if model.replyFailed && !model.assessmentOnly {
+      if model.replyFailed {
         if model.error == nil {
           Text("The tutor could not finish the reply. Your saved input is kept.")
             .foregroundStyle(.secondary)
@@ -100,7 +98,7 @@ public struct SessionView: View {
         Button("Retry reply") { run { try await model.retryReply() } }
           .disabled(!model.canRetryReply)
       }
-      if model.recovery.allowsContinue && !model.assessmentOnly {
+      if model.recovery.allowsContinue {
         Button(continueTitle) { run { try await model.continueInterrupted() } }
           .disabled(!model.canContinue)
       }
@@ -146,9 +144,8 @@ public struct SessionView: View {
     run { try await model.send(model.draft) }
   }
 
-  /// Legacy probes keep their two labels. Learning sessions show the three saved phases.
+  /// The three saved phases.
   private var phaseLabel: String {
-    if model.mode == .assessmentOnly { return model.teacherReady ? "Probe complete" : "Probe" }
     switch model.phase {
     case .probe: return "Probe"
     case .plan: return "Plan"
@@ -177,14 +174,13 @@ public struct SessionView: View {
 
   /// Says why the disabled field cannot send, or invites a message.
   static func prompt(_ model: SessionModel, connectingShown: Bool) -> String {
-    if model.assessmentOnly { return "Probe complete — your starting point is saved." }
     if model.isConnecting {
       if connectingShown { return "Connecting…" }
     } else if !model.isConnected {
       return "Reconnect to continue"
     }
     if model.replyAborted { return "Continue the stopped reply first" }
-    if model.phase == .plan && model.mode == .teacher && model.hasMap {
+    if model.phase == .plan && model.hasMap {
       return "Approve the route or ask for changes"
     }
     return "Message the tutor"

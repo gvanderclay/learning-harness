@@ -33,7 +33,11 @@ import {
 const storeIdPattern = /^[a-f0-9]{64}$/u;
 const privateText = /PRIVATE|correctAnswer|explanation|entries|spec\.md/u;
 
-test("authenticated catalog has only name, Goal and resume metadata, reads saved IDs after restart without repair or tutor runs", async (t) => {
+function recordDirectory(labs: string) {
+  return join(labs, ".learning-harness", "sessions");
+}
+
+test("authenticated catalog has only lab introductions and learning resume metadata, without repair or tutor runs", async (t) => {
   const f = await fixture(t, [
     fauxAssistantMessage(fauxToolCall("probe", probeArgs), {
       stopReason: "toolUse",
@@ -45,15 +49,7 @@ test("authenticated catalog has only name, Goal and resume metadata, reads saved
   assert.equal(empty.statusCode, 200);
   assert.deepEqual(empty.json<LabsWire>(), {
     config: { mechanics: "choice", storeId: f.sessions.storeId },
-    labs: [
-      {
-        goal: "Explain fan-out.",
-        id: lab,
-        name: "Cache stampede",
-        sessions: [],
-        unavailableSessions: 0,
-      },
-    ],
+    labs: [{ goal: "Explain fan-out.", id: lab, name: "Cache stampede" }],
     learningSessions: [],
     unavailableLearningSessions: 0,
   });
@@ -63,12 +59,12 @@ test("authenticated catalog has only name, Goal and resume metadata, reads saved
   const first = await create(f.app, "first");
   await command(f.app, first, "start", {
     kind: "message",
-    text: "PRIVATE learner input",
+    text: "Trace cache fan-out.",
   });
   await settled(f.sessions, first);
-  const path = join(f.labs, lab, "sessions", `${first}.json`);
+  const path = join(recordDirectory(f.labs), `${first}.json`);
   const file = JSON.parse(await readFile(path, "utf8"));
-  // A valid saved in-flight ticket must not be repaired just by browsing the catalog.
+  // Browsing projects recovery state without repairing the durable in-flight ticket.
   file.turn = {
     command: "start",
     id: file.commands[0].receipt.turn,
@@ -98,26 +94,32 @@ test("authenticated catalog has only name, Goal and resume metadata, reads saved
   assert.equal(catalog.config.storeId, f.sessions.storeId);
   assert.match(catalog.config.storeId, storeIdPattern);
   assert.ok(!listing.body.includes(f.labs));
-  assert.equal(catalog.labs[0]?.sessions[0]?.id, first);
-  assert.equal(catalog.labs[0]?.sessions[0]?.mechanics, "choice");
-  assert.equal(catalog.labs[0]?.sessions[0]?.phase, "probe");
+  assert.equal(catalog.learningSessions[0]?.id, first);
+  assert.equal(catalog.learningSessions[0]?.mechanics, "choice");
+  assert.equal(catalog.learningSessions[0]?.phase, "probe");
+  assert.equal(catalog.learningSessions[0]?.title, "Trace cache fan-out.");
   assert.equal(await readFile(path, "utf8"), before);
   assert.equal((await stat(path)).mtimeMs, modifiedAt);
   assert.deepEqual(
     (await app.inject({ headers, url: "/v1/labs" })).json(),
     catalog
   );
+  assert.equal(f.core.state.callCount, 1, "catalog browsing never infers");
   // Launcher preference does not override explicit creation mechanics.
   const created = await app.inject({
     headers,
     method: "POST",
-    payload: { createId: "explicit", lab, mechanics: "choice" },
-    url: "/v1/sessions",
+    payload: { createId: "explicit", mechanics: "choice" },
+    url: "/v1/learning-sessions",
   });
   assert.equal(created.statusCode, 201);
+  const explicit = (await app.inject({ headers, url: "/v1/labs" }))
+    .json<LabsWire>()
+    .learningSessions.find((item) => item.id === created.json().id);
+  assert.equal(explicit?.mechanics, "choice");
 });
 
-test("catalog deterministic resume order, missing Goal fallback, malformed records, and symlink escapes", async (t) => {
+test("catalog sorts labs by ID and learning by saved time, with Goal fallback and unavailable-record counts", async (t) => {
   const f = await fixture(t);
   await mkdir(join(f.labs, "a-new"));
   await writeFile(
@@ -128,21 +130,18 @@ test("catalog deterministic resume order, missing Goal fallback, malformed recor
   await writeFile(join(f.labs, "z-no-goal/spec.md"), "## Scope\nPRIVATE scope");
   await mkdir(join(f.labs, "not-a-lab"));
   const ids = [
-    (await f.sessions.create({ createId: "a", lab, mechanics: "choice" })).id,
-    (
-      await f.sessions.create({
-        createId: "b",
-        lab: "a-new",
-        mechanics: "recall",
-      })
-    ).id,
-    (await f.sessions.create({ createId: "c", lab, mechanics: "recall" })).id,
+    (await f.sessions.createLearning({ createId: "a", mechanics: "choice" }))
+      .id,
+    (await f.sessions.createLearning({ createId: "b", mechanics: "recall" }))
+      .id,
+    (await f.sessions.createLearning({ createId: "c", mechanics: "recall" }))
+      .id,
   ];
   await f.app.close();
+  const directory = recordDirectory(f.labs);
   await Promise.all(
     ids.map(async (id, index) => {
-      const directory = index === 1 ? "a-new" : lab;
-      const path = join(f.labs, directory, "sessions", `${id}.json`);
+      const path = join(directory, `${id}.json`);
       const file = JSON.parse(await readFile(path, "utf8"));
       await writeFile(
         path,
@@ -150,29 +149,26 @@ test("catalog deterministic resume order, missing Goal fallback, malformed recor
       );
     })
   );
-  const recordDirectory = join(f.labs, lab, "sessions");
   await writeFile(
-    join(recordDirectory, `${"0".repeat(32)}.json`),
+    join(directory, `learning_${"0".repeat(32)}.json`),
     "{truncated"
   );
   await writeFile(
-    join(recordDirectory, `${"1".repeat(32)}.json`),
+    join(directory, `learning_${"1".repeat(32)}.json`),
     JSON.stringify({ version: 99 })
   );
-  await writeFile(join(recordDirectory, "wrong-name.json"), "{}");
+  await writeFile(join(directory, "wrong-name.json"), "{}");
   await writeFile(
-    join(recordDirectory, `${"2".repeat(32)}.json`),
-    await readFile(join(recordDirectory, `${ids[0]}.json`))
+    join(directory, `learning_${"2".repeat(32)}.json`),
+    await readFile(join(directory, `${ids[0]}.json`))
   );
   await symlink(
     join(f.labs, "a-new/spec.md"),
-    join(recordDirectory, `${"3".repeat(32)}.json`)
+    join(directory, `learning_${"3".repeat(32)}.json`)
   );
+  const loop = join(directory, `learning_${"4".repeat(32)}.json`);
+  await symlink(loop, loop);
   await symlink(f.labs, join(f.labs, "linked-lab"));
-  await symlink(
-    join(recordDirectory, `${"4".repeat(32)}.json`),
-    join(recordDirectory, `${"4".repeat(32)}.json`)
-  );
   await mkdir(join(f.labs, "loop-spec"));
   await symlink(
     join(f.labs, "loop-spec/spec.md"),
@@ -183,9 +179,6 @@ test("catalog deterministic resume order, missing Goal fallback, malformed recor
     join(f.labs, "a-new/spec.md"),
     join(f.labs, "bad-spec/spec.md")
   );
-  await mkdir(join(f.labs, "bad-sessions"));
-  await writeFile(join(f.labs, "bad-sessions/spec.md"), "# Unsafe sessions");
-  await symlink(recordDirectory, join(f.labs, "bad-sessions/sessions"));
 
   const sessions = await Sessions.start({
     labsDirectory: f.labs,
@@ -196,21 +189,20 @@ test("catalog deterministic resume order, missing Goal fallback, malformed recor
   t.after(() => app.close());
   const response = await app.inject({ headers, url: "/v1/labs" });
   assert.equal(response.statusCode, 200, response.body);
-  const { labs } = response.json<LabsWire>();
+  const catalog = response.json<LabsWire>();
   assert.deepEqual(
-    labs.map((item) => item.id),
-    [lab, "a-new", "z-no-goal"]
+    catalog.labs.map((item) => item.id),
+    ["a-new", lab, "z-no-goal"]
   );
   assert.deepEqual(
-    labs[0]?.sessions.map((item) => item.id),
-    [ids[2], ids[0]]
+    catalog.learningSessions.map((item) => item.id),
+    [ids[2], ids[1], ids[0]]
   );
-  assert.equal(labs[0]?.unavailableSessions, 6);
-  assert.equal(labs[1]?.goal, "First line\nsecond line.");
-  assert.equal(labs[2]?.name, "z-no-goal");
-  assert.equal(labs[2]?.goal, "");
+  assert.equal(catalog.unavailableLearningSessions, 6);
+  assert.equal(catalog.labs[0]?.goal, "First line\nsecond line.");
+  assert.equal(catalog.labs[2]?.name, "z-no-goal");
+  assert.equal(catalog.labs[2]?.goal, "");
   assert.ok(!privateText.test(response.body));
-  // A poisoned unrelated sessions directory cannot prevent opening a safe record.
   const opened = await app.inject({ headers, url: `/v1/sessions/${ids[0]}` });
   assert.equal(opened.statusCode, 200, opened.body);
   assert.deepEqual(await readdir(join(f.labs, "z-no-goal")), ["spec.md"]);
@@ -234,10 +226,10 @@ test("catalog I/O failures use sanitized 503 responses, not empty success or lea
   assert.ok(!response.body.includes("PRIVATE"));
 });
 
-test("a misplaced copy cannot shadow the catalog's genuine session after restart", async (t) => {
+test("lab-local record copies cannot shadow the canonical learning record or change creation identity", async (t) => {
   const f = await fixture(t);
   const id = await create(f.app, "genuine");
-  const path = join(f.labs, lab, "sessions", `${id}.json`);
+  const path = join(recordDirectory(f.labs), `${id}.json`);
   const original = await readFile(path, "utf8");
   await mkdir(join(f.labs, "a-other/sessions"), { recursive: true });
   await writeFile(join(f.labs, "a-other/spec.md"), "# Other lab");
@@ -254,26 +246,19 @@ test("a misplaced copy cannot shadow the catalog's genuine session after restart
   t.after(() => app.close());
   const catalog = await app.inject({ headers, url: "/v1/labs" });
   assert.equal(catalog.statusCode, 200, catalog.body);
-  const { labs } = catalog.json<LabsWire>();
-  assert.equal(labs.find((item) => item.id === lab)?.sessions[0]?.id, id);
-  assert.deepEqual(labs.find((item) => item.id === "a-other")?.sessions, []);
-  assert.equal(
-    labs.find((item) => item.id === "a-other")?.unavailableSessions,
-    1
+  assert.deepEqual(
+    catalog.json<LabsWire>().learningSessions.map((item) => item.id),
+    [id]
   );
   const opened = await app.inject({ headers, url: `/v1/sessions/${id}` });
   assert.equal(opened.statusCode, 200, opened.body);
-  assert.equal(opened.json().lab, lab);
-  assert.equal(
-    await create(app, "genuine"),
-    id,
-    "idempotent creation still finds the owner's record"
-  );
+  assert.ok(!("lab" in opened.json()));
+  assert.equal(await create(app, "genuine"), id);
   const conflict = await app.inject({
     headers,
     method: "POST",
-    payload: { createId: "genuine", lab, mechanics: "recall" },
-    url: "/v1/sessions",
+    payload: { createId: "genuine", mechanics: "recall" },
+    url: "/v1/learning-sessions",
   });
   assert.equal(conflict.statusCode, 409, conflict.body);
   assert.equal(await readFile(misplaced, "utf8"), original);
@@ -281,24 +266,22 @@ test("a misplaced copy cannot shadow the catalog's genuine session after restart
 });
 
 for (const scenario of ["misplaced", "corrupt", "unsupported"] as const) {
-  test(`no valid owner preserves the typed record error: ${scenario}`, async (t) => {
+  test(`canonical record identity failures remain typed and do not rewrite bytes: ${scenario}`, async (t) => {
     const f = await fixture(t);
     const id = await create(f.app, "no-owner");
-    const path = join(f.labs, lab, "sessions", `${id}.json`);
+    const path = join(recordDirectory(f.labs), `${id}.json`);
     const original = await readFile(path, "utf8");
     await f.app.close();
-    let candidate = path;
     let text = "{truncated";
     if (scenario === "misplaced") {
-      await mkdir(join(f.labs, "a-other/sessions"), { recursive: true });
-      await writeFile(join(f.labs, "a-other/spec.md"), "# Other lab");
-      candidate = join(f.labs, "a-other/sessions", `${id}.json`);
-      text = original;
-      await rm(path);
+      text = JSON.stringify({
+        ...JSON.parse(original),
+        createId: "different-identity",
+      });
     } else if (scenario === "unsupported") {
       text = JSON.stringify({ ...JSON.parse(original), version: 99 });
     }
-    await writeFile(candidate, text);
+    await writeFile(path, text);
     const sessions = await Sessions.start({
       labsDirectory: f.labs,
       models: f.models,
@@ -312,11 +295,11 @@ for (const scenario of ["misplaced", "corrupt", "unsupported"] as const) {
       response.json().code,
       scenario === "unsupported" ? "unsupported-record" : "corrupt-record"
     );
-    assert.equal(await readFile(candidate, "utf8"), text);
+    assert.equal(await readFile(path, "utf8"), text);
   });
 }
 
-test("non-directory sessions layouts do not poison the catalog or unrelated opens", async (t) => {
+test("unused lab-local session layouts do not affect introductions or neutral-record opens", async (t) => {
   const f = await fixture(t);
   const id = await create(f.app);
   await mkdir(join(f.labs, "a-file"));
@@ -324,13 +307,69 @@ test("non-directory sessions layouts do not poison the catalog or unrelated open
   await writeFile(join(f.labs, "a-file/sessions"), "not a directory");
   await mkdir(join(f.labs, "b-symlink"));
   await writeFile(join(f.labs, "b-symlink/spec.md"), "# Symlink layout");
-  await writeFile(join(f.labs, "b-symlink/target"), "not a directory");
-  await symlink(
-    join(f.labs, "b-symlink/target"),
-    join(f.labs, "b-symlink/sessions")
+  await symlink(recordDirectory(f.labs), join(f.labs, "b-symlink/sessions"));
+  const catalog = await f.app.inject({ headers, url: "/v1/labs" });
+  assert.equal(catalog.statusCode, 200, catalog.body);
+  assert.deepEqual(
+    catalog.json<LabsWire>().labs.map((item) => item.id),
+    ["a-file", "b-symlink", lab]
   );
-  await f.app.close();
+  const opened = await f.app.inject({ headers, url: `/v1/sessions/${id}` });
+  assert.equal(opened.statusCode, 200, opened.body);
+});
 
+for (const layout of [
+  "root-symlink",
+  "sessions-symlink",
+  "sessions-file",
+] as const) {
+  test(`neutral storage rejects unsafe directory layouts without writes: ${layout}`, async (t) => {
+    const f = await fixture(t);
+    const target = join(f.labs, "private-target");
+    await mkdir(target);
+    const storage = join(f.labs, ".learning-harness");
+    if (layout === "root-symlink") {
+      await symlink(target, storage);
+    } else {
+      await mkdir(storage);
+      if (layout === "sessions-symlink") {
+        await symlink(target, join(storage, "sessions"));
+      } else {
+        await writeFile(join(storage, "sessions"), "PRIVATE not a directory");
+      }
+    }
+    const created = await f.app.inject({
+      headers,
+      method: "POST",
+      payload: { createId: "unsafe-store", mechanics: "choice" },
+      url: "/v1/learning-sessions",
+    });
+    assert.equal(created.statusCode, 400, created.body);
+    assert.equal(created.json().code, "invalid");
+    assert.ok(!created.body.includes(f.labs));
+    const listing = await f.app.inject({ headers, url: "/v1/labs" });
+    assert.equal(listing.statusCode, 400, listing.body);
+    assert.ok(!listing.body.includes(f.labs));
+    assert.deepEqual(await readdir(target), []);
+    if (layout === "sessions-file") {
+      assert.equal(
+        await readFile(join(storage, "sessions"), "utf8"),
+        "PRIVATE not a directory"
+      );
+    }
+  });
+}
+
+test("a symlinked neutral record is unavailable and cannot expose its target", async (t) => {
+  const f = await fixture(t);
+  const id = await create(f.app);
+  const path = join(recordDirectory(f.labs), `${id}.json`);
+  await f.app.close();
+  const target = join(f.labs, "private-record.json");
+  const original = await readFile(path);
+  await writeFile(target, original);
+  await rm(path);
+  await symlink(target, path);
   const sessions = await Sessions.start({
     labsDirectory: f.labs,
     models: f.models,
@@ -340,26 +379,10 @@ test("non-directory sessions layouts do not poison the catalog or unrelated open
   t.after(() => app.close());
   const catalog = await app.inject({ headers, url: "/v1/labs" });
   assert.equal(catalog.statusCode, 200, catalog.body);
-  assert.deepEqual(
-    catalog.json<LabsWire>().labs.map((item) => item.id),
-    [lab]
-  );
+  assert.equal(catalog.json<LabsWire>().unavailableLearningSessions, 1);
+  assert.deepEqual(catalog.json<LabsWire>().learningSessions, []);
   const opened = await app.inject({ headers, url: `/v1/sessions/${id}` });
-  assert.equal(opened.statusCode, 200, opened.body);
-  await Promise.all(
-    ["a-file", "b-symlink"].map(async (invalidLab) => {
-      const response = await app.inject({
-        headers,
-        method: "POST",
-        payload: {
-          createId: "bad-layout",
-          lab: invalidLab,
-          mechanics: "choice",
-        },
-        url: "/v1/sessions",
-      });
-      assert.equal(response.statusCode, 400, response.body);
-      assert.equal(response.json().code, "invalid");
-    })
-  );
+  assert.equal(opened.statusCode, 400, opened.body);
+  assert.ok(!opened.body.includes(f.labs));
+  assert.deepEqual(await readFile(target), original);
 });

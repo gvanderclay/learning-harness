@@ -28,9 +28,9 @@ struct StreamCancellationTests {
       terminated.continuation.yield(())
       terminated.continuation.finish()
     }
-    let id = String(repeating: "a", count: 32)
+    let id = "learning_" + String(repeating: "a", count: 32)
     let snapshot = """
-    data: {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","continuation":"assessment-only","recovery":{"kind":"none"}}}
+    data: {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","continuation":"teacher","recovery":{"kind":"none"}}}
 
 
     """

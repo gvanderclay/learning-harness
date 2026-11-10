@@ -260,6 +260,8 @@ controls, recovery, saved answers and the accepted visual system are unaffected.
 
 ## 11. Goal-first implementation boundary (owner approved 2026-11-06)
 
+**Superseded compatibility boundary (2026-11-10):** §21 removes the legacy v1 flow and pending lab starts. The compatibility promises and both-kind evidence below describe the original implementation, not current support.
+
 **Decision.** Implement `goal-first-learning-plan.md` incrementally, starting with
 new goal-first entry and durable resume. New versioned learning records live in
 `.learning-harness/sessions/` under the configured labs-directory store lease,
@@ -295,6 +297,8 @@ offline tests/builds are not hands-on acceptance. At the close of increment 1,
 teaching and association remained unimplemented; §12 records the continuation.
 
 ## 12. Goal-first teacher and optional lab continuation (2026-11-06)
+
+**Supersession (2026-11-10):** §21 removes only the legacy v1 prompt/terminal path. The goal-first teacher, prompts, events and optional lab continuation remain unchanged; legacy-preservation clauses below are historical.
 
 **Authorization.** After increment 1 the owner asked the assistant to keep working
 until owner input is needed, balancing Claude and OpenAI delegates. Continue the
@@ -358,6 +362,8 @@ source-only context forks and root execution completed their remaining work,
 rather than treating canceled delegations as successful results.
 
 ## 13. Owner trial: answer review, streaming and reference access (2026-11-06)
+
+**Supersession (2026-11-10):** §21 removes the legacy v1 flow; legacy-preservation clauses below are historical, while goal-first behavior remains unchanged.
 
 **Authorization.** The owner approved a repair pass for completed-answer review
 and streaming/Mermaid stability, followed by bounded learner-reference access.
@@ -566,7 +572,7 @@ numbers, a copy button and a language label are not included.
 **Saved-learning sidebar (owner, 2026-11-08).** Saved learning is listed only
 in a hideable sidebar, modelled on ChatGPT and Claude for Mac plus a status line;
 the start screen gets no saved list and its former closed "Saved learning"
-disclosure is removed. Legacy v1 lab probes stay in the start screen's existing
+disclosure is removed. *Historical legacy exception (superseded by §21):* v1 lab probes stayed in the start screen's existing
 disclosure only. There is no Open Recent menu. The owner said yes to the HIG
 review's conclusions. The sidebar fits the list/detail flow, with discoverable
 initial visibility, menu equivalents and accurate date wording as follows:
@@ -599,8 +605,8 @@ shots were of a background window; the app adds no row background or tint) and i
 **Resume card (owner, 2026-11-08, "B").** The start screen's "Resume learning" card is
 removed when the current saved session is a learning session, because the sidebar
 already lists it; this matches "sidebar only, no saved list on the start screen".
-The card stays unchanged when the current session is a legacy v1 lab probe, which the
-sidebar does not list. With the sidebar hidden, the toolbar toggle or ⌃⌘S brings it back
+*Historical legacy exception (superseded by §21):* the card stayed when the current session was a legacy v1 lab probe, which the
+sidebar did not list. With the sidebar hidden, the toolbar toggle or ⌃⌘S brings it back
 in one step.
 
 
@@ -746,6 +752,8 @@ temporary evidence, not archived; native-window acceptance was not repeated.
 
 ## 17. Build steps and measured runs (owner, 2026-11-08, "Handoff A with defaults")
 
+**Supersession (2026-11-10):** §21 removes the legacy v1 flow; legacy-preservation clauses below are historical, while goal-first behavior remains unchanged.
+
 **Approval.** The owner approved `build-measured-runs-plan.md` with all five
 recommended defaults. This resumes the bounded build/measure work paused in
 §14, using the ongoing teacher and optional explicit lab choice; it does not
@@ -815,6 +823,8 @@ authorized by offline implementation.
 
 ## 18. Short course overview in the planning handoff (owner, 2026-11-08)
 
+**Supersession (2026-11-10):** §21 removes the legacy v1 flow; legacy-preservation clauses below are historical, while goal-first behavior remains unchanged.
+
 **Decision ("A: change the reminder").** Add one clause to `HANDOFF_TEXT`'s
 last sentence, in the learner's voice: present a short high-level course overview
 (a few sentences or a short list, not an essay), without restating the map.
@@ -831,6 +841,8 @@ probes still stop at assessment and never run a teacher. A live test after revie
 will assess compliance; offline checks establish only the text and compatibility.
 
 ## 19. Separate learner-facing starting point (owner, 2026-11-08)
+
+**Supersession (2026-11-10):** §21 removes the legacy v1 flow; legacy-preservation clauses below are historical, while goal-first behavior remains unchanged.
 
 **Decision (option A).** “There should be two different outputs: the information
 for the model and information for me. Why would I need to know what the model
@@ -1045,3 +1057,15 @@ Aqua/DarkAqua at 480/1036 pt content-window widths. It checks neutral file label
 disclosures/Show all, exact plain delivery text, wrapping/bounds and contrast,
 and writes disposable full-document PNGs. No product presentation change or
 teaching-method deviation; visible-window/physical-input acceptance remains open.
+
+## 21. Remove selected-lab probes; goal-first learning only (2026-11-10)
+
+**Decision (owner).** Delete the legacy selected-lab probe flow (session record version 1). The owner is the only user, has no saved data worth preserving, and wants no backward-compatibility code. Goal-first learning (record version 2, kind `learning`) is the sole supported flow. Do not renumber records or migrate/reinterpret old data.
+
+**Supersession.** This replaces the “legacy probes stay unchanged” compatibility clauses in §§11–14, 17–19, the original goal-first plan and the selected-lab tracer portions of the spec. Those dated decisions and test results remain historical evidence, not a requirement to retain the implementation. Old per-lab session files are not discovered; a version-1 file at a learning-record path is unsupported. Old pending lab Start intents are ignored when their version is absent or 1, or their kind is `legacyLab` (including the explicit version-1 form written during recovery, with or without a returned session ID); they are never submitted as learning.
+
+**Deletion boundary.** Remove the lab-scoped create API, v1 record union/store branches, legacy prompt loader and exclusively composed fragments, assessment-only continuation gates, `teacher_ready` terminal event, native legacy start/disclosure/resume and legacy-only contract/client fields. Remove legacy-exclusive tests; retain shared mechanics, security and prompt provenance coverage through learning records. The contract remains generated by `just contract`; Swift types are regenerated by the existing build plugin, not committed generated sources.
+
+**Preserve.** Goal-first prompt and tool-description bytes, prober → handoff → teacher → plan/questions, PDF/file tools, saved history/events, recovery/Continue, sidebar and native goal entry remain unchanged. The optional in-session Use this lab command, association/snapshot, contained lab reads, catalog and chooser are not legacy. The learning snapshot's `continuation: teacher` remains a literal so deleting the other mode changes no learning event. The existing denial of reads from old `<lab>/sessions/` directories remains security policy, not a compatibility loader. Independent format versions (plan tree, PDFs, settings) and the HTTP `/v1` prefix do not identify the removed record flow.
+
+**Acceptance boundary.** Offline tests/builds and prompt-byte comparison do not establish live tutor quality or native visual acceptance. No live provider request, desktop operation, external lab command or course-data edit is authorized by this removal.

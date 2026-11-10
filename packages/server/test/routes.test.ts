@@ -10,7 +10,6 @@ import {
 import { Sessions } from "@learning-harness/session";
 import { createServer } from "../src/app.ts";
 import {
-  assessment,
   command,
   create,
   fixture,
@@ -54,7 +53,7 @@ test("health has no auth or secrets, and an unready backend returns 503 rather t
 test("every non-health route requires the exact launch bearer token before parsing input", async (t) => {
   const { app } = await fixture(t);
   const routes = [
-    { method: "POST", url: "/v1/sessions" },
+    { method: "POST", url: "/v1/learning-sessions" },
     { method: "GET", url: `/v1/sessions/${missingId}` },
     { method: "POST", url: `/v1/sessions/${missingId}/commands` },
     { method: "POST", url: `/v1/sessions/${missingId}/commands/check` },
@@ -78,6 +77,17 @@ test("every non-health route requires the exact launch bearer token before parsi
   }
 });
 
+test("legacy creation is not a route", async (t) => {
+  const { app } = await fixture(t);
+  const response = await app.inject({
+    headers,
+    method: "POST",
+    payload: { createId: "legacy", lab, mechanics: "choice" },
+    url: "/v1/sessions",
+  });
+  assert.equal(response.statusCode, 404);
+});
+
 test("create/open are explicit, idempotent, inert, redacted, and creation payload reuse is 409", async (t) => {
   const { app, core } = await fixture(t);
   const id = await create(app);
@@ -90,15 +100,31 @@ test("create/open are explicit, idempotent, inert, redacted, and creation payloa
   const mismatch = await app.inject({
     headers,
     method: "POST",
-    payload: { createId: "test-create", lab, mechanics: "recall" },
-    url: "/v1/sessions",
+    payload: { createId: "test-create", mechanics: "recall" },
+    url: "/v1/learning-sessions",
   });
   assert.equal(mismatch.statusCode, 409);
   assert.equal(mismatch.json().code, "id-reused");
 });
 
-test("create validates paths and structures, distinguishes missing labs/specs, and refuses symlink escapes", async (t) => {
+test("learning creation validates structures; explicit lab choice validates paths, missing specs and escapes", async (t) => {
   const { app, labs } = await fixture(t);
+  for await (const payload of [
+    {},
+    { createId: "x", mechanics: "quiz" },
+    { createId: "", mechanics: "choice" },
+    { createId: "x", injected: true, mechanics: "choice" },
+    { createId: "x", lab, mechanics: "choice" },
+  ]) {
+    const response = await app.inject({
+      headers,
+      method: "POST",
+      payload,
+      url: "/v1/learning-sessions",
+    });
+    assert.equal(response.statusCode, 400, response.body);
+  }
+  const id = await create(app);
   for await (const invalid of [
     "",
     ".",
@@ -110,66 +136,35 @@ test("create validates paths and structures, distinguishes missing labs/specs, a
     "%2e%2e",
     "x\u0000",
   ]) {
-    const response = await app.inject({
-      headers,
-      method: "POST",
-      payload: { createId: "x", lab: invalid, mechanics: "choice" },
-      url: "/v1/sessions",
+    const response = await command(app, id, "invalid", {
+      kind: "use-lab",
+      lab: invalid,
     });
     assert.equal(response.statusCode, 400, invalid);
   }
-  for await (const payload of [
-    {},
-    { createId: "x", lab, mechanics: "quiz" },
-    { createId: "", lab, mechanics: "choice" },
-    { createId: "x", injected: true, lab, mechanics: "choice" },
-  ]) {
-    assert.equal(
-      (
-        await app.inject({
-          headers,
-          method: "POST",
-          payload,
-          url: "/v1/sessions",
-        })
-      ).statusCode,
-      400
-    );
-  }
   await mkdir(join(labs, "no-spec"));
   for await (const absent of ["missing-lab", "no-spec"]) {
-    const response = await app.inject({
-      headers,
-      method: "POST",
-      payload: { createId: "x", lab: absent, mechanics: "choice" },
-      url: "/v1/sessions",
+    const response = await command(app, id, "missing", {
+      kind: "use-lab",
+      lab: absent,
     });
-    assert.equal(response.statusCode, 404);
+    assert.equal(response.statusCode, 404, response.body);
     assert.equal(response.json().code, "missing");
   }
   await symlink(join(labs, ".."), join(labs, "escape"));
-  const escaping = await app.inject({
-    headers,
-    method: "POST",
-    payload: { createId: "x", lab: "escape", mechanics: "choice" },
-    url: "/v1/sessions",
-  });
-  assert.equal(escaping.statusCode, 400);
-  assert.ok(!escaping.body.includes(labs));
-  await mkdir(join(labs, "bad-sessions"));
-  await writeFile(join(labs, "bad-sessions", "spec.md"), "spec");
-  await symlink(join(labs, ".."), join(labs, "bad-sessions", "sessions"));
-  assert.equal(
-    (
-      await app.inject({
-        headers,
-        method: "POST",
-        payload: { createId: "x", lab: "bad-sessions", mechanics: "choice" },
-        url: "/v1/sessions",
-      })
-    ).statusCode,
-    400
-  );
+  await mkdir(join(labs, "bad-spec"));
+  await symlink(join(labs, lab, "spec.md"), join(labs, "bad-spec", "spec.md"));
+  for await (const [escapingLab, status] of [
+    ["escape", 400],
+    ["bad-spec", 404],
+  ] as const) {
+    const response = await command(app, id, "escape", {
+      kind: "use-lab",
+      lab: escapingLab,
+    });
+    assert.equal(response.statusCode, status, response.body);
+    assert.ok(!response.body.includes(labs));
+  }
 });
 
 test("unknown sessions return 404 before SSE headers; malformed session identifiers are 400", async (t) => {
@@ -197,6 +192,30 @@ test("unknown sessions return 404 before SSE headers; malformed session identifi
         : {}),
     });
     assert.equal(invalid.statusCode, 400);
+  }
+});
+
+test("untagged legacy session identifiers are invalid on every shared route", async (t) => {
+  const { app } = await fixture(t);
+  for await (const suffix of [
+    "",
+    "/commands",
+    "/commands/check",
+    "/abort",
+    "/events",
+  ]) {
+    const response = await app.inject({
+      headers,
+      method:
+        suffix === "/abort" || suffix.startsWith("/commands") ? "POST" : "GET",
+      url: `/v1/sessions/${"0".repeat(32)}${suffix}`,
+      ...(suffix.startsWith("/commands")
+        ? { payload: { action: startMessage, id: "m" } }
+        : {}),
+    });
+    assert.equal(response.statusCode, 400, response.body);
+    assert.equal(response.json().code, "invalid");
+    assert.match(response.headers["content-type"] ?? "", jsonContent);
   }
 });
 
@@ -397,32 +416,17 @@ test("busy accepts only exact retries, and abort is idempotent without running a
   assert.equal(core.state.callCount, 1);
 });
 
-test("teacher-ready is a durable boundary and commands return 409", async (t) => {
-  const { app, sessions } = await fixture(t, [
-    fauxAssistantMessage(fauxToolCall("probe_done", { assessment }), {
-      stopReason: "toolUse",
-    }),
-    fauxAssistantMessage("The probe is complete."),
-  ]);
-  const id = await create(app);
-  assert.equal((await command(app, id, "m", startMessage)).statusCode, 202);
-  await settled(sessions, id);
-  assert.equal((await snapshot(app, id)).phase, "plan");
-  const refused = await command(app, id, "later", startMessage);
-  assert.equal(refused.statusCode, 409);
-  assert.equal(refused.json().code, "teacher-boundary");
-});
-
 test("corrupt and unsupported records stay typed 422 failures without rewriting their bytes", async (t) => {
-  for await (const text of [
-    '{"version":3}',
-    "{broken",
-    '{"version":1,"entries":[]}',
-  ]) {
+  for await (const [text, code] of [
+    ['{"version":99}', "unsupported-record"],
+    ['{"version":1,"entries":[]}', "unsupported-record"],
+    ["{broken", "corrupt-record"],
+    ['{"version":2,"entries":[]}', "corrupt-record"],
+  ] as const) {
     const { app, labs, models, sessions } = await fixture(t);
     const id = await create(app);
     await sessions.close();
-    const path = join(labs, lab, "sessions", `${id}.json`);
+    const path = join(labs, ".learning-harness", "sessions", `${id}.json`);
     await writeFile(path, text);
     const next = await Sessions.start({
       labsDirectory: labs,
@@ -441,10 +445,7 @@ test("corrupt and unsupported records stay typed 422 failures without rewriting 
           : {}),
       });
       assert.equal(response.statusCode, 422, response.body);
-      assert.equal(
-        response.json().code,
-        text.includes('"version":3') ? "unsupported-record" : "corrupt-record"
-      );
+      assert.equal(response.json().code, code);
       assert.ok(!response.body.includes(labs));
     }
     assert.equal(await readFile(path, "utf8"), text);
@@ -453,6 +454,7 @@ test("corrupt and unsupported records stay typed 422 failures without rewriting 
 
 test("known disk failures are sanitized 503, while unexpected bugs stay sanitized 500", async (t) => {
   const { app } = await fixture(t);
+  const id = await create(app);
   const original = fsp.stat;
   t.after(() => {
     fsp.stat = original;
@@ -464,12 +466,7 @@ test("known disk failures are sanitized 503, while unexpected bugs stay sanitize
         Object.assign(new Error(`private path ${token}`), { code })
       );
     syncBuiltinESMExports();
-    const response = await app.inject({
-      headers,
-      method: "POST",
-      payload: { createId: code, lab, mechanics: "choice" },
-      url: "/v1/sessions",
-    });
+    const response = await command(app, id, code, { kind: "use-lab", lab });
     assert.equal(response.statusCode, code === "EIO" ? 503 : 500);
     assert.ok(!response.body.includes(token));
     assert.ok(!response.body.includes("private path"));

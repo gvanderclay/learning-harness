@@ -62,23 +62,20 @@ struct TeachingStateTests {
   private let id = SessionID("learning_" + String(repeating: "a", count: 32))
 
   private func restored(
-    _ history: [ConversationItem], phase: SessionSnapshot.Phase, mode: SessionMode = .teacher,
+    _ history: [ConversationItem], phase: SessionSnapshot.Phase,
     recovery: SessionRecovery = .none
   ) -> SessionUpdate {
     .restored(.init(id: id, revision: 3, history: history, phase: phase, continuation: nil,
-                    recovery: recovery, mode: mode))
+                    recovery: recovery))
   }
 
   @Test func phaseAdvancesFromSavedFactsWithoutAnotherSnapshot() {
     var state = SessionState()
     state.apply(restored([], phase: .probe))
     #expect(state.phase == .probe)
-    #expect(!state.probeConcluded)
     state.apply(.saved(revision: 4, item: .handoff(
       id: "h", assessment: .init(strands: [.init(name: "S", assessment: "A")], forLearner: nil))))
     #expect(state.phase == .plan)
-    #expect(state.probeConcluded)
-    #expect(!state.assessmentOnly, "learning continues with a teacher")
     state.apply(.saved(revision: 5, item: .plan(id: "p1", map: map1)))
     #expect(state.phase == .plan, "creating the map does not begin teaching")
     #expect(state.position == .none)
@@ -89,22 +86,13 @@ struct TeachingStateTests {
     #expect(state.position.current == "load")
   }
 
-  @Test func savedPhaseSurvivesAnEmptyHistoryAndLegacyStaysTerminal() {
+  @Test func savedPhaseSurvivesAnEmptyHistory() {
     var teaching = SessionState()
     teaching.apply(restored([], phase: .teach))
     #expect(teaching.phase == .teach)
-    var legacy = SessionState()
-    legacy.apply(restored([], phase: .plan, mode: .assessmentOnly))
-    #expect(legacy.assessmentOnly)
-    var legacyLive = SessionState()
-    legacyLive.apply(restored([], phase: .probe, mode: .assessmentOnly))
-    legacyLive.apply(.teacherReady(marker: "m", assessment: .init(strands: [], forLearner: nil)))
-    #expect(legacyLive.assessmentOnly)
-    var learningLive = SessionState()
-    learningLive.apply(restored([], phase: .probe))
-    learningLive.apply(.teacherReady(marker: "m", assessment: .init(strands: [], forLearner: nil)))
-    #expect(learningLive.probeConcluded)
-    #expect(!learningLive.assessmentOnly)
+    var planning = SessionState()
+    planning.apply(restored([], phase: .plan))
+    #expect(planning.phase == .plan)
   }
 
   @Test func aNewTurnWhileBusyContinuesBusyWithoutLosingTheMap() {
@@ -169,12 +157,12 @@ struct TeachingModelTests {
 
   private func open(
     _ history: [ConversationItem], phase: SessionSnapshot.Phase,
-    mode: SessionMode = .teacher, recovery: SessionRecovery = .none,
+    recovery: SessionRecovery = .none,
     lab: String? = nil, title: String? = nil, standing: PlanStanding? = nil
   ) async throws -> (SessionModel, ResumeBackend) {
     let backend = ResumeBackend(.init(
       id: id, lab: lab, revision: 4, history: history, phase: phase, continuation: nil,
-      recovery: recovery, title: title, mode: mode, standing: standing))
+      recovery: recovery, title: title, standing: standing))
     let model = SessionModel(transport: backend.transport)
     try await model.open(id)
     return (model, backend)
@@ -183,17 +171,12 @@ struct TeachingModelTests {
   private let assessment = ConversationItem.handoff(
     id: "h", assessment: .init(strands: [.init(name: "S", assessment: "A")], forLearner: nil))
 
-  @Test func learningComposerStaysAvailableAfterTheProbeAndLegacyStaysTerminal() async throws {
+  @Test func learningComposerStaysAvailableAfterTheProbe() async throws {
     let (learning, _) = try await open([assessment], phase: .plan)
     #expect(learning.canSend)
     #expect(learning.canAnswer)
     #expect(!learning.hasOpenQuestion, "no pending question, so the message field shows")
-    #expect(!learning.assessmentOnly)
-    #expect(learning.teacherReady)
-    let (legacy, _) = try await open([assessment], phase: .plan, mode: .assessmentOnly)
-    #expect(!legacy.canSend)
-    #expect(!legacy.canContinue)
-    #expect(legacy.assessmentOnly)
+    #expect(learning.phase == .plan)
   }
 
   @Test func anOpenQuestionBlocksTheComposerEvenWhenItIsACollapsedCheck() async throws {
@@ -254,9 +237,6 @@ struct TeachingModelTests {
     #expect(await backend.submits.isEmpty)
     try await model.continueInterrupted()
     #expect(await backend.submits == [.continueInterrupted])
-    let (legacy, _) = try await open(
-      [assessment], phase: .plan, mode: .assessmentOnly, recovery: .teacherPending)
-    #expect(!legacy.canContinue, "a legacy record never gets a teacher")
   }
 
   @Test func historicalCardsAndTagsSurviveASnapshotThatDroppedTheirNode() async throws {
@@ -341,12 +321,12 @@ struct LabChoiceTests {
 
   private func open(
     _ history: [ConversationItem], phase: SessionSnapshot.Phase = .plan,
-    mode: SessionMode = .teacher, recovery: SessionRecovery = .none, lab: String? = nil,
+    recovery: SessionRecovery = .none, lab: String? = nil,
     standing: PlanStanding? = nil
   ) async throws -> (SessionModel, ResumeBackend) {
     let backend = ResumeBackend(.init(
       id: id, lab: lab, revision: 4, history: history, phase: phase, continuation: nil,
-      recovery: recovery, title: "Learn replicas", mode: mode, standing: standing))
+      recovery: recovery, title: "Learn replicas", standing: standing))
     let model = SessionModel(transport: backend.transport)
     try await model.open(id)
     return (model, backend)
@@ -365,16 +345,14 @@ struct LabChoiceTests {
 
   @Test func refusalsLeaveTheLabUnchangedAndSendNothing() async throws {
     let question = tagged("c1", node: "load", .check)
-    let cases: [(String, [ConversationItem], SessionMode, SessionRecovery, String?)] = [
-      ("open question", [assessment, question], .teacher, .none, nil),
-      ("recovery", [assessment], .teacher, .failed(TurnID("t")), nil),
-      ("teacher pending", [assessment], .teacher, .teacherPending, nil),
-      ("already associated", [assessment], .teacher, .none, "cache-stampede"),
-      ("legacy", [assessment], .assessmentOnly, .none, nil),
+    let cases: [(String, [ConversationItem], SessionRecovery, String?)] = [
+      ("open question", [assessment, question], .none, nil),
+      ("recovery", [assessment], .failed(TurnID("t")), nil),
+      ("teacher pending", [assessment], .teacherPending, nil),
+      ("already associated", [assessment], .none, "cache-stampede"),
     ]
-    for (name, history, mode, recovery, lab) in cases {
-      let (model, backend) = try await open(
-        history, mode: mode, recovery: recovery, lab: lab)
+    for (name, history, recovery, lab) in cases {
+      let (model, backend) = try await open(history, recovery: recovery, lab: lab)
       #expect(model.labChoiceBlock != nil, "\(name)")
       await #expect(throws: ConnectionFailure.self) { try await model.useLab("other-lab") }
       #expect(await backend.submits.isEmpty, "\(name)")
@@ -388,12 +366,10 @@ struct LabChoiceTests {
     #expect(await backend.submits == [.useLab("cache-stampede")])
   }
 
-  @Test func titleKeepsTheGoalAfterALabIsChosenAndLegacyKeepsItsLab() async throws {
+  @Test func titleKeepsTheGoalAfterALabIsChosen() async throws {
     let (learning, _) = try await open([assessment], lab: "cache-stampede")
     #expect(learning.title == "Learn replicas")
     #expect(learning.associatedLab == "cache-stampede")
-    let (legacy, _) = try await open([assessment], mode: .assessmentOnly, lab: "cache-stampede")
-    #expect(legacy.associatedLab == nil, "a legacy probe's lab is not a learning association")
   }
 
   @Test func anUncertainChoiceLocksTheLaneAndKeepsTheExactCommand() async throws {
@@ -443,7 +419,7 @@ struct LabChoiceTests {
     var state = SessionState()
     state.apply(.restored(.init(
       id: id, revision: 4, history: [.plan(id: "p1", map: map1)], phase: .teach,
-      continuation: nil, mode: .teacher, standing: standing)))
+      continuation: nil, standing: standing)))
     state.apply(.saved(revision: 5, item: .plan(id: "p2", map: map2)))
     #expect(state.position == .none)
     // A new valid tagged card is fresher than the standing from the last settle.
@@ -461,7 +437,7 @@ struct LabChoiceTests {
   @Test func settledPhaseIsAuthoritativeAndNeverMovesBackward() {
     var state = SessionState()
     state.apply(.restored(.init(
-      id: id, revision: 1, history: [], phase: .probe, continuation: nil, mode: .teacher)))
+      id: id, revision: 1, history: [], phase: .probe, continuation: nil)))
     state.apply(.ended(revision: 2, continuation: nil, phase: .teach))
     #expect(state.phase == .teach)
     state.apply(.ended(revision: 3, continuation: nil, phase: .plan))

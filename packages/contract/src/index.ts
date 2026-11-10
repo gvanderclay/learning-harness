@@ -295,12 +295,8 @@ const PlanPositionSchema = named(
 export const SnapshotSchema = named(
   Type.Object(
     {
-      /** assessment-only: a legacy selected-lab probe ends at its assessment. teacher: new
-       * learning continues to planning and teaching after the probe. */
-      continuation: Type.Union([
-        Type.Literal("assessment-only"),
-        Type.Literal("teacher"),
-      ]),
+      /** Learning continues to planning and teaching after the probe. */
+      continuation: Type.Literal("teacher"),
       history: Type.Array(ref(HistoryItemSchema)),
       id: Id,
       lab: Type.Optional(Type.String()),
@@ -318,8 +314,9 @@ const MechanicsSchema = Type.Union([
   Type.Literal("choice"),
   Type.Literal("recall"),
 ]);
-export const SavedSessionSchema = named(
+export const SavedLearningSessionSchema = named(
   Type.Object(
+    // biome-ignore assist/source/useSortedKeys: preserve the original catalog response and required-field order.
     {
       createdAt: Type.Number(),
       id: Id,
@@ -327,14 +324,6 @@ export const SavedSessionSchema = named(
       phase: PhaseSchema,
       revision: Type.Integer({ minimum: 0 }),
       updatedAt: Type.Number(),
-    },
-    { $id: "SavedSession" }
-  )
-);
-export const SavedLearningSessionSchema = named(
-  Type.Object(
-    {
-      ...SavedSessionSchema.properties,
       title: Type.String(),
       waiting: Type.Optional(
         Type.Union([
@@ -359,8 +348,6 @@ export const LabsSchema = named(
           goal: Type.String(),
           id: Type.String(),
           name: Type.String(),
-          sessions: Type.Array(ref(SavedSessionSchema)),
-          unavailableSessions: Type.Integer({ minimum: 0 }),
         })
       ),
       learningSessions: Type.Array(ref(SavedLearningSessionSchema)),
@@ -371,19 +358,6 @@ export const LabsSchema = named(
 );
 export type LabsWire = Static<typeof LabsSchema>;
 
-export const CreateSchema = named(
-  Type.Object(
-    {
-      createId: CommandId,
-      lab: Type.String({
-        maxLength: 200,
-        pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$",
-      }),
-      mechanics: Type.Union([Type.Literal("choice"), Type.Literal("recall")]),
-    },
-    { $id: "CreateSession", additionalProperties: false }
-  )
-);
 export const CreateLearningSchema = named(
   Type.Object(
     {
@@ -459,9 +433,7 @@ export const ProblemSchema = named(
         Type.Literal("already-answered"),
         Type.Literal("cannot-continue"),
         Type.Literal("id-reused"),
-        Type.Literal("teacher-boundary"),
         Type.Literal("lab-already-associated"),
-        Type.Literal("not-learning"),
         Type.Literal("store-unavailable"),
         Type.Literal("unsupported-record"),
         Type.Literal("corrupt-record"),
@@ -547,16 +519,6 @@ const QuestionEvent = named(
     { $id: "QuestionEvent" }
   )
 );
-const TeacherReadyEvent = named(
-  Type.Object(
-    {
-      assessment: ref(AssessmentSchema),
-      markerId: Id,
-      type: Type.Literal("teacher_ready"),
-    },
-    { $id: "TeacherReadyEvent" }
-  )
-);
 const eventSchemas = {
   agent_end: AgentEndEvent,
   agent_start: AgentStartEvent,
@@ -564,7 +526,6 @@ const eventSchemas = {
   message_end: MessageEndEvent,
   question: QuestionEvent,
   snapshot: SnapshotEvent,
-  teacher_ready: TeacherReadyEvent,
   text_delta: TextEvent,
   tool_call_start: ToolStartEvent,
 } as const;
@@ -676,12 +637,11 @@ export const AbortedSchema = named(
 );
 export const SessionParamsSchema = named(
   Type.Object(
-    { id: Type.String({ pattern: "^(?:learning_)?[0-9a-f]{32}$" }) },
+    { id: Type.String({ pattern: "^learning_[0-9a-f]{32}$" }) },
     { $id: "SessionParams", additionalProperties: false }
   )
 );
 
-export type CreateWire = Static<typeof CreateSchema>;
 export type CommandWire = Static<typeof CommandSchema>;
 export type SnapshotWire = Static<typeof SnapshotSchema>;
 export type HistoryItemWire = Static<typeof HistoryItemSchema>;

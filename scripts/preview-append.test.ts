@@ -19,6 +19,9 @@ test("private preview control appends through HTTP and retries the same command 
   t.after(() => server.close());
   const path = join(labs, "preview-control.json");
   const control = { port: server.port, session, token };
+  await assert.rejects(
+    writePreviewControl(path, { ...control, session: "0".repeat(32) })
+  );
   const remove = await writePreviewControl(path, control);
   t.after(remove);
   // biome-ignore lint/suspicious/noBitwiseOperators: compare POSIX file permissions without type bits.

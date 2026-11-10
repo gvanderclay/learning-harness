@@ -106,6 +106,6 @@ describe("results match calls within their own batch", () => {
       end(record, one, "a1", assistant([first, reused])),
       repeatedCallId
     );
-    assert.equal(record.view().entries.length, 2);
+    assert.equal(record.view().entries.length, 1);
   });
 });

@@ -17,9 +17,14 @@ struct SavedLearningRowTests {
                      waiting: LabCatalog.SavedSession.Waiting? = nil) throws -> LabCatalog
     .SavedSession
   {
-    .init(id: try .forLearningCreation(createID: UUID()), mechanics: .recall, completed: false,
-          createdAt: 1, updatedAt: updated.timeIntervalSince1970 * 1000, title: title,
-          waiting: waiting)
+    .init(
+      id: try .forLearningCreation(createID: UUID()),
+      mechanics: .recall,
+      createdAt: 1,
+      updatedAt: updated.timeIntervalSince1970 * 1000,
+      title: title,
+      waiting: waiting
+    )
   }
 
   @Test(arguments: [
@@ -108,8 +113,8 @@ struct SavedLearningRowFitTests {
   func everyDetailLineFitsTheNarrowestSidebar(waiting: LabCatalog.SavedSession.Waiting?,
                                               age: TimeInterval) throws {
     let saved = LabCatalog.SavedSession(
-      id: try .forLearningCreation(createID: UUID()), mechanics: .recall, completed: false,
-      createdAt: 1, updatedAt: Self.reference.addingTimeInterval(-age).timeIntervalSince1970 * 1000,
+      id: try .forLearningCreation(createID: UUID()), mechanics: .recall, createdAt: 1,
+      updatedAt: Self.reference.addingTimeInterval(-age).timeIntervalSince1970 * 1000,
       title: "A", waiting: waiting
     )
     let host = NSHostingView(rootView: SavedLearningRowView(row: .init(saved), now: Self.reference)

@@ -98,7 +98,7 @@ struct SessionCommandActionsTests {
     .init(watch: { session in
       let feed = AsyncThrowingStream<SessionUpdate, any Error>.makeStream()
       feed.continuation.yield(.restored(.init(
-        id: session, revision: 0, history: [], phase: .probe, continuation: nil, mode: .teacher
+        id: session, revision: 0, history: [], phase: .probe, continuation: nil
       )))
       feed.continuation.yield(.ended(revision: 0, continuation: nil))
       return feed.stream

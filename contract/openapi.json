@@ -923,19 +923,9 @@
         ],
         "properties": {
           "continuation": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "assessment-only"
-                ]
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "teacher"
-                ]
-              }
+            "type": "string",
+            "enum": [
+              "teacher"
             ]
           },
           "history": {
@@ -986,72 +976,6 @@
           },
           "title": {
             "type": "string"
-          }
-        }
-      },
-      "SavedSession": {
-        "type": "object",
-        "required": [
-          "createdAt",
-          "id",
-          "mechanics",
-          "phase",
-          "revision",
-          "updatedAt"
-        ],
-        "properties": {
-          "createdAt": {
-            "type": "number"
-          },
-          "id": {
-            "type": "string",
-            "maxLength": 2048,
-            "minLength": 1
-          },
-          "mechanics": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "choice"
-                ]
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "recall"
-                ]
-              }
-            ]
-          },
-          "phase": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "probe"
-                ]
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "plan"
-                ]
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "teach"
-                ]
-              }
-            ]
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "updatedAt": {
-            "type": "number"
           }
         }
       },
@@ -1192,9 +1116,7 @@
               "required": [
                 "goal",
                 "id",
-                "name",
-                "sessions",
-                "unavailableSessions"
+                "name"
               ],
               "properties": {
                 "goal": {
@@ -1205,16 +1127,6 @@
                 },
                 "name": {
                   "type": "string"
-                },
-                "sessions": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SavedSession"
-                  }
-                },
-                "unavailableSessions": {
-                  "type": "integer",
-                  "minimum": 0
                 }
               }
             }
@@ -1230,43 +1142,6 @@
             "minimum": 0
           }
         }
-      },
-      "CreateSession": {
-        "type": "object",
-        "required": [
-          "createId",
-          "lab",
-          "mechanics"
-        ],
-        "properties": {
-          "createId": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1
-          },
-          "lab": {
-            "type": "string",
-            "maxLength": 200,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
-          },
-          "mechanics": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "choice"
-                ]
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "recall"
-                ]
-              }
-            ]
-          }
-        },
-        "additionalProperties": false
       },
       "CreateLearningSession": {
         "type": "object",
@@ -1492,19 +1367,7 @@
               {
                 "type": "string",
                 "enum": [
-                  "teacher-boundary"
-                ]
-              },
-              {
-                "type": "string",
-                "enum": [
                   "lab-already-associated"
-                ]
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "not-learning"
                 ]
               },
               {
@@ -1769,30 +1632,6 @@
           }
         }
       },
-      "TeacherReadyEvent": {
-        "type": "object",
-        "required": [
-          "assessment",
-          "markerId",
-          "type"
-        ],
-        "properties": {
-          "assessment": {
-            "$ref": "#/components/schemas/Assessment"
-          },
-          "markerId": {
-            "type": "string",
-            "maxLength": 2048,
-            "minLength": 1
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "teacher_ready"
-            ]
-          }
-        }
-      },
       "StreamEvent": {
         "discriminator": {
           "mapping": {
@@ -1802,7 +1641,6 @@
             "message_end": "#/components/schemas/MessageEndEvent",
             "question": "#/components/schemas/QuestionEvent",
             "snapshot": "#/components/schemas/SnapshotEvent",
-            "teacher_ready": "#/components/schemas/TeacherReadyEvent",
             "text_delta": "#/components/schemas/TextEvent",
             "tool_call_start": "#/components/schemas/ToolStartEvent"
           },
@@ -1826,9 +1664,6 @@
           },
           {
             "$ref": "#/components/schemas/SnapshotEvent"
-          },
-          {
-            "$ref": "#/components/schemas/TeacherReadyEvent"
           },
           {
             "$ref": "#/components/schemas/TextEvent"
@@ -2054,7 +1889,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^(?:learning_)?[0-9a-f]{32}$"
+            "pattern": "^learning_[0-9a-f]{32}$"
           }
         },
         "additionalProperties": false
@@ -2638,103 +2473,6 @@
         }
       }
     },
-    "/v1/sessions": {
-      "post": {
-        "operationId": "createSession",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateSession"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreatedSession"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/learning-sessions": {
       "post": {
         "operationId": "createLearningSession",
@@ -2839,7 +2577,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
+              "pattern": "^learning_[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",
@@ -2947,7 +2685,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
+              "pattern": "^learning_[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",
@@ -3055,7 +2793,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
+              "pattern": "^learning_[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",
@@ -3161,7 +2899,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
+              "pattern": "^learning_[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",
@@ -3259,7 +2997,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?:learning_)?[0-9a-f]{32}$"
+              "pattern": "^learning_[0-9a-f]{32}$"
             },
             "in": "path",
             "name": "id",

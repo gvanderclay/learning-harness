@@ -1,5 +1,7 @@
 # Plan: the real ChatGPT probe
 
+**Historical plan; selected-lab implementation removed 2026-11-10 (`decisions.md` §21).** The entry/record/prompt path below no longer exists. Goal-first learning is the only supported flow; this file preserves the original milestone and evidence, not current instructions.
+
 The first milestone in `PRODUCT.md`. The owner approved this plan before implementation. Delete this file when the milestone has been judged. Two read-only `gpt-6.1-sol` reviews checked the claims and the plan; their findings are folded in below.
 
 **Status:** implementation steps 1–6 are merged and pass `just check`. The owner completed an initial real probe before the entry/recovery changes. That run proved operational completion, not tutor quality: its assessment contains an invented finding (`probe-trial-review.md`). The new entry/recovery screens still need hands-on verification; UI polish remains deferred.

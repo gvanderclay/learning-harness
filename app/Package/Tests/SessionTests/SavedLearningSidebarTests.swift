@@ -37,8 +37,14 @@ struct SavedLearningSidebarTests {
                      waiting: LabCatalog.SavedSession.Waiting? = nil) throws -> LabCatalog
     .SavedSession
   {
-    .init(id: try .forLearningCreation(createID: UUID()), mechanics: .recall, completed: false,
-          createdAt: created, updatedAt: updated, title: title, waiting: waiting)
+    .init(
+      id: try .forLearningCreation(createID: UUID()),
+      mechanics: .recall,
+      createdAt: created,
+      updatedAt: updated,
+      title: title,
+      waiting: waiting
+    )
   }
 
   private func entry(
@@ -53,17 +59,13 @@ struct SavedLearningSidebarTests {
     )
   }
 
-  @Test func rowsAreNewestFirstWithoutLegacyProbes() async throws {
+  @Test func rowsAreNewestFirst() async throws {
     let old = try saved("Old", updated: 10)
     let newest = try saved("Newest", updated: 30)
     let middle = try saved("Middle", updated: 20)
     let tieLater = try saved("Tie, created later", updated: 10, created: 5)
-    let probe = LabCatalog.SavedSession(
-      id: try .forCreation(lab: "real-catalog-id", createID: UUID()), mechanics: .recall,
-      completed: false, createdAt: 1, updatedAt: 99
-    )
     await backend.configure(
-      labs: [.init(id: "real-catalog-id", name: "A lab", goal: "G", sessions: [probe])],
+      labs: [.init(id: "real-catalog-id", name: "A lab", goal: "G")],
       learningSessions: [old, newest, tieLater, middle]
     )
     let model = entry()
@@ -138,7 +140,7 @@ struct SavedLearningSidebarTests {
     await model.openSaved(first.id)
     #expect(model.savedRows.first?.status == nil)
     let answered = LabCatalog.SavedSession(
-      id: first.id, mechanics: .recall, completed: false, createdAt: 1, updatedAt: 3,
+      id: first.id, mechanics: .recall, createdAt: 1, updatedAt: 3,
       title: "First", waiting: .answer
     )
     await backend.configure(learningSessions: [answered])
@@ -166,7 +168,7 @@ struct SavedLearningSidebarTests {
     transport.catalog = {
       var catalog = try await backend.catalog()
       let created = await backend.sessions.values.map {
-        LabCatalog.SavedSession(id: $0, mechanics: .recall, completed: false, createdAt: 5,
+        LabCatalog.SavedSession(id: $0, mechanics: .recall, createdAt: 5,
                                 updatedAt: 5, title: "Learn caching")
       }
       catalog = .init(storeID: catalog.storeID, mechanics: catalog.mechanics, labs: catalog.labs,
@@ -196,7 +198,7 @@ struct SavedLearningSidebarTests {
       try Task.checkCancellation()
       let catalog = try await backend.catalog()
       let created = await backend.sessions.values.map {
-        LabCatalog.SavedSession(id: $0, mechanics: .recall, completed: false, createdAt: 5,
+        LabCatalog.SavedSession(id: $0, mechanics: .recall, createdAt: 5,
                                 updatedAt: 5, title: "Learn caching")
       }
       return .init(storeID: catalog.storeID, mechanics: catalog.mechanics, labs: catalog.labs,
@@ -219,7 +221,7 @@ struct SavedLearningSidebarTests {
   private func createdCatalog(_ backend: EntryBackend) async throws -> LabCatalog {
     let catalog = try await backend.catalog()
     let created = await backend.sessions.values.map {
-      LabCatalog.SavedSession(id: $0, mechanics: .recall, completed: false, createdAt: 5,
+      LabCatalog.SavedSession(id: $0, mechanics: .recall, createdAt: 5,
                               updatedAt: 5, title: "Learn caching")
     }
     return .init(storeID: catalog.storeID, mechanics: catalog.mechanics, labs: catalog.labs,
@@ -283,7 +285,7 @@ struct SavedLearningSidebarTests {
   @Test func anOlderCatalogResponseCannotReplaceANewerOne() async throws {
     let first = try saved("First", updated: 2)
     let answered = LabCatalog.SavedSession(
-      id: first.id, mechanics: .recall, completed: false, createdAt: 1, updatedAt: 3,
+      id: first.id, mechanics: .recall, createdAt: 1, updatedAt: 3,
       title: "First", waiting: .answer
     )
     let scope = String(repeating: "a", count: 64)
@@ -322,7 +324,7 @@ struct SavedLearningSidebarTests {
     let opening = Task { await model.openSaved(first.id) }
     await latch.waitUntilEntered()
     let answered = LabCatalog.SavedSession(
-      id: first.id, mechanics: .recall, completed: false, createdAt: 1, updatedAt: 3,
+      id: first.id, mechanics: .recall, createdAt: 1, updatedAt: 3,
       title: "First", waiting: .answer
     )
     await backend.configure(learningSessions: [answered])

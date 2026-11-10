@@ -25,7 +25,6 @@ struct TeachingLiveBackendTests {
 
     let planned = try await backend.open(id)
     #expect(planned.phase == .plan)
-    #expect(planned.mode == .teacher)
     #expect(planned.recovery == .none)
     #expect(planned.lab == nil)
     #expect(planned.title != nil)
@@ -113,7 +112,6 @@ struct TeachingLiveBackendTests {
     let chosen = try await settled(backend, id)
     #expect(chosen.id == id, "the session keeps its stable identity")
     #expect(chosen.lab == "cache-stampede")
-    #expect(chosen.mode == .teacher)
     let supplied = chosen.history.compactMap { item -> LabMaterial? in
       if case .labMaterial(_, let material) = item, material.source == .chosen { return material }
       return nil
@@ -138,7 +136,6 @@ struct TeachingLiveBackendTests {
     #expect(again.lab == "cache-stampede")
     let catalog = try await backend.catalog()
     #expect(catalog.learningSessions.contains { $0.id == id })
-    #expect(catalog.labs.flatMap(\.sessions).contains { $0.id == id } == false)
   }
 
   @Test(

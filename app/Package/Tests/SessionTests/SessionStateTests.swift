@@ -35,9 +35,9 @@ struct SessionStateTests {
     #expect(state.title == "Saved learner opening")
     #expect(state.isRunning, "Snapshot must not replace lifecycle authority.")
     state.apply(.restored(.init(
-      id: id, lab: "old-lab", revision: 2, history: [], phase: .probe, continuation: nil
+      id: id, lab: "cache", revision: 2, history: [], phase: .probe, continuation: nil
     )))
-    #expect(state.title == nil, "Legacy resume must not leak a neutral title.")
+    #expect(state.title == nil, "A snapshot without a title must not keep the previous one.")
   }
 
   @Test func snapshotsReplaceAndOnlyLifecycleSetsRunning() {
@@ -104,16 +104,5 @@ struct SessionStateTests {
     #expect(state.writingQuestion)
     state.apply(.ended(revision: 3, continuation: nil))
     #expect(state.writingQuestion == false)
-  }
-
-  @Test func teacherReadyIsTerminalWithoutInventingLifecycle() {
-    var state = SessionState()
-    state.apply(.started(turn))
-    state.apply(.teacherReady(marker: "handoff", assessment: .init(strands: [], forLearner: nil)))
-    #expect(state.probeConcluded)
-    #expect(state.assessmentOnly)
-    #expect(state.isRunning)
-    #expect(state.continuation == nil)
-    #expect(state.history.map(\.id) == ["handoff"])
   }
 }

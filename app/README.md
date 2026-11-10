@@ -98,17 +98,17 @@ store lease. A stuck child gets a bounded shutdown followed by SIGKILL.
 Quit the app (Command-Q), rather than only closing its window.
 
 The launcher **does not create a session or start a tutor**. The app opens on
-learning entry, using authenticated `GET /v1/labs` for both saved learning and
-legacy lab probes. New learning starts with **What do you want to learn? → Send**;
+learning entry, using authenticated `GET /v1/labs` for saved learning and the
+lab catalog. New learning starts with **What do you want to learn? → Send**;
 no lab choice or spec is required, even when the configured directory has no labs.
 The exact nonblank opening is required and capped at 4,000 characters. Merely
 browsing or typing creates nothing. Resume remains available for the remembered
 session (otherwise the most recently saved, with deterministic ties), and the
-saved-learning sidebar and the start screen's legacy-probe list preserve access to
-earlier records. Browsing and
-Resume never send a tutor command. Legacy assessments reopen read-only;
-new learning restores its saved plan/questions and explicit Continue/Retry when
-interrupted, without sending a tutor request on open.
+saved-learning sidebar preserves access to earlier records. Browsing and
+Resume never send a tutor command. Reopened learning restores its saved
+plan/questions and explicit Continue/Retry when interrupted, without sending a
+tutor request on open. Selected-lab probe records are no longer listed or opened
+(`docs/decisions.md` §21).
 
 New learning uses the copied goal-first flow: clarify/probe → saved starting
 point → proposed dependency map → conversational confirmation → predictions,
@@ -143,13 +143,8 @@ runs lab commands nor edits the spec. Historical spec predictions/results are no
 fresh measurements; missing evidence must be requested.
 Implementation/test status is tracked in `docs/goal-first-learning-plan.md`.
 
-The secondary **Legacy lab probes** list retains the old selected-lab path.
-Selecting one shows its Goal paragraph and fixed app-written context/assessment
-introduction. Start probe creates only on click, using the catalog's selected
-mechanic. Nonblank opening words are sent exactly as typed. Blank/whitespace-only
-input sends the neutral fixed command “Start the probe for this lab.” There is no model-generated
-introduction or invented goal/assessment. Opening input is capped at 4,000
-characters; the persisted envelope also has a 32 KiB bound.
+The opening is sent exactly as typed; its persisted envelope also has a 32 KiB
+bound.
 
 The live provider, native entry, map, collapsed checks and lab chooser require
 owner-assisted hands-on acceptance. Offline checks use fake transport and the
@@ -173,10 +168,8 @@ mkdir -p .scratch/tmp/manual-labs
 LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 ```
 
-Use learning entry and **Send** to try a goal-first faux session, or **Legacy lab
-probes → Start a legacy lab probe → Start probe** for the previous selected-lab
-fixture. The faux response is scripted around cache misses regardless of the
-opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. The window title uses the saved goal for learning, or the saved lab slug for legacy probes, rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. A neutral learning session continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle; a legacy probe stays at assessment. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+Use learning entry and **Send** to try a goal-first faux session. The faux response is scripted around cache misses regardless of the
+opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. It creates a goal-first learning session. The window title uses the saved goal rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. The learning session then continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
 
 ### Native menus and windows
 
@@ -203,16 +196,15 @@ current session's watch closes (its draft is kept and a running turn keeps
 running on the backend) and the row opens. Rows are disabled while a session
 opens or a start is unfinished. The list is refetched when a turn ends, when a
 question appears and after new learning is created; other windows refresh on
-their own next trigger. Legacy lab probes stay in the start screen's disclosure.
-There is no Open Recent menu.
+their own next trigger. There is no Open Recent menu.
 
 **Help → How the tutor works** opens a reusable nonmodal native window containing
 the start screen's disclosure text. This is useful from a session without leaving
 the lesson, and replaces the default unavailable Help Book action.
 
 Start-screen titles read **Learning Harness**. Session titles use a single-line
-projection of the saved goal (at most 80 characters) or the legacy lab name; the
-saved text is unchanged. The default window is 1036 × 800 pt, with the existing
+projection of the saved goal (at most 80 characters); the saved text is
+unchanged. The default window is 1036 × 800 pt, with the existing
 480 × 420 pt content minimum. The WindowGroup keeps SwiftUI's existing defaults:
 automatic restoration (subject to the macOS window-restoration setting) and
 automatic resizing, which uses the content minimum for ordinary windows. The
@@ -234,10 +226,12 @@ cancellation/replacement for Stop and Continue without moving desktop focus.
 ## Durable initial Start (probe plan step 5)
 
 Before any create/send request, the app atomically saves one bounded Start intent
-(create UUID, command UUID, start kind, optional legacy lab ID, mechanic, exact
-opening text, then the returned session ID). New intents are versioned; old
-unversioned intents decode as legacy lab starts and keep their original text/IDs.
-Neither recovery nor a changed draft converts a pending lab start into learning. It lives in
+(create UUID, command UUID, start kind `learning`, mechanic, exact opening text,
+then the returned session ID), versioned 2. A pending selected-lab Start left by an
+earlier build (missing version, version 1, or kind `legacyLab`) is ignored, including
+an explicit version-1 intent written during recovery with or without a returned session ID:
+it is never created, checked, sent or converted into learning, and the remembered current session is
+kept (`docs/decisions.md` §21). It lives in
 `~/Library/Application Support/LearningHarness/entry/<storeId>.json`, alongside a
 single current-session ID, not a second history/draft store. Files are private
 inside a mode-0700 directory. Atomic replacement is process-crash recovery, not a
@@ -257,8 +251,7 @@ An unfinished Start is the **only** automatic send-on-launch exception. Recovery
 reuses the original create ID and command ID/payload. It checks authoritative
 acceptance before sending a missing opening. A lost receipt, failed status check
 or failed open keeps the intent and offers Retry; no fresh-ID substitute or
-discard is provided. A deleted/unavailable lab blocks recovery until available
-again rather than abandoning an uncertain command. Other windows cannot overwrite
+discard is provided. Other windows cannot overwrite
 an intent changed since their last load. The launcher supports one app/backend
 process; cross-process entry-file coordination is not provided.
 Within that process only one window at a time recovers a given Start. Another
@@ -279,19 +272,13 @@ copying the current session ID remains available. Cancellation cannot publish a
 late session handoff or clear an unfinished intent.
 
 Before any recovered opening is checked or submitted, its session ID must match
-the creation identity. `SessionID.forCreation` mirrors legacy
-`packages/record/src/ids.ts`: the first 32 lowercase hex characters of SHA-256 of
-the compact JSON array `[lab, createId]`, using the UUID string actually sent by
-the generated client. `SessionID.forLearningCreation` uses `learning_` followed by
-the same-length SHA-256 prefix of compact JSON `["learning", createId]`.
+the creation identity. `SessionID.forLearningCreation` mirrors
+`packages/record/src/ids.ts`: `learning_` followed by the first 32 lowercase hex
+characters of SHA-256 of the compact JSON array `["learning", createId]`, using the
+UUID string actually sent by the generated client. Untagged session IDs are invalid.
 Mechanics are checked for creation-payload conflicts rather than changing the ID. Real faux-server integration checks parity. A mismatched
 stored session is preserved and refused, not sent into; a saved-but-missing
 session is not recreated.
-
-New starts validate the CreateSession ASCII lab-name pattern and 200-character
-limit before persisting an intent. Catalog folders outside these constraints
-remain visible with an unavailable-start explanation; selecting another valid
-lab still works and saved-session resume is unchanged.
 
 `POST /v1/sessions/{id}/commands/check` accepts the existing Command body and
 returns `{accepted: boolean}`. It runs read-only in the same acceptance lane as
@@ -303,10 +290,8 @@ A false check is a point-in-time
 observation; subsequent submissions must still reuse the same ID and exact payload
 to remain safe against an earlier in-flight request.
 
-New learning receives its own goal-derived probe/material prompt, while legacy
-prompt files and grading remain unchanged. Neutral v2 records are stored in
-`<labs>/.learning-harness/sessions/`; legacy v1 records remain in place. New
-learning titles are bounded local projections of the saved opening, not model
+Learning receives a goal-derived probe/material prompt. Neutral v2 records are
+stored in `<labs>/.learning-harness/sessions/`. Learning titles are bounded local projections of the saved opening, not model
 generations. Invalid/unsupported neutral files are counted and omitted from
 listing without repair; unsafe metadata directories are refused, not followed.
 No ordinary-draft/history duplication or course-content editing is added.
@@ -425,7 +410,7 @@ Session and recovery:
 - Keep creation and open errors, Retry creation, open by ID, the copyable session ID, Reconnect, Abort while running, explicit Continue and uncertain-command recovery reachable.
 - Retries resend the original command ID and exact payload after reloading saved state; there is no discard or new-ID substitute and no automatic retry layer. Known acceptance followed by a failed reconnect stays accepted; a definite rejection keeps the input and adds no history.
 - Opening or reconnecting never continues an interrupted turn. Abort does not delete an idle pending question.
-- Legacy lab-probe completion is terminal; goal-first learning continues through the durable teacher handoff described above. Opening history never starts a tutor request.
+- Goal-first learning continues through the durable teacher handoff described above. Opening history never starts a tutor request.
 
 ### Reply and submission recovery (probe plan step 6)
 
@@ -614,7 +599,7 @@ and appearance specialization against HandBrake's complete
 ## PDF reader and optional local search model
 
 New learning's prober and teacher can read PDFs in Allowed folders using the
-session's selected model. Legacy lab probes still have no learner-file tools.
+session's selected model.
 Saved PDF reader deliveries (including explicit failures) appear in the existing
 source-result disclosure; reopening never reads the file or runs the model again.
 Reader excerpts and rendered pages are sent to the selected provider; local

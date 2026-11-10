@@ -235,7 +235,6 @@ export function internalTurnCollision(
   command: CommandId
 ): boolean {
   return (
-    file.version === 2 &&
     file.teacherHandoff?.kind === "consumed" &&
     file.teacherHandoff.turn === turnFor(command)
   );
@@ -246,9 +245,6 @@ export function labUseRefusal(
   file: SessionFile,
   lab: string
 ): Refusal | undefined {
-  if (file.version !== 2) {
-    return { kind: "conflict", reason: "not-learning" };
-  }
   if (file.turn.kind === "unfinished") {
     return { kind: "conflict", reason: "busy" };
   }
@@ -272,9 +268,6 @@ function planUseLab(
   const refusal = labUseRefusal(file, change.input.lab);
   if (refusal) {
     return refusal;
-  }
-  if (file.version !== 2) {
-    throw new Error("Expected learning record.");
   }
   if (file.association) {
     return { entries: file.entries, kind: "append", startsTurn: false };
@@ -370,7 +363,7 @@ function reduceInput(
     turn,
   };
   const inputFile =
-    file.version === 2 && file.teacherHandoff?.kind === "pending" && turn
+    file.teacherHandoff?.kind === "pending" && turn
       ? {
           ...file,
           teacherHandoff: {
@@ -381,10 +374,7 @@ function reduceInput(
         }
       : file;
   const associatedFile =
-    inputFile.version === 2 &&
-    change.input.kind === "use-lab" &&
-    !inputFile.association &&
-    context
+    change.input.kind === "use-lab" && !inputFile.association && context
       ? {
           ...inputFile,
           association: {
@@ -443,7 +433,6 @@ function appendAssistant(
             askedAt: message.timestamp,
             assistantId: change.messageId,
             before: superseded.entries,
-            learning: file.version === 2,
             mechanics: file.mechanics,
             message,
           }),
@@ -531,7 +520,7 @@ function appendResult(
     message.toolName === "plan_init" &&
     !Value.Check(probeRefusalSchema, message.details)
   ) {
-    if (file.version !== 2 || file.teacherHandoff?.kind !== "consumed") {
+    if (file.teacherHandoff?.kind !== "consumed") {
       throw new Error("Only the durable teacher can save a plan.");
     }
     const { mermaid } = call.call.arguments;
@@ -597,7 +586,7 @@ function reduceSettle(file: SessionFile, change: Change<"settle">): Reduced {
     change.outcome !== "complete"
   ) {
     const current =
-      file.version === 2 && file.teacherHandoff?.kind === "pending"
+      file.teacherHandoff?.kind === "pending"
         ? {
             ...file,
             teacherHandoff: { ...file.teacherHandoff, automatic: false },
@@ -614,15 +603,12 @@ function reduceSettle(file: SessionFile, change: Change<"settle">): Reduced {
   requireTurn(file, change.turn);
   const closed = closeDangling(
     file.entries,
-    (call, batch, final) =>
-      keepFinalQuestions(call, batch, final, file.version === 2),
+    (call, batch, final) => keepFinalQuestions(call, batch, final),
     change.now
   );
   const [conclusion] = conclusions(closed.entries);
   const nextFile =
-    file.version === 2 &&
-    conclusion &&
-    (!file.teacherHandoff || file.teacherHandoff.kind === "none")
+    conclusion && (!file.teacherHandoff || file.teacherHandoff.kind === "none")
       ? {
           ...file,
           teacherHandoff: {
@@ -651,7 +637,6 @@ function reduceTeacherHandoff(
   change: Change<"teacher-handoff">
 ): Reduced {
   if (
-    file.version !== 2 ||
     file.teacherHandoff?.kind !== "pending" ||
     !file.teacherHandoff.automatic ||
     file.turn.kind !== "settled" ||

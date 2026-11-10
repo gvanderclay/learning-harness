@@ -20,7 +20,6 @@ import {
   create,
   fixture,
   headers,
-  lab,
   probeArgs,
   settled,
   snapshot,
@@ -152,7 +151,10 @@ test("loopback SSE is snapshot-first, gap-free across concurrent acceptance, fra
   );
   assert.ok(
     (
-      await readFile(join(labs, lab, "sessions", `${id}.json`), "utf8")
+      await readFile(
+        join(labs, ".learning-harness", "sessions", `${id}.json`),
+        "utf8"
+      )
     ).includes("Completed text")
   );
   for await (const keepAlive of repeat(stream.frame)) {
@@ -310,7 +312,7 @@ test("serve owns a loopback listener and closing it releases the session store",
   assert.deepEqual(await health.json(), { ready: true });
   await server.close();
   await assert.rejects(
-    sessions.create({ lab, mechanics: "choice" }),
+    sessions.createLearning({ createId: "closed", mechanics: "choice" }),
     closedError
   );
 });
@@ -348,7 +350,7 @@ test("a real paused TCP client cannot delay durable saves and is dropped at the 
   await command(app, id, "large", { kind: "message", text: "Start." });
   await settled(sessions, id);
   const saved = await readFile(
-    join(labs, lab, "sessions", `${id}.json`),
+    join(labs, ".learning-harness", "sessions", `${id}.json`),
     "utf8"
   );
   assert.ok(saved.includes(text));

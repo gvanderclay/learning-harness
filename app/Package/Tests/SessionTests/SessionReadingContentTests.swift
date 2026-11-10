@@ -34,7 +34,7 @@ struct SessionReadingContentTests {
         ),
         .question(id: transferID, content: transfer, answer: nil, reveal: nil,
                   tag: .init(nodeID: "shared", kind: .check)),
-      ], phase: .teach, continuation: nil, mode: .teacher
+      ], phase: .teach, continuation: nil
     )
 
     // Exercise production open/snapshot-to-card mapping with an in-memory feed, no window.

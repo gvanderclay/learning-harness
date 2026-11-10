@@ -36,6 +36,8 @@ test("preview prepares one saved unanswered probe and reopening does not run aga
   const id = await prepareQuestionPreview(sessions);
   const session = await sessions.open(id);
   const { record } = session.view();
+  assert.equal(record.kind, "learning");
+  assert.equal(record.lab, undefined);
   assert.equal(record.turn.kind, "settled");
   assert.equal(record.questions.length, 1);
   assert.equal(record.questions[0]?.kind, "pending");

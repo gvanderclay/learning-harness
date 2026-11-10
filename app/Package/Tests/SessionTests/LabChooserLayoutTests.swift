@@ -12,7 +12,7 @@ struct LabChooserLayoutTests {
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
     fixture.host.rootView = AnyView(LabChooserView(labs: [
-      .init(id: "cache", name: "Cache", goal: "Study concurrent cache misses.", sessions: []),
+      .init(id: "cache", name: "Cache", goal: "Study concurrent cache misses."),
     ], block: nil, choose: { _ in }).fixedSize(horizontal: false, vertical: true))
     fixture.host.layoutSubtreeIfNeeded()
     #expect(fixture.host.fittingSize.height < 300)
@@ -25,8 +25,7 @@ struct LabChooserLayoutTests {
     let labs: [LabCatalog.Lab] = (1...30).map { index in
       .init(id: "lab-\(index)", name: "Lab \(index)", goal: String(
         repeating: "Explore how concurrent readers share the same cached result. ", count: 4
-      ),
-      sessions: [])
+      ))
     }
     fixture.host.rootView = AnyView(
       LabChooserView(labs: labs, block: nil, choose: { _ in })

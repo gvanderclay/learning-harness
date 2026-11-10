@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -24,7 +24,6 @@ import {
 } from "@learning-harness/pdf-search";
 import {
   loadLearningProbePrompt,
-  loadProbePrompt,
   loadTeacherPrompt,
   nodeIdsBefore,
   type PhaseTurn,
@@ -67,14 +66,8 @@ import {
 import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
-import {
-  agentEnd,
-  assessmentWire,
-  history,
-  questionWire,
-  snapshot,
-} from "./history.ts";
-import { labIntroduction, labMaterial } from "./material.ts";
+import { agentEnd, history, questionWire, snapshot } from "./history.ts";
+import { labIntroduction } from "./material.ts";
 import { pdfTool } from "./pdf.ts";
 import { PdfModelAcquisition, type PdfModelBackend } from "./pdf-model.ts";
 import {
@@ -121,27 +114,25 @@ export type CommandOutcome =
         | "unknown-question"
         | "cannot-continue"
         | "id-reused"
-        | "teacher-boundary"
-        | "lab-already-associated"
-        | "not-learning";
+        | "lab-already-associated";
     };
 export interface SessionView {
   readonly record: RecordView;
   readonly recovery: RecordRecovery;
 }
 
-/** Prompts a session composes from. A legacy selected-lab probe has no teacher; a teacher reads
- * the course only through the bounded reader. */
+/** Prompts and resources a session composes from. The teacher reads the course only through the
+ * bounded reader. */
 export interface SessionPrompts {
-  readonly course?: CourseReader;
-  readonly pdf?: {
+  readonly course: CourseReader;
+  readonly pdf: {
     readonly library: PdfLibrary;
     readonly semantic: PdfSemanticSearch;
   };
   readonly probe: string;
-  /** The learner's allowed folders, read-only; armed for the new-learning prober and teacher. */
-  readonly sources?: SourceAccess;
-  readonly teacher?: string;
+  /** The learner's allowed folders, read-only; armed for the prober and the teacher. */
+  readonly sources: SourceAccess;
+  readonly teacher: string;
 }
 export interface SessionFeed {
   close: () => void;
@@ -230,24 +221,11 @@ function nextId(run: Run): string {
 }
 
 function settledEvents(view: RecordView): StreamEvent[] {
-  // teacher_ready is the legacy tracer's terminal signal; new learning continues instead.
-  const handoff = view.kind === "learning" ? null : teacherHandoff(view);
-  return [
-    ...view.questions.flatMap((state): StreamEvent[] =>
-      state.kind === "pending"
-        ? [{ question: questionWire(state.entry), type: "question" }]
-        : []
-    ),
-    ...(handoff
-      ? [
-          {
-            assessment: assessmentWire(handoff.conclusion.assessment),
-            markerId: handoff.markerId,
-            type: "teacher_ready" as const,
-          },
-        ]
-      : []),
-  ];
+  return view.questions.flatMap((state): StreamEvent[] =>
+    state.kind === "pending"
+      ? [{ question: questionWire(state.entry), type: "question" }]
+      : []
+  );
 }
 
 function executingNodeIds(view: RecordView): readonly string[] {
@@ -512,61 +490,46 @@ export class Session {
   }
 
   /** A fresh agent per turn from the saved record: the prober until the saved conclusion, then
-   * for new learning a teacher with its own prompt and registry over the same transcript. */
+   * a teacher with its own prompt and registry over the same transcript. */
   #turnPlan(run: Run): PhaseTurn {
     const view = this.#record.view();
     const { course, sources, teacher, pdf } = this.#prompts;
-    const files = sources
-      ? [
-          ...sourceTools(sources),
-          ...(pdf
-            ? [
-                pdfTool({
-                  access: sources,
-                  callIdentity: (rawId) => {
-                    const assistant = this.#record
-                      .view()
-                      .entries.findLast((entry) => entry.kind === "assistant");
-                    if (assistant?.kind !== "assistant") {
-                      return rawId;
-                    }
-                    const ordinal = assistant.message.content
-                      .filter((block) => block.type === "toolCall")
-                      .findIndex((call) => call.id === rawId);
-                    return ordinal < 0
-                      ? rawId
-                      : JSON.stringify([assistant.id, ordinal]);
-                  },
-                  library: pdf.library,
-                  runtime: this.#models,
-                  semantic: pdf.semantic,
-                  turn: run.turn,
-                  ...(this.#debugCapture
-                    ? { capture: this.#debugCapture }
-                    : {}),
-                }),
-              ]
-            : []),
-        ]
-      : [];
-    if (phase(view).kind !== "probe" && view.kind === "learning" && teacher) {
+    const files = [
+      ...sourceTools(sources),
+      pdfTool({
+        access: sources,
+        callIdentity: (rawId) => {
+          const assistant = this.#record
+            .view()
+            .entries.findLast((entry) => entry.kind === "assistant");
+          if (assistant?.kind !== "assistant") {
+            return rawId;
+          }
+          const ordinal = assistant.message.content
+            .filter((block) => block.type === "toolCall")
+            .findIndex((call) => call.id === rawId);
+          return ordinal < 0 ? rawId : JSON.stringify([assistant.id, ordinal]);
+        },
+        library: pdf.library,
+        runtime: this.#models,
+        semantic: pdf.semantic,
+        turn: run.turn,
+        ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
+      }),
+    ];
+    if (phase(view).kind !== "probe") {
       const turn = teacherTurn(teacher, view.mechanics, () =>
         executingNodeIds(this.#record.view())
       );
       return {
         ...turn,
-        tools: [
-          ...turn.tools,
-          ...(course ? courseTools(course) : []),
-          ...files,
-        ],
+        tools: [...turn.tools, ...courseTools(course), ...files],
       };
     }
     return probeTurn(
       this.#prompts.probe,
       view.mechanics,
       (rawToolCallId) => readGate(this.#record.view(), rawToolCallId),
-      view.kind === "learning" ? "teacher" : "assessment-only",
       files
     );
   }
@@ -862,8 +825,6 @@ async function physicalPath(path: string): Promise<string> {
 export class Sessions {
   readonly storeId: string;
   readonly #store: RecordStore;
-  readonly #labsDirectory: string;
-  readonly #prompt: string;
   readonly #learningPrompt: string;
   readonly #teacherPrompt: string;
   readonly #course: CourseReader;
@@ -884,8 +845,6 @@ export class Sessions {
   private constructor(input: {
     readonly store: RecordStore;
     readonly storeId: string;
-    readonly labsDirectory: string;
-    readonly prompt: string;
     readonly learningPrompt: string;
     readonly teacherPrompt: string;
     readonly models: ModelRuntime;
@@ -899,8 +858,6 @@ export class Sessions {
   }) {
     this.#store = input.store;
     this.storeId = input.storeId;
-    this.#labsDirectory = input.labsDirectory;
-    this.#prompt = input.prompt;
     this.#learningPrompt = input.learningPrompt;
     this.#teacherPrompt = input.teacherPrompt;
     this.#models = input.models;
@@ -935,8 +892,7 @@ export class Sessions {
       readonly protectedRoots: readonly string[];
     };
   }): Promise<Sessions> {
-    const [prompt, learningPrompt, teacherPrompt] = await Promise.all([
-      loadProbePrompt(options.promptsDirectory),
+    const [learningPrompt, teacherPrompt] = await Promise.all([
       loadLearningProbePrompt(options.promptsDirectory),
       loadTeacherPrompt(options.promptsDirectory),
     ]);
@@ -1036,12 +992,10 @@ export class Sessions {
     const store = await openStore(options.labsDirectory);
     return new Sessions({
       ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
-      labsDirectory: options.labsDirectory,
       learningPrompt,
       models: options.models,
       pdf,
       pdfModel,
-      prompt,
       sources,
       store,
       storeId,
@@ -1052,10 +1006,9 @@ export class Sessions {
   async list(): Promise<LabsWire["labs"]> {
     this.#assertOpen();
     try {
-      return (await this.#store.list()).map(({ spec, ...lab }) => ({
-        ...lab,
-        ...labIntroduction(spec, lab.id),
-        sessions: [...lab.sessions],
+      return (await this.#store.list()).map(({ id, spec }) => ({
+        id,
+        ...labIntroduction(spec, id),
       }));
     } catch (error) {
       throw sessionAccessError(error);
@@ -1081,25 +1034,6 @@ export class Sessions {
     this.#assertOpen();
     const record = await this.#store
       .createLearning(input)
-      .catch((error: unknown) => {
-        throw sessionAccessError(error);
-      });
-    return this.#adopt(record);
-  }
-
-  async create(input: {
-    readonly lab: string;
-    readonly mechanics: Mechanics;
-    readonly createId?: string;
-  }): Promise<Session> {
-    this.#assertOpen();
-    const record = await this.#store
-      .create({
-        createId: input.createId ?? randomUUID(),
-        initialMaterial: () => labMaterial(this.#labsDirectory, input.lab),
-        lab: input.lab,
-        mechanics: input.mechanics,
-      })
       .catch((error: unknown) => {
         throw sessionAccessError(error);
       });
@@ -1172,16 +1106,13 @@ export class Sessions {
           this.#live.delete(id);
         }
       },
-      prompts:
-        record.view().kind === "learning"
-          ? {
-              course: this.#course,
-              pdf: this.#pdf,
-              probe: this.#learningPrompt,
-              sources: this.sources,
-              teacher: this.#teacherPrompt,
-            }
-          : { probe: this.#prompt },
+      prompts: {
+        course: this.#course,
+        pdf: this.#pdf,
+        probe: this.#learningPrompt,
+        sources: this.sources,
+        teacher: this.#teacherPrompt,
+      },
       record,
       shutdown: this.#shutdown.signal,
     });

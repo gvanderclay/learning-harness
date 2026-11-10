@@ -15,17 +15,15 @@ struct LiveBackendTests {
     let backend = BackendConnection(address: .init(url: url, bearer: token))
     try await backend.awaitReadiness()
     let createID = UUID()
-    let id = try await backend.create(lab: "cache-stampede", recall: recall, createID: createID)
-    let repeated = try await backend.create(
-      lab: "cache-stampede", recall: recall, createID: createID
-    )
+    let id = try await backend.createLearning(recall: recall, createID: createID)
+    let repeated = try await backend.createLearning(recall: recall, createID: createID)
     #expect(id == repeated)
-    #expect(id == (try SessionID.forCreation(lab: "cache-stampede", createID: createID)))
+    #expect(id == (try SessionID.forLearningCreation(createID: createID)))
     let initial = try await backend.open(id)
     #expect(initial.continuation == nil)
     let command = CommandID(UUID())
-    _ = try await backend.submit(id, id: command, action: .message("Start the lab."))
-    _ = try await backend.submit(id, id: command, action: .message("Start the lab."))
+    _ = try await backend.submit(id, id: command, action: .message("Understand cache misses."))
+    _ = try await backend.submit(id, id: command, action: .message("Understand cache misses."))
     let pending = try await settled(backend, id)
     let card = try #require(
       pending.history.compactMap { item -> QuestionPresentation? in
@@ -35,7 +33,7 @@ struct LiveBackendTests {
     )
     #expect(
       pending.history.filter {
-        if case .text(_, .learner, "Start the lab.", _) = $0 { return true }
+        if case .text(_, .learner, "Understand cache misses.", _) = $0 { return true }
         return false
       }.count == 1
     )

@@ -20,10 +20,10 @@ order, mechanical descriptions and node lookup errors copy LearnHarness
 `src/core/question-core.ts` and `src/agent/tools.ts` at
 `713377f366771e3e4730e6acd1bc290e0ebc6d6e`. The required-pair source excerpt
 is retained in `test/fixtures/learnharness-teacher-schemas.txt`.
-Legacy probe declarations/descriptions remain unchanged.
+Prober declarations/descriptions remain unchanged.
 
 `questionTools(mechanics, {nodeIds})` arms the teacher names. Omit the context
-for legacy/prober names. `questionFromCall` accepts optional fourth argument
+for prober names. `questionFromCall` accepts optional fourth argument
 `{nodeIds}` so record save-time validation and correctable execution errors
 share one check. Face kinds remain `probe`/`recall`, with `face.nodeId` and
 `face.type` tags, so authoritative grading/answer/reveal machinery is unchanged.

@@ -29,7 +29,7 @@ const properties = (name: Parameters<typeof authoringSchema>[0]) =>
     }
   ).properties;
 
-test("teacher schemas lead with required cycle role/node; legacy schemas do not change", () => {
+test("teacher schemas lead with required cycle role/node; prober schemas do not change", () => {
   for (const name of ["quiz", "explain"] as const) {
     const schema = authoringSchema(name);
     assert.deepEqual(Object.keys(properties(name)).slice(0, 2), [

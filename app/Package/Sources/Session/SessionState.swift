@@ -8,7 +8,6 @@ struct SessionState {
   var isRunning = false
   var recovery: SessionRecovery = .none
   var continuation: TurnID? { recovery.continuation }
-  var mode: SessionMode = .assessmentOnly
   var progress = ""
   var writingQuestion = false
   var initialized = false
@@ -27,12 +26,6 @@ struct SessionState {
     if concluded || snapshotPhase != .probe { return max(snapshotPhase, .plan) }
     return .probe
   }
-
-  /// The probe has concluded (the saved assessment exists).
-  var probeConcluded: Bool { phase != .probe }
-
-  /// Legacy selected-lab probes end here. Learning sessions continue with the teacher.
-  var assessmentOnly: Bool { mode == .assessmentOnly && probeConcluded }
 
   /// The latest saved map, if any, with its history ID.
   private var latestPlan: (id: String, map: LearningMap)? {
@@ -65,7 +58,6 @@ struct SessionState {
     case .restored(let snapshot):
       lab = snapshot.lab
       title = snapshot.title
-      mode = snapshot.mode
       snapshotPhase = snapshot.phase
       concluded = false
       history = []
@@ -118,10 +110,6 @@ struct SessionState {
         upsert(.question(id: question.id, content: question, answer: nil, reveal: nil, tag: tag))
       }
       writingQuestion = false
-    case .teacherReady(let marker, let assessment):
-      concluded = true
-      recovery = .none
-      upsert(.handoff(id: marker, assessment: assessment))
     case .failed: break
     case .connectionInterrupted:
       initialized = false

@@ -55,7 +55,6 @@ struct GoalLearningLiveBackendTests {
     let listed = try #require(catalog.learningSessions.first { $0.id == id })
     #expect(listed.mechanics == (recall ? .recall : .choice))
     #expect(listed.title == "I want to understand replicas. Use consistency trade-offs.")
-    #expect(catalog.labs.flatMap(\.sessions).contains { $0.id == id } == false)
 
     let first = try #require(pending.history.compactMap { item -> QuestionPresentation? in
       if case .question(_, let content, nil, nil, _) = item { return content }

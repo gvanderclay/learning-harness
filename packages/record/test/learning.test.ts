@@ -11,7 +11,7 @@ import {
 import { join } from "node:path";
 import { test } from "node:test";
 import { decodeFile } from "../src/file.ts";
-import { isSessionId, learningSessionIdFor, sessionIdFor } from "../src/ids.ts";
+import { isSessionId, learningSessionIdFor } from "../src/ids.ts";
 import {
   openStore,
   RecordAccessError,
@@ -21,7 +21,6 @@ import {
 import {
   assistant,
   call,
-  createRecord,
   end,
   labsDirectory,
   probeArgs,
@@ -47,7 +46,7 @@ test("learning identity is tagged and stable, empty creation is neutral and dura
   assert.equal(id, "learning_d9f83f6453a3d751ccaf2b9d632b6109");
   assert.match(id, learningIdPattern);
   assert.ok(isSessionId(id));
-  assert.notEqual(id, sessionIdFor("learning", input.createId));
+  assert.equal(isSessionId(id.slice("learning_".length)), false);
   assert.deepEqual(record.view().entries, []);
   assert.equal(record.view().lab, undefined);
   assert.equal(record.view().title, "New learning");
@@ -62,9 +61,6 @@ test("learning identity is tagged and stable, empty creation is neutral and dura
     RecordAccessError
   );
   await assert.rejects(openStore(root), leaseHeld);
-  const legacy = await createRecord(store);
-  assert.notEqual(legacy.view().id, id);
-  assert.ok(legacy.view().lab);
   assert.equal((await store.listLearning()).learningSessions.length, 1);
   await store.close();
   const reopened = await openStore(root);
@@ -74,10 +70,6 @@ test("learning identity is tagged and stable, empty creation is neutral and dura
   await assert.rejects(
     reopened.createLearning({ ...input, mechanics: "recall" }),
     RecordAccessError
-  );
-  assert.equal(
-    (await reopened.open(legacy.view().id))?.record.view().lab,
-    "cache-stampede"
   );
 });
 
@@ -188,7 +180,7 @@ test("neutral discovery counts invalid and unsupported records without repair; o
     "browse did not repair unfinished turn"
   );
   assert.throws(
-    () => decodeFile({ ...raw, id: sessionIdFor("x", "y") }),
+    () => decodeFile({ ...raw, id: "0".repeat(32) }),
     RecordFileError
   );
 });
@@ -198,24 +190,15 @@ test("learning IDs route only to their neutral owner; misplaced records never sh
   t.after(() => removeLabs(root));
   let store = await openStore(root);
   const neutral = await store.createLearning(input);
-  const legacy = await createRecord(store);
   const learningId = neutral.view().id;
-  const legacyId = legacy.view().id;
   await store.close();
   await writeFile(join(root, "cache-stampede", "spec.md"), "# Lab");
+  await mkdir(join(root, "cache-stampede", "sessions"));
   const learningText = await readFile(pathFor(root, learningId), "utf8");
-  const legacyPath = join(
-    root,
-    "cache-stampede",
-    "sessions",
-    `${legacyId}.json`
-  );
-  const legacyText = await readFile(legacyPath, "utf8");
   await writeFile(
     join(root, "cache-stampede", "sessions", `${learningId}.json`),
     learningText
   );
-  await writeFile(pathFor(root, legacyId), legacyText);
   await rm(pathFor(root, learningId));
   store = await openStore(root);
   t.after(() => store.close());
@@ -224,15 +207,13 @@ test("learning IDs route only to their neutral owner; misplaced records never sh
     null,
     "does not fall back to lab storage"
   );
-  assert.equal(
-    (await store.open(legacyId))?.record.view().lab,
-    "cache-stampede"
-  );
   assert.deepEqual(await store.listLearning(), {
     learningSessions: [],
-    unavailableLearningSessions: 1,
+    unavailableLearningSessions: 0,
   });
-  assert.equal((await store.list())[0]?.sessions.length, 1);
+  assert.deepEqual(await store.list(), [
+    { id: "cache-stampede", spec: "# Lab" },
+  ]);
 });
 
 test("neutral commits revalidate canonical parents and refuse a temp-file symlink without changing outside content", async (t) => {
@@ -269,32 +250,6 @@ test("neutral commits revalidate canonical parents and refuse a temp-file symlin
   );
   assert.equal(await readFile(victim, "utf8"), "outside content");
   assert.deepEqual(await readdir(outside), ["cache-stampede", "victim"]);
-});
-
-test("legacy and learning creations can share the exact hash suffix without sharing a record", async (t) => {
-  const root = await labsDirectory();
-  t.after(() => removeLabs(root));
-  await mkdir(join(root, "learning"));
-  const store = await openStore(root);
-  t.after(() => store.close());
-  const learning = await store.createLearning(input);
-  const legacy = await store.create({
-    ...input,
-    initialMaterial: () => Promise.resolve("Legacy supplied spec."),
-    lab: "learning",
-  });
-  assert.equal(learning.view().id, `learning_${legacy.view().id}`);
-  await store.close();
-  const next = await openStore(root);
-  t.after(() => next.close());
-  assert.equal(
-    (await next.open(learning.view().id))?.record.view().lab,
-    undefined
-  );
-  assert.equal(
-    (await next.open(legacy.view().id))?.record.view().lab,
-    "learning"
-  );
 });
 
 for (const component of [".learning-harness", "sessions", "record"] as const) {
