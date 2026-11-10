@@ -16,6 +16,61 @@
   },
   "overrides": [
     {
+      // Preserve copied internal tool declaration/parameter order (pdf-reader.ts:83-135).
+      "includes": ["packages/pdf-reader/src/tools.ts"],
+      "assist": { "actions": { "source": { "useSortedKeys": "off" } } }
+    },
+    {
+      // Copied LearnHarness 713377f MIT image-processing dependency closure.
+      // Preserve encoding/EXIF/fallback algorithms; worker reply promises are intentional.
+      "includes": ["packages/pdf-reader/src/image-processing/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off",
+            "noIncrementDecrement": "off",
+            "useDefaultSwitchClause": "off"
+          },
+          "suspicious": {
+            "noBitwiseOperators": "off",
+            "useAwait": "off",
+            "noUnnecessaryConditions": "off"
+          },
+          "complexity": {
+            "noVoid": "off",
+            "noExcessiveCognitiveComplexity": "off"
+          },
+          "performance": { "noAwaitInLoops": "off" }
+        }
+      }
+    },
+    {
+      // The copied hand-rolled reader owns sequential tool/image ordering and cancellation.
+      "includes": ["packages/pdf-reader/src/index.ts"],
+      "linter": {
+        "rules": {
+          "performance": { "noAwaitInLoops": "off" },
+          "complexity": { "noExcessiveCognitiveComplexity": "off" },
+          "style": { "noNonNullAssertion": "off" }
+        }
+      }
+    },
+    {
+      // Ported synthetic PDF builder + deterministic offline sequential stream scenarios.
+      "includes": ["packages/pdf-reader/test/**"],
+      "linter": {
+        "rules": {
+          "performance": { "noAwaitInLoops": "off", "useTopLevelRegex": "off" },
+          "style": {
+            "noNonNullAssertion": "off",
+            "noIncrementDecrement": "off",
+            "useUnicodeRegex": "off"
+          },
+          "suspicious": { "noBitwiseOperators": "off", "useAwait": "off" }
+        }
+      }
+    },
+    {
       // Sequential inference/download writes bound memory and provide cancellation seams.
       "includes": [
         "packages/pdf-search/src/model.ts",

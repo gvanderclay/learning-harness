@@ -19,6 +19,7 @@ import {
 import {
   PDF_TEXT_VERSION,
   type PdfOutlineEntry,
+  type PdfStoredPage,
   storedPdf,
 } from "./pdf-store.ts";
 import type { SourceAccess } from "./tools.ts";
@@ -34,6 +35,18 @@ export interface PdfSnapshot {
   readonly pages: readonly PdfRawPage[];
 }
 
+/** Private code-side evidence; never inject the whole document into a reader request. */
+export interface PdfEvidence extends PdfSnapshot {
+  readonly outline: readonly PdfOutlineEntry[];
+  readonly pages: readonly PdfStoredPage[];
+  readonly path: string;
+}
+export class PdfChangedError extends Error {
+  constructor() {
+    super("PDF content changed during reading; start a new reader run.");
+    this.name = "PdfChangedError";
+  }
+}
 export interface PdfLibraryOptions {
   /** Byte-only seam for offline verification; default is pdfjs. Never accepts a path. */
   readonly openDocument?: PdfOpener;
@@ -56,15 +69,25 @@ export class PdfLibrary {
     requireProtectedDirectory(this.#storeDirectory, options.protection);
     this.#opener = options.openDocument ?? openPdfBytes;
   }
+  /** Policy-only canonical resolution; it grants no lasting access to later IO. */
+  async resolvePath(
+    path: string,
+    access: SourceAccess,
+    signal?: AbortSignal
+  ): Promise<string> {
+    signal?.throwIfAborted();
+    requireProtectedDirectory(this.#storeDirectory, access.protection);
+    const policy = await snapshot(access.folders, access.protection);
+    signal?.throwIfAborted();
+    return guardedPath(path, policy);
+  }
   async #source(
     path: string,
     access: SourceAccess,
     signal?: AbortSignal,
     validate?: () => void
   ) {
-    requireProtectedDirectory(this.#storeDirectory, access.protection);
-    const policy = await snapshot(access.folders, access.protection);
-    const absolute = guardedPath(path, policy);
+    const absolute = await this.resolvePath(path, access, signal);
     validate?.();
     signal?.throwIfAborted();
     const info = await stat(absolute);
@@ -77,9 +100,17 @@ export class PdfLibrary {
     const bytes = new Uint8Array(await readFile(absolute, { signal }));
     return { absolute, bytes };
   }
-  async #entry(path: string, access: SourceAccess, signal?: AbortSignal) {
+  async #entry(
+    path: string,
+    access: SourceAccess,
+    signal?: AbortSignal,
+    expectedHash?: string
+  ) {
     const { absolute, bytes } = await this.#source(path, access, signal);
     const hash = createHash("sha256").update(bytes).digest("hex");
+    if (expectedHash !== undefined && hash !== expectedHash) {
+      throw new PdfChangedError();
+    }
     // Recheck descendants too: an existing per-hash/file symlink cannot move
     // private text outside the explicitly protected subtree.
     requireProtectedDirectory(
@@ -98,13 +129,41 @@ export class PdfLibrary {
       hash,
     };
   }
+  /** Guarded structured adapter for bounded reader outputs and quote verification.
+   * Fresh authorization/hash on each call; expectedHash is checked before cache work. */
+  async evidence(
+    path: string,
+    access: SourceAccess,
+    signal?: AbortSignal,
+    expectedHash?: string
+  ): Promise<PdfEvidence> {
+    const { absolute, hash, entry } = await this.#entry(
+      path,
+      access,
+      signal,
+      expectedHash
+    );
+    return {
+      contentHash: hash,
+      extractionVersion: `raw-items-v${PDF_TEXT_VERSION}/pdfjs-${PDFJS_VERSION}`,
+      outline: entry.outline,
+      pages: entry.pages,
+      path: absolute,
+    };
+  }
   /** Guarded immutable/copy snapshot; no source path or unchecked hash lookup. */
   async snapshot(
     path: string,
     access: SourceAccess,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    expectedHash?: string
   ): Promise<PdfSnapshot> {
-    const { hash, entry } = await this.#entry(path, access, signal);
+    const { hash, entry } = await this.#entry(
+      path,
+      access,
+      signal,
+      expectedHash
+    );
     return {
       contentHash: hash,
       extractionVersion: `raw-items-v${PDF_TEXT_VERSION}/pdfjs-${PDFJS_VERSION}`,
@@ -165,9 +224,10 @@ export class PdfLibrary {
     access: SourceAccess,
     query: string,
     options?: { contextLines?: number; literal?: boolean },
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    expectedHash?: string
   ) {
-    const { entry } = await this.#entry(path, access, signal);
+    const { entry } = await this.#entry(path, access, signal, expectedHash);
     return searchPages(entry.pages, query, options);
   }
   async outline(
@@ -183,7 +243,8 @@ export class PdfLibrary {
     access: SourceAccess,
     pages: number[],
     options: RenderPdfOptions = {},
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    expectedHash?: string
   ): Promise<RenderedPdfPage[]> {
     const { bytes } = await this.#source(path, access, signal, () => {
       const dpi = options.dpi ?? 150;
@@ -191,6 +252,12 @@ export class PdfLibrary {
         throw new Error("PDF render DPI must be finite and positive");
       }
     });
+    if (
+      expectedHash !== undefined &&
+      createHash("sha256").update(bytes).digest("hex") !== expectedHash
+    ) {
+      throw new PdfChangedError();
+    }
     return renderDocumentPages(
       await this.#opener(bytes),
       pages,

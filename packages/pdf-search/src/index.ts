@@ -108,7 +108,12 @@ export class PdfSemanticSearch {
     );
     return result;
   }
-  async #prepared(path: string, access: SourceAccess, signal?: AbortSignal) {
+  async #prepared(
+    path: string,
+    access: SourceAccess,
+    signal?: AbortSignal,
+    expectedHash?: string
+  ) {
     requireProtectedDirectory(
       this.#options.modelDirectory,
       access.protection,
@@ -116,7 +121,12 @@ export class PdfSemanticSearch {
     );
     // FIRST book operation on EVERY call, including warm vectors. SourceLibrary
     // checks original path, current allowed folders, both protected subtrees and hash.
-    const snapshot = await this.#library.snapshot(path, access, signal);
+    const snapshot = await this.#library.snapshot(
+      path,
+      access,
+      signal,
+      expectedHash
+    );
     signal?.throwIfAborted();
     const passages = chunkPages(snapshot.contentHash, snapshot.pages);
     if (!passages.length) {
@@ -165,7 +175,8 @@ export class PdfSemanticSearch {
     access: SourceAccess,
     query: string,
     topK = 10,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    expectedHash?: string
   ): Promise<SemanticResult> {
     return this.#run(async () => {
       if (
@@ -178,7 +189,7 @@ export class PdfSemanticSearch {
       if (!Number.isSafeInteger(topK) || topK < 1 || topK > 100) {
         throw new Error("Invalid semantic top-k: integer 1–100 required");
       }
-      const prepared = await this.#prepared(path, access, signal);
+      const prepared = await this.#prepared(path, access, signal, expectedHash);
       const base: PreparedPdf = {
         cacheHit: prepared.cacheHit,
         contentHash: prepared.snapshot.contentHash,
