@@ -1012,3 +1012,20 @@ approved narrowly during implementation; existing callers omit the field.
 Offscreen/static checks at 420/520 pt are not live appearance, physical input,
 real-provider/book quality or signed native-runtime acceptance. No step-5 trial
 is authorized by these tests.
+
+### Step 5 status addendum (2026-11-09)
+
+Steps 1–4 are merged (step 4: 4cb7770, CLEAN delta review and passing main gate).
+A separately authorized bounded live trial with gpt-6.1-sol on both books ran;
+`pdf-reading-plan.md` records the results and remaining acceptance work. The
+checked-quote blank-line separator fix 7181b2a merged as bdc5f49; five subsequent
+live reads returned checked quotes without an appendix warning
+(`design/pdf-reading-step3.md`). This is not the owner's own study-session trial
+or acceptance of native light/narrow presentation or live download cancel/retry/error.
+
+The saved-result follow-up uses the existing serialized `OffscreenReadingTests`
+host: synthetic success, appendix WARNING and explicit failure deliveries in
+Aqua/DarkAqua at 480/1036 pt content-window widths. It checks neutral file labels,
+disclosures/Show all, exact plain delivery text, wrapping/bounds and contrast,
+and writes disposable full-document PNGs. No product presentation change or
+teaching-method deviation; visible-window/physical-input acceptance remains open.

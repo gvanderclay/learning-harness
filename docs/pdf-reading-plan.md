@@ -1,16 +1,30 @@
 # PDF reading: build plan
 
-Status: step 0 feasibility completed (its live-image item remains separate from
-this offline work); step 1 guarded model-free PDF operations/store merged;
-step 2 local semantic-index implementation and product calibration passed on its
-worker branch (1,219 passages, 37/39 hit@5, MRR@10 0.874644; threshold 0.70 kept).
-Steps 1–3 are merged (step 3: 4c6b40a). Step 4 synchronous tutor wiring,
-native Settings acquisition, saved history/accounting and capability text are built
-on the worker branch and verified offline; independent review/merge remains separate.
-The owner trial (step 5) has not run. Each step is reviewed and merged before the next starts. Evidence
-and upstream mapping: `design/pdf-reading-2026-11-09/` (start with
-`pdf-copy-plan.md` for upstream file:line references and `embeddings-eval2.md`
-for the search results).
+Status (2026-11-09): steps 1–4 are merged; step 4 merged as 4cb7770 after a
+CLEAN delta review and the main gate passed. Step 2 calibration retained 0.70
+(1,219 passages, 37/39 hit@5, MRR@10 0.874644). A bounded step-5 live trial with
+gpt-6.1-sol on both books ran: without the optional model, reading fell back to
+text search/extract/render with no implicit download; an explicit Settings
+download completed and showed Downloaded after reopening. A paraphrased
+search-by-meaning question found the right discussion with correct PDF/printed
+page citations; a diagram question was answered from rendered pages. A real
+session used the reader in both opening-question and teacher phases; saved
+history reopened identically with no model calls.
+
+Finding fixed: a blank line before the final Pages consulted line caused a valid
+pdf-quotes appendix to be rejected. Fix 7181b2a merged as bdc5f49
+(`design/pdf-reading-step3.md`); five subsequent live reads returned checked
+quotes without an appendix warning.
+
+Still open: the owner's own study-session trial; light/narrow native presentation
+beyond the bounded offscreen checks; live download cancel/retry/error; a book
+without printed page labels is cited by PDF page index only. Each step is reviewed
+and merged before the next starts. `OffscreenReadingTests.savedPdfResultPresentation`
+covers synthetic success/warning/failure deliveries in Aqua/DarkAqua at 480/1036 pt
+content-window widths (424/980 pt documents), with disposable PNGs under
+`.scratch/tmp/ui-validation/`; it does not establish live-window acceptance.
+Original evidence/upstream mapping:
+`design/pdf-reading-2026-11-09/` (`pdf-copy-plan.md`, `embeddings-eval2.md`).
 
 ## Step 0: feasibility check (no product code)
 
@@ -74,10 +88,11 @@ and what is still unverified.
    sources/semantic service, actual delivered-page provenance, version-checked
    quotes, copied Photon resize, cancellation and offline synthetic/faux tests.
    API, deviations, quote contract and limits: `design/pdf-reading-step3.md`.
-   Coordinator review/merge remains separate; no live reading-quality claim.
+   Merged as 4c6b40a; bounded live findings are summarized above.
 4. `pdf` tool for prober and teacher; prompt fragment changes listed in
    `pdf-copy-plan.md` §5; history, contract and Swift display of a `pdf` read.
-   **Built/offline verified on worker branch:** `design/pdf-reading-step4.md` records
-   the API, explicit Settings-only acquisition, no-wait fallback and ownership.
-   Independent review/merge and native/real-provider acceptance remain separate.
-5. Owner trial on the two books; record findings before any tuning.
+   **Merged as 4cb7770:** `design/pdf-reading-step4.md` records the API,
+   explicit Settings-only acquisition, no-wait fallback and ownership.
+5. Bounded live trial on both books completed on 2026-11-09 (status/findings above).
+   The owner's own study-session trial and the remaining acceptance checks stay open;
+   record findings before any tuning.
