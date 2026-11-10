@@ -228,8 +228,9 @@ cancellation/replacement for Stop and Continue without moving desktop focus.
 Before any create/send request, the app atomically saves one bounded Start intent
 (create UUID, command UUID, start kind `learning`, mechanic, exact opening text,
 then the returned session ID), versioned 2. A pending selected-lab Start left by an
-earlier build (unversioned, or kind `legacyLab`) is ignored: it is never created,
-checked, sent or converted into learning, and the remembered current session is
+earlier build (missing version, version 1, or kind `legacyLab`) is ignored, including
+an explicit version-1 intent written during recovery with or without a returned session ID:
+it is never created, checked, sent or converted into learning, and the remembered current session is
 kept (`docs/decisions.md` §21). It lives in
 `~/Library/Application Support/LearningHarness/entry/<storeId>.json`, alongside a
 single current-session ID, not a second history/draft store. Files are private

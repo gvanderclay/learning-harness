@@ -40,14 +40,20 @@ not real tutor compliance.
 The original source is pinned in
 `../test/fixtures/learnharness-goal-prober.txt`.
 Goal clarification, dependency reasoning, bracketing and evidence requirements
-remain verbatim. Only the assessment-only stopping point and absent
-file/PDF/research access are adapted. The upstream conditional persistent-map
-paragraph is retained: its tools are absent, so the prober just probes.
+remain verbatim. The upstream conditional persistent-map paragraph is
+retained: its tools are absent, so the prober just probes.
 
-`learning-shared/30-learner-files.md` describes conversation/excerpts only:
-no selected lab, automatic material, or host/course access. Learning composition
-uses that replacement and the goal prober with the existing base and six
-unchanged shared fragments.
+Historical (increment 1 only, superseded by increment 2 and the later PDF step,
+`docs/spec.md` §11):
+the doctrine then added an assessment-only stopping point and dropped file, PDF
+and research access, and `learning-shared/30-learner-files.md` described
+conversation/excerpts only, with no file access.
+
+Current layout: the goal prober composes the shared base, its doctrine, the six
+copied `shared/` fragments, and `learning-shared/30-learner-files.md`
+appended under the name `30-learner-files.md`, so it sorts between
+`25-confidence.md` and `40-formatting.md` where upstream's learner-files
+fragment sat.
 
 ## Goal-first learning (increment 2): the teacher
 
@@ -55,13 +61,17 @@ Copied from upstream `713377f366771e3e4730e6acd1bc290e0ebc6d6e` (AGPL-3.0):
 `src/agent/prompts/teacher/{05-method,10-planning,20-teaching,28-predictions,30-question-principles}.md`.
 The upstream composed teacher prompt (`composeInstructions("teacher")`) is pinned
 in `../test/fixtures/learnharness-teacher.txt`. Teacher composition is the
-shared base, the sorted `teacher/` fragments, then the seven shared fragments
-with `teacher-shared/30-learner-files.md` in place of the learner-files one.
+shared base, the sorted `teacher/` fragments, then the six copied `shared/`
+fragments plus `teacher-shared/30-learner-files.md`, appended under the name
+`30-learner-files.md` so it sorts into upstream's learner-files position.
 
 Adaptations (reasons for `docs/spec.md` §11):
 
-- `40-jobs.md`, `50-demos.md`, `55-images.md` are not copied: their research,
-  pdf, demo, visual and show_image tools do not exist here.
+- `50-demos.md` and `55-images.md` are not copied: their demo, visual and
+  show_image tools do not exist here. `40-jobs.md` was likewise omitted in
+  this increment; the PDF step later copied only its learner-source
+  paragraph, with a synchronous `pdf` result (`docs/spec.md` §11, PDF
+  step 4 row). Research remains unarmed.
 - `10-planning.md`: "dispatch research to check it" becomes settle the doubt or
   flag it plainly (no research tool). Every other line is verbatim. The
   "demo" mention in `20-teaching.md` is illustrative and kept verbatim.
@@ -89,12 +99,14 @@ Adaptations (reasons for `docs/spec.md` §11):
   learner-list addition below, and adapts its grounding section, which keeps
   upstream's `read` sentence and drops the
   unarmed `pdf`/`research` clauses: the temporary assessment-only
-  stop is removed, since the teacher follows.
+  stop is removed, since the teacher follows. The PDF step later restored the
+  `pdf` clause; `research` stays dropped.
 - `learning-shared/30-learner-files.md` (prober): no lab at the start; a lab the
   learner chooses arrives as a message; the same restricted learner-files
   paragraph as the teacher (read-only `read`/`ls`/`find`/`grep` over allowed
   folders, text only); no execution/PDF/image/web/research or cross-session
-  knowledge-graph tools.
+  knowledge-graph tools. The PDF step later added `pdf` for PDFs to both
+  learner-files variants.
 
 `probe_done` keeps upstream's description; its acknowledgment describes
 the learner’s starting point and the full teacher assessment separately.
