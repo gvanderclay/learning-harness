@@ -1130,3 +1130,41 @@ keeps its bundled resources, navigation delegate and load-issued seam locally.
 Session's production-view hosting, layout pumping and separate eight-second
 readiness/quiet-geometry polling remain local and unchanged. No renderer, UI,
 teaching-method or shipping behavior changes.
+
+## 24. PDF-model observation restart ownership (2026-11-10)
+
+**Delivered slice (approved item 07).** Keep polling and its GET-error pause/recovery
+policy together in the app-scoped PdfModelModel. PdfModelSection now supplies one
+ordinary managed .task, rendering and cancellable explicit actions; delete its
+restart counter, synthesized task identity and reconciliation/restart conditional.
+The existing PdfModelTransport remains the sole network seam. No stored model
+task, helper service, dependency, public observation API or teaching change.
+
+Every visible scope first refreshes status, including cached terminal/error state.
+Native Observations waits while terminal/error-paused; successful explicit Check
+Status to pending state resumes one-second polling within that same scope.
+Failed checks stay paused. Emissions are wakeups, not event counts: current
+eligibility is checked before and after the delay so transaction coalescing,
+equal emissions and stale queued wakes cannot authorize GET retries.
+Cancellation covers the GET, delay and idle wait; cancelled/late GET replies are
+discarded. Mutation revision/busy ordering, pinned explicit consent, matching-ID
+cancel and no automatic POST/replay remain.
+
+**Request-sequence clarification (coordinator approved 2026-11-10).** The old
+task-identity change issued an extra immediate observer GET after pending
+reconciliation and another on terminal transition. The single scope instead
+resumes at the normal one-second delay and stops periodic work at terminal.
+These are implementation/request-count changes, not a new product feature or a
+fix for the already repaired recovery regression. The hosted regression retains
+pending recovery through terminal without leaving Settings, then reopens with
+its genuine first GET held, hides to assert cancellation and reopens again.
+The independent busy-folder/layout checks are unchanged. Model tests control
+GET/delay receipts and cover pause/restart, all three cancellation waits, stale
+GETs across mutation/reopen and no automatic acquisition/cancel/replay.
+
+**Evidence/limits.** Installed Observation.swiftinterface exposes Observations on
+AppleOS 26+; this package remains macOS 27/Swift 6 with warnings as errors.
+SE-0475 (read in full) documents initial emission, transaction coalescing and
+iteration cancellation; no custom continuation bridge is needed. Focused tests
+and the full offline gate are implementation evidence, not live native-window,
+keyboard/appearance, actual acquisition/inference or owner acceptance.

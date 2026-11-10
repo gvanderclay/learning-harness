@@ -620,7 +620,11 @@ No PDF toggle or automatic in-turn download/consent/replay exists. Settings show
 indeterminate progress, matching-operation Cancel Download, Downloaded, or explicit
 Try Again. A lost response shows uncertainty/Check Status and never automatically
 repeats POST. Closing Settings stops observation, not approved backend acquisition;
-reopening refreshes authoritative status. Tutor Abort does not cancel that download.
+reopening refreshes authoritative status. One view-managed task awaits the model's
+observation scope: the model owns the one-second polling and GET-error pause policy.
+Successful explicit Check Status to a pending state resumes polling in that scope;
+failed checks stay paused, and terminal status stops periodic GETs. No view restart
+token or app-scoped polling task is retained. Tutor Abort does not cancel that download.
 Backend shutdown cancels and drains it and the active reader before releasing
 native/runtime/store resources.
 
