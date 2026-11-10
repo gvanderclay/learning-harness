@@ -980,3 +980,35 @@ of 2026-09-23 (`src/core/settings.ts:408-418`).
 
 **Not yet authorized.** Building. The first worker task is a feasibility check
 (`pdf-reading-plan.md`, step 0); its one live call needs the owner's explicit OK.
+
+### Step 4 implementation addendum (2026-11-09)
+
+The approved step-4 task supersedes the historical building deferral above for
+this bounded integration only. Step 3 is merged at 4c6b40a. Step 4 is built and
+offline-verified on its worker branch; review/merge and owner acceptance remain
+separate. `design/pdf-reading-step4.md` records the implemented API and limits.
+
+The first-use wording above is now made explicit: ordinary PDF reads do not wait
+for consent or fetch weights. Missing/invalid weights return an actionable
+semantic-tool error; exact search/extract/render remain available. The learner
+may explicitly choose **Download Model** after the native Settings disclosure,
+only for the pinned EmbeddingGemma artifact. No global toggle, permanent consent,
+automatic download/replacement, tutor replay or research/background tutor jobs.
+
+Acquisition is backend/app-scoped and separate from session input gates.
+Authenticated GET is inert; POST start takes a unique operation ID plus pinned
+revision/hash and returns promptly; matching-ID cancel cannot cancel newer work.
+Lost responses reconcile with GET, never automatic POST retries. Closing Settings
+stops observation, not approved work; shutdown cancels and drains both resource
+owners, then disposes inference and releases the store even if disposal fails.
+Verified artifacts can be reused after relaunch; partial files cannot authorize
+resumption. Local indexing stays local, while reader excerpts/pages go to the
+session's selected provider through its existing runtime.
+
+Native results reuse source-read grouping and plain saved delivery text, including
+explicit failures; the separate reader usage/provenance is saved without its
+transcript or image bytes. Optional tool-call correlation in debug capture was
+approved narrowly during implementation; existing callers omit the field.
+Offscreen/static checks at 420/520 pt are not live appearance, physical input,
+real-provider/book quality or signed native-runtime acceptance. No step-5 trial
+is authorized by these tests.

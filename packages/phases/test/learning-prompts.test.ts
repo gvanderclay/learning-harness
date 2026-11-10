@@ -14,11 +14,11 @@ const pasteExcerpt = /add the folder in the app's Settings or paste/u;
 const assessmentOnly = /without planning or teaching/u;
 const selectedLabInstructions = /check lab fit|selected lab's/u;
 const readGrounding =
-  /## Grounding — his material, not his description of it\n\nIf he references a local file, the `read` tool can inspect it directly\.$/u;
-const unarmedJobs = /`pdf`|`research`/u;
+  /## Grounding — his material, not his description of it\n\nIf he references a local file, the `read` tool can inspect it directly; PDFs go through the `pdf` tool \(cited brief\)\.$/u;
+const unarmedJobs = /`research`/u;
 const noLab = /No lab is selected/u;
 const noCapabilities =
-  /no execution, PDF, image, web or research tools, and no cross-session knowledge-graph tools/u;
+  /no execution, standalone image, web or research tools, and no cross-session knowledge-graph tools/u;
 const directory = join(import.meta.dirname, "../prompts");
 
 test("goal prober copies pinned upstream goal/strand reasoning and preserves all seven unchanged legacy fragments", async () => {

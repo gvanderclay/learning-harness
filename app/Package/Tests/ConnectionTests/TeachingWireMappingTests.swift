@@ -146,7 +146,10 @@ struct TeachingWireMappingTests {
   }
 
   @Test(arguments: [("read", SourceRead.Tool.read), ("ls", SourceRead.Tool.list),
-                    ("find", SourceRead.Tool.find), ("grep", SourceRead.Tool.search)])
+                    ("find", SourceRead.Tool.find), ("grep", SourceRead.Tool.search), (
+                      "pdf",
+                      SourceRead.Tool.pdf
+                    )])
   func sourceReadKeepsWhatTheTutorReceived(wireTool: String, tool: SourceRead.Tool) throws {
     let wire = #"""
     {"kind":"source-read","id":"s","tool":"\#(wireTool)","target":"~/notes/a.md","text":"line"}

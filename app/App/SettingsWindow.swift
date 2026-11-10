@@ -4,10 +4,11 @@ import SwiftUI
 /// The ⌘, Settings window.
 struct SettingsWindow: View {
   let model: AllowedFoldersModel?
+  let pdfModel: PdfModelModel?
 
   var body: some View {
     if let model {
-      AllowedFoldersView(model: model)
+      AllowedFoldersView(model: model, pdfModel: pdfModel)
     } else {
       ContentUnavailableView(
         "Settings unavailable", systemImage: "gearshape",

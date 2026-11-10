@@ -48,6 +48,7 @@ test("the new-learning prober reads allowed learner files; a legacy probe has no
         "ls",
         "find",
         "grep",
+        "pdf",
         "probe_done",
       ]);
       // A mixed batch: the read runs, the question stays pending and ends the turn.

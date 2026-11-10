@@ -59,7 +59,7 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   // base, 05, 10, 20, 28, 30, 40-jobs, 50-demos, 55-images, then seven shared fragments
   assert.equal(upstream.length, 16);
   const ours = (await loadTeacherPrompt(directory)).split(SEPARATOR);
-  assert.equal(ours.length, 13);
+  assert.equal(ours.length, 14);
   assert.equal(ours[0], upstream[0], "shared base");
   for (const index of [1, 3, 4, 5]) {
     assert.equal(ours[index], upstream[index], `teacher fragment ${index}`);
@@ -88,13 +88,13 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   const learning = (await loadLearningProbePrompt(directory)).split(SEPARATOR);
   for (const index of [0, 1, 2, 3, 4, 6]) {
     assert.equal(
-      ours[6 + index],
+      ours[7 + index],
       upstream[9 + index],
       `shared fragment ${index}`
     );
-    assert.equal(ours[6 + index], learning[2 + index]);
+    assert.equal(ours[7 + index], learning[2 + index]);
   }
-  const material = ours[11] ?? "";
+  const material = ours[12] ?? "";
   assert.notEqual(material, upstream[14]);
   assert.match(material, patterns.labList);
   assert.match(material, patterns.labRead);

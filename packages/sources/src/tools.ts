@@ -227,15 +227,21 @@ export function sourceTools(
   return [
     sourceTool({
       access,
-      description: `Read the contents of a text file. Output is truncated to 2000 lines or ${formatSize(MAX_OUTPUT_BYTES)} (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete. Images, PDFs and other binary files cannot be read. Only the learner's allowed folders are readable and protected-location denials apply; use ls without a path to discover the allowed folders.`,
+      description: `Read the contents of a text file. Output is truncated to 2000 lines or ${formatSize(MAX_OUTPUT_BYTES)} (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete. Use pdf for PDFs; images and other binary files cannot be read. Only the learner's allowed folders are readable and protected-location denials apply; use ls without a path to discover the allowed folders.`,
       label: "Read file",
       name: "read",
       parameters: readInput,
       run: async ({ path, offset, limit }, policy, signal) => {
         const absolute = guardedPath(path, policy);
+        // PDF syntax need not contain NUL bytes, so suffix routing precedes the binary probe.
+        if (absolute.toLowerCase().endsWith(".pdf")) {
+          throw new SourceAccessError(
+            `${absolute} is a PDF. Use the pdf tool with its path and your specific question.`
+          );
+        }
         if (await isBinaryFile(absolute)) {
           throw new SourceAccessError(
-            `${absolute} is not a text file. Images, PDFs and other binary files cannot be read; ask the learner for a text excerpt.`
+            `${absolute} is not a text file. Use pdf for PDFs; images and other binary files cannot be read. Ask for a text excerpt of other unsupported formats.`
           );
         }
         const text = await readFile(absolute, { encoding: "utf8", signal });

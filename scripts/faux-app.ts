@@ -13,6 +13,7 @@ import {
 import { debugCaptureDirectory, faux } from "@learning-harness/models";
 import { serve } from "@learning-harness/server";
 import { Sessions } from "@learning-harness/session";
+import { tinyPdf } from "../packages/pdf-reader/test/helpers/tiny-pdf.ts";
 
 import { fauxLaunchMode, prepareQuestionPreview } from "./faux-preview.ts";
 import { prepareScrollPreview, scrollResponse } from "./faux-scroll.ts";
@@ -313,13 +314,61 @@ export async function launchFauxApp(
   }
 }
 
+function fauxPdfResponse(context: Parameters<FauxResponseFactory>[0]) {
+  const pdfOpening = context.messages.find(
+    (m) =>
+      m.role === "user" &&
+      typeof m.content === "string" &&
+      m.content.startsWith("PDF_FIXTURE ")
+  );
+  const [system] = context.messages;
+  if (
+    system?.role === "system" &&
+    typeof system.content === "string" &&
+    system.content.startsWith("You are a PDF reading specialist.")
+  ) {
+    return context.messages.some(
+      (m) => m.role === "toolResult" && m.toolName === "pdf_extract"
+    )
+      ? fauxAssistantMessage(
+          'Synthetic evidence (p. 1).\n\n```pdf-quotes\n[{"page":1,"quote":"Synthetic PDF evidence."}]\n```\nPages consulted: 1'
+        )
+      : fauxAssistantMessage(fauxToolCall("pdf_extract", { pages: "1" }), {
+          stopReason: "toolUse",
+        });
+  }
+  if (
+    pdfOpening &&
+    pdfOpening.role === "user" &&
+    typeof pdfOpening.content === "string"
+  ) {
+    if (
+      context.messages.some(
+        (m) => m.role === "toolResult" && m.toolName === "pdf"
+      )
+    ) {
+      return fauxAssistantMessage("PDF fixture finished.");
+    }
+    return fauxAssistantMessage(
+      fauxToolCall("pdf", {
+        path: pdfOpening.content.slice("PDF_FIXTURE ".length),
+        question: "What is the evidence?",
+      }),
+      { stopReason: "toolUse" }
+    );
+  }
+}
+
 async function fauxResponse(
   mode: ReturnType<typeof fauxLaunchMode>,
   recoveryFailures: Set<string>,
   ...[context, options, state, model]: Parameters<FauxResponseFactory>
 ) {
   const testing = mode === "test";
-
+  const pdf = testing ? fauxPdfResponse(context) : undefined;
+  if (pdf) {
+    return pdf;
+  }
   if (!testing) {
     await delay(
       1500,
@@ -464,12 +513,38 @@ async function runFauxCommand(): Promise<void> {
   const response: FauxResponseFactory = (...args) =>
     fauxResponse(mode, recoveryFailures, ...args);
   const models = faux(Array.from({ length: 256 }, () => response)).runtime;
+  // Faux services never inspect HOME model stores or download/initialize inference.
+  const pdfRoot = await mkdtemp(join(scratch, "faux-pdf-"));
+  const pdfPath = join(labs, "synthetic.pdf");
+  await writeFile(
+    pdfPath,
+    tinyPdf([{ runs: [{ text: "Synthetic PDF evidence.", x: 72, y: 700 }] }])
+  );
+  let modelReady = false;
   const sessions = await Sessions.start({
     ...(options.debugCaptureDirectory
       ? { debugCaptureDirectory: options.debugCaptureDirectory }
       : {}),
     labsDirectory: labs,
     models,
+    pdf: {
+      embedding: {
+        calculateInputLength: (text) => text.length,
+        dispose: () => Promise.resolve(),
+        embed: () =>
+          Promise.resolve([1, ...Array.from({ length: 767 }, () => 0)]),
+      },
+      model: {
+        acquire: (signal) => {
+          signal.throwIfAborted();
+          modelReady = true;
+          return Promise.resolve();
+        },
+        readiness: () => Promise.resolve(modelReady ? "ready" : "missing"),
+      },
+      modelDirectory: join(pdfRoot, "models"),
+      storeDirectory: join(pdfRoot, "store"),
+    },
     promptsDirectory: join(root, "packages/phases/prompts"),
   });
   const token = randomBytes(32).toString("hex");
@@ -501,6 +576,7 @@ async function runFauxCommand(): Promise<void> {
     ...process.env,
     LH_BASE_URL: `http://127.0.0.1:${server.port}`,
     LH_FAUX_PREVIEW_SESSION: previewSession,
+    LH_PDF_FIXTURE: pdfPath,
     LH_SWIFT_INTEGRATION: "1",
     LH_TOKEN: token,
   };

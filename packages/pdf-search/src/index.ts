@@ -20,6 +20,7 @@ export {
   type ModelConsent,
   ModelConsentError,
 } from "./model.ts";
+export { type ModelReadiness, PdfModelStore } from "./model-store.ts";
 
 export interface PdfSemanticSearchOptions extends PdfLibraryOptions {
   readonly consent?: Consent | undefined;

@@ -95,6 +95,7 @@ test("capture observes payload and raw events without changing payload; redacts 
   assert.equal(requests[0].turn, "turn:1");
   assert.equal(requests[0].session, "session");
   assert.equal(requests[0].ctx, "teacher");
+  assert.equal(Object.hasOwn(requests[0], "toolCall"), false);
   const events = await lines(join(root, "session/events.jsonl"));
   assert.equal(events.find((line) => line.event)?.request, requests[0].request);
   assert.equal(
@@ -111,6 +112,55 @@ test("capture observes payload and raw events without changing payload; redacts 
   );
   assert.equal((await stat(join(root, "session"))).mode % 0o1000, 0o700);
   assert.equal((await stat(root)).mode % 0o1000, 0o700);
+});
+
+test("two PDF readers share the owning turn but preserve distinct tool call identity in every row", async (t) => {
+  const root = await directory(t);
+  const capture = debugCapture(root, "session");
+  assert.ok(capture);
+  const { runtime } = faux(
+    Array.from(
+      { length: 2 },
+      () => async (_context, options, _state, model) => {
+        await options?.onPayload?.({ model: model.id }, model);
+        await options?.onProviderStreamEvent?.(
+          { type: "response.done" },
+          model
+        );
+        return fauxAssistantMessage("done");
+      }
+    )
+  );
+  await Promise.all(
+    ["pdf-one", "pdf-two"].map(async (toolCall) => {
+      const run = capture.run({
+        ctx: "pdf-reader",
+        toolCall,
+        turn: "turn:tutor",
+      });
+      run.note("reader");
+      await (
+        await run.stream(runtime.stream)(
+          runtime.model,
+          normalizeContext({ messages: [] })
+        )
+      ).result();
+    })
+  );
+  const files = await Promise.all(
+    ["requests.jsonl", "events.jsonl"].map((file) =>
+      lines(join(root, "session", file))
+    )
+  );
+  for (const rows of files) {
+    assert.deepEqual(
+      new Set(rows.map((row) => row.toolCall)),
+      new Set(["pdf-one", "pdf-two"])
+    );
+    assert.ok(
+      rows.every((row) => row.ctx === "pdf-reader" && row.turn === "turn:tutor")
+    );
+  }
 });
 
 test("both capture files cap independently with one marker across recorder reconstruction", async (t) => {

@@ -23,7 +23,10 @@ export async function privateFile(path: string, protection: Protection) {
   if (!info.isFile() || info.isSymbolicLink()) {
     throw new Error("Private cache must be a regular non-symlink file");
   }
-  await chmod(path, 0o600);
+  // Avoid changing ctime on every readiness poll when permissions already match.
+  if (info.mode % 0o1000 !== 0o600) {
+    await chmod(path, 0o600);
+  }
 }
 export async function atomicJson(
   path: string,

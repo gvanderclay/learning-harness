@@ -22,6 +22,7 @@ const PROBER_TOOLS = [
   "ls",
   "find",
   "grep",
+  "pdf",
   "probe_done",
 ];
 const TEACHER_TOOLS = [
@@ -34,6 +35,7 @@ const TEACHER_TOOLS = [
   "ls",
   "find",
   "grep",
+  "pdf",
 ];
 const SYNTHETIC_ACCESS = "offline-access-sentinel";
 

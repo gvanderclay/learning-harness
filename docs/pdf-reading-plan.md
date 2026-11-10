@@ -4,10 +4,10 @@ Status: step 0 feasibility completed (its live-image item remains separate from
 this offline work); step 1 guarded model-free PDF operations/store merged;
 step 2 local semantic-index implementation and product calibration passed on its
 worker branch (1,219 passages, 37/39 hit@5, MRR@10 0.874644; threshold 0.70 kept).
-Steps 1–2 are merged. Step 3's synchronous reader library, checked quotes and
-text-only guard are implemented with offline tests; coordinator review/merge
-acceptance remains separate. Tutor tool/UI integration and owner trial (steps 4–5)
-are not built. Each step is reviewed and merged before the next starts. Evidence
+Steps 1–3 are merged (step 3: 4c6b40a). Step 4 synchronous tutor wiring,
+native Settings acquisition, saved history/accounting and capability text are built
+on the worker branch and verified offline; independent review/merge remains separate.
+The owner trial (step 5) has not run. Each step is reviewed and merged before the next starts. Evidence
 and upstream mapping: `design/pdf-reading-2026-11-09/` (start with
 `pdf-copy-plan.md` for upstream file:line references and `embeddings-eval2.md`
 for the search results).
@@ -77,4 +77,7 @@ and what is still unverified.
    Coordinator review/merge remains separate; no live reading-quality claim.
 4. `pdf` tool for prober and teacher; prompt fragment changes listed in
    `pdf-copy-plan.md` §5; history, contract and Swift display of a `pdf` read.
+   **Built/offline verified on worker branch:** `design/pdf-reading-step4.md` records
+   the API, explicit Settings-only acquisition, no-wait fallback and ownership.
+   Independent review/merge and native/real-provider acceptance remain separate.
 5. Owner trial on the two books; record findings before any tuning.

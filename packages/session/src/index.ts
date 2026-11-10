@@ -18,6 +18,11 @@ import {
   type ModelRuntime,
 } from "@learning-harness/models";
 import {
+  type EmbeddingEngine,
+  PdfModelStore,
+  PdfSemanticSearch,
+} from "@learning-harness/pdf-search";
+import {
   loadLearningProbePrompt,
   loadProbePrompt,
   loadTeacherPrompt,
@@ -47,8 +52,10 @@ import {
   type TurnId,
 } from "@learning-harness/record";
 import {
+  deniedCheck,
   type FolderSource,
   memoryFolders,
+  PdfLibrary,
   type SourceAccess,
   sourceTools,
 } from "@learning-harness/sources";
@@ -60,7 +67,6 @@ import {
 import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
-
 import {
   agentEnd,
   assessmentWire,
@@ -69,6 +75,8 @@ import {
   snapshot,
 } from "./history.ts";
 import { labIntroduction, labMaterial } from "./material.ts";
+import { pdfTool } from "./pdf.ts";
+import { PdfModelAcquisition, type PdfModelBackend } from "./pdf-model.ts";
 import {
   agentMessages,
   preparePersistedRequest,
@@ -126,6 +134,10 @@ export interface SessionView {
  * the course only through the bounded reader. */
 export interface SessionPrompts {
   readonly course?: CourseReader;
+  readonly pdf?: {
+    readonly library: PdfLibrary;
+    readonly semantic: PdfSemanticSearch;
+  };
   readonly probe: string;
   /** The learner's allowed folders, read-only; armed for the new-learning prober and teacher. */
   readonly sources?: SourceAccess;
@@ -501,9 +513,42 @@ export class Session {
 
   /** A fresh agent per turn from the saved record: the prober until the saved conclusion, then
    * for new learning a teacher with its own prompt and registry over the same transcript. */
-  #turnPlan(): PhaseTurn {
+  #turnPlan(run: Run): PhaseTurn {
     const view = this.#record.view();
-    const { course, sources, teacher } = this.#prompts;
+    const { course, sources, teacher, pdf } = this.#prompts;
+    const files = sources
+      ? [
+          ...sourceTools(sources),
+          ...(pdf
+            ? [
+                pdfTool({
+                  access: sources,
+                  callIdentity: (rawId) => {
+                    const assistant = this.#record
+                      .view()
+                      .entries.findLast((entry) => entry.kind === "assistant");
+                    if (assistant?.kind !== "assistant") {
+                      return rawId;
+                    }
+                    const ordinal = assistant.message.content
+                      .filter((block) => block.type === "toolCall")
+                      .findIndex((call) => call.id === rawId);
+                    return ordinal < 0
+                      ? rawId
+                      : JSON.stringify([assistant.id, ordinal]);
+                  },
+                  library: pdf.library,
+                  runtime: this.#models,
+                  semantic: pdf.semantic,
+                  turn: run.turn,
+                  ...(this.#debugCapture
+                    ? { capture: this.#debugCapture }
+                    : {}),
+                }),
+              ]
+            : []),
+        ]
+      : [];
     if (phase(view).kind !== "probe" && view.kind === "learning" && teacher) {
       const turn = teacherTurn(teacher, view.mechanics, () =>
         executingNodeIds(this.#record.view())
@@ -513,7 +558,7 @@ export class Session {
         tools: [
           ...turn.tools,
           ...(course ? courseTools(course) : []),
-          ...(sources ? sourceTools(sources) : []),
+          ...files,
         ],
       };
     }
@@ -522,12 +567,12 @@ export class Session {
       view.mechanics,
       (rawToolCallId) => readGate(this.#record.view(), rawToolCallId),
       view.kind === "learning" ? "teacher" : "assessment-only",
-      sources ? sourceTools(sources) : []
+      files
     );
   }
 
   async #run(run: Run): Promise<void> {
-    const plan = this.#turnPlan();
+    const plan = this.#turnPlan(run);
     run.agent = plan.kind;
     const capture = this.#debugCapture?.run({
       ctx: plan.kind === "probe" ? "prober" : plan.kind,
@@ -828,6 +873,11 @@ export class Sessions {
   readonly sources: SourceAccess;
   readonly #live = new Map<SessionId, Session>();
   readonly #adopted = new Set<Session>();
+  readonly pdfModel: PdfModelAcquisition;
+  readonly #pdf: {
+    readonly library: PdfLibrary;
+    readonly semantic: PdfSemanticSearch;
+  };
   readonly #shutdown = new AbortController();
   #closed: Promise<void> | undefined;
 
@@ -841,6 +891,11 @@ export class Sessions {
     readonly models: ModelRuntime;
     readonly debugCaptureDirectory?: string;
     readonly sources: SourceAccess;
+    readonly pdf: {
+      readonly library: PdfLibrary;
+      readonly semantic: PdfSemanticSearch;
+    };
+    readonly pdfModel: PdfModelAcquisition;
   }) {
     this.#store = input.store;
     this.storeId = input.storeId;
@@ -851,6 +906,8 @@ export class Sessions {
     this.#models = input.models;
     this.#debugCaptureDirectory = input.debugCaptureDirectory;
     this.sources = input.sources;
+    this.#pdf = input.pdf;
+    this.pdfModel = input.pdfModel;
     const { store } = input;
     this.#course = {
       list: async () =>
@@ -864,6 +921,13 @@ export class Sessions {
     readonly promptsDirectory: string;
     readonly models: ModelRuntime;
     readonly debugCaptureDirectory?: string;
+    /** Explicit trusted paths; offline seams never originate from tutor/native requests. */
+    readonly pdf?: {
+      readonly storeDirectory: string;
+      readonly modelDirectory: string;
+      readonly model?: PdfModelBackend;
+      readonly embedding?: EmbeddingEngine;
+    };
     /** The saved allowed-folder list and app-private locations (credential store, settings).
      * Absent: an unsaved, initially empty list, so the tutor's file tools exist but read nothing. */
     readonly sources?: {
@@ -891,6 +955,83 @@ export class Sessions {
         );
       }
     }
+    const appSupport = join(
+      homedir(),
+      "Library/Application Support/dev.learningharness.app"
+    );
+    const storeDirectory = resolve(
+      options.pdf?.storeDirectory ?? join(appSupport, "pdf-store")
+    );
+    const modelDirectory = resolve(
+      options.pdf?.modelDirectory ?? join(appSupport, "pdf-models")
+    );
+    const privatePaths = await Promise.all(
+      [storeDirectory, modelDirectory].map(async (path) => ({
+        path,
+        physical: await physicalPath(path),
+      }))
+    );
+    const reserved = {
+      home: homedir(),
+      protectedRoots: [
+        join(homedir(), ".pi", "agent"),
+        join(homedir(), ".agents"),
+      ],
+    };
+    const deniedDirectory = deniedCheck(reserved);
+    for (const { path, physical } of privatePaths) {
+      const inside = (root: string, child: string) => {
+        const rel = relative(root, child);
+        return (
+          rel === "" ||
+          !(rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith(sep))
+        );
+      };
+      if (
+        [path, physical].some(
+          (candidate) => inside(labs, candidate) || inside(candidate, labs)
+        ) ||
+        deniedDirectory(path) ||
+        deniedDirectory(physical)
+      ) {
+        throw new Error(
+          "PDF private directories must be outside the course and credential/agent locations."
+        );
+      }
+    }
+    const sources: SourceAccess = {
+      folders: options.sources?.folders ?? memoryFolders(),
+      protection: {
+        denied: courseRecordDenial(labs),
+        home: homedir(),
+        protectedRoots: [
+          ...(options.sources?.protectedRoots ?? []),
+          defaultDebugCaptureDirectory(),
+          ...(captureDirectory ? [captureDirectory] : []),
+          storeDirectory,
+          modelDirectory,
+        ],
+      },
+    };
+    const pdfOptions = {
+      modelDirectory,
+      protection: sources.protection,
+      storeDirectory,
+    };
+    const pdf = {
+      library: new PdfLibrary(pdfOptions),
+      semantic: new PdfSemanticSearch({
+        ...pdfOptions,
+        ...(options.pdf?.embedding ? { embedding: options.pdf.embedding } : {}),
+      }),
+    };
+    const pdfModel = new PdfModelAcquisition(
+      options.pdf?.model ??
+        new PdfModelStore({
+          directory: modelDirectory,
+          protection: sources.protection,
+        })
+    );
     const storeId = createHash("sha256").update(labs).digest("hex");
     const store = await openStore(options.labsDirectory);
     return new Sessions({
@@ -898,19 +1039,10 @@ export class Sessions {
       labsDirectory: options.labsDirectory,
       learningPrompt,
       models: options.models,
+      pdf,
+      pdfModel,
       prompt,
-      sources: {
-        folders: options.sources?.folders ?? memoryFolders(),
-        protection: {
-          denied: courseRecordDenial(labs),
-          home: homedir(),
-          protectedRoots: [
-            ...(options.sources?.protectedRoots ?? []),
-            defaultDebugCaptureDirectory(),
-            ...(captureDirectory ? [captureDirectory] : []),
-          ],
-        },
-      },
+      sources,
       store,
       storeId,
       teacherPrompt,
@@ -1000,8 +1132,22 @@ export class Sessions {
 
   async #release(): Promise<void> {
     this.#shutdown.abort(new Error("The session manager is closed."));
-    await Promise.all([...this.#adopted].map((session) => session.abort()));
-    await this.#store.close();
+    const modelClosed = this.pdfModel.close();
+    try {
+      await Promise.allSettled(
+        [...this.#adopted].map((session) => session.abort())
+      );
+    } finally {
+      try {
+        await modelClosed;
+      } finally {
+        try {
+          await this.#pdf.semantic.dispose();
+        } finally {
+          await this.#store.close();
+        }
+      }
+    }
   }
 
   #assertOpen(): void {
@@ -1030,6 +1176,7 @@ export class Sessions {
         record.view().kind === "learning"
           ? {
               course: this.#course,
+              pdf: this.#pdf,
               probe: this.#learningPrompt,
               sources: this.sources,
               teacher: this.#teacherPrompt,

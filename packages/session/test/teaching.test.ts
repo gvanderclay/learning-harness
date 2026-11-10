@@ -217,6 +217,7 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
       "ls",
       "find",
       "grep",
+      "pdf",
       "probe_done",
     ]);
   }
@@ -232,6 +233,7 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
       "ls",
       "find",
       "grep",
+      "pdf",
     ]);
   }
   assert.match(requests[3]?.last ?? "", patterns.handoff);

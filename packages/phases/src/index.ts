@@ -150,6 +150,7 @@ const REQUIRED_TEACHER = [
   "20-teaching.md",
   "28-predictions.md",
   "30-question-principles.md",
+  "40-jobs.md",
 ];
 
 /** Learning material instructions replace only the shared learner-files fragment. The prober and
@@ -170,8 +171,8 @@ async function learningShared(
 }
 
 /** LearnHarness composeInstructions("teacher") order at 713377f: base, sorted teacher
- * fragments, sorted shared appendix. Capability fragments 40-jobs, 50-demos and 55-images are
- * not copied: their tools do not exist here. */
+ * fragments, sorted shared appendix. 40-jobs keeps only synchronous PDF learner sources;
+ * research, 50-demos and 55-images remain unarmed. */
 export async function loadTeacherPrompt(directory: string): Promise<string> {
   const [base, numberedPhase, numberedShared] = await Promise.all([
     readFile(join(directory, "system-prompt.md"), "utf8"),
@@ -372,7 +373,7 @@ export function probeTurn(
  * A fresh teacher over the same transcript (LearnHarness createTeacherTools at 713377f):
  * the mechanic's quiz or explain with a validated nodeId, ask_user_question and plan_init.
  * Upstream's read/ls/find/grep are added by the session from `@learning-harness/sources`;
- * show_image and the job tools are omitted: none exist here.
+ * pdf is added by Session; show_image and background job tools remain omitted.
  * `nodeIds` reads the map active for the executing batch.
  */
 export function teacherTurn(

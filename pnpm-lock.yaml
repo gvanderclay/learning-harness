@@ -195,6 +195,12 @@ importers:
       '@learning-harness/models':
         specifier: workspace:*
         version: link:../models
+      '@learning-harness/pdf-reader':
+        specifier: workspace:*
+        version: link:../pdf-reader
+      '@learning-harness/pdf-search':
+        specifier: workspace:*
+        version: link:../pdf-search
       '@learning-harness/phases':
         specifier: workspace:*
         version: link:../phases

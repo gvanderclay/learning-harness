@@ -56,6 +56,8 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
     "/v1/sessions/{id}/commands/check",
     "/v1/sessions/{id}/events",
     "/v1/settings/allowed-folders",
+    "/v1/settings/pdf-model",
+    "/v1/settings/pdf-model/cancel",
   ]);
   const event = document.components.schemas.StreamEvent;
   assert.deepEqual(Object.keys(event.discriminator.mapping).sort(), eventNames);

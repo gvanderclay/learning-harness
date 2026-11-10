@@ -136,11 +136,12 @@ enum WireMapping {
       )
     case (nil, nil, nil, nil, nil, nil, .some(let r)):
       let tool: SourceRead.Tool
-      switch (r.tool.value1, r.tool.value2, r.tool.value3, r.tool.value4) {
-      case (.some, nil, nil, nil): tool = .read
-      case (nil, .some, nil, nil): tool = .list
-      case (nil, nil, .some, nil): tool = .find
-      case (nil, nil, nil, .some): tool = .search
+      switch (r.tool.value1, r.tool.value2, r.tool.value3, r.tool.value4, r.tool.value5) {
+      case (.some, nil, nil, nil, nil): tool = .read
+      case (nil, .some, nil, nil, nil): tool = .list
+      case (nil, nil, .some, nil, nil): tool = .find
+      case (nil, nil, nil, .some, nil): tool = .search
+      case (nil, nil, nil, nil, .some): tool = .pdf
       default: throw ConnectionFailure.invalidResponse
       }
       return .sourceRead(id: r.id, source: SourceRead(tool: tool, target: r.target, text: r.text))
@@ -164,6 +165,30 @@ enum WireMapping {
       },
       problem: value.problem
     )
+  }
+
+  static func pdfModel(_ value: Components.Schemas.PdfModel) throws -> PdfModelStatus {
+    let state: PdfModelStatus.State
+    switch (
+      value.state.value1,
+      value.state.value2,
+      value.state.value3,
+      value.state.value4,
+      value.state.value5,
+      value.state.value6
+    ) {
+    case (.some, nil, nil, nil, nil, nil): state = .missing
+    case (nil, .some, nil, nil, nil, nil): state = .verifying
+    case (nil, nil, .some, nil, nil, nil): state = .downloading
+    case (nil, nil, nil, .some, nil, nil): state = .ready
+    case (nil, nil, nil, nil, .some, nil): state = .failed
+    case (nil, nil, nil, nil, nil, .some): state = .cancelled
+    default: throw ConnectionFailure.invalidResponse
+    }
+    return .init(model: .init(name: value.model.name, estimatedBytes: value.model.estimatedBytes,
+                              repo: value.model.repo, revision: value.model.revision,
+                              sha256: value.model.sha256),
+                 state: state, operationID: value.operationId, error: value.error)
   }
 
   /// Authoritative location on the current map, not a mastery verdict.

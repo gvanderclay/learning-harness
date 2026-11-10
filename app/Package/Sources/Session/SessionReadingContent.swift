@@ -147,7 +147,7 @@ struct SessionReadingContent {
   ) -> LessonSection {
     let steps = sources.map(SourceStep.init)
     let summary = steps.count == 1
-      ? "The tutor \(steps[0].phrase)"
+      ? (sources[0].tool == .pdf ? steps[0].phrase : "The tutor \(steps[0].phrase)")
       : "The tutor looked through your files in \(steps.count) steps"
     // One output block per step at a stable position; a label appears inside it once there
     // are two steps, so a growing group never replaces the first step's block.
@@ -180,6 +180,8 @@ struct SourceStep {
 
   init(_ source: SourceRead) {
     switch source.tool {
+    case .pdf:
+      phrase = "PDF reader result for \(Self.file(source.target))"
     case .read:
       phrase = "read \(Self.file(source.target))"
     case .list:

@@ -13,6 +13,8 @@ export const BackendConfigSchema = Type.Object(
     labsDirectory: Type.String({ minLength: 1 }),
     mechanics: Type.Union([Type.Literal("choice"), Type.Literal("recall")]),
     modelId: Type.String({ minLength: 1 }),
+    pdfModelDirectory: Type.String({ minLength: 1 }),
+    pdfStoreDirectory: Type.String({ minLength: 1 }),
     promptsDirectory: Type.String({ minLength: 1 }),
     token: Type.String({ minLength: 1 }),
   },
@@ -49,6 +51,8 @@ export function liveOptions(
     labsDirectory: join(homedir(), "workspace/legacy-labs"),
     mechanics: "choice" as "choice" | "recall",
     modelId: "gpt-6-luna",
+    pdfModelDirectory: join(appSupport, "pdf-models"),
+    pdfStoreDirectory: join(appSupport, "pdf-store"),
     promptsDirectory: join(root, "packages/phases/prompts"),
   };
   for (let index = 0; index < args.length; ) {
