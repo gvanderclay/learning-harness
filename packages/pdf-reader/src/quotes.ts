@@ -9,7 +9,7 @@ export interface CheckedPdfQuote {
 }
 const APPENDIX_START = /^```pdf-quotes[^\r\n]*\r?$/gmu;
 const APPENDIX =
-  /^```pdf-quotes\r?\n(?<json>[\s\S]*?)\r?\n```\r?\nPages consulted:[^\n]*\s*$/u;
+  /^```pdf-quotes\r?\n(?<json>[\s\S]*?)\r?\n```\r?\n(?:[^\S\r\n]*\r?\n)*Pages consulted:[^\n]*\s*$/u;
 const PAGES_LINE = /^Pages consulted:[^\n]*$/gmu;
 const WHITESPACE = /\s+/gu;
 const normalize = (text: string) => text.replace(WHITESPACE, " ").trim();

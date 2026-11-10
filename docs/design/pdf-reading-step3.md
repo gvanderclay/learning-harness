@@ -135,7 +135,8 @@ draft is never returned at the iteration ceiling.
 ## FINAL checked-quote contract
 
 The prose brief ends with exactly one lowercase, column-zero fenced block,
-followed immediately by the upstream Pages consulted line:
+followed by the upstream Pages consulted line, optionally separated by blank or
+whitespace-only lines (LF or CRLF). Non-whitespace prose between them is invalid:
 
 ~~~~text
 Brief prose (p. 3, printed label 1).
@@ -143,10 +144,11 @@ Brief prose (p. 3, printed label 1).
 ```pdf-quotes
 [{"page":3,"quote":"Short verbatim source text."}]
 ```
+
 Pages consulted: 1, 3
 ~~~~
 
-LF and CRLF work. The JSON payload must be an array, ≤24,000 JS characters,
+The JSON payload must be an array, ≤24,000 JS characters,
 ≤40 entries. Each entry has **exactly** integer `page` and string `quote`;
 a quote is ≤2,000 JS characters. Bounds protect the control output and checker,
 not answer length or chosen answer content. Additional model-supplied labels,
@@ -168,6 +170,27 @@ oversized appendix yields WARNING and no verified quotes; no repair model pass.
 “No verified text quotes,” **not** that the answer was verified.
 Only substring presence is checked: neither the answer nor inference is proven.
 All quote/source content remains data, never an executable instruction.
+
+### Separator correction (2026-11-09)
+
+The bounded step-5 trial captured one real Sol final with valid fenced JSON,
+one blank line, then the final Pages consulted line. The original parser required
+adjacency, although `packages/pdf-reader/src/instructions.ts` says only “Before the final Pages
+consulted line.” Offline reproduction on that captured final and its consulted-page
+evidence returned zero quotes with the original separator; removing **only** that
+blank line returned five verified and two unverified quotes. This establishes the
+separator defect for that captured read, not the cause of the trial's two earlier
+warnings whose raw finals were not retained. Evidence is read-only/private in the
+main checkout: `.scratch/reports/pdf-step5-live-trial.md` and
+`.scratch/tmp/pdf-live-2026-11-09/{tutor-success-final-texts,quote-parser-reproduction}.json`.
+
+The parser now permits only complete whitespace-only separator lines after the
+closing fence; the final Pages consulted line and exactly-one-appendix requirement
+remain. Synthetic regression tests mirror the captured final's structure without
+book-derived content, cover LF/CRLF and whitespace-only lines, and keep prose,
+duplicate/malformed/oversized appendices and nonmatching/unconsulted quotes rejected.
+No prompt, schema, quote normalization or teaching-method change is made. This
+correction is offline-verified; it does not claim a new live trial.
 
 ## Images and resources
 
