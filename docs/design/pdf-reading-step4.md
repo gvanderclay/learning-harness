@@ -81,13 +81,15 @@ Download Model is consent for that pinned identity only. Native progress is
 indeterminate; Downloaded has no toggle. Failed/cancelled states offer explicit
 Try Again. Lost POST responses show uncertainty and Check Status; only GET
 reconciliation follows, never an automatic POST or lesson answer. The app-scoped
-model is shared across windows like AllowedFoldersModel. View-managed observation
-runs only while Settings is visible and status is pending/uncertain, with
-cancellable observation/action tasks; reopening refreshes status. Closing Settings
-does not cancel approved backend work. After a polling GET failure, successful
-explicit Check Status reconciliation restarts the view-owned observer even if
-pending stayed true; another GET error does not automatically restart polling.
-The same managed task is cancelled on disappearance and refreshed on reopening.
+model is shared across windows like AllowedFoldersModel. One view-managed task
+awaits the model's observation scope only while Settings is visible. Every appearance
+refreshes status, including cached terminal/error state. The model owns one-second
+polling while pending/uncertain, pausing after a GET error until successful explicit
+Check Status reconciliation. Pending reconciliation resumes polling within the same
+scope; failed checks stay paused and terminal success stops periodic GETs. Native
+Observations supplies cancellable idle/error-paused waits, not a restart token or
+unmanaged model task. Disappearance cancels observation/action tasks; closing
+Settings does not cancel approved backend work.
 Existing folder empty/error/loading/picker
 behavior, session/composer/focus/target and appearance are retained.
 

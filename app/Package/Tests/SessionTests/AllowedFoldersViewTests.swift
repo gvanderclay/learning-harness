@@ -63,6 +63,7 @@ struct AllowedFoldersViewTests {
     defer { sink.finish() }
     var calls = 0
     var cancelled = false
+    var disappeared = false
     let identity = PdfModelStatus.Identity(name: "EmbeddingGemma 2", estimatedBytes: 310000000,
                                            repo: "pinned", revision: "rev", sha256: "hash")
     let pending = PdfModelStatus(model: identity, state: .downloading, operationID: "approved")
@@ -81,23 +82,28 @@ struct AllowedFoldersViewTests {
       start: { _, _ in Issue.record("Observation must not POST"); return pending },
       cancel: { _ in Issue.record("Observation must not cancel approved work"); return pending }
     ))
-    fixture.host.rootView = AnyView(Form { PdfModelSection(model: pdf) }.frame(width: 520))
+    fixture.host.rootView = AnyView(Form { PdfModelSection(model: pdf) }.frame(width: 520)
+      .onDisappear { disappeared = true })
     try await fixture.wait("Polling failure offers explicit reconciliation") {
       calls == 2 && pdf.error != nil &&
         (try? fixture.accessibilityElement("Check Status")) != nil
     }
-    #expect(pdf.observationNeeded)
+    #expect(pdf.status?.pending == true)
     _ = try fixture.accessibilityElement("Check Status")
       .perform(NSSelectorFromString("accessibilityPerformPress"))
-    try await fixture.wait("Successful pending Check Status restarts the view-owned observer") {
+    try await fixture.wait("Successful pending Check Status resumes model-owned polling") {
       calls == 4 && pdf.error == nil
     }
     #expect(pdf.status?.state == .downloading)
     sink.yield(.init(model: identity, state: .ready))
     try await fixture.wait("Recovered observer displays terminal state without leaving Settings") {
-      calls == 5 && pdf.status?.state == .ready &&
+      calls == 4 && pdf.status?.state == .ready &&
         fixture.descendants(of: NSProgressIndicator.self).isEmpty
     }
+    fixture.host.rootView = AnyView(EmptyView())
+    try await fixture.wait("Terminal Settings lifetime disappeared") { disappeared }
+    fixture.host.rootView = AnyView(Form { PdfModelSection(model: pdf) }.frame(width: 520))
+    try await fixture.wait("Reopening refreshes even cached terminal status") { calls == 5 }
     fixture.host.rootView = AnyView(EmptyView())
     try await fixture.wait("Leaving Settings cancels its managed GET") { cancelled }
     #expect(pdf.status?.state == .ready, "Cancelled observation must not replace terminal state")

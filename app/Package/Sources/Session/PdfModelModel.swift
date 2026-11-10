@@ -12,16 +12,27 @@ public final class PdfModelModel {
   public private(set) var error: String?
   private let transport: PdfModelTransport
   private var revision = 0
-  public init(connection: BackendConnection) { transport = .init(connection: connection) }
-  init(transport: PdfModelTransport) { self.transport = transport }
+  private let delayObservation: @MainActor (Duration) async throws -> Void
+  public convenience init(connection: BackendConnection) {
+    self.init(transport: .init(connection: connection))
+  }
+  init(transport: PdfModelTransport,
+       delayObservation: @escaping @MainActor (Duration) async throws -> Void = {
+         try await Task.sleep(for: $0)
+       }) {
+    self.transport = transport
+    self.delayObservation = delayObservation
+  }
   public var canDownload: Bool {
     status != nil && status?.pending == false && status?.state != .ready && !busy && !uncertain
   }
-  var observationNeeded: Bool { status == nil || status?.pending == true || uncertain }
+  private var shouldPoll: Bool {
+    (status == nil || status?.pending == true || uncertain) && error == nil && !busy
+  }
 
   public func load() async {
     // A GET begun while POST is unresolved cannot reconcile that POST’s acceptance.
-    guard !busy else { return }
+    guard !Task.isCancelled, !busy else { return }
     let generation = revision
     do {
       let value = try await transport.load()
@@ -34,13 +45,18 @@ public final class PdfModelModel {
     }
   }
 
-  /// Called only by the Settings view's managed .task while visible.
+  /// One Settings .task owns GET, polling delay and idle/error-paused waits.
   func observe() async {
-    await load()
-    while !Task.isCancelled && observationNeeded && error == nil {
-      do { try await Task.sleep(for: .seconds(1)) }
-      catch { return }
-      await load()
+    await load() // Every visible lifetime refreshes, even cached terminal/error state.
+    // SE-0475 coalesces transactions and need not deduplicate equal values.
+    // Treat emissions only as wakeups; current policy guards every GET, not an event count.
+    for await _ in Observations({ self.shouldPoll }) {
+      while !Task.isCancelled && shouldPoll {
+        do { try await delayObservation(.seconds(1)) }
+        catch { return }
+        guard !Task.isCancelled, shouldPoll else { break }
+        await load()
+      }
     }
   }
 
