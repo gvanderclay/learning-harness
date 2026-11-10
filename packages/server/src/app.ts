@@ -12,6 +12,9 @@ import {
   CreateSchema,
   HealthSchema,
   LabsSchema,
+  PdfModelCancelSchema,
+  PdfModelSchema,
+  PdfModelStartSchema,
   ProblemSchema,
   ReceiptSchema,
   SessionParamsSchema,
@@ -277,6 +280,64 @@ function registerRoutes(
         });
       }
       return allowedFolders(describeFolders(saved, sources.protection));
+    }
+  );
+  routes.get(
+    "/v1/settings/pdf-model",
+    {
+      schema: {
+        operationId: "getPdfModel",
+        response: { ...failureResponses, 200: ref(PdfModelSchema) },
+      },
+    },
+    () => readySessions().pdfModel.status()
+  );
+  routes.post(
+    "/v1/settings/pdf-model",
+    {
+      schema: {
+        body: ref(PdfModelStartSchema),
+        operationId: "startPdfModel",
+        response: { ...failureResponses, 202: ref(PdfModelSchema) },
+      },
+    },
+    async (request, reply) => {
+      const service = readySessions().pdfModel;
+      const outcome = service.start(request.body);
+      if (outcome.kind === "accepted") {
+        return await reply.code(202).send(service.current());
+      }
+      if (outcome.kind === "invalid") {
+        return reply.code(400).send({
+          code: "invalid",
+          message: "Only the displayed pinned PDF model may be downloaded.",
+        });
+      }
+      return reply.code(409).send({
+        code: outcome.kind === "id-reused" ? "id-reused" : "busy",
+        message:
+          "Another model operation owns this backend. Refresh its status.",
+      });
+    }
+  );
+  routes.post(
+    "/v1/settings/pdf-model/cancel",
+    {
+      schema: {
+        body: ref(PdfModelCancelSchema),
+        operationId: "cancelPdfModel",
+        response: { ...failureResponses, 202: ref(PdfModelSchema) },
+      },
+    },
+    async (request, reply) => {
+      const service = readySessions().pdfModel;
+      if (!service.cancel(request.body.id)) {
+        return reply.code(409).send({
+          code: "busy",
+          message: "That download is no longer active. Refresh its status.",
+        });
+      }
+      return await reply.code(202).send(service.current());
     }
   );
   routes.post(

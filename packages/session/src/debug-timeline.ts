@@ -166,6 +166,9 @@ function requestSummary(row: Row, fullSystem: boolean): string {
     : row.messageCount;
   return [
     `### Request ${String(row.request)} · ${String(row.ctx)} · ${String(row.t)}`,
+    ...(row.toolCall === undefined
+      ? []
+      : [`Owning tool call: ${String(row.toolCall)}.`]),
     `Model: ${String(row.provider)}/${String(payload.model ?? row.model)}; phase/role: ${String(row.ctx)}; input items: ${String(count)}.`,
     `Reasoning: ${json(payload.reasoning ?? payload.thinking ?? payload.reasoning_effort ?? row.reasoning)}; include: ${json(payload.include)}.`,
     `System prompt: sha256 ${createHash("sha256").update(system).digest("hex")}; length: ${system.length} characters${system ? "." : " (absent or unrecognized provider shape)."}${updates ? ` +${updates} later developer updates.` : ""}`,
@@ -226,7 +229,12 @@ function inputSummary(entry: TranscriptEntry): string {
     const details = object(entry.message.details);
     const label =
       details.kind === "learner-answer" ? "Answer to" : "Tool result from";
-    return `${label} ${entry.message.toolName}${entry.message.isError ? " (error)" : ""}:\n\n${block(clip(contentText(entry.message.content), 300))}`;
+    const reader = object(details.pdf);
+    const accounting =
+      entry.message.toolName === "pdf" && Array.isArray(reader.calls)
+        ? `\n\nPDF reader usage (completed done replies only; separate from foreground): ${json(reader.model)}\n\n${block(reader.calls)}`
+        : "";
+    return `${label} ${entry.message.toolName}${entry.message.isError ? " (error)" : ""}:\n\n${block(clip(contentText(entry.message.content), 300))}${accounting}`;
   }
   return "";
 }
@@ -256,9 +264,8 @@ function responseItems(
     }
     // Pi's timestamp is request START. Keep each response after its request;
     // associate inputs by transcript order, including answers on the prior turn.
-    const started = Number(
-      requests[responseIndex]?.t ?? entry.message.timestamp
-    );
+    const request = requests[responseIndex];
+    const started = Number(request?.t ?? entry.message.timestamp);
     const finished = entry.message.timestamp + (entry.message.durationMs ?? 0);
     responseIndex += 1;
     items.push({
@@ -266,6 +273,7 @@ function responseItems(
       t: Math.max(started, finished),
       text: [
         ...before.map(inputSummary),
+        `Foreground request association: ${String(request?.request ?? "unavailable (capture absent/capped)")}`,
         responseSummary(entry as unknown as Row),
       ].join("\n\n"),
     });
@@ -320,7 +328,25 @@ function turnSection(
       text: requestSummary(row, fullSystem),
     });
   }
-  items.push(...responseItems(turn, entries, turnRequests));
+  const foreground = turnRequests.filter((row) => row.ctx !== "pdf-reader");
+  const starts = events.filter(
+    (row) =>
+      row.turn === turn &&
+      row.ctx !== "pdf-reader" &&
+      row.note === "request start"
+  );
+  const responseCount = entries.filter(
+    (entry) => entry.kind === "assistant" && entry.turn === turn
+  ).length;
+  // Start markers retain slots even when payload capture is absent/capped. Without
+  // markers and a complete foreground list, decline to invent an index association.
+  let associations: Row[] = [];
+  if (starts.length) {
+    associations = starts;
+  } else if (foreground.length === responseCount) {
+    associations = foreground;
+  }
+  items.push(...responseItems(turn, entries, associations));
   const deltas = new Map<string, { t: number; counts: Map<string, number> }>();
   for (const row of events.filter((event) => event.turn === turn)) {
     const raw = object(row.event);

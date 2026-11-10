@@ -10,10 +10,10 @@ struct LearningIntroductionView: View {
 
   /// One line that stays visible; decisions §13 requires the start screen to say this.
   static let capabilitySummary =
-    "The tutor can read text files in folders you allow in Settings and has no execution or research tools."
+    "The tutor reads text files and PDFs in folders you allow in Settings; no execution or research tools."
   /// The full account, behind a disclosure. Keep it truthful when the tutor's tools change.
   static let capabilityDetails =
-    "Your starting point is saved, then the tutor proposes a route as a map and waits for your approval or changes before teaching with predictions and checks. The tutor sees this conversation and can list your course's labs and read a lab's spec; reading one does not choose it, and any spec it was given stays visible in the conversation. It can also read text files in folders you allow in Settings. It has no execution or research tools."
+    "Your starting point is saved, then the tutor proposes a route as a map and waits for your approval or changes before teaching with predictions and checks. The tutor sees this conversation and can list your course's labs and read a lab's spec; reading one does not choose it, and any spec it was given stays visible in the conversation. It can also read text files and PDFs in folders you allow in Settings. PDF excerpts and rendered pages used by its reader are sent to your selected model provider. Optional search by meaning is local and requires an explicit model download in Settings; PDFs can still be read without it. It has no execution or research tools."
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {

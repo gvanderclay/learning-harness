@@ -5,17 +5,19 @@ import UniformTypeIdentifiers
 /// Settings › Allowed folders: the only places the tutor's read-only file tools may look.
 public struct AllowedFoldersView: View {
   @Bindable var model: AllowedFoldersModel
+  private let pdfModel: PdfModelModel?
   @State private var choosing = false
   @State private var loadingShown = false
   private let delayLoading: @MainActor (Duration) async throws -> Void
 
-  public init(model: AllowedFoldersModel) {
-    self.init(model: model, delayLoading: { try await Task.sleep(for: $0) })
+  public init(model: AllowedFoldersModel, pdfModel: PdfModelModel? = nil) {
+    self.init(model: model, pdfModel: pdfModel, delayLoading: { try await Task.sleep(for: $0) })
   }
 
-  init(model: AllowedFoldersModel,
+  init(model: AllowedFoldersModel, pdfModel: PdfModelModel? = nil,
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
     self.model = model
+    self.pdfModel = pdfModel
     self.delayLoading = delayLoading
   }
 
@@ -61,17 +63,18 @@ public struct AllowedFoldersView: View {
       } footer: {
         Text(
           """
-          The tutor can list, search and read text files in these folders when it helps you \
+          The tutor can list, search and read text files and PDFs in these folders when it helps you \
           learn. It cannot change them. What it reads is sent to your model provider. \
           Credentials, .env files and this app's own data stay closed even inside an allowed folder.
           """
         )
         .foregroundStyle(.secondary)
       }
+      .disabled(model.busy)
+      if let pdfModel { PdfModelSection(model: pdfModel) }
     }
     .formStyle(.grouped)
-    .disabled(model.busy)
-    .frame(width: 520)
+    .frame(minWidth: 420, idealWidth: 520, maxWidth: 520)
     .fixedSize(horizontal: false, vertical: true)
     .fileImporter(
       isPresented: $choosing, allowedContentTypes: [.folder], allowsMultipleSelection: true

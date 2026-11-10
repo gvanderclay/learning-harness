@@ -48,7 +48,8 @@ export const rootScratch = join(
 export async function fixture(
   t: TestContext,
   responses: FauxResponseStep[] = [],
-  options: Parameters<typeof createFauxCore>[0] = {}
+  options: Parameters<typeof createFauxCore>[0] = {},
+  pdf?: Parameters<typeof Sessions.start>[0]["pdf"]
 ) {
   await mkdir(rootScratch, { recursive: true });
   const labs = await mkdtemp(join(rootScratch, "http-"));
@@ -66,6 +67,7 @@ export async function fixture(
     thinking: "off",
   } as const;
   const sessions = await Sessions.start({
+    ...(pdf ? { pdf } : {}),
     labsDirectory: labs,
     models,
     promptsDirectory,

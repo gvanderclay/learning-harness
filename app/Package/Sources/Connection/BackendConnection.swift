@@ -237,6 +237,60 @@ public actor BackendConnection {
     }
   }
 
+  public func pdfModel() async throws -> PdfModelStatus {
+    switch try await client.getPdfModel(.init()) {
+    case .ok(let response): return try WireMapping.pdfModel(response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .internalServerError(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+  public func startPdfModel(id: String,
+                            model: PdfModelStatus.Identity) async throws -> PdfModelStatus {
+    switch try await client.startPdfModel(.init(body: .json(.init(
+      id: id,
+      revision: model.revision,
+      sha256: model.sha256
+    )))) {
+    case .accepted(let response): return try WireMapping.pdfModel(response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .internalServerError(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+  public func cancelPdfModel(id: String) async throws -> PdfModelStatus {
+    switch try await client.cancelPdfModel(.init(body: .json(.init(id: id)))) {
+    case .accepted(let response): return try WireMapping.pdfModel(response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .internalServerError(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   public func abort(_ session: SessionID) async throws {
     try validate(session)
     switch try await client.abortSession(.init(path: .init(id: session.value))) {

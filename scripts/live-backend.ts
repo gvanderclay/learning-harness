@@ -108,6 +108,10 @@ export function runBackend(
             : {}),
           labsDirectory,
           models,
+          pdf: {
+            modelDirectory: config.pdfModelDirectory,
+            storeDirectory: config.pdfStoreDirectory,
+          },
           promptsDirectory: config.promptsDirectory,
           sources: {
             folders: new FolderFile(config.foldersFile),

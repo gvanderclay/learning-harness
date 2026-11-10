@@ -38,4 +38,4 @@ Always fill `assessment.forLearner`. Write to the learner in second person ("you
 
 ## Grounding — his material, not his description of it
 
-If he references a local file, the `read` tool can inspect it directly.
+If he references a local file, the `read` tool can inspect it directly; PDFs go through the `pdf` tool (cited brief).

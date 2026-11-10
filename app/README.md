@@ -611,6 +611,34 @@ and appearance specialization against HandBrake's complete
 [icon.json](https://github.com/HandBrake/HandBrake/blob/master/macosx/HandBrake.icon/icon.json).
 
 
+## PDF reader and optional local search model
+
+New learning's prober and teacher can read PDFs in Allowed folders using the
+session's selected model. Legacy lab probes still have no learner-file tools.
+Saved PDF reader deliveries (including explicit failures) appear in the existing
+source-result disclosure; reopening never reads the file or runs the model again.
+Reader excerpts and rendered pages are sent to the selected provider; local
+indexing and search-by-meaning embeddings stay on this Mac.
+
+Settings → **PDF search by meaning** explains the pinned EmbeddingGemma 2 download
+(about 310 MB) before **Download Model**. It is optional: PDFs remain readable
+without semantic weights using exact lookup/extraction and available rendering.
+No PDF toggle or automatic in-turn download/consent/replay exists. Settings shows
+indeterminate progress, matching-operation Cancel Download, Downloaded, or explicit
+Try Again. A lost response shows uncertainty/Check Status and never automatically
+repeats POST. Closing Settings stops observation, not approved backend acquisition;
+reopening refreshes authoritative status. Tutor Abort does not cancel that download.
+Backend shutdown cancels and drains it and the active reader before releasing
+native/runtime/store resources.
+
+Model/store directories default to private sibling pdf-models/pdf-store directories
+under `~/Library/Application Support/dev.learningharness.app/`, outside the course.
+The live launcher passes these paths explicitly over private IPC. Faux mode uses
+throwaway roots and fake acquisition/embeddings plus synthetic files; it never
+downloads weights or initializes inference. Generated-client/offscreen tests are
+offline evidence, not real-book/provider quality or native appearance acceptance.
+Full schema/lifecycle and verification limits: `docs/design/pdf-reading-step4.md`.
+
 ## Private model diagnostics
 
 Capture is off by default. Enable it explicitly for a launch:

@@ -104,7 +104,7 @@ struct LabEntryViewTests {
   @Test func capabilitySummaryIsOneSentenceAndKeepsTheFullDetails() {
     let summary = LearningIntroductionView.capabilitySummary
     // Decisions §13: the start screen says the tutor can read text files in allowed folders.
-    #expect(summary.contains("text files in folders you allow in Settings"))
+    #expect(summary.contains("text files and PDFs in folders you allow in Settings"))
     #expect(summary.contains("no execution or research tools"))
     #expect(summary.count <= 120)
     // Nothing truthful is dropped: the full paragraph stays behind the disclosure.
@@ -112,7 +112,7 @@ struct LabEntryViewTests {
     for claim in ["proposes a route as a map", "waits for your approval or changes",
                   "list your course's labs and read a lab's spec",
                   "reading one does not choose it", "stays visible in the conversation",
-                  "text files in folders you allow in Settings",
+                  "text files and PDFs in folders you allow in Settings",
                   "no execution or research tools"] {
       #expect(details.contains(claim), "\(claim)")
     }

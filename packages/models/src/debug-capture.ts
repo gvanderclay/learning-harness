@@ -128,8 +128,21 @@ export function debugCapture(
     cap
   );
   return {
-    run({ ctx, turn }: { readonly ctx: string; readonly turn: string }) {
-      const base = { ctx, session, turn };
+    run({
+      ctx,
+      turn,
+      toolCall,
+    }: {
+      readonly ctx: string;
+      readonly turn: string;
+      readonly toolCall?: string;
+    }) {
+      const base = {
+        ctx,
+        session,
+        turn,
+        ...(toolCall === undefined ? {} : { toolCall }),
+      };
       return {
         note(note: string) {
           write("events.jsonl", { ...base, note });

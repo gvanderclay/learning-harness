@@ -205,7 +205,8 @@ export const LabMaterialSchema = named(
   )
 );
 /** What a learner-file tool returned to the tutor, exactly as saved: read a file, listed a
- * folder, or searched by name (find) or content (grep). Only successful results appear. */
+ * folder, searched by name (find) or content (grep), or a completed PDF reader delivery.
+ * Generic source tools require success; PDF failure deliveries remain explicitly inspectable. */
 export const SourceReadSchema = named(
   Type.Object(
     {
@@ -219,6 +220,7 @@ export const SourceReadSchema = named(
         Type.Literal("ls"),
         Type.Literal("find"),
         Type.Literal("grep"),
+        Type.Literal("pdf"),
       ]),
     },
     { $id: "SourceRead" }
@@ -622,6 +624,50 @@ export const AllowedFoldersUpdateSchema = named(
     { $id: "AllowedFoldersUpdate", additionalProperties: false }
   )
 );
+export const PdfModelSchema = named(
+  Type.Object(
+    {
+      error: Type.Optional(Type.String()),
+      model: Type.Object({
+        estimatedBytes: Type.Integer(),
+        name: Type.String(),
+        repo: Type.String(),
+        revision: Type.String(),
+        sha256: Type.String(),
+      }),
+      operationId: Type.Optional(Type.String()),
+      state: Type.Union([
+        Type.Literal("missing"),
+        Type.Literal("verifying"),
+        Type.Literal("downloading"),
+        Type.Literal("ready"),
+        Type.Literal("failed"),
+        Type.Literal("cancelled"),
+      ]),
+    },
+    { $id: "PdfModel" }
+  )
+);
+export const PdfModelStartSchema = named(
+  Type.Object(
+    {
+      id: CommandId,
+      revision: Type.String(),
+      sha256: Type.String(),
+    },
+    { $id: "PdfModelStart", additionalProperties: false }
+  )
+);
+export const PdfModelCancelSchema = named(
+  Type.Object(
+    {
+      id: CommandId,
+    },
+    { $id: "PdfModelCancel", additionalProperties: false }
+  )
+);
+export type PdfModelWire = Static<typeof PdfModelSchema>;
+
 export const HealthSchema = named(
   Type.Object({ ready: Type.Boolean() }, { $id: "Health" })
 );

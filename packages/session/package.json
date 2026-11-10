@@ -10,6 +10,8 @@
     "@earendil-works/pi-ai": "1.4.0",
     "@learning-harness/contract": "workspace:*",
     "@learning-harness/models": "workspace:*",
+    "@learning-harness/pdf-reader": "workspace:*",
+    "@learning-harness/pdf-search": "workspace:*",
     "@learning-harness/phases": "workspace:*",
     "@learning-harness/questions": "workspace:*",
     "@learning-harness/record": "workspace:*",

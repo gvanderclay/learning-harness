@@ -46,6 +46,8 @@ async function fixture(t: TestContext) {
     labsDirectory: labs,
     mechanics: "recall",
     modelId: "explicit-model",
+    pdfModelDirectory: join(directory, "pdf-models"),
+    pdfStoreDirectory: join(directory, "pdf-store"),
     promptsDirectory: join(root, "packages/phases/prompts"),
     token: "never-in-argv",
   };
