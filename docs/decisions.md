@@ -1016,9 +1016,12 @@ is authorized by these tests.
 ### Step 5 status addendum (2026-11-09)
 
 Steps 1–4 are merged (step 4: 4cb7770, CLEAN delta review and passing main gate).
-A separately authorized bounded live trial with gpt-6.1-sol on both books ran;
-`pdf-reading-plan.md` records the results and remaining acceptance work. The
-checked-quote blank-line separator fix 7181b2a merged as bdc5f49.
+
+**Coordinator-reported live results (2026-11-09; no in-repo trial record):** a
+separately authorized bounded live trial with gpt-6.1-sol on both books ran;
+`pdf-reading-plan.md` records the results and remaining acceptance work.
+
+The checked-quote blank-line separator fix 7181b2a merged as bdc5f49.
 `design/pdf-reading-step3.md` records the parser fix and offline replay: removing
 only the separator blank line in one captured read returned five verified and
 two unverified quotes. The raw responses of the two originally warned direct

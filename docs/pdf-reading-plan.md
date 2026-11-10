@@ -2,9 +2,11 @@
 
 Status (2026-11-09): steps 1–4 are merged; step 4 merged as 4cb7770 after a
 CLEAN delta review and the main gate passed. Step 2 calibration retained 0.70
-(1,219 passages, 37/39 hit@5, MRR@10 0.874644). A bounded step-5 live trial with
-gpt-6.1-sol on both books ran: without the optional model, reading fell back to
-text search/extract/render with no implicit download; an explicit Settings
+(1,219 passages, 37/39 hit@5, MRR@10 0.874644).
+
+**Coordinator-reported live results (2026-11-09; no in-repo trial record):** a
+bounded step-5 live trial with gpt-6.1-sol on both books ran: without the optional
+model, reading fell back to text search/extract/render with no implicit download; an explicit Settings
 download completed and showed Downloaded after reopening. A paraphrased
 search-by-meaning question found the right discussion with correct PDF/printed
 page citations; a diagram question was answered from rendered pages. A real
