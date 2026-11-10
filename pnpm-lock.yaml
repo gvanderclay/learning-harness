@@ -72,6 +72,18 @@ importers:
         specifier: 1.4.0
         version: 1.4.0(@aws-sdk/credential-provider-node@3.972.92)(@smithy/signature-v4@5.7.5)(ws@8.22.0)(zod@4.6.7)
 
+  packages/pdf-search:
+    dependencies:
+      '@learning-harness/sources':
+        specifier: workspace:*
+        version: link:../sources
+      node-llama-cpp:
+        specifier: 3.22.3
+        version: 3.22.3(typescript@5.9.3)
+      typebox:
+        specifier: 1.3.27
+        version: 1.3.27
+
   packages/phases:
     dependencies:
       '@earendil-works/pi-agent-core':

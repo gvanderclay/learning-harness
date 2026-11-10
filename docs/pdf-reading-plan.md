@@ -1,7 +1,10 @@
 # PDF reading: build plan
 
-Status: approved design (`decisions.md` §20, 2026-11-09); nothing built. Each step
-is one worker task with its own review, merged before the next starts. Evidence
+Status: step 0 feasibility completed (its live-image item remains separate from
+this offline work); step 1 guarded model-free PDF operations/store merged;
+step 2 local semantic-index implementation is on its worker branch, pending
+calibration and independent review. Reader, tutor tool and UI steps 3–5 are not
+built. Each step is reviewed and merged before the next starts. Evidence
 and upstream mapping: `design/pdf-reading-2026-11-09/` (start with
 `pdf-copy-plan.md` for upstream file:line references and `embeddings-eval2.md`
 for the search results).
@@ -55,7 +58,12 @@ and what is still unverified.
    by content hash. **Built (step 1):** guarded model-free operations and private text store; reader/tool wiring stays deferred.
 2. Embedding index: model download with consent and hash check, passage
    chunker, vectors stored with the model revision, search by meaning, weak-match
-   threshold calibrated on the frozen set.
+   threshold calibrated on the frozen set. **Implemented at library level in
+   `packages/pdf-search`:** guarded raw snapshots, exact research chunker,
+   consent/hash-verified acquisition, lazy Metal runtime, durable versioned vectors,
+   cosine search and an unfiltered weak-match hint. Calibration/review status and
+   reproduction: `design/pdf-reading-step2.md`. No reader/tool/UI integration or
+   native consent presentation is built.
 3. Reader: copied reader loop and prompt, plus the outline, search-by-meaning
    tool, quotes and the quote check; text-only guard.
 4. `pdf` tool for prober and teacher; prompt fragment changes listed in

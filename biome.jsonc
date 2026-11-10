@@ -16,6 +16,25 @@
   },
   "overrides": [
     {
+      // Sequential inference/download writes bound memory and provide cancellation seams.
+      "includes": [
+        "packages/pdf-search/src/model.ts",
+        "packages/pdf-search/src/vector-store.ts",
+        "packages/pdf-search/scripts/calibrate.ts"
+      ],
+      "linter": { "rules": { "performance": { "noAwaitInLoops": "off" } } }
+    },
+    {
+      // Deterministic async fakes and serial fault scenarios; regex assertions are not hot paths.
+      "includes": ["packages/pdf-search/test/*.test.ts"],
+      "linter": {
+        "rules": {
+          "performance": { "noAwaitInLoops": "off", "useTopLevelRegex": "off" },
+          "suspicious": { "useAwait": "off", "noBitwiseOperators": "off" }
+        }
+      }
+    },
+    {
       // Keep LearnHarness 713377f's PDF layout/search/PNG algorithms recognizable.
       // Sequential page work bounds memory and supports cancellation; CRC32 needs bits.
       "includes": [
