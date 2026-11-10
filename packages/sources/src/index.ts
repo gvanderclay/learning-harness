@@ -18,6 +18,8 @@ export {
   SourceAccessError,
 } from "./paths.ts";
 export {
+  PdfChangedError,
+  type PdfEvidence,
   PdfLibrary,
   type PdfLibraryOptions,
   type PdfRawPage,

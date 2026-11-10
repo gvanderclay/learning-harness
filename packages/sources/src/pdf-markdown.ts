@@ -364,24 +364,65 @@ function toBlocks(lines: readonly Line[], body: number): Block[] {
   return blocks;
 }
 
-function toMarkdown(blocks: readonly Block[]): string {
+interface MarkdownEvidence {
+  readonly markdown: string;
+  /** JS code-unit index of the first non-whitespace source character, not formatting. */
+  readonly sourceStart: number | null;
+}
+function toMarkdown(blocks: readonly Block[]): MarkdownEvidence {
   // Body text that starts with "#" ("# of pixels") must not read as a heading.
   const plain = (s: string) => s.replace(/^#/u, "\\#");
-  return blocks
-    .map((b, i) => {
-      switch (b.type) {
-        case "heading":
-          return b.text.length <= MAX_HEADING_CHARS
-            ? `${"#".repeat(b.level)} ${b.text}`
-            : plain(b.text);
-        case "item":
-          return `${"  ".repeat(b.depth)}- ${plain(b.text)}${blocks[i + 1]?.type === "item" ? "\n" : ""}`;
-        case "paragraph":
-          return plain(b.text);
-      }
-    })
-    .join("\n\n")
-    .replace(/\n\n\n/gu, "\n");
+  // Record provenance where syntax is generated, not by guessing from the output:
+  // "\\#..." may be an escaped source '#' OR a genuine leading source backslash.
+  const source = (
+    text: string,
+    prefix = "",
+    escapePlain = false,
+    suffix = ""
+  ): MarkdownEvidence => {
+    const first = text.search(/\S/u);
+    return {
+      markdown: `${prefix}${escapePlain ? plain(text) : text}${suffix}`,
+      sourceStart:
+        first < 0
+          ? null
+          : prefix.length +
+            (escapePlain && text.startsWith("#") ? 1 : 0) +
+            first,
+    };
+  };
+  const formatted = blocks.map((b, i) => {
+    switch (b.type) {
+      case "heading":
+        return b.text.length <= MAX_HEADING_CHARS
+          ? source(b.text, `${"#".repeat(b.level)} `)
+          : source(b.text, "", true);
+      case "item":
+        return source(
+          b.text,
+          `${"  ".repeat(b.depth)}- `,
+          true,
+          blocks[i + 1]?.type === "item" ? "\n" : ""
+        );
+      case "paragraph":
+        return source(b.text, "", true);
+    }
+  });
+  const joined = formatted.map((block) => block.markdown).join("\n\n");
+  let before = 0;
+  let sourceStart: number | null = null;
+  for (const block of formatted) {
+    if (block.sourceStart !== null) {
+      // Apply the copied newline reduction to the preceding output too, so the
+      // code-unit index addresses the FINAL emitted string even across blocks.
+      sourceStart = joined
+        .slice(0, before + block.sourceStart)
+        .replace(/\n\n\n/gu, "\n").length;
+      break;
+    }
+    before += block.markdown.length + 2;
+  }
+  return { markdown: joined.replace(/\n\n\n/gu, "\n"), sourceStart };
 }
 
 /** Convert the given pages (default: all). Formatting is page-local so search and selected reads agree. */
@@ -404,20 +445,31 @@ export async function pageToMarkdown(
   content?: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>,
   operators?: readonly number[]
 ): Promise<PdfPage> {
+  return (await pageMarkdownEvidence(page, content, operators)).page;
+}
+
+/** Store-only adapter; keep copied public PdfPage/Markdown output unchanged. */
+export async function pageMarkdownEvidence(
+  page: PDFPageProxy,
+  content?: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>,
+  operators?: readonly number[]
+): Promise<{ page: PdfPage; sourceStart: number | null }> {
   const p = await scanPage(page, content);
   const number = p.page.pageNumber;
   if (!p.lines.length) {
     return {
-      kind: (await drawsImage(p.page, operators)) ? "image-only" : "empty",
-      number,
+      page: {
+        kind: (await drawsImage(p.page, operators)) ? "image-only" : "empty",
+        number,
+      },
+      sourceStart: null,
     };
   }
   const top = Math.max(...p.lines.map(roundSize));
   const body =
     bodySize(p.lines.filter((l) => roundSize(l) < top)) || bodySize(p.lines);
-  return {
-    kind: "text",
-    markdown: toMarkdown(toBlocks(titleFirst(p.lines, body), body)),
-    number,
-  };
+  const { markdown, sourceStart } = toMarkdown(
+    toBlocks(titleFirst(p.lines, body), body)
+  );
+  return { page: { kind: "text", markdown, number }, sourceStart };
 }
