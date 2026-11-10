@@ -225,6 +225,22 @@ cancellation/replacement for Stop and Continue without moving desktop focus.
 
 ## Durable initial Start (probe plan step 5)
 
+Session-internal `DurableStart` owns the per-window durable memory/unknown-write
+knowledge, guarded persistence and persist/create/check/send/open/clear protocol.
+`LabEntryModel` keeps catalog/selection, busy/refresh coordination, introduction,
+error/loading copy and navigation. Its observable forwarding still tracks the
+nested core. Resume writes and development rechecks use that same durable owner.
+
+`StartOwnership.shared` is the single production main-actor pool across windows,
+keyed by canonical store/create identity. Tests can inject a pool for an independent
+fake fixture group; production does not allocate one per window. Recovery is awaited
+in the caller's task, not detached. Ownership spans suspension, completed-elsewhere
+catalog refetch/validation, open, cancellation checks, current+clear persistence and
+one synchronous entry-publication callback. Waiting feedback ends when acquisition
+exits; release wakes all waiters, handing unfinished recovery on only when the
+owner task is cancelled (not merely when an operation throws CancellationError).
+This is a locality/testability extraction, not a new durability or retry policy.
+
 Before any create/send request, the app atomically saves one bounded Start intent
 (create UUID, command UUID, start kind `learning`, mechanic, exact opening text,
 then the returned session ID), versioned 2. A pending selected-lab Start left by an
