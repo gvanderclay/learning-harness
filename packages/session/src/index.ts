@@ -14,7 +14,6 @@ import type { LabsWire, StreamEvent } from "@learning-harness/contract";
 import {
   type DebugCapture,
   debugCapture,
-  debugCaptureDirectory as defaultDebugCaptureDirectory,
   type ModelRuntime,
 } from "@learning-harness/models";
 import {
@@ -58,6 +57,7 @@ import {
   type SourceAccess,
   sourceTools,
 } from "@learning-harness/sources";
+import { defaultAppPaths } from "@learning-harness/storage";
 import {
   type CourseReader,
   courseRecordDenial,
@@ -911,15 +911,12 @@ export class Sessions {
         );
       }
     }
-    const appSupport = join(
-      homedir(),
-      "Library/Application Support/dev.learningharness.app"
-    );
+    const defaults = defaultAppPaths(homedir());
     const storeDirectory = resolve(
-      options.pdf?.storeDirectory ?? join(appSupport, "pdf-store")
+      options.pdf?.storeDirectory ?? defaults.pdfStoreDirectory
     );
     const modelDirectory = resolve(
-      options.pdf?.modelDirectory ?? join(appSupport, "pdf-models")
+      options.pdf?.modelDirectory ?? defaults.pdfModelDirectory
     );
     const privatePaths = await Promise.all(
       [storeDirectory, modelDirectory].map(async (path) => ({
@@ -962,7 +959,7 @@ export class Sessions {
         home: homedir(),
         protectedRoots: [
           ...(options.sources?.protectedRoots ?? []),
-          defaultDebugCaptureDirectory(),
+          defaults.debugCaptureDirectory,
           ...(captureDirectory ? [captureDirectory] : []),
           storeDirectory,
           modelDirectory,
