@@ -9,7 +9,6 @@ import {
   mkdir,
   mkdtemp,
   readFile,
-  rm,
   stat,
   writeFile,
 } from "node:fs/promises";
@@ -17,6 +16,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { memoryFolders } from "@learning-harness/sources";
 import { MODEL, PdfSemanticSearch } from "../src/index.ts";
 import { hashFile } from "../src/model.ts";
+import { cleanupCalibration } from "./calibration-cleanup.ts";
 
 interface Question {
   id: string;
@@ -213,6 +213,5 @@ try {
     );
   }
 } finally {
-  await search.dispose();
-  await rm(root, { force: true, recursive: true });
+  await cleanupCalibration(root, () => search.dispose());
 }
