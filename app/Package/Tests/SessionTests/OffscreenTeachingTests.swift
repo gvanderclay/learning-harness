@@ -4,6 +4,7 @@ import Testing
 import WebKit
 
 @testable import Session
+@testable import WebKitTestSupport
 
 @Suite(.serialized)
 @MainActor

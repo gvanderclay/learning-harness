@@ -465,6 +465,14 @@ Unsent drafts and uncertain command IDs survive reconnects and session switches 
 
 ## Offscreen scroll integration tests
 
+`app/Package/Tests/WebKitTestSupport/BoundedWebKit.swift` is the single bounded
+WebKit callback wait and JavaScript-adapter implementation for QuestionsTests and
+SessionTests. This internal SwiftPM support target has no product or shipping
+consumer. Questions' bundled-page/navigation fixture stays in
+`Tests/QuestionsTests/OffscreenWebPage.swift`; Session's readiness and
+quiet-geometry polling stay in `Tests/SessionTests/OffscreenReadingHost.swift`,
+separate from callback settlement.
+
 `swift test --package-path app/Package --filter OffscreenReadingTests` hosts the
 production SessionView and real WebView with an in-memory session feed. It creates
 an NSWindow but never orders it onscreen, makes it key, or activates the app.

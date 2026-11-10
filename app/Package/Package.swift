@@ -52,9 +52,20 @@ let package = Package(
         .product(name: "HTTPTypes", package: "swift-http-types"),
       ], swiftSettings: strict
     ),
-    .testTarget(name: "QuestionsTests", dependencies: ["Questions"], swiftSettings: strict),
+    .target(
+      name: "WebKitTestSupport", path: "Tests/WebKitTestSupport", swiftSettings: strict
+    ),
     .testTarget(
-      name: "SessionTests", dependencies: ["Session", "Questions", "Connection"],
+      name: "QuestionsTests", dependencies: ["Questions", "WebKitTestSupport"],
+      swiftSettings: strict
+    ),
+    .testTarget(
+      name: "SessionTests", dependencies: [
+        "Session",
+        "Questions",
+        "Connection",
+        "WebKitTestSupport"
+      ],
       swiftSettings: strict
     ),
   ],

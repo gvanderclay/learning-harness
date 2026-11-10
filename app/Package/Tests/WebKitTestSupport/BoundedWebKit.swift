@@ -5,10 +5,8 @@ import WebKit
 // WebKit may never deliver (a lost navigation callback, a web content process that died, a
 // timer that a hidden page never fires). Each wait settles exactly once: on WebKit's answer,
 // at a native deadline, or when the test is cancelled; a later answer is ignored.
-// The test targets share no support module, so QuestionsTests/BoundedWebKit.swift repeats
-// this file's declarations verbatim (WebKitWaitFailed through the WKWebView extension) and
-// adds OffscreenWebPage. Change both. Session's offscreen pages load through the production
-// view and are awaited with OffscreenReadingHost's deadline-bounded polling.
+// This internal test-only module owns callback settlement and the bounded JS adapters.
+// Page fixtures and readiness/geometry polling stay with their respective test targets.
 
 struct WebKitWaitFailed: Error, CustomStringConvertible {
   let description: String

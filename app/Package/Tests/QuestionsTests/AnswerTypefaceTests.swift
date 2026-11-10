@@ -6,6 +6,7 @@ import Vision
 import WebKit
 
 @testable import Questions
+@testable import WebKitTestSupport
 
 /// What the learner answers with is system sans, like the native "I don't know" row; what
 /// they read (stems, prose) stays in the reading serif (owner, 2026-11-08, `decisions.md` §16).
