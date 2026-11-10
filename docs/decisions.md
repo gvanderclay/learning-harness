@@ -1168,3 +1168,45 @@ SE-0475 (read in full) documents initial emission, transaction coalescing and
 iteration cancellation; no custom continuation bridge is needed. Focused tests
 and the full offline gate are implementation evidence, not live native-window,
 keyboard/appearance, actual acquisition/inference or owner acceptance.
+
+## 25. Reading projection ownership (2026-11-10)
+
+**Delivered slice (approved item 02).** SessionModel exposes one internal,
+ephemeral reading value assembled from entries, progress, progress message ID,
+learning position and session-local disclosure state. SessionReadingView consumes
+that value rather than wiring five inputs. SessionReadingContent remains a pure
+presentation constructor usable by focused tests; no stored projection or
+invalidation machinery is introduced.
+
+One lightweight first-unresolved-card selector serves projection.pending,
+hasOpenQuestion and the answer identity check. The answer gate no longer builds
+document sections, maps or source groups to select a card. Saved-section ID
+construction/matching and logical-entry disclosure resolution now live beside the
+projection. The old question-only disclosure mutation API and the model's
+duplicate lookup/routing are deleted; the model only mutates the resolved card or
+its existing per-session disclosure set. This is a locality gain, not removal of Entry,
+CardMapping, the card cache or their mutable draft/role/result responsibilities.
+
+**Preserve.** The entire SessionModel.apply body is unchanged, including transient
+progress/writing early return, teaching roles, card reuse/restoration and saved
+status changes. First unresolved in saved order remains pending through submission
+and HTTP acceptance until an authoritative result arrives. Cached-reference and
+command/readiness/recovery gates remain. Logical setter eligibility still includes
+latest maps, grouped source members and answered ask/skipped cards without
+rendered disclosures; pending/unsupported/unknown IDs remain inert. Matching is
+exact even for raw IDs containing “saved:” or colons. Card disclosure memory and
+per-session window memory stay distinct. Section/block content and ordering,
+streaming/progress identity, source/PDF grouping, assessment and map semantics
+remain unchanged, as do the bridge, renderer and scroll policy.
+
+**Evidence/limits.** Passing characterization was added against the original
+implementation before production edits, then exercised through the new model
+projection with the same expected state/content. Focused tests include full
+assembly, side-effect-free reads, submitting/accepted/queued/stale/result states,
+exact IDs/collisions, logical disclosure routes and session/window isolation.
+Existing observation, recovery and native offscreen tests are retained.
+Formatting and the full offline gate are required for delivery; command results
+are recorded in the implementation report. No current mismatch or performance
+defect was established. These checks are not visible-window/physical-input,
+live-provider, performance or teaching-quality acceptance, and introduce no new
+upstream parity claim or architectural mandate.

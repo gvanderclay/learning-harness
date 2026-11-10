@@ -14,7 +14,6 @@ struct SessionReadingContent {
     expandedDisclosures: Set<String> = []
   ) {
     var sections: [LessonSection] = []
-    var pending: QuestionCard?
     /// Reads with no tutor prose between them, gathered into the section that ends `sections`.
     var reads: (first: String, sources: [SourceRead])?
     let latestMap = entries.last { if case .plan = $0.content { true } else { false } }?.id
@@ -45,8 +44,6 @@ struct SessionReadingContent {
       case .question(let card):
         if let section = card.documentSection(id: entry.id) {
           sections.append(section)
-        } else if pending == nil {
-          pending = card
         }
       case .handoff(let assessment):
         sections.append(Self.assessmentSection(
@@ -68,14 +65,14 @@ struct SessionReadingContent {
     // Tutor label. A saved partial message may already own the ID; keep both visible then,
     // with an isolated fallback until the authoritative save consumes the progress.
     let progressID = progressMessage.flatMap { message in
-      entries.contains(where: { $0.id == message }) ? nil : "saved:" + message
+      entries.contains(where: { $0.id == message }) ? nil : Self.savedSectionID(message)
     } ?? "progress"
     self.sections = sections.map {
-      LessonSection(id: "saved:" + $0.id, blocks: $0.blocks, expanded: $0.expanded)
+      LessonSection(id: Self.savedSectionID($0.id), blocks: $0.blocks, expanded: $0.expanded)
     } + (progress.isEmpty ? [] : [.init(id: progressID, blocks: [
       .init(.label, "Tutor"), .init(.markdown, progress),
     ], streaming: true)])
-    self.pending = pending
+    pending = Self.firstPending(in: entries)
   }
 
   /// The learner gets a concise starting point; the teacher's full evidence remains inspectable.
@@ -163,10 +160,38 @@ struct SessionReadingContent {
     ], expanded: expanded)
   }
 
-  static func setDisclosure(_ id: String, expanded: Bool, entries: [SessionModel.Entry]) {
-    guard let entry = entries.first(where: { "saved:" + $0.id == id }),
-          case .question(let card) = entry.content, card.result != nil else { return }
-    card.explanationExpanded = expanded
+  /// First unresolved card in saved order, regardless of reveal or submission state.
+  /// Command gates can share this policy without constructing document sections.
+  static func firstPending(in entries: [SessionModel.Entry]) -> QuestionCard? {
+    for entry in entries {
+      if case .question(let card) = entry.content, card.result == nil { return card }
+    }
+    return nil
+  }
+
+  private static func savedSectionID(_ entryID: String) -> String { "saved:" + entryID }
+
+  enum DisclosureTarget {
+    case sessionEntry(String)
+    case question(QuestionCard)
+  }
+
+  /// Resolve logical entries, not rendered disclosures: latest maps and grouped source
+  /// members retain setter eligibility. The unchanged web bridge validates actual DOM toggles.
+  static func disclosureTarget(
+    for sectionID: String, in entries: [SessionModel.Entry]
+  ) -> DisclosureTarget? {
+    guard let entry = entries.first(where: { savedSectionID($0.id) == sectionID }) else {
+      return nil
+    }
+    switch entry.content {
+    case .handoff, .plan, .labMaterial, .sourceRead:
+      return .sessionEntry(entry.id)
+    case .question(let card) where card.result != nil:
+      return .question(card)
+    default:
+      return nil
+    }
   }
 }
 

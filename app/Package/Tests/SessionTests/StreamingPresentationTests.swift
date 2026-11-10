@@ -179,9 +179,7 @@ struct StreamingPresentationTests {
   }
 
   private func reading(_ model: SessionModel) -> SessionReadingContent {
-    SessionReadingContent(
-      entries: model.entries, progress: model.progress, progressMessage: model.progressMessage
-    )
+    model.reading
   }
 
   private func open(history: [ConversationItem] = []) async throws -> SessionModel {

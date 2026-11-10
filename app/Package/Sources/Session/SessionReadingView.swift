@@ -11,11 +11,7 @@ struct SessionReadingView: View {
   @State private var trace = ReadingScrollTrace()
 
   var body: some View {
-    let reading = SessionReadingContent(
-      entries: model.entries, progress: model.progress, progressMessage: model.progressMessage,
-      position: model.learningPosition,
-      expandedDisclosures: model.expandedDisclosures
-    )
+    let reading = model.reading
     ScrollView {
       VStack(alignment: .leading, spacing: 28) {
         ConversationDocument(sections: reading.sections, layoutChanged: { layout in

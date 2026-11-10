@@ -459,6 +459,14 @@ Direct `swift test --package-path app/Package` works after `just app-resources`.
 
 `Questions` owns card presentation and per-window drafts. It preserves backend option order and never computes a grade or answer key. `Session` imports Connection and Questions, not API. Its reducer replaces history on snapshots and upserts stable IDs. Only lifecycle events establish whether a turn is running. The app target owns the window and connection setup.
 
+`SessionModel.reading` assembles the ephemeral `SessionReadingContent` projection,
+including progress identity, map position and session-local disclosure state.
+Reading presentation and answer eligibility share the first-unresolved-card
+selector without building document sections in the answer gate. Saved-section
+IDs and logical-entry disclosure routing live beside the projection; the model
+still owns the card cache and the separate per-session disclosure sets. Reading
+does not restore cards or mutate drafts, results or disclosure state.
+
 The approved sketch gained `retryPending()`, derived readiness and command properties, domain initializers, and the shared `LessonContent` view. There is no discard operation for an uncertain command. Recovery reads a replacement snapshot and checks authoritative acceptance before enabling an explicit retry of the original command ID and payload. A rejected send adds no local history. Known acceptance followed by a failed reconnect is reported as accepted, not as a new command to send.
 
 Unsent drafts and uncertain command IDs survive reconnects and session switches within a window. They are not persisted across app termination, apart from the bounded initial Start intent described above. Saved answers, reveals, and history come from the backend after restart.

@@ -67,6 +67,14 @@ public final class SessionModel {
   public var hasMap: Bool { state.currentMap != nil }
   var learningPosition: LearningPosition { state.position }
   var expandedDisclosures: Set<String> { sessionID.flatMap { openedDisclosures[$0] } ?? [] }
+  /// Ephemeral presentation assembled from the current session's complete reading state.
+  var reading: SessionReadingContent {
+    SessionReadingContent(
+      entries: entries, progress: progress, progressMessage: progressMessage,
+      position: learningPosition, expandedDisclosures: expandedDisclosures
+    )
+  }
+  private var pendingQuestion: QuestionCard? { SessionReadingContent.firstPending(in: entries) }
 
   /// Why a lab cannot be chosen right now, or nil. Choosing sends one explicit command through
   /// the same acceptance lane as every other command, so every refusal here also blocks it.
@@ -88,12 +96,7 @@ public final class SessionModel {
     sessionID.flatMap { pending[$0]?.confirmedMissing } ?? false }
   /// Any unresolved question, including a collapsed check. While one is pending it is the
   /// session's only input, so the message field steps aside.
-  var hasOpenQuestion: Bool {
-    entries.contains {
-      if case .question(let card) = $0.content { return card.result == nil }
-      return false
-    }
-  }
+  var hasOpenQuestion: Bool { pendingQuestion != nil }
   public var progress: String { state.progress }
   var progressMessage: String? { state.progressMessage }
   public var writingQuestion: Bool { state.writingQuestion }
@@ -201,7 +204,7 @@ public final class SessionModel {
 
   public func answer(_ question: CardID, draft: CardSubmission) async throws {
     guard canAnswer, let sessionID, let card = cards[sessionID]?[question], card.result == nil,
-          SessionReadingContent(entries: entries, progress: "").pending === card
+          pendingQuestion === card
     else {
       throw ConnectionFailure.conflict("This question is not ready for an answer.")
     }
@@ -270,15 +273,14 @@ public final class SessionModel {
 
   /// A disclosure toggled in the page: an answer reveal, tutor notes, an earlier map or a spec.
   func setDisclosure(_ id: String, expanded: Bool) {
-    guard let sessionID, let entry = entries.first(where: { "saved:" + $0.id == id }) else {
-      return
-    }
-    switch entry.content {
-    case .handoff, .plan, .labMaterial, .sourceRead:
-      if expanded { openedDisclosures[sessionID, default: []].insert(entry.id) }
-      else { openedDisclosures[sessionID]?.remove(entry.id) }
-    default:
-      SessionReadingContent.setDisclosure(id, expanded: expanded, entries: entries)
+    guard let sessionID,
+          let target = SessionReadingContent.disclosureTarget(for: id, in: entries) else { return }
+    switch target {
+    case .sessionEntry(let entryID):
+      if expanded { openedDisclosures[sessionID, default: []].insert(entryID) }
+      else { openedDisclosures[sessionID]?.remove(entryID) }
+    case .question(let card):
+      card.explanationExpanded = expanded
     }
   }
 
