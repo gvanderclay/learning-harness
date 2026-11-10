@@ -1088,3 +1088,28 @@ extraction and any shared file replacement remain future increments, subject
 to independent review and full gates. No permission, durability, alias,
 canonicalization, error, record, native, model-request, prompt or wire change is
 part of this slice.
+
+### Session storage setup delivered slice (increment 2)
+
+The focused internal `packages/session/src/storage.ts` now owns startup capture/PDF
+path resolution and admission, the startup-only `physicalPath` helper, and
+`SourceAccess`/protection assembly. `Sessions.start` still loads prompts, resolves
+the canonical course, calls setup, constructs/owns PDF resources, then computes
+the canonical store ID and opens the record store. Its public options share one internal
+storage-option type; no new public configuration or filesystem abstraction.
+
+This is extraction only: protected-root contents/order, caller folder identity,
+initially empty unsaved folders, lazy private paths, error precedence and existing
+admission predicates remain. PDF roots reject course equality, descendants and
+ancestors; capture retains its existing equality/descendant-only rejection.
+`physicalPath` keeps its existing non-ENOENT lexical fallback, distinct from
+source canonicalization. Source/PDF owners retain dynamic per-call checks,
+acquisition and shutdown. No writer/replacement, permission, prompt, provider,
+wire or policy change is included.
+
+Public startup characterization passed before and after extraction; direct tests
+use real synthetic directories/home and exercise aliases, missing descendants,
+empty/relative options, record denials and lazy setup without a store lease.
+Existing faux source/PDF revocation, capture and shutdown regressions remain.
+Offline gates do not establish live-provider, book-data or native-UI acceptance;
+those are outside this increment.

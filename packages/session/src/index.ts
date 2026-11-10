@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
 import {
   Agent,
   type AgentEvent,
@@ -16,11 +15,7 @@ import {
   debugCapture,
   type ModelRuntime,
 } from "@learning-harness/models";
-import {
-  type EmbeddingEngine,
-  PdfModelStore,
-  PdfSemanticSearch,
-} from "@learning-harness/pdf-search";
+import { PdfModelStore, PdfSemanticSearch } from "@learning-harness/pdf-search";
 import {
   loadLearningProbePrompt,
   loadTeacherPrompt,
@@ -50,32 +45,26 @@ import {
   type TurnId,
 } from "@learning-harness/record";
 import {
-  deniedCheck,
-  type FolderSource,
-  memoryFolders,
   PdfLibrary,
   type SourceAccess,
   sourceTools,
 } from "@learning-harness/sources";
-import { defaultAppPaths } from "@learning-harness/storage";
-import {
-  type CourseReader,
-  courseRecordDenial,
-  courseTools,
-} from "./course.ts";
+import { type CourseReader, courseTools } from "./course.ts";
 import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
 import { agentEnd, history, questionWire, snapshot } from "./history.ts";
 import { labIntroduction } from "./material.ts";
 import { pdfTool } from "./pdf.ts";
-import { PdfModelAcquisition, type PdfModelBackend } from "./pdf-model.ts";
+import { PdfModelAcquisition } from "./pdf-model.ts";
 import {
   agentMessages,
   preparePersistedRequest,
   readGate,
   unsavedCardError,
 } from "./request.ts";
+
+import { type SessionStorageOptions, sessionStorage } from "./storage.ts";
 
 // biome-ignore lint/performance/noBarrelFile: session exposes diagnostics through its public boundary.
 export { debugSession } from "./debug-timeline.ts";
@@ -804,24 +793,6 @@ export class Session {
   }
 }
 
-/** Resolve existing ancestors too, so a symlink cannot put private captures in the course. */
-async function physicalPath(path: string): Promise<string> {
-  const absolute = resolve(path);
-  try {
-    return await realpath(absolute);
-  } catch (error) {
-    if (
-      !(error instanceof Error && "code" in error && error.code === "ENOENT")
-    ) {
-      return absolute;
-    }
-    const parent = dirname(absolute);
-    return parent === absolute
-      ? absolute
-      : join(await physicalPath(parent), relative(parent, absolute));
-  }
-}
-
 export class Sessions {
   readonly storeId: string;
   readonly #store: RecordStore;
@@ -873,99 +844,20 @@ export class Sessions {
     };
   }
 
-  static async start(options: {
-    readonly labsDirectory: string;
-    readonly promptsDirectory: string;
-    readonly models: ModelRuntime;
-    readonly debugCaptureDirectory?: string;
-    /** Explicit trusted paths; offline seams never originate from tutor/native requests. */
-    readonly pdf?: {
-      readonly storeDirectory: string;
-      readonly modelDirectory: string;
-      readonly model?: PdfModelBackend;
-      readonly embedding?: EmbeddingEngine;
-    };
-    /** The saved allowed-folder list and app-private locations (credential store, settings).
-     * Absent: an unsaved, initially empty list, so the tutor's file tools exist but read nothing. */
-    readonly sources?: {
-      readonly folders: FolderSource;
-      readonly protectedRoots: readonly string[];
-    };
-  }): Promise<Sessions> {
+  static async start(
+    options: SessionStorageOptions & {
+      readonly labsDirectory: string;
+      readonly promptsDirectory: string;
+      readonly models: ModelRuntime;
+    }
+  ): Promise<Sessions> {
     const [learningPrompt, teacherPrompt] = await Promise.all([
       loadLearningProbePrompt(options.promptsDirectory),
       loadTeacherPrompt(options.promptsDirectory),
     ]);
     const labs = await realpath(options.labsDirectory);
-    const captureDirectory = options.debugCaptureDirectory
-      ? await physicalPath(options.debugCaptureDirectory)
-      : undefined;
-    if (captureDirectory) {
-      const fromCourse = relative(labs, captureDirectory);
-      if (
-        fromCourse === "" ||
-        !(fromCourse === ".." || fromCourse.startsWith(`..${sep}`))
-      ) {
-        throw new Error(
-          "Debug capture directory must be outside the course directory."
-        );
-      }
-    }
-    const defaults = defaultAppPaths(homedir());
-    const storeDirectory = resolve(
-      options.pdf?.storeDirectory ?? defaults.pdfStoreDirectory
-    );
-    const modelDirectory = resolve(
-      options.pdf?.modelDirectory ?? defaults.pdfModelDirectory
-    );
-    const privatePaths = await Promise.all(
-      [storeDirectory, modelDirectory].map(async (path) => ({
-        path,
-        physical: await physicalPath(path),
-      }))
-    );
-    const reserved = {
-      home: homedir(),
-      protectedRoots: [
-        join(homedir(), ".pi", "agent"),
-        join(homedir(), ".agents"),
-      ],
-    };
-    const deniedDirectory = deniedCheck(reserved);
-    for (const { path, physical } of privatePaths) {
-      const inside = (root: string, child: string) => {
-        const rel = relative(root, child);
-        return (
-          rel === "" ||
-          !(rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith(sep))
-        );
-      };
-      if (
-        [path, physical].some(
-          (candidate) => inside(labs, candidate) || inside(candidate, labs)
-        ) ||
-        deniedDirectory(path) ||
-        deniedDirectory(physical)
-      ) {
-        throw new Error(
-          "PDF private directories must be outside the course and credential/agent locations."
-        );
-      }
-    }
-    const sources: SourceAccess = {
-      folders: options.sources?.folders ?? memoryFolders(),
-      protection: {
-        denied: courseRecordDenial(labs),
-        home: homedir(),
-        protectedRoots: [
-          ...(options.sources?.protectedRoots ?? []),
-          defaults.debugCaptureDirectory,
-          ...(captureDirectory ? [captureDirectory] : []),
-          storeDirectory,
-          modelDirectory,
-        ],
-      },
-    };
+    const { captureDirectory, storeDirectory, modelDirectory, sources } =
+      await sessionStorage(labs, options, homedir());
     const pdfOptions = {
       modelDirectory,
       protection: sources.protection,
