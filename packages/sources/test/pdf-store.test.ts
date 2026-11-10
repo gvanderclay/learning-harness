@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import {
+import fs, {
   copyFile,
   mkdir,
   mkdtemp,
@@ -12,6 +12,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -174,20 +175,209 @@ test("missing, corrupt, wrong-version, wrong-pdfjs and malformed entries rebuild
   }
 });
 
+// Observe the store's shared-build abort subscription without a production hook.
+// Node readFile checks the signal but does not subscribe via addEventListener.
+function storeParticipant(t: TestContext) {
+  const controller = new AbortController();
+  const joined = Promise.withResolvers<void>();
+  const { signal } = controller;
+  const add = signal.addEventListener.bind(signal);
+  t.mock.method(
+    signal,
+    "addEventListener",
+    (...args: Parameters<typeof add>) => {
+      add(...args);
+      if (args[0] === "abort") {
+        joined.resolve();
+      }
+    }
+  );
+  return { controller, joined: joined.promise, signal };
+}
+
+function gate(t: TestContext) {
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  t.after(() => release.resolve());
+  return {
+    enter: async () => {
+      reached.resolve();
+      await release.promise;
+    },
+    reached: reached.promise,
+    release: release.resolve,
+  };
+}
+
+// Node's supported mock.method + syncBuiltinESMExports intercept the real IO
+// boundaries; no custom store IO seam or experimental module-mock flag is needed.
+function restoreFilesystem(t: TestContext) {
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+}
+
 test("concurrent first calls share one build per hash across library instances", async (t) => {
   const f = await fixture(t);
-  const other = new PdfLibrary({
-    openDocument: () => {
-      throw new Error("duplicate build");
-    },
+  const opening = gate(t);
+  const first = storeParticipant(t);
+  const second = storeParticipant(t);
+  let builds = 0;
+  const openDocument = async (bytes: Uint8Array) => {
+    builds++;
+    await opening.enter();
+    return openPdfBytes(bytes);
+  };
+  const options = {
+    openDocument,
     protection: f.access.protection,
     storeDirectory: f.storeDirectory,
-  });
-  const [a, b] = await Promise.all([
-    f.library.info(f.file, f.access),
-    other.info(f.file, f.access),
+  };
+  const a = new PdfLibrary(options);
+  const b = new PdfLibrary(options);
+  // Either library may win. Hold the build until both have subscribed to it.
+  const results = Promise.all([
+    a.info(f.file, f.access, first.signal),
+    b.info(f.file, f.access, second.signal),
   ]);
-  assert.deepEqual(a, b);
+  await Promise.all([opening.reached, first.joined, second.joined]);
+  assert.equal(builds, 1);
+  opening.release();
+  const [left, right] = await results;
+  assert.deepEqual(left, right);
+  assert.equal(builds, 1);
+});
+
+for (const boundary of [
+  "before-commit",
+  "rename-pending",
+  "published",
+  "cleanup",
+] as const) {
+  test(`shared store cancellation at ${boundary} respects the publication commit point`, async (t) => {
+    const f = await fixture(t);
+    const publication = gate(t);
+    const first = storeParticipant(t);
+    const second = storeParticipant(t);
+    const entry = join(f.storeDirectory, f.hash, "text.json");
+    const originalWrite = fs.writeFile;
+    const originalRename = fs.rename;
+    const originalRemove = fs.rm;
+    restoreFilesystem(t);
+    if (boundary === "before-commit") {
+      t.mock.method(
+        fs,
+        "writeFile",
+        async (...args: Parameters<typeof originalWrite>) => {
+          await originalWrite(...args);
+          if (String(args[0]).startsWith(`${entry}.`)) {
+            await publication.enter();
+          }
+        }
+      );
+    } else if (boundary === "cleanup") {
+      t.mock.method(
+        fs,
+        "rm",
+        async (...args: Parameters<typeof originalRemove>) => {
+          if (String(args[0]).startsWith(`${entry}.`)) {
+            await publication.enter();
+          }
+          await originalRemove(...args);
+        }
+      );
+    } else {
+      t.mock.method(
+        fs,
+        "rename",
+        async (...args: Parameters<typeof originalRename>) => {
+          if (args[1] === entry && boundary === "rename-pending") {
+            await publication.enter();
+          }
+          await originalRename(...args);
+          if (args[1] === entry && boundary === "published") {
+            await publication.enter();
+          }
+        }
+      );
+    }
+    syncBuiltinESMExports();
+    const results = Promise.allSettled([
+      f.library.info(f.file, f.access, first.signal),
+      f.library.info(f.file, f.access, second.signal),
+    ]);
+    await Promise.all([publication.reached, first.joined, second.joined]);
+    assert.equal(f.builds(), 1);
+    if (boundary === "before-commit" || boundary === "rename-pending") {
+      await assert.rejects(stat(entry), { code: "ENOENT" });
+    } else {
+      assert.equal(JSON.parse(await readFile(entry, "utf8")).pageCount, 3);
+    }
+    // One participant cancels; the other must see the same shared build outcome.
+    second.controller.abort();
+    publication.release();
+    const settled = await results;
+    if (boundary === "before-commit") {
+      for (const result of settled) {
+        assert.equal(result.status, "rejected");
+        if (result.status === "rejected") {
+          assert.equal(result.reason.name, "AbortError");
+        }
+      }
+      await assert.rejects(stat(entry), { code: "ENOENT" });
+      assert.deepEqual(await readdir(join(f.storeDirectory, f.hash)), []);
+    } else {
+      for (const result of settled) {
+        assert.equal(result.status, "fulfilled");
+        if (result.status === "fulfilled") {
+          assert.equal(result.value.page_count, 3);
+        }
+      }
+      assert.equal(JSON.parse(await readFile(entry, "utf8")).pageCount, 3);
+      // Cancellation must not delete an entry owned by a successful participant.
+      assert.equal((await f.library.info(f.file, f.access)).page_count, 3);
+      assert.equal(f.builds(), 1);
+    }
+  });
+}
+
+test("shared cancellation before accepting a cache hit rejects all participants without deleting the entry", async (t) => {
+  const f = await fixture(t);
+  await f.library.info(f.file, f.access);
+  const entry = join(f.storeDirectory, f.hash, "text.json");
+  const saved = await readFile(entry, "utf8");
+  const reading = gate(t);
+  const first = storeParticipant(t);
+  const second = storeParticipant(t);
+  const originalRead = fs.readFile;
+  restoreFilesystem(t);
+  t.mock.method(
+    fs,
+    "readFile",
+    async (...args: Parameters<typeof originalRead>) => {
+      const result = await originalRead(...args);
+      if (args[0] === entry) {
+        await reading.enter();
+      }
+      return result;
+    }
+  );
+  syncBuiltinESMExports();
+  const results = Promise.allSettled([
+    f.library.info(f.file, f.access, first.signal),
+    f.library.info(f.file, f.access, second.signal),
+  ]);
+  await Promise.all([reading.reached, first.joined, second.joined]);
+  first.controller.abort();
+  reading.release();
+  for (const result of await results) {
+    assert.equal(result.status, "rejected");
+    if (result.status === "rejected") {
+      assert.equal(result.reason.name, "AbortError");
+    }
+  }
+  assert.equal(await readFile(entry, "utf8"), saved);
   assert.equal(f.builds(), 1);
 });
 

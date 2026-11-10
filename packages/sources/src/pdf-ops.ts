@@ -11,7 +11,7 @@ export const PDFJS_VERSION = (
 ).version;
 export function standardFontsDir(): string {
   // Upstream pdf-ops.ts:54-56 assumes root node_modules; pnpm needs package resolution.
-  // Working path: spike/pdf-feasibility/render.mjs:23-27; literal slash is pdfjs's contract.
+  // Working path: spike/pdf-feasibility/render.mjs:18-22; literal slash is pdfjs's contract.
   return `${join(dirname(require.resolve("pdfjs-dist/package.json")), "standard_fonts")}/`;
 }
 export async function openPdfBytes(data: Uint8Array) {

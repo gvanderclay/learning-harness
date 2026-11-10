@@ -105,14 +105,15 @@ export async function storedPdf(
     };
     building.set(path, pending);
   }
-  // Cancelling any participant cancels the shared build, so it cannot publish
-  // after an abort. Other participants can retry once the rejected build clears.
+  // Before commitment, any participant's abort cancels the shared work for all.
+  // loadOrBuild checks that shared signal at the commit point. After commitment,
+  // cancellation cannot revoke the result or delete another participant's entry.
   const { controller } = pending;
   const abort = () => controller.abort(signal?.reason);
   signal?.addEventListener("abort", abort, { once: true });
   try {
     const entry = await pending.promise;
-    signal?.throwIfAborted();
+    // No per-caller abort check here: a committed shared result belongs to all.
     // No in-memory cache: callers cannot mutate another result, and disk corruption is a miss.
     return structuredClone(entry);
   } finally {
@@ -132,6 +133,8 @@ async function loadOrBuild(
   try {
     const raw: unknown = JSON.parse(await readFile(path, "utf8"));
     if (validEntry(raw)) {
+      // A cache hit commits when the validated entry is accepted.
+      signal?.throwIfAborted();
       return raw;
     }
   } catch {
@@ -155,6 +158,10 @@ async function loadOrBuild(
       signal,
     });
     signal?.throwIfAborted();
+    // Commit point: dispatch rename in this same synchronous turn. Node's async
+    // rename has no AbortSignal option (node:fs/promises rename API); once dispatched,
+    // finish publication/cleanup and return success to every shared participant,
+    // unless IO itself fails. Never undo publication on a later caller abort.
     await rename(temp, path);
   } finally {
     await rm(temp, { force: true });
