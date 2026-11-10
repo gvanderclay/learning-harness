@@ -2,9 +2,10 @@
 
 Status: step 0 feasibility completed (its live-image item remains separate from
 this offline work); step 1 guarded model-free PDF operations/store merged;
-step 2 local semantic-index implementation is on its worker branch, pending
-calibration and independent review. Reader, tutor tool and UI steps 3–5 are not
-built. Each step is reviewed and merged before the next starts. Evidence
+step 2 local semantic-index implementation and product calibration passed on its
+worker branch (1,219 passages, 37/39 hit@5, MRR@10 0.874644; threshold 0.70 kept).
+Coordinator review/merge acceptance remains separate. Reader, tutor tool and UI
+steps 3–5 are not built. Each step is reviewed and merged before the next starts. Evidence
 and upstream mapping: `design/pdf-reading-2026-11-09/` (start with
 `pdf-copy-plan.md` for upstream file:line references and `embeddings-eval2.md`
 for the search results).
@@ -61,8 +62,9 @@ and what is still unverified.
    threshold calibrated on the frozen set. **Implemented at library level in
    `packages/pdf-search`:** guarded raw snapshots, exact research chunker,
    consent/hash-verified acquisition, lazy Metal runtime, durable versioned vectors,
-   cosine search and an unfiltered weak-match hint. Calibration/review status and
-   reproduction: `design/pdf-reading-step2.md`. No reader/tool/UI integration or
+   cosine search and an unfiltered weak-match hint. **Product calibration passed:**
+   0/39 falsely weak answerables, 8/10 correctly weak nonanswers, all results kept.
+   Numeric measurements, limitations, review status and reproduction: `design/pdf-reading-step2.md`. No reader/tool/UI integration or
    native consent presentation is built.
 3. Reader: copied reader loop and prompt, plus the outline, search-by-meaning
    tool, quotes and the quote check; text-only guard.

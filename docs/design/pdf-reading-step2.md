@@ -1,9 +1,8 @@
 # PDF step 2: private local semantic index
 
 Status: library implementation and offline regressions built on step-1 merge
-1692e80; calibration is currently blocked by a harness permission rule rejecting
-the approved existing weights' read-only /private/tmp input. No download fallback
-is authorized. Independent review/merge is pending. Reader, AgentTool, prompts,
+1692e80; product-API calibration passed on implementation 3c1facf (results below).
+Coordinator review/merge acceptance remains separate. Reader, AgentTool, prompts,
 session/server/contract, Swift and consent UI are deliberately not integrated.
 
 ## Boundary and API
@@ -182,9 +181,60 @@ numeric evaluation artifacts under ignored `.scratch/tmp/`.
 Top-10 is exact; diagnostic ranks beyond it use at most 100 hits per book.
 Regression alarms remain 36–38/39 hit@5 and 0.85–0.89 MRR@10, not tuned targets.
 
-Calibration results are pending the permitted local weights copy. Threshold
-0.70 is the specified starting value, **not yet product-recalibrated**.
-Reference expectations are 37/39, MRR≈0.875, zero falsely weak answerables and
-8/10 correctly weak nonanswers; these are research references, not current-run
-claims. No frozen labels/rules have been changed. Even after calibration, two
-books/one question writer and a thin score margin cannot establish generalization.
+### Product calibration results
+
+The manual command completed with exit 0 on implementation 3c1facf, using Node
+24.22.0 and node-llama-cpp 3.22.3's pinned Metal path. No book text/query was sent
+to a network endpoint. The original read-only /private/tmp input was blocked by
+harness policy; after owner authorization, the coordinator separately fetched
+the pinned public artifact into this worktree's permitted .scratch directory and
+verified it. This run rehashed that existing local input and verified its
+private copy before native load; it made no download/provider call.
+This is **not** a live test of the library's download/consent implementation.
+
+| Measure | Product result |
+|---|---:|
+| Model bytes / SHA256 / dimensions | 309,855,456 / pinned SHA256 above / 768 |
+| Passages, DDIA / Xu / total | 997 / 222 / **1,219** |
+| Answerable hit@5 / MRR@10 | **37/39 / 0.874643875** |
+| Book terms hit@5 / MRR@10 | 18/18 / 1.000000000 |
+| Learner phrasing hit@5 / MRR@10 | 19/21 / 0.767195767 |
+| Weak threshold | **0.70, unchanged; metadata only** |
+| Falsely weak answerables / correctly weak nonanswers | **0/39 / 8/10** |
+| Minimum answerable top-1 score | 0.702281270 (L02) |
+| Nonanswer top-1 score range | 0.641159144–0.710973750 |
+| First-build seconds, DDIA / Xu / sum | 95.310 / 15.672 / 110.983 |
+| Mean warm cross-book search milliseconds | **1,114.101** |
+| Peak process RSS, MiB | **1,764.094** |
+| Text+vector bytes, DDIA / Xu / total | 19,325,006 / 4,250,516 / 23,575,522 |
+| Warm document-vector cache hits | **98/98** (49 questions × two books) |
+
+First builds include guarded PDF hashing/scanning, text/index writes, document
+inference and (for the first book) native/model startup. Warm timing is the
+**full two-book product API**, including current-policy/hash checks, JSON vector
+read/validation/normalization, two query embeddings and ranking—not the research
+runtime's ~20 ms model-only query measurement. RSS includes pdfjs, JSON vectors
+and native allocations; no memory/performance equivalence to the smaller spike
+is claimed. This implementation rereads and validates JSON vectors per query
+rather than retaining a resident document-vector cache; per-stage timing and
+allocation were not profiled, so the contribution of each stage is unmeasured.
+Future optimization needs evidence and must preserve authorization/content
+checks, not weaken them.
+
+Both quality alarms passed unchanged. L16 and L18 remain outside top 5 (ranks
+6 and 9); no frozen labels were broadened to improve their scores.
+Keep 0.70: it preserves all 39 answerables here and flags eight nonanswers.
+The two unflagged nonanswers are N03 (0.709200299) and N08 (0.710973750).
+Raising the threshold to catch them would flag the lowest answerable too;
+its margin above 0.70 is only 0.002281270. This is a soft coverage hint, **never
+a result filter**; none of the requested available results are removed.
+
+The run's private evaluation text/vector/model-copy directory was removed.
+Ignored numeric evidence is in `.scratch/tmp/pdf2-numeric.json` (including all
+49 per-question ranks/scores) and `.scratch/tmp/pdf2-calibration.log`; the full
+worker report is `.scratch/tmp/paseo-pdf2-calibration.md`.
+The input weights are retained for independent reproduction. No private book
+text/rendered pages are committed or logged. Two books, one question writer,
+under-labelled frozen ranges and the thin threshold margin still cannot
+establish generalization. Real product CDN acquisition/consent UI, signed app
+packaging, reader/tool integration and learning quality remain unverified.
