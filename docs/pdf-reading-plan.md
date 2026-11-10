@@ -11,15 +11,27 @@ page citations; a diagram question was answered from rendered pages. A real
 session used the reader in both opening-question and teacher phases; saved
 history reopened identically with no model calls.
 
-Finding fixed: a blank line before the final Pages consulted line caused a valid
-pdf-quotes appendix to be rejected. Fix 7181b2a merged as bdc5f49
-(`design/pdf-reading-step3.md`); five subsequent live reads returned checked
-quotes without an appendix warning.
+Finding fixed: offline replay proved that a blank line before the final Pages
+consulted line caused a valid pdf-quotes appendix to be rejected in one captured
+read. Removing only that blank line returned five verified and two unverified
+quotes. Fix 7181b2a merged as bdc5f49; parser-fix/replay evidence:
+`design/pdf-reading-step3.md`. The raw responses of the two originally warned
+direct reads were not captured, so their warning causes are not proven.
+
+**Coordinator-reported live results (2026-11-09; no in-repo trial record):** after
+the fix, five live reader deliveries—two direct reruns of the reads that had
+warned and three reads inside real sessions (two opening-question phase, one
+teacher)—each returned a checked-quote section with at least one verified quote
+and no appendix warning. Some individual quotes were still correctly marked
+unverified. With the book named once and no further prompting, the opening-question
+phase read it unprompted. The teacher made no PDF read of its own in one seven-step
+run (n=1); a teacher read was observed when the learner asked for a book check.
 
 Still open: the owner's own study-session trial; light/narrow native presentation
-beyond the bounded offscreen checks; live download cancel/retry/error; a book
-without printed page labels is cited by PDF page index only. Each step is reviewed
-and merged before the next starts. `OffscreenReadingTests.savedPdfResultPresentation`
+beyond the bounded offscreen checks; live download cancel/retry/error.
+Known limits: a book without printed page labels is cited by PDF page index only.
+Each step is reviewed and merged before the next starts.
+`OffscreenReadingTests.savedPdfResultPresentation`
 covers synthetic success/warning/failure deliveries in Aqua/DarkAqua at 480/1036 pt
 content-window widths (424/980 pt documents), with disposable PNGs under
 `.scratch/tmp/ui-validation/`; it does not establish live-window acceptance.

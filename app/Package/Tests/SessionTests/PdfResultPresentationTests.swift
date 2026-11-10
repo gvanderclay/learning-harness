@@ -9,7 +9,7 @@ import WebKit
 // Extend the serialized hidden-window suite: use its production SessionView, snapshot feed,
 // renderer, disclosure bridge and native layout rather than a parallel presentation fixture.
 extension OffscreenReadingTests {
-  @Test(.timeLimit(.minutes(2)), arguments: PdfPresentationSample.matrix)
+  @Test(.timeLimit(.minutes(1)), arguments: PdfPresentationSample.matrix)
   func savedPdfResultPresentation(sample: PdfPresentationSample) async throws {
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
@@ -271,8 +271,8 @@ struct PdfPresentationSample: Sendable {
 
   var delivery: String {
     if kind == .failure {
-      return "PDF failed: synthetic source is no longer allowed: \(Self.path)\n"
-        + "Diagnostic reference: \(Self.longToken)\n\n"
+      return "PDF failed: synthetic source is no longer allowed: \(Self.path); "
+        + "diagnostic reference: \(Self.longToken)\n\n"
         + "Continue with what you can establish from the session and flag the gap to the learner."
     }
     let checked = "Checked text quotes (substring only; not answer correctness or inference):"

@@ -1018,10 +1018,23 @@ is authorized by these tests.
 Steps 1–4 are merged (step 4: 4cb7770, CLEAN delta review and passing main gate).
 A separately authorized bounded live trial with gpt-6.1-sol on both books ran;
 `pdf-reading-plan.md` records the results and remaining acceptance work. The
-checked-quote blank-line separator fix 7181b2a merged as bdc5f49; five subsequent
-live reads returned checked quotes without an appendix warning
-(`design/pdf-reading-step3.md`). This is not the owner's own study-session trial
-or acceptance of native light/narrow presentation or live download cancel/retry/error.
+checked-quote blank-line separator fix 7181b2a merged as bdc5f49.
+`design/pdf-reading-step3.md` records the parser fix and offline replay: removing
+only the separator blank line in one captured read returned five verified and
+two unverified quotes. The raw responses of the two originally warned direct
+reads were not captured; the blank-line cause is proven only for the captured read.
+
+**Coordinator-reported live results (2026-11-09; no in-repo trial record):** after
+the fix, five live reader deliveries—two direct reruns of the reads that had warned
+and three inside real sessions (two opening-question phase, one teacher)—each
+returned a checked-quote section with at least one verified quote and no appendix
+warning. Some individual quotes were still correctly marked unverified. With the
+book named once and no further prompting, the opening-question phase read it
+unprompted. The teacher made no PDF read of its own in one seven-step run (n=1);
+a teacher read was observed when the learner asked for a book check.
+
+This is not the owner's own study-session trial or acceptance of native
+light/narrow presentation or live download cancel/retry/error.
 
 The saved-result follow-up uses the existing serialized `OffscreenReadingTests`
 host: synthetic success, appendix WARNING and explicit failure deliveries in
