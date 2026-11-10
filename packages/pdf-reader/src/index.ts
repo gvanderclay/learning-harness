@@ -213,9 +213,17 @@ export async function runPdfReader(
       }
       const toolResults: ToolResultMessage[] = [];
       const renderedImages: { page: number; image: ProcessImageResult }[] = [];
+      // No evidence is committed until this whole batch enters the transcript.
+      // Each operation is accepted only after its own post-tool source check.
+      const batchRead = new Set<number>();
+      const batchConsulted = new Set<number>();
       for (const call of calls) {
         // Outside recoverable tool catch: revoked/missing/changed sources stop this run.
         document = await ensure();
+        const operationRead = new Set<number>();
+        const operationConsulted = new Set<number>();
+        const operationImages: { page: number; image: ProcessImageResult }[] =
+          [];
         try {
           if (call.name === "pdf_render" && !vision) {
             throw new Error(
@@ -254,8 +262,8 @@ export async function runPdfReader(
             const extracted = extractText(document, spec);
             body = extracted.text;
             for (const p of extracted.pages) {
-              consulted.add(p);
-              read.add(p);
+              operationConsulted.add(p);
+              operationRead.add(p);
             }
           } else if (call.name === "pdf_search") {
             const query = String(args.query ?? "");
@@ -286,7 +294,7 @@ export async function runPdfReader(
                     : "");
             for (const h of visible) {
               if (h.context.replace(SEARCH_LINE_PREFIX, "").trim()) {
-                consulted.add(h.page);
+                operationConsulted.add(h.page);
               }
             }
           } else if (call.name === "pdf_search_meaning") {
@@ -323,7 +331,7 @@ export async function runPdfReader(
                   p.number <= hit.lastPage &&
                   p.rawText.trim()
                 ) {
-                  consulted.add(p.number);
+                  operationConsulted.add(p.number);
                 }
               }
             }
@@ -357,7 +365,7 @@ export async function runPdfReader(
               processed.push({ image, page: p.page });
             }
             if (pages.length) {
-              renderedImages.push(...processed);
+              operationImages.push(...processed);
               body = `Rendered ${pages.length} page(s) at ${dpi} DPI — processed images or explicit omission notes follow below. Read the images carefully (equations, diagrams, layout).`;
             } else {
               body = "ERROR: no pages rendered (spec matched nothing?)";
@@ -368,6 +376,19 @@ export async function runPdfReader(
           // Do not send freshly forbidden/different evidence on the next model request.
           await ensure();
           toolResults.push(toolText(call.id, call.name, body));
+          for (const { page, image } of operationImages) {
+            if (image.ok) {
+              operationRead.add(page);
+              operationConsulted.add(page);
+            }
+          }
+          renderedImages.push(...operationImages);
+          for (const page of operationRead) {
+            batchRead.add(page);
+          }
+          for (const page of operationConsulted) {
+            batchConsulted.add(page);
+          }
         } catch (error) {
           throwCancellation(error, signal);
           if (
@@ -420,12 +441,14 @@ export async function runPdfReader(
             timestamp: Date.now(),
           },
         ];
-        for (const { page, image } of renderedImages) {
-          if (image.ok) {
-            consulted.add(page);
-            read.add(page);
-          }
-        }
+      }
+      // No await between transcript append and bookkeeping: a fatal source check
+      // in any later operation above discarded the entire pending batch.
+      for (const page of batchRead) {
+        read.add(page);
+      }
+      for (const page of batchConsulted) {
+        consulted.add(page);
       }
     }
   } catch (error) {
@@ -500,9 +523,17 @@ function extractText(
     const block = header + page.markdown;
     const available = Math.max(0, EXTRACT_CAP - text.length);
     text += block.slice(0, available);
+    // Converter-produced code-unit provenance excludes generated heading/list/
+    // escape prefixes, without stripping genuine source punctuation. A complete
+    // first source code point must survive the copied output cap.
+    const first =
+      page.sourceStart === null
+        ? undefined
+        : page.markdown.codePointAt(page.sourceStart);
     if (
-      available > header.length &&
-      page.markdown.slice(0, available - header.length).trim()
+      page.sourceStart !== null &&
+      first !== undefined &&
+      available - header.length >= page.sourceStart + (first > 0xff_ff ? 2 : 1)
     ) {
       pages.push(n);
     }

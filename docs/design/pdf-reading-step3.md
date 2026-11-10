@@ -49,7 +49,19 @@ resolution, granting no lasting access. It retains upstream's resolved result pa
 for allowed-but-missing/empty/invalid sources while policy errors preserve the
 original request path. `PdfLibrary.evidence(path, access, signal?, expectedHash?)`
 returns copied stored page records (raw text, unchanged Markdown/triage/labels),
-outline, extraction version, canonical path and hash. This is **private code data**,
+outline, extraction version, canonical path and hash. Each page also has converter-produced
+`sourceStart: number|null`: the JS code-unit offset of the first non-whitespace
+source character in final emitted Markdown, excluding generated heading/list/escape
+syntax. It preserves genuine source backslashes/punctuation and follows converted
+title order, not raw item order. Null denotes no source content. Stored entries
+validate integer/range, nonblank/code-point-boundary and generated-prefix consistency.
+Copied public `PdfPage` shapes and Markdown strings remain unchanged.
+
+Text-store format **v3** adds this provenance and rebuilds v2 entries; the separately
+named raw extraction identity remains **v2** because raw output/order is unchanged.
+A migration regression verifies the same snapshot/extraction identity and unchanged
+semantic vector artifact bytes/cache hit, without another document embedding.
+This is **private code data**,
 never a wholesale reader-context injection or teacher result.
 
 `snapshot` adds optional fourth `expectedHash`; exact `search` and `render`
@@ -103,13 +115,20 @@ New internal tools have no PDF path parameter:
 
 Provenance corrections explicitly differ from upstream: expand "all" against the
 real document (render then takes its first six); extract counts valid pages only
-if nonblank source content survives the output cap; exact search counts only
+if a complete first source code point identified by converter provenance survives
+the output cap. Generated heading/list markers or escape backslashes alone do not
+count, while genuine source punctuation does; exact search counts only
 visible first-40 contexts, and a blank-matching hit counts only if its **delivered**
 source lines contain non-whitespace after removing the known copied line prefix
 (`>>> ` or four spaces). Surrounding visible text legitimately counts. Search
 regex/schema/output remain unchanged; blank hits can still be shown.
 Search-only evidence is consultation, not full-page reading. Successful images
 appended to the reader transcript count as reads; omission notes do not.
+Text/exact/semantic/image evidence is staged per operation, accepted only after its
+post-tool source check, and committed only when the whole pending batch enters the
+reader transcript. A fatal check in any later tool discards the pending batch while
+retaining prior delivered evidence. Recoverable failures discard only that failed
+operation's metadata/images, preserving other successful operations in the batch.
 A second finish with no evidence is failure, not a grounded success; a bounced
 draft is never returned at the iteration ceiling.
 

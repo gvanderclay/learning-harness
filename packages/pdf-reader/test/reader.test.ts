@@ -18,6 +18,7 @@ import {
 import { faux, type ModelRuntime } from "@learning-harness/models";
 import { PdfSemanticSearch } from "@learning-harness/pdf-search";
 import { memoryFolders, PdfLibrary } from "@learning-harness/sources";
+import { PhotonImage } from "@silvia-odwyer/photon-node";
 import { pdfDeliveryText, runPdfReader } from "../src/index.ts";
 import { BASE_INSTRUCTIONS, readerInstructions } from "../src/instructions.ts";
 import { type TinyPage, tinyPdf } from "./helpers/tiny-pdf.ts";
@@ -85,6 +86,442 @@ function runtime(steps: FauxResponseStep[], vision = false, promised = false) {
   };
   return { requests, value };
 }
+
+test("extract cap never counts generated heading/list/escape prefixes, but retains actual source punctuation", async (t) => {
+  const cases = [
+    {
+      name: "heading",
+      prefix: 2,
+      quote: "Unseen heading",
+      runs: [
+        { size: 20, text: "Unseen heading", x: 72, y: 720 },
+        { text: "Unseen body", x: 72, y: 680 },
+      ],
+    },
+    {
+      name: "list",
+      prefix: 2,
+      quote: "Unseen item",
+      runs: [{ text: "- Unseen item", x: 72, y: 700 }],
+    },
+    {
+      name: "escaped list",
+      prefix: 3,
+      quote: "# Source item",
+      runs: [{ text: "- # Source item", x: 72, y: 700 }],
+    },
+    {
+      name: "escape",
+      prefix: 1,
+      quote: "# Literal source.",
+      runs: [{ text: "# Literal source.", x: 72, y: 700 }],
+    },
+    {
+      name: "genuine backslash",
+      prefix: 0,
+      quote: "\\# Literal source.",
+      runs: [{ text: "\\# Literal source.", x: 72, y: 700 }],
+    },
+    {
+      name: "genuine hyphen",
+      prefix: 0,
+      quote: "-",
+      runs: [{ text: "-", x: 72, y: 700 }],
+    },
+    {
+      name: "genuine heading punctuation",
+      prefix: 2,
+      quote: "# Source title",
+      runs: [
+        { size: 20, text: "# Source title", x: 72, y: 720 },
+        { text: "Unseen body", x: 72, y: 680 },
+      ],
+    },
+  ];
+  for (const item of cases) {
+    const f = await fixture(t, [
+      { runs: [{ text: "Earlier source", x: 72, y: 700 }] },
+      { runs: item.runs },
+    ]);
+    const doc = await f.library.evidence(f.file, f.access);
+    for (const visible of [
+      ...Array.from({ length: item.prefix }, (_, i) => i + 1),
+      item.prefix + 1,
+    ]) {
+      const pad =
+        24_000 -
+        "--- Page 1 ---\n".length -
+        "\n--- Page 2 ---\n".length -
+        visible;
+      const library = new Proxy(f.library, {
+        get(target, key) {
+          if (key === "evidence") {
+            return async (...args: Parameters<PdfLibrary["evidence"]>) => {
+              const current = await target.evidence(...args);
+              return {
+                ...current,
+                pages: current.pages.map((p, i) =>
+                  i === 0 ? { ...p, markdown: "A".repeat(pad) } : p
+                ),
+              };
+            };
+          }
+          const value = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const r = runtime([
+        call("pdf_extract", { pages: "all" }),
+        finish([{ page: 2, quote: item.quote }]),
+      ]);
+      const result = await runPdfReader(
+        { path: f.file, question: item.name },
+        { ...f, library, runtime: r.value }
+      );
+      const sourceVisible = visible > item.prefix;
+      assert.deepEqual(
+        result.pagesRead,
+        sourceVisible ? [1, 2] : [1],
+        `${item.name}: ${visible} chars delivered`
+      );
+      assert.deepEqual(result.pagesConsulted, result.pagesRead);
+      assert.deepEqual(
+        result.pageReferences.map((p) => p.page),
+        result.pagesRead
+      );
+      assert.equal(
+        result.quotes[0]?.status,
+        sourceVisible ? "verified" : "unverified"
+      );
+      if (!sourceVisible) {
+        assert.match(result.quotes[0]?.reason ?? "", /not actually consulted/);
+      }
+      const toolResult = r.requests
+        .at(-1)
+        ?.messages.find((m) => m.role === "toolResult");
+      const delivered =
+        toolResult?.role === "toolResult" &&
+        toolResult.content[0]?.type === "text"
+          ? toolResult.content[0].text
+          : "";
+      const full = `--- Page 1 ---\n${"A".repeat(pad)}\n--- Page 2 ---\n${doc.pages[1]!.markdown}`;
+      const expected =
+        full.slice(0, 24_000) +
+        (full.length > 24_000
+          ? "\n\n[Output truncated at 24000 chars — narrow the page spec and extract in smaller batches.]"
+          : "");
+      assert.ok(
+        delivered === expected,
+        `${item.name}/${visible}: copied cap/text unchanged`
+      );
+    }
+  }
+});
+
+test("extract sourceStart and cap use JS code units without counting a split source code point", async (t) => {
+  const f = await fixture(t, [
+    { runs: [{ text: "Earlier source", x: 72, y: 700 }] },
+    { runs: [{ text: "Synthetic source", x: 72, y: 700 }] },
+  ]);
+  for (const visible of [1, 2]) {
+    const pad =
+      24_000 -
+      "--- Page 1 ---\n".length -
+      "\n--- Page 2 ---\n".length -
+      visible;
+    const library = new Proxy(f.library, {
+      get(target, key) {
+        if (key === "evidence") {
+          return async (...args: Parameters<PdfLibrary["evidence"]>) => {
+            const doc = await target.evidence(...args);
+            return {
+              ...doc,
+              pages: doc.pages.map((page, index) =>
+                index === 0
+                  ? { ...page, markdown: "A".repeat(pad) }
+                  : {
+                      ...page,
+                      markdown: "𝔸 source",
+                      rawText: "𝔸 source",
+                      sourceStart: 0,
+                    }
+              ),
+            };
+          };
+        }
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const r = runtime([
+      call("pdf_extract", { pages: "all" }),
+      finish([{ page: 2, quote: "𝔸 source" }]),
+    ]);
+    const result = await runPdfReader(
+      { path: f.file, question: "q" },
+      { ...f, library, runtime: r.value }
+    );
+    assert.deepEqual(result.pagesRead, visible === 2 ? [1, 2] : [1]);
+    assert.equal(
+      result.quotes[0]?.status,
+      visible === 2 ? "verified" : "unverified"
+    );
+  }
+});
+
+test("failed operation/batch evidence is discarded across extract/exact/semantic/render while prior transcript evidence remains", async (t) => {
+  const image = new PhotonImage(new Uint8Array(4).fill(180), 1, 1);
+  const png = Buffer.from(image.get_bytes());
+  image.free();
+  for (const kind of ["extract", "exact", "semantic", "render"] as const) {
+    for (const point of ["post-tool", "later-tool"] as const) {
+      for (const fault of ["revoked", "changed", "ordinary"] as const) {
+        if (point === "later-tool" && fault === "ordinary") {
+          continue;
+        }
+        const f = await fixture(t);
+        let armed = false;
+        let checks = 0;
+        let triggered = false;
+        const library = new Proxy(f.library, {
+          get(target, key) {
+            if (key === "render") {
+              return async () => [{ page: 2, png }];
+            }
+            if (key === "evidence") {
+              return async (...args: Parameters<PdfLibrary["evidence"]>) => {
+                if (armed && !triggered) {
+                  checks++;
+                  if (checks === (point === "post-tool" ? 1 : 2)) {
+                    triggered = true;
+                    if (fault === "ordinary") {
+                      throw new Error("synthetic post-tool check failed");
+                    }
+                    if (fault === "revoked") {
+                      await f.access.folders.write({ folders: [] });
+                    } else {
+                      await writeFile(
+                        f.file,
+                        Buffer.concat([
+                          await readFile(f.file),
+                          Buffer.from("\n%revision"),
+                        ])
+                      );
+                    }
+                  }
+                }
+                return target.evidence(...args);
+              };
+            }
+            const value = Reflect.get(target, key);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+        const semantic = {
+          search: async () => {
+            const doc = await f.library.snapshot(f.file, f.access);
+            return {
+              cacheHit: true,
+              contentHash: doc.contentHash,
+              hits: [
+                {
+                  firstPage: 2,
+                  id: "fake",
+                  labels: [{ label: "ii", page: 2 }],
+                  lastPage: 2,
+                  score: 1,
+                  text: "Dose 2 mg is not 5 mg.",
+                },
+              ],
+              notice: null,
+              passageCount: 1,
+              status: "ok" as const,
+              weakMatch: false,
+            };
+          },
+        };
+        const targetCall = {
+          exact: fauxToolCall("pdf_search", { literal: true, query: "Dose 2" }),
+          extract: fauxToolCall("pdf_extract", { pages: "2" }),
+          render: fauxToolCall("pdf_render", { pages: "2" }),
+          semantic: fauxToolCall("pdf_search_meaning", { query: "q" }),
+        }[kind];
+        const r = runtime(
+          [
+            call("pdf_extract", { pages: "1" }),
+            fauxAssistantMessage(
+              [
+                targetCall,
+                ...(point === "later-tool"
+                  ? [fauxToolCall("pdf_info", {})]
+                  : []),
+              ],
+              { stopReason: "toolUse" }
+            ),
+            finish([{ page: 2, quote: "Dose 2 mg is not 5 mg." }]),
+          ],
+          kind === "render"
+        );
+        const result = await runPdfReader(
+          { path: f.file, question: `${kind}/${point}/${fault}` },
+          {
+            ...f,
+            library,
+            onActivity: (line) => {
+              if (
+                line.startsWith(`${targetCall.name}:`) &&
+                (kind !== "extract" || line === "pdf_extract: 2")
+              ) {
+                armed = true;
+              }
+            },
+            runtime: r.value,
+            semantic,
+          }
+        );
+        assert.ok(triggered);
+        assert.deepEqual(
+          result.pagesRead,
+          [1],
+          `${kind}/${point}/${fault}: no undelivered read`
+        );
+        assert.deepEqual(
+          result.pagesConsulted,
+          [1],
+          `${kind}/${point}/${fault}: no undelivered consultation`
+        );
+        assert.deepEqual(result.pageReferences, [
+          { label: "i", page: 1, read: true },
+        ]);
+        if (fault === "ordinary") {
+          assert.equal(r.requests.length, 3);
+          assert.equal(result.quotes[0]?.status, "unverified");
+          assert.match(
+            JSON.stringify(r.requests.at(-1)?.messages),
+            /ERROR: synthetic post-tool check failed/
+          );
+          assert.ok(
+            !JSON.stringify(r.requests.at(-1)?.messages).includes(
+              png.toString("base64")
+            )
+          );
+        } else {
+          assert.match(result.brief, /^PDF failed:/);
+          assert.equal(r.requests.length, 2);
+          assert.deepEqual(result.quotes, []);
+        }
+      }
+    }
+  }
+});
+
+test("recoverable failed operation discards its images/evidence but keeps successful operations in the same appended batch", async (t) => {
+  const f = await fixture(
+    t,
+    [1, 2, 3, 4].map((n) => ({
+      runs: [{ text: `Dose ${n} mg.`, x: 72, y: 700 }],
+    }))
+  );
+  const image = new PhotonImage(new Uint8Array(4).fill(180), 1, 1);
+  const png = Buffer.from(image.get_bytes());
+  image.free();
+  let armed = false;
+  let failed = false;
+  const library = new Proxy(f.library, {
+    get(target, key) {
+      if (key === "render") {
+        return async () => [
+          { page: 3, png },
+          { page: 4, png: Buffer.from("not a png") },
+        ];
+      }
+      if (key === "evidence") {
+        return async (...args: Parameters<PdfLibrary["evidence"]>) => {
+          if (armed && !failed) {
+            failed = true;
+            throw new Error("recoverable post-tool failure");
+          }
+          return target.evidence(...args);
+        };
+      }
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const semantic = {
+    search: async () => {
+      const doc = await f.library.snapshot(f.file, f.access);
+      return {
+        cacheHit: true,
+        contentHash: doc.contentHash,
+        hits: [
+          {
+            firstPage: 2,
+            id: "fake",
+            labels: [{ label: "ii", page: 2 }],
+            lastPage: 2,
+            score: 1,
+            text: "Dose 2 mg.",
+          },
+        ],
+        notice: null,
+        passageCount: 1,
+        status: "ok" as const,
+        weakMatch: false,
+      };
+    },
+  };
+  const r = runtime(
+    [
+      fauxAssistantMessage(
+        [
+          fauxToolCall("pdf_extract", { pages: "1" }),
+          fauxToolCall("pdf_search_meaning", { query: "q" }),
+          fauxToolCall("pdf_render", { pages: "3,4" }),
+        ],
+        { stopReason: "toolUse" }
+      ),
+      finish([{ page: 2, quote: "Dose 2 mg." }]),
+    ],
+    true
+  );
+  const result = await runPdfReader(
+    { path: f.file, question: "q" },
+    {
+      ...f,
+      library,
+      onActivity: (line) => {
+        if (line.startsWith("pdf_search_meaning:")) {
+          armed = true;
+        }
+      },
+      runtime: r.value,
+      semantic,
+    }
+  );
+  assert.ok(failed);
+  assert.deepEqual(result.pagesRead, [1, 3]);
+  assert.deepEqual(result.pagesConsulted, [1, 3]);
+  assert.equal(result.quotes[0]?.status, "unverified");
+  const messages = r.requests.at(-1)?.messages ?? [];
+  assert.equal(messages.filter((m) => m.role === "toolResult").length, 3);
+  const content = messages.flatMap((m) =>
+    m.role === "user" && Array.isArray(m.content) ? m.content : []
+  );
+  assert.equal(content.filter((c) => c.type === "image").length, 1);
+  assert.ok(
+    content.some(
+      (c) =>
+        c.type === "text" &&
+        c.text.includes("Page 4") &&
+        c.text.includes("Image omitted")
+    )
+  );
+  assert.match(
+    JSON.stringify(messages),
+    /ERROR: recoverable post-tool failure/
+  );
+});
 
 test("triage, outline, exact search, extract all: actual page metadata and checked quote; same Promise runtime", async (t) => {
   const f = await fixture(t);

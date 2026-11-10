@@ -73,6 +73,37 @@ async function fixture(t: TestContext) {
     source,
   };
 }
+test("v2 text-store migration adds provenance but preserves raw extraction identity and semantic vector cache bytes", async (t) => {
+  const f = await fixture(t);
+  const library = new PdfLibrary(f.options);
+  const before = await f.search.prepare(f.source, f.access);
+  const raw = await library.snapshot(f.source, f.access);
+  assert.match(raw.extractionVersion, /^raw-items-v2\/pdfjs-/u);
+  const directory = join(f.options.storeDirectory, before.contentHash);
+  const artifact = (await readdir(directory)).find((name) =>
+    name.startsWith("vectors-")
+  );
+  assert.ok(artifact);
+  const vectorFile = join(directory, artifact);
+  const vectorBytes = await readFile(vectorFile, "utf8");
+  const textFile = join(directory, "text.json");
+  const old = JSON.parse(await readFile(textFile, "utf8"));
+  old.version = 2;
+  for (const page of old.pages) {
+    page.sourceStart = undefined;
+  }
+  await writeFile(textFile, JSON.stringify(old));
+  const rebuilt = await f.search.prepare(f.source, f.access);
+  assert.equal(rebuilt.cacheHit, true);
+  assert.deepEqual(await library.snapshot(f.source, f.access), raw);
+  assert.equal(await readFile(vectorFile, "utf8"), vectorBytes);
+  assert.equal(JSON.parse(await readFile(textFile, "utf8")).version, 3);
+  assert.equal(
+    f.calls.filter((text) => text.startsWith(DOCUMENT_PREFIX)).length,
+    1
+  );
+});
+
 test("textless PDF returns no-text without consent/download/native action", async (t) => {
   const f = await fixture(t);
   await writeFile(f.source, blankPdf());
@@ -180,7 +211,7 @@ test("cosine normalized, stable ties, top-k, labels, weak hint removes none; war
     await readFile(join(hashDir, "text.json"), "utf8").then(
       (x) => JSON.parse(x).version
     ),
-    2
+    3
   );
 });
 test("policy refusal/revocation/protected aliases happen before embedding, consent, native or vector IO", async (t) => {

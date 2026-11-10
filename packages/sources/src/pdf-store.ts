@@ -10,7 +10,7 @@ import {
 import { dirname, join } from "node:path";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { pageToMarkdown } from "./pdf-markdown.ts";
+import { pageMarkdownEvidence } from "./pdf-markdown.ts";
 import {
   itemsToText,
   mathDensity,
@@ -18,7 +18,47 @@ import {
   type PdfOpener,
 } from "./pdf-ops.ts";
 
-export const PDF_TEXT_VERSION = 2;
+export const PDF_TEXT_VERSION = 3;
+// Raw item text/ordering did not change when converter provenance was added.
+// Keep the semantic extraction identity separate from the text-store schema.
+export const PDF_RAW_TEXT_VERSION = 2;
+const SOURCE_CHARACTER = /^\S/u;
+const GENERATED_LEADING_SYNTAX = /^(?:#{1,3} |(?: {2})*- )/u;
+const GENERATED_PREFIX = /^(?:#{1,3} |(?: {2})*- )$/u;
+const GENERATED_ESCAPED_PREFIX = /^(?:(?: {2})*- )?\\$/u;
+function validSourceStart(page: PdfStoredPage): boolean {
+  if (page.kind !== "text") {
+    return page.sourceStart === null && page.markdown === "";
+  }
+  const start = page.sourceStart;
+  if (
+    start === null ||
+    start >= page.markdown.length ||
+    !SOURCE_CHARACTER.test(page.markdown.slice(start))
+  ) {
+    return false;
+  }
+  // A source offset may not split a surrogate pair. These are code-unit indexes,
+  // the same convention used by the extraction output cap.
+  const unit = page.markdown.charCodeAt(start);
+  const preceding = page.markdown.charCodeAt(start - 1);
+  if (
+    unit >= 0xdc_00 &&
+    unit <= 0xdf_ff &&
+    preceding >= 0xd8_00 &&
+    preceding <= 0xdb_ff
+  ) {
+    return false;
+  }
+  const prefix = page.markdown.slice(0, start);
+  if (start === 0) {
+    return !GENERATED_LEADING_SYNTAX.test(page.markdown);
+  }
+  if (GENERATED_PREFIX.test(prefix)) {
+    return true;
+  }
+  return GENERATED_ESCAPED_PREFIX.test(prefix) && page.markdown[start] === "#";
+}
 const nullableLabel = Type.Union([Type.String(), Type.Null()]);
 const PageSchema = Type.Object(
   {
@@ -33,6 +73,7 @@ const PageSchema = Type.Object(
     math_density: Type.Number({ maximum: 1, minimum: 0 }),
     number: Type.Integer({ minimum: 1 }),
     rawText: Type.String(),
+    sourceStart: Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
     text_length: Type.Integer({ minimum: 0 }),
   },
   { additionalProperties: false }
@@ -64,11 +105,7 @@ function validEntry(raw: unknown): raw is PdfEntry {
   if (!Value.Check(EntrySchema, raw) || raw.pages.length !== raw.pageCount) {
     return false;
   }
-  if (
-    raw.pages.some(
-      (p, i) => p.number !== i + 1 || (p.kind !== "text" && p.markdown !== "")
-    )
-  ) {
+  if (raw.pages.some((p, i) => p.number !== i + 1 || !validSourceStart(p))) {
     return false;
   }
   return raw.outline.every(
@@ -190,14 +227,18 @@ async function build(
       const content = await page.getTextContent();
       const operators = await page.getOperatorList();
       const text = itemsToText(content.items);
-      const converted = await pageToMarkdown(page, content, operators.fnArray);
+      const converted = await pageMarkdownEvidence(
+        page,
+        content,
+        operators.fnArray
+      );
       pages.push({
         image_count: operators.fnArray.filter(
           (fn) => fn === pdfjs.OPS.paintImageXObject
         ).length,
-        kind: converted.kind,
+        kind: converted.page.kind,
         label: labels?.[n - 1] ?? null,
-        markdown: converted.kind === "text" ? converted.markdown : "",
+        markdown: converted.page.kind === "text" ? converted.page.markdown : "",
         math_density: Math.round(mathDensity(text) * 10_000) / 10_000,
         number: n,
         // Research extract.mjs: raw item order and whitespace, NOT formatted Markdown.
@@ -206,6 +247,7 @@ async function build(
           .join(" ")
           .replace(/\s+/gu, " ")
           .trim(),
+        sourceStart: converted.sourceStart,
         text_length: text.length,
       });
       page.cleanup();

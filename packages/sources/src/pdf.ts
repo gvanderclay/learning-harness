@@ -17,7 +17,7 @@ import {
   renderDocumentPages,
 } from "./pdf-render.ts";
 import {
-  PDF_TEXT_VERSION,
+  PDF_RAW_TEXT_VERSION,
   type PdfOutlineEntry,
   type PdfStoredPage,
   storedPdf,
@@ -145,7 +145,7 @@ export class PdfLibrary {
     );
     return {
       contentHash: hash,
-      extractionVersion: `raw-items-v${PDF_TEXT_VERSION}/pdfjs-${PDFJS_VERSION}`,
+      extractionVersion: `raw-items-v${PDF_RAW_TEXT_VERSION}/pdfjs-${PDFJS_VERSION}`,
       outline: entry.outline,
       pages: entry.pages,
       path: absolute,
@@ -166,7 +166,7 @@ export class PdfLibrary {
     );
     return {
       contentHash: hash,
-      extractionVersion: `raw-items-v${PDF_TEXT_VERSION}/pdfjs-${PDFJS_VERSION}`,
+      extractionVersion: `raw-items-v${PDF_RAW_TEXT_VERSION}/pdfjs-${PDFJS_VERSION}`,
       pages: entry.pages.map(({ number, label, rawText }) => ({
         label,
         number,
