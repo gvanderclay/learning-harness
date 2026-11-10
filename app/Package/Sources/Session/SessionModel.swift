@@ -53,14 +53,10 @@ public final class SessionModel {
     let line = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     return line.count > 80 ? String(line.prefix(79)) + "…" : line
   }
-  /// The lab explicitly chosen within a learning session. Legacy probes are not associations.
-  public var associatedLab: String? { state.mode == .teacher ? state.lab : nil }
+  /// The lab explicitly chosen within a learning session.
+  public var associatedLab: String? { state.lab }
   public var isRunning: Bool { state.isRunning }
   public var continuation: TurnID? { state.continuation }
-  /// The probe has concluded and its assessment is saved.
-  public var teacherReady: Bool { state.probeConcluded }
-  /// Legacy selected-lab probes end at the assessment; nothing more is sent or enabled.
-  public var assessmentOnly: Bool { state.assessmentOnly }
   public var phase: SessionSnapshot.Phase { state.phase }
   public var mode: SessionMode { state.mode }
   public var recovery: SessionRecovery { state.recovery }
@@ -76,7 +72,6 @@ public final class SessionModel {
   /// Why a lab cannot be chosen right now, or nil. Choosing sends one explicit command through
   /// the same acceptance lane as every other command, so every refusal here also blocks it.
   public var labChoiceBlock: String? {
-    if state.mode != .teacher { return "Only goal-first learning can use a lab." }
     if associatedLab != nil { return "This session already uses a lab." }
     if !isConnected {
       return isConnecting ? "Wait for the session to connect." : "Reconnect to continue."
@@ -109,24 +104,23 @@ public final class SessionModel {
   public var isConnecting: Bool { !isConnected && opening != nil }
   public var hasPendingCommand: Bool { sessionID.map { pending[$0] != nil } ?? false }
   public var isSubmitting: Bool { sessionID.map { sending.contains($0) } ?? false }
-  /// Learning sessions keep the composer after the probe (planning and teaching); legacy
-  /// selected-lab probes stay assessment-only.
+  /// Learning sessions keep the composer after the probe (planning and teaching).
   public var canSend: Bool {
-    isConnected && !isRunning && !assessmentOnly && !hasPendingCommand && !isSubmitting
+    isConnected && !isRunning && !hasPendingCommand && !isSubmitting
       && !state.recovery.allowsContinue && !replyFailed && !hasOpenQuestion
   }
   public var canContinue: Bool {
-    isConnected && !isRunning && !assessmentOnly && state.recovery.allowsContinue
+    isConnected && !isRunning && state.recovery.allowsContinue
       && !hasPendingCommand && !isSubmitting && !hasOpenQuestion
   }
   /// The menu's specific stopped-reply action shares all of the ordinary Continue gates.
   public var canContinueStoppedReply: Bool { replyAborted && canContinue }
   public var canRetryReply: Bool {
-    isConnected && !isRunning && !assessmentOnly && replyFailed && !hasOpenQuestion
+    isConnected && !isRunning && replyFailed && !hasOpenQuestion
       && !hasPendingCommand && !isSubmitting
   }
   public var canAnswer: Bool {
-    isConnected && !isRunning && !assessmentOnly && !hasPendingCommand && !isSubmitting
+    isConnected && !isRunning && !hasPendingCommand && !isSubmitting
   }
   /// A saved conclusion whose teacher never started; only an explicit Continue starts it.
   public var teacherPending: Bool { state.recovery == .teacherPending }
@@ -435,7 +429,7 @@ public final class SessionModel {
         var role = CardMapping.role(tag)
         // Teacher decisions follow the reading too. Keep plan confirmation open; after
         // teaching begins only predictions have an open arrival (copied teacher/20-teaching).
-        if case .ask = presentation, state.mode == .teacher,
+        if case .ask = presentation,
            teachingSeen || (state.phase == .teach && result == nil) {
           role = .check
         } else if tag == nil, let previous = existing[cardID], previous.role == .check {

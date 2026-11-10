@@ -171,8 +171,7 @@ struct SessionRecoveryTests {
     }
   }
 
-  @Test func pendingQuestionsAndAssessmentBlockRecoveryEvenWithInconsistentRecoveryOffer(
-  ) async throws {
+  @Test func pendingQuestionsBlockRecoveryEvenWithInconsistentRecoveryOffer() async throws {
     let backend = RecoveryBackend()
     await backend.configure(history: [.question(id: q.id, content: q, answer: nil, reveal: nil)],
                             recovery: .failed(turn))
@@ -182,11 +181,6 @@ struct SessionRecoveryTests {
     #expect(model.canAnswer)
     #expect(model.canRetryReply == false)
     await #expect(throws: ConnectionFailure.self) { try await model.retryReply() }
-    await backend.configure(recovery: .failed(turn), phase: .plan)
-    try await model.open(id)
-    #expect(model.canRetryReply == false)
-    #expect(model.canContinue == false)
-    #expect(model.canAnswer == false)
     #expect(await backend.posts.isEmpty)
   }
 
@@ -419,11 +413,11 @@ struct SessionRecoveryTests {
       )
     ], phase: .plan)
     try await model.retryPending()
-    #expect(model.teacherReady)
+    #expect(model.phase == .plan)
     #expect(model.hasPendingCommand == false)
     #expect(card.result == .skipped)
     #expect(card.draft.text == "Original answer")
-    #expect(model.canSend == false)
+    #expect(model.canSend, "Learning continues after the saved starting point.")
     #expect(model.canRetryReply == false)
     #expect(await backend.posts.count == 1)
   }

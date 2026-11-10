@@ -138,7 +138,6 @@ struct TeachingLiveBackendTests {
     #expect(again.lab == "cache-stampede")
     let catalog = try await backend.catalog()
     #expect(catalog.learningSessions.contains { $0.id == id })
-    #expect(catalog.labs.flatMap(\.sessions).contains { $0.id == id } == false)
   }
 
   @Test(

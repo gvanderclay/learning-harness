@@ -5,22 +5,48 @@ struct LabEntryMemory: Codable {
   var current: String?
   var pending: StartIntent?
 
+  init(current: String? = nil, pending: StartIntent? = nil) {
+    self.current = current
+    self.pending = pending
+  }
+
+  private enum CodingKeys: String, CodingKey { case current, pending }
+
+  init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    current = try values.decodeIfPresent(String.self, forKey: .current)
+    // Legacy selected-lab starts were removed (docs/decisions.md §21). An unfinished one
+    // (unversioned v1, or v2 kind `legacyLab`) is ignored rather than recovered: it is never
+    // created, checked or sent, and is never reinterpreted as learning. Anything else must
+    // decode as a valid learning intent.
+    if let marker = try values.decodeIfPresent(LegacyMarker.self, forKey: .pending),
+       marker.isLegacy {
+      pending = nil
+    } else {
+      pending = try values.decodeIfPresent(StartIntent.self, forKey: .pending)
+    }
+  }
+
+  private struct LegacyMarker: Decodable {
+    let version: Int?
+    let kind: String?
+    var isLegacy: Bool { version == nil || (version == 2 && kind == "legacyLab") }
+  }
+
   struct StartIntent: Codable {
-    enum Kind: String, Codable { case legacyLab, learning }
+    enum Kind: String, Codable { case learning }
     let version: Int
     let kind: Kind
-    let lab: String?
     let mechanics: LabCatalog.Mechanics
     let text: String
     let createID: UUID
     let commandID: UUID
     var session: String?
 
-    init(lab: String? = nil, mechanics: LabCatalog.Mechanics, text: String,
-         createID: UUID, commandID: UUID, session: String? = nil) {
+    init(mechanics: LabCatalog.Mechanics, text: String, createID: UUID, commandID: UUID,
+         session: String? = nil) {
       version = 2
-      kind = lab == nil ? .learning : .legacyLab
-      self.lab = lab
+      kind = .learning
       self.mechanics = mechanics
       self.text = text
       self.createID = createID
@@ -34,13 +60,10 @@ struct LabEntryMemory: Codable {
 
     init(from decoder: any Decoder) throws {
       let values = try decoder.container(keyedBy: CodingKeys.self)
-      version = try values.decodeIfPresent(Int.self, forKey: .version) ?? 1
-      guard version == 1 || version == 2 else { throw ConnectionFailure.invalidResponse }
-      lab = try values.decodeIfPresent(String.self, forKey: .lab)
-      // Unversioned v1 files are always legacy. Never reinterpret an old pending
-      // request as learning, normalize its text, or mint replacement identities.
-      kind = version == 1 ? .legacyLab : try values.decode(Kind.self, forKey: .kind)
-      guard (kind == .legacyLab && lab != nil) || (kind == .learning && lab == nil) else {
+      version = try values.decode(Int.self, forKey: .version)
+      guard version == 2 else { throw ConnectionFailure.invalidResponse }
+      kind = try values.decode(Kind.self, forKey: .kind)
+      guard try !values.contains(.lab) || values.decodeNil(forKey: .lab) else {
         throw ConnectionFailure.invalidResponse
       }
       mechanics = try values.decode(LabCatalog.Mechanics.self, forKey: .mechanics)
@@ -51,16 +74,24 @@ struct LabEntryMemory: Codable {
       try validate()
     }
 
+    func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(version, forKey: .version)
+      try values.encode(kind, forKey: .kind)
+      try values.encode(mechanics, forKey: .mechanics)
+      try values.encode(text, forKey: .text)
+      try values.encode(createID, forKey: .createID)
+      try values.encode(commandID, forKey: .commandID)
+      try values.encodeIfPresent(session, forKey: .session)
+    }
+
     func validate() throws {
-      guard text.count <= 4000, !text.isEmpty,
-            lab.map({ $0.count <= 200 }) ?? true,
-            kind != .learning || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      guard text.count <= 4000, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       else { throw ConnectionFailure.invalidResponse }
     }
 
     func expectedSessionID() throws -> SessionID {
-      if let lab { return try .forCreation(lab: lab, createID: createID) }
-      return try .forLearningCreation(createID: createID)
+      try .forLearningCreation(createID: createID)
     }
   }
 }

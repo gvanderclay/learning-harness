@@ -30,8 +30,7 @@ struct LabEntryLiveBackendTests {
     let catalog = try #require(entry.catalog)
     let lab = try #require(catalog.labs.first)
     #expect(lab.goal == "Explain concurrent cache misses.")
-    entry.select(lab)
-    let existingIDs = catalog.labs.flatMap(\.sessions).map(\.id)
+    let existingIDs = catalog.learningSessions.map(\.id)
     let opening = "Probe my understanding of simultaneous misses — exactly these words."
     entry.openingWords = opening
     await entry.start()
@@ -49,7 +48,7 @@ struct LabEntryLiveBackendTests {
       return nil
     }.first)
     // The launched catalog config chooses the mechanic; this faux launcher chooses choice.
-    #expect(try await backend.catalog().labs.flatMap(\.sessions).first { $0.id == id }?
+    #expect(try await backend.catalog().learningSessions.first { $0.id == id }?
       .mechanics == catalog.mechanics)
     _ = try await backend.submit(id, id: .init(UUID()), action: .answer(first, .skip))
     let next = try await settled(backend, id)
@@ -70,10 +69,7 @@ struct LabEntryLiveBackendTests {
     #expect(restored.showingSession == false)
     #expect(restoredSession.sessionID == nil)
     await restored.resume(try #require(restored.current))
-    #expect(restoredSession.teacherReady)
-    #expect(restoredSession.canSend == false)
-    #expect(restoredSession.canContinue == false)
-    #expect(restoredSession.canAnswer == false)
+    #expect(restoredSession.phase == .plan)
     let afterResume = try await backend.open(id)
     #expect(afterResume.history == completed.history)
     #expect(afterResume.revision == completed.revision)

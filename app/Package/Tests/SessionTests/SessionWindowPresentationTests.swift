@@ -37,7 +37,6 @@ struct SessionWindowPresentationTests {
     "running",
     "disconnected",
     "question",
-    "assessment",
     "pending"
   ])
   func stoppedReplyMenuKeepsTheExistingContinueGates(state: String) async throws {
@@ -59,8 +58,7 @@ struct SessionWindowPresentationTests {
     ] : []
     sink.yield(.restored(.init(
       id: id, lab: nil, revision: 0, history: history,
-      phase: state == "assessment" ? .plan : .probe, continuation: nil,
-      mode: state == "assessment" ? .assessmentOnly : .teacher
+      phase: .probe, continuation: nil
     )))
     sink.yield(.ended(revision: 0, continuation: nil))
     try await model.open(id)

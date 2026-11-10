@@ -6,22 +6,14 @@ import Testing
 
 struct TeachingWireMappingTests {
   @Test(arguments: [false, true])
-  func learnerAssessmentMapsInHistoryAndTeacherReady(legacy: Bool) throws {
-    let field = legacy ? "" : #", "forLearner":"- You can trace reads.""#
+  func learnerAssessmentMapsInHistory(withoutLearnerList: Bool) throws {
+    let field = withoutLearnerList ? "" : #", "forLearner":"- You can trace reads.""#
     let assessment = #"{"strands":[{"strand":"s","assessment":"Floor: s. Ceiling: t (70%)."}],"summary":"Build from s."\#(field)}"#
     let expected = Assessment(
       strands: [.init(name: "s", assessment: "Floor: s. Ceiling: t (70%).")],
-      summary: "Build from s.", forLearner: legacy ? nil : "- You can trace reads.")
+      summary: "Build from s.", forLearner: withoutLearnerList ? nil : "- You can trace reads.")
     #expect(try item(#"{"kind":"handoff","id":"h","assessment":\#(assessment)}"#)
       == .handoff(id: "h", assessment: expected))
-    let event = try decode(
-      Components.Schemas.StreamEvent.self,
-      #"{"type":"teacher_ready","markerId":"h","assessment":\#(assessment)}"#)
-    guard case .teacherReady("h", let actual) = try WireMapping.update(event) else {
-      Issue.record("Expected teacher-ready assessment")
-      return
-    }
-    #expect(actual == expected)
   }
 
   private let id = "learning_" + String(repeating: "d", count: 32)
@@ -104,20 +96,25 @@ struct TeachingWireMappingTests {
     #expect(answer == .recall(text: "answer", thinking: "after", readingThinking: "before"))
   }
 
-  @Test(arguments: [("teacher", SessionMode.teacher),
-                    ("assessment-only", SessionMode.assessmentOnly)])
-  func snapshotMapsModeThreePhasesAndTeacherPending(
-    wireMode: String, mode: SessionMode
-  ) throws {
+  @Test func legacyAssessmentOnlySnapshotIsRejected() {
+    let wire = #"""
+    {"id":"\#(id)","revision":4,"history":[],"phase":"plan","continuation":"assessment-only","recovery":{"kind":"none"}}
+    """#
+    #expect(throws: (any Error).self) {
+      try WireMapping.snapshot(decode(Components.Schemas.Snapshot.self, wire))
+    }
+  }
+
+  @Test func snapshotMapsTeacherModeThreePhasesAndTeacherPending() throws {
     for (wirePhase, phase) in [("probe", SessionSnapshot.Phase.probe), ("plan", .plan),
                                ("teach", .teach)] {
       let wire = #"""
-      {"id":"\#(id)","revision":4,"history":[],"phase":"\#(wirePhase)","continuation":"\#(wireMode)","recovery":{"kind":"teacher-pending","conclusionId":"h"}}
+      {"id":"\#(id)","revision":4,"history":[],"phase":"\#(wirePhase)","continuation":"teacher","recovery":{"kind":"teacher-pending","conclusionId":"h"}}
       """#
       let snapshot = try WireMapping.snapshot(
         decode(Components.Schemas.Snapshot.self, wire))
       #expect(snapshot.phase == phase)
-      #expect(snapshot.mode == mode)
+      #expect(snapshot.mode == .teacher)
       #expect(snapshot.recovery == .teacherPending)
       #expect(snapshot.continuation == nil, "a pending teacher has no interrupted turn to resume")
     }

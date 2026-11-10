@@ -53,17 +53,13 @@ struct SavedLearningSidebarTests {
     )
   }
 
-  @Test func rowsAreNewestFirstWithoutLegacyProbes() async throws {
+  @Test func rowsAreNewestFirst() async throws {
     let old = try saved("Old", updated: 10)
     let newest = try saved("Newest", updated: 30)
     let middle = try saved("Middle", updated: 20)
     let tieLater = try saved("Tie, created later", updated: 10, created: 5)
-    let probe = LabCatalog.SavedSession(
-      id: try .forCreation(lab: "real-catalog-id", createID: UUID()), mechanics: .recall,
-      completed: false, createdAt: 1, updatedAt: 99
-    )
     await backend.configure(
-      labs: [.init(id: "real-catalog-id", name: "A lab", goal: "G", sessions: [probe])],
+      labs: [.init(id: "real-catalog-id", name: "A lab", goal: "G")],
       learningSessions: [old, newest, tieLater, middle]
     )
     let model = entry()

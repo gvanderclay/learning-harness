@@ -14,7 +14,7 @@ public struct SessionSnapshot: Sendable {
   public init(
     id: SessionID, lab: String? = nil, revision: Int, history: [ConversationItem], phase: Phase,
     continuation: TurnID?, recovery: SessionRecovery? = nil, title: String? = nil,
-    mode: SessionMode = .assessmentOnly, standing: PlanStanding? = nil
+    mode: SessionMode = .teacher, standing: PlanStanding? = nil
   ) {
     self.standing = standing
     self.id = id

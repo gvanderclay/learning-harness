@@ -9,8 +9,8 @@ public struct LabCatalog: Sendable {
 
   public enum Mechanics: String, Codable, Sendable { case choice, recall }
 
-  /// CreateSession's ASCII pattern and 200-character limit. Discovery may still
-  /// list older/unstartable folders so their saved sessions remain accessible.
+  /// The lab-ID ASCII pattern and 200-character limit the use-lab command accepts. Discovery
+  /// may still list folders outside it; the chooser shows them as unavailable.
   public static func isStartableLabID(_ id: String) -> Bool {
     let bytes = Array(id.utf8)
     func alphanumeric(_ byte: UInt8) -> Bool {
@@ -26,20 +26,10 @@ public struct LabCatalog: Sendable {
     public let id: String
     public let name: String
     public let goal: String
-    public let sessions: [SavedSession]
-    public let unavailableSessions: Int
-    public init(
-      id: String,
-      name: String,
-      goal: String,
-      sessions: [SavedSession],
-      unavailableSessions: Int = 0
-    ) {
+    public init(id: String, name: String, goal: String) {
       self.id = id
       self.name = name
       self.goal = goal
-      self.sessions = sessions
-      self.unavailableSessions = unavailableSessions
     }
   }
 
@@ -52,7 +42,7 @@ public struct LabCatalog: Sendable {
     public let title: String?
     public let revision: Int
     /// What a saved learning session waits for while idle, from the list endpoint. Absent for
-    /// legacy probes and for sessions with nothing to answer, continue or retry.
+    /// sessions with nothing to answer, continue or retry.
     public let waiting: Waiting?
     public enum Waiting: String, Sendable, Equatable {
       /// An unanswered question.

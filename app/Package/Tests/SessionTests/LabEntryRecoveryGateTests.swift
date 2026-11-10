@@ -188,16 +188,12 @@ struct LabEntryRecoveryGateTests {
     #expect(await backend.learningCreates.count == 1)
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
-  func restoredWindowsLeaveOneOwnerOfThePendingStart(
-    learning: Bool,
-    cancelOwner: Bool
-  ) async throws {
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func restoredWindowsLeaveOneOwnerOfThePendingStart(cancelOwner: Bool) async throws {
     let backend = EntryBackend()
     let latch = RecoveryLatch()
     let intent = LabEntryMemory.StartIntent(
-      lab: learning ? nil : "real-catalog-id", mechanics: .recall,
-      text: "Original saved opening", createID: UUID(), commandID: UUID()
+      mechanics: .recall, text: "Original saved opening", createID: UUID(), commandID: UUID()
     )
     var memory = LabEntryMemory(pending: intent)
     let persistence = LabEntryPersistence(
@@ -253,7 +249,7 @@ struct LabEntryRecoveryGateTests {
     #expect(memory.pending == nil)
     #expect(await backend.actualTurns == 1)
     #expect(await backend.sends.count == 1)
-    #expect(await backend.creates.count + backend.learningCreates.count == 1)
+    #expect(await backend.learningCreates.count == 1)
     #expect(await backend.sends.first?.0 == CommandID(intent.commandID))
     #expect(await backend.sends.first?.1 == .message(intent.text))
   }
@@ -325,19 +321,15 @@ struct LabEntryRecoveryGateTests {
     #expect(memory.pending == nil)
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [0, 1, 2, 3])
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
   func developmentTransactionsCannotCompeteWithStartupRecovery(
-    suspendBeforeOpen: Bool, variant: Int
+    suspendBeforeOpen: Bool, cancelRecovery: Bool
   ) async throws {
     let backend = EntryBackend()
     let latch = RecoveryLatch()
-    let cancelRecovery = variant % 2 == 1
-    let learning = variant >= 2
-    let lab: String? = learning ? nil : "real-catalog-id"
     let createID = UUID()
-    let id = try learning ? SessionID.forLearningCreation(createID: createID) :
-      SessionID.forCreation(lab: "real-catalog-id", createID: createID)
-    let intent = LabEntryMemory.StartIntent(lab: lab, mechanics: .recall, text: "Saved opening",
+    let id = try SessionID.forLearningCreation(createID: createID)
+    let intent = LabEntryMemory.StartIntent(mechanics: .recall, text: "Saved opening",
                                             createID: createID, commandID: UUID(),
                                             session: id.value)
     var memory = LabEntryMemory(pending: intent)
@@ -364,7 +356,7 @@ struct LabEntryRecoveryGateTests {
     // SessionWindow, not assertions on a disabled native button.
     await #expect(throws: ConnectionFailure.self) {
       try await entry.performDevelopmentAction {
-        let competing = try await backend.create("other-lab", .choice, UUID())
+        let competing = try await backend.createLearning(.choice, UUID())
         opened.append(competing)
         _ = try await backend.submit(competing, .init(UUID()), .message("Must not send"))
       }
@@ -373,12 +365,11 @@ struct LabEntryRecoveryGateTests {
       try await entry.performDevelopmentAction { opened.append(.init(String(repeating: "c",
                                                                             count: 32))) }
     }
-    #expect(await backend.creates.isEmpty)
+    #expect(await backend.learningCreates.isEmpty)
     #expect(opened.isEmpty)
     if cancelRecovery { recovery.cancel() }
     await latch.release()
     await recovery.value
-    #expect(await backend.creates.isEmpty)
     #expect(await backend.learningCreates.isEmpty)
     #expect(await backend.sends.count == (suspendBeforeOpen ? 1 : (cancelRecovery ? 0 : 1)))
     if cancelRecovery {
@@ -465,16 +456,15 @@ struct LabEntryRecoveryGateTests {
                               open: { _ in
                                 Issue.record("Entry must not steal the development handoff.") })
     await entry.load()
-    let lab = try #require(entry.catalog?.labs.first)
     let development = Task {
       try await entry.performDevelopmentAction { await latch.suspend() }
     }
     await latch.waitUntilEntered()
-    entry.select(lab)
+    entry.openingWords = "Blocked goal"
     await entry.start()
     await entry.load()
     #expect(entry.canUseDevelopmentControls == false)
-    #expect(await backend.creates.isEmpty)
+    #expect(await backend.learningCreates.isEmpty)
     #expect(await backend.sends.isEmpty)
     await latch.release()
     try await development.value

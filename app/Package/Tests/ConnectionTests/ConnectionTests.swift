@@ -33,12 +33,13 @@ private actor StubTransport: ClientTransport {
 }
 
 struct ConnectionTests {
-  let id = String(repeating: "a", count: 32)
+  let hex = String(repeating: "a", count: 32)
+  var id: String { "learning_" + hex }
 
   @Test func generatedCatalogMapsGoalMechanicsSavedMetadataAndBearer() async throws {
     let scope = String(repeating: "c", count: 64)
     let transport = StubTransport(response: """
-    {"config":{"mechanics":"recall","storeId":"\(scope)"},"learningSessions":[],"unavailableLearningSessions":0,"labs":[{"id":"from-catalog","name":"Real name","goal":"Real Goal","unavailableSessions":2,"sessions":[{"id":"\(id)","mechanics":"choice","phase":"plan","createdAt":10,"updatedAt":20,"revision":4}]}]}
+    {"config":{"mechanics":"recall","storeId":"\(scope)"},"learningSessions":[],"unavailableLearningSessions":0,"labs":[{"id":"from-catalog","name":"Real name","goal":"Real Goal"}]}
     """)
     let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
                         transport: transport, middlewares: [BearerAuth(token: "secret")])
@@ -47,25 +48,19 @@ struct ConnectionTests {
     #expect(catalog.mechanics == .recall)
     let lab = try #require(catalog.labs.first)
     #expect(lab.id == "from-catalog")
+    #expect(lab.name == "Real name")
     #expect(lab.goal == "Real Goal")
-    #expect(lab.unavailableSessions == 2)
-    #expect(lab.sessions.first?.mechanics == .choice)
-    #expect(lab.sessions.first?.completed == true)
-    #expect(lab.sessions.first?.updatedAt == 20)
     #expect(await transport.requests.first?.headerFields[.authorization] == "Bearer secret")
     #expect(await transport.requests.first?.path == "/v1/labs")
   }
 
-  @Test func learningIdentityHasExactTaggedDomainAndLegacyHashRemainsUnchanged() throws {
+  @Test func learningIdentityHasExactTaggedDomainAndUntaggedIDsAreInvalid() throws {
     let createID = try #require(UUID(uuidString: "12345678-1234-4567-89AB-123456789ABC"))
     #expect(try SessionID.forLearningCreation(createID: createID).value ==
       "learning_47b14f888da87d77aca36b2368b8247f")
-    #expect(try SessionID.forLearningCreation(createID: createID) !=
-      SessionID.forCreation(lab: "learning", createID: createID))
     #expect(SessionID(id).isValid)
-    #expect(SessionID("learning_" + id).isValid)
-    for invalid in ["", "learning_", "learning_" + id + "0", "learning_" + id.uppercased(),
-                    "other_" + id, "../" + id, String(repeating: "g", count: 32)] {
+    for invalid in ["", hex, "learning_", id + "0", "learning_" + hex.uppercased(),
+                    "other_" + hex, "../" + hex, "learning_" + String(repeating: "g", count: 32)] {
       #expect(SessionID(invalid).isValid == false)
     }
   }
@@ -116,7 +111,7 @@ struct ConnectionTests {
 
   @Test func generatedLearningCatalogAndLablessSnapshotMapSavedTitleWithoutInventingLab(
   ) async throws {
-    let learningID = "learning_" + id
+    let learningID = id
     let scope = String(repeating: "c", count: 64)
     let response = """
     {"config":{"mechanics":"choice","storeId":"\(scope)"},"labs":[],"unavailableLearningSessions":2,"learningSessions":[{"id":"\(learningID)","mechanics":"recall","phase":"plan","createdAt":1,"updatedAt":2,"revision":3,"title":"My saved goal"}]}
@@ -165,7 +160,7 @@ struct ConnectionTests {
   @Test(arguments: ["continue-required", "reply-failed", "reply-aborted"])
   func generatedRecoveryMapsInSnapshotAndAgentEnd(kind: String) throws {
     let wire = """
-    {"id":"\(id)","lab":"lab","revision":2,"history":[],"phase":"probe","continuation":"assessment-only","recovery":{"kind":"\(kind)","turnId":"t"}}
+    {"id":"\(id)","lab":"lab","revision":2,"history":[],"phase":"probe","continuation":"teacher","recovery":{"kind":"\(kind)","turnId":"t"}}
     """
     let snapshot = try WireMapping.snapshot(JSONDecoder().decode(
       Components.Schemas.Snapshot.self, from: Data(wire.utf8)))
@@ -232,7 +227,7 @@ struct ConnectionTests {
 
   @Test func streamRequiresSnapshotAndReattachesOnlyOnce() async throws {
     let snapshot = """
-    {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","continuation":"assessment-only","recovery":{"kind":"none"}}}
+    {"type":"snapshot","snapshot":{"id":"\(id)","lab":"lab","revision":0,"history":[],"phase":"probe","continuation":"teacher","recovery":{"kind":"none"}}}
     """
     let frames =
       ": keep-alive\n\nevent: snapshot\ndata: \(snapshot)\n\nevent: agent_end\ndata: {\"type\":\"agent_end\",\"revision\":0,\"phase\":\"probe\",\"recovery\":{\"kind\":\"none\"}}\n\n"
@@ -280,7 +275,6 @@ struct ConnectionTests {
       #"{"type":"error","message":"failed","retryable":true}"#,
       #"{"type":"message_end","revision":1,"item":{"kind":"text","id":"m","author":"tutor","text":"hello","failed":false}}"#,
       #"{"type":"question","question":{"kind":"recall","id":"q","text":"recall"}}"#,
-      #"{"type":"teacher_ready","markerId":"h","assessment":{"strands":[{"strand":"s","assessment":"a"}]}}"#,
       #"{"type":"text_delta","turnId":"t","messageId":"m","text":"delta","mode":"replace"}"#,
       #"{"type":"tool_call_start","turnId":"t","occurrence":"q","name":"probe"}"#,
     ]
@@ -289,7 +283,7 @@ struct ConnectionTests {
         Components.Schemas.StreamEvent.self, from: Data(json.utf8))
       _ = try WireMapping.update(event)
     }
-    #expect(events.count == 8)
+    #expect(events.count == 7)
   }
 
   @Test func questionAnswerRevealBoundary() throws {

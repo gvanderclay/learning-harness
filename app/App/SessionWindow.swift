@@ -7,7 +7,6 @@ struct SessionWindow: View {
   @State private var connection: BackendConnection?
   @State private var entry: LabEntryModel?
   @State private var showingDevelopmentSession = false
-  @State private var lab = "cache-stampede"
   @State private var session = ""
   @State private var recall = false
   @State private var showingDevelopmentControls = false
@@ -21,7 +20,6 @@ struct SessionWindow: View {
   @SceneStorage("savedLearningSidebarShown") private var sidebarShown = true
 
   private struct CreateRequest {
-    let lab: String
     let recall: Bool
     let id: UUID
   }
@@ -124,7 +122,6 @@ struct SessionWindow: View {
   private var developmentControls: some View {
     Form {
       Section("Create a session") {
-        TextField("Lab", text: $lab).disabled(createRequest != nil)
         Toggle("Free recall", isOn: $recall).disabled(createRequest != nil)
         Button(createRequest == nil ? "Create session" : "Retry creation", action: create)
       }
@@ -202,7 +199,7 @@ struct SessionWindow: View {
   private func create() {
     guard canRunDevelopmentAction, let connection, let model, let entry else { return }
     let retrying = createRequest != nil
-    let request = createRequest ?? CreateRequest(lab: lab, recall: recall, id: createID)
+    let request = createRequest ?? CreateRequest(recall: recall, id: createID)
     createRequest = request
     busy = true
     actionTask = Task {
@@ -210,8 +207,8 @@ struct SessionWindow: View {
       defer { busy = false }
       do {
         try await entry.performDevelopmentAction {
-          let id = try await connection.create(
-            lab: request.lab, recall: request.recall, createID: request.id
+          let id = try await connection.createLearning(
+            recall: request.recall, createID: request.id
           )
           creationReturned = true
           try Task.checkCancellation()

@@ -47,7 +47,7 @@ final class OffscreenReadingHost {
 
   func open(
     history: [ConversationItem]? = nil, phase: SessionSnapshot.Phase = .probe,
-    mode: SessionMode = .assessmentOnly
+    mode: SessionMode = .teacher
   ) async throws {
     let id = SessionID(String(repeating: "a", count: 32))
     sink.yield(.restored(.init(

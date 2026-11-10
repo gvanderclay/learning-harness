@@ -218,16 +218,10 @@ enum WireMapping {
     case (nil, nil, .some): phase = .teach
     default: throw ConnectionFailure.invalidResponse
     }
-    let mode: SessionMode
-    switch (value.continuation.value1, value.continuation.value2) {
-    case (.some, nil): mode = .assessmentOnly
-    case (nil, .some): mode = .teacher
-    default: throw ConnectionFailure.invalidResponse
-    }
     return SessionSnapshot(
       id: SessionID(value.id), lab: value.lab, revision: value.revision,
       history: try value.history.map(item), phase: phase, continuation: nil,
-      recovery: try recovery(value.recovery), title: value.title, mode: mode,
+      recovery: try recovery(value.recovery), title: value.title, mode: .teacher,
       standing: try value.plan.map { try standing($0) }
     )
   }
@@ -251,8 +245,6 @@ enum WireMapping {
     case .error(let e): return .failed(message: e.message)
     case .message_end(let e): return .saved(revision: e.revision, item: try item(e.item))
     case .question(let e): return .question(try question(e.question), tag: try tag(e.question))
-    case .teacher_ready(let e):
-      return .teacherReady(marker: e.markerId, assessment: assessment(e.assessment))
     case .text_delta(let e):
       return .progress(
         turn: TurnID(e.turnId), message: e.messageId, text: e.text, replace: e.mode.value2 != nil

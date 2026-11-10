@@ -7,7 +7,6 @@ public enum SessionUpdate: Sendable {
   case writingQuestion(occurrence: String, name: String)
   case saved(revision: Int, item: ConversationItem)
   case question(QuestionPresentation, tag: TeachingTag? = nil)
-  case teacherReady(marker: String, assessment: Assessment)
   case failed(message: String)
   case connectionInterrupted(message: String)
   /// `phase` and `standing` are the backend's authoritative reckoning when the run settled.

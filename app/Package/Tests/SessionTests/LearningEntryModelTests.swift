@@ -34,12 +34,10 @@ struct LearningEntryModelTests {
     #expect(await backend.learningCreates.isEmpty, "Typing never creates.")
     await entry.start()
     #expect(entry.showingSession)
-    #expect(await backend.creates.isEmpty, "No synthetic lab or legacy create.")
     #expect(await backend.learningCreates.count == 1)
     let intent = try #require(storage.writes.first?.pending)
     #expect(intent.version == 2)
     #expect(intent.kind == .learning)
-    #expect(intent.lab == nil)
     #expect(intent.text == text)
     #expect(await backend.sends.first?.1 == .message(text))
     #expect(await backend.sends.first?.0 == CommandID(intent.commandID))
@@ -72,38 +70,34 @@ struct LearningEntryModelTests {
     #expect(await backend.sends.count == 1)
     #expect(await backend.sends.first?.1 == .message(intent.text))
     #expect(await backend.sends.first?.0 == CommandID(intent.commandID))
-    #expect(await backend.creates.isEmpty)
   }
 
-  @Test func resumeIncludesNeutralAndLegacyWithoutSendingAndHonorsRememberedID() async throws {
-    let learning = LabCatalog.SavedSession(id: try .forLearningCreation(createID: UUID()),
-                                           mechanics: .recall, completed: true,
-                                           createdAt: 1, updatedAt: 30,
-                                           title: "Understand replication", revision: 8)
-    let legacy = LabCatalog.SavedSession(id: .init(String(repeating: "a", count: 32)),
-                                         mechanics: .choice, completed: false,
-                                         createdAt: 1, updatedAt: 20)
-    await backend.configure(labs: [.init(id: "old", name: "Old lab", goal: "", sessions: [legacy])],
-                            learningSessions: [learning])
+  @Test func resumeIsInertAndHonorsRememberedID() async throws {
+    let newer = LabCatalog.SavedSession(id: try .forLearningCreation(createID: UUID()),
+                                        mechanics: .recall, completed: true,
+                                        createdAt: 1, updatedAt: 30,
+                                        title: "Understand replication", revision: 8)
+    let older = LabCatalog.SavedSession(id: try .forLearningCreation(createID: UUID()),
+                                        mechanics: .choice, completed: false,
+                                        createdAt: 1, updatedAt: 20, title: "Understand caches")
+    await backend.configure(labs: [.init(id: "old", name: "Old lab", goal: "")],
+                            learningSessions: [older, newer])
     var opened: [SessionID] = []
     let (entry, storage) = makeModel { opened.append($0) }
     await entry.load()
-    #expect(entry.current?.id == learning.id)
-    #expect(entry.current?.title == learning.title)
-    #expect(entry.currentLab == nil)
-    await entry.resume(learning)
-    #expect(opened == [learning.id])
+    #expect(entry.current?.id == newer.id)
+    #expect(entry.current?.title == newer.title)
+    await entry.resume(newer)
+    #expect(opened == [newer.id])
     await entry.showEntry()
-    #expect(entry.current?.id == learning.id)
-    await entry.resume(legacy)
-    #expect(opened == [learning.id, legacy.id])
+    #expect(entry.current?.id == newer.id)
+    await entry.resume(older)
+    #expect(opened == [newer.id, older.id])
     await entry.showEntry()
-    #expect(entry.current?.id == legacy.id)
-    #expect(entry.currentLab?.id == "old")
-    #expect(storage.memory.current == legacy.id.value)
+    #expect(entry.current?.id == older.id)
+    #expect(storage.memory.current == older.id.value)
     #expect(await backend.sends.isEmpty)
     #expect(await backend.learningCreates.isEmpty)
-    #expect(await backend.creates.isEmpty)
   }
 
   @Test(arguments: [false, true])
@@ -111,8 +105,8 @@ struct LearningEntryModelTests {
     let (entry, storage) = makeModel()
     let createID = UUID()
     let expected = try SessionID.forLearningCreation(createID: createID)
-    let session = wrongIdentity ? try SessionID
-      .forCreation(lab: "wrong", createID: createID) : expected
+    let session = wrongIdentity ? SessionID("learning_" + String(repeating: "b", count: 32))
+      : expected
     let intent = LabEntryMemory.StartIntent(mechanics: .choice, text: "Original opening",
                                             createID: createID, commandID: UUID(),
                                             session: session.value)
