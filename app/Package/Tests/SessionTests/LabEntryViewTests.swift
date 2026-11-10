@@ -24,8 +24,13 @@ struct LabEntryViewTests {
   }
 
   private func saved() throws -> LabCatalog.SavedSession {
-    .init(id: try .forLearningCreation(createID: UUID()), mechanics: .recall, completed: false,
-          createdAt: 1, updatedAt: 2, title: "Understand replication")
+    .init(
+      id: try .forLearningCreation(createID: UUID()),
+      mechanics: .recall,
+      createdAt: 1,
+      updatedAt: 2,
+      title: "Understand replication"
+    )
   }
 
   /// The sidebar lists saved learning, so the start screen does not repeat its top row as a

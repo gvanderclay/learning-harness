@@ -58,7 +58,6 @@ public final class SessionModel {
   public var isRunning: Bool { state.isRunning }
   public var continuation: TurnID? { state.continuation }
   public var phase: SessionSnapshot.Phase { state.phase }
-  public var mode: SessionMode { state.mode }
   public var recovery: SessionRecovery { state.recovery }
   /// Title of the node the latest tagged question is about, on the latest map.
   public var positionTitle: String? {

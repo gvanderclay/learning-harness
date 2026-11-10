@@ -16,7 +16,7 @@ struct LabEntryMemory: Codable {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     current = try values.decodeIfPresent(String.self, forKey: .current)
     // Legacy selected-lab starts were removed (docs/decisions.md §21). An unfinished one
-    // (unversioned v1, or v2 kind `legacyLab`) is ignored rather than recovered: it is never
+    // (missing version, version 1, or kind `legacyLab`) is ignored rather than recovered: it is never
     // created, checked or sent, and is never reinterpreted as learning. Anything else must
     // decode as a valid learning intent.
     if let marker = try values.decodeIfPresent(LegacyMarker.self, forKey: .pending),
@@ -30,7 +30,7 @@ struct LabEntryMemory: Codable {
   private struct LegacyMarker: Decodable {
     let version: Int?
     let kind: String?
-    var isLegacy: Bool { version == nil || (version == 2 && kind == "legacyLab") }
+    var isLegacy: Bool { version == nil || version == 1 || kind == "legacyLab" }
   }
 
   struct StartIntent: Codable {

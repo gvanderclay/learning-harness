@@ -114,7 +114,6 @@ struct TeachingWireMappingTests {
       let snapshot = try WireMapping.snapshot(
         decode(Components.Schemas.Snapshot.self, wire))
       #expect(snapshot.phase == phase)
-      #expect(snapshot.mode == .teacher)
       #expect(snapshot.recovery == .teacherPending)
       #expect(snapshot.continuation == nil, "a pending teacher has no interrupted turn to resume")
     }

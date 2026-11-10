@@ -55,8 +55,8 @@ struct LabEntryRecoveryGateTests {
     try #require(other.showingSession)
     try #require(memory.pending == nil)
     let completed = LabCatalog.SavedSession(
-      id: try intent.expectedSessionID(), mechanics: .recall, completed: false,
-      createdAt: 1, updatedAt: 2, title: intent.text
+      id: try intent.expectedSessionID(), mechanics: .recall, createdAt: 1, updatedAt: 2,
+      title: intent.text
     )
     await backend.configure(learningSessions: [completed])
     // This window still holds the unfinished Start from its first-use load. The retry
@@ -77,8 +77,8 @@ struct LabEntryRecoveryGateTests {
   @Test func completedStartRefreshesResumeInsteadOfOverwritingItWithAnOlderSession() async throws {
     let backend = EntryBackend()
     let older = LabCatalog.SavedSession(
-      id: try .forLearningCreation(createID: UUID()), mechanics: .recall, completed: false,
-      createdAt: 1, updatedAt: 1000, title: "Older learning"
+      id: try .forLearningCreation(createID: UUID()), mechanics: .recall, createdAt: 1,
+      updatedAt: 1000, title: "Older learning"
     )
     await backend.configure(labs: [], learningSessions: [older])
     var memory = LabEntryMemory(current: older.id.value)
@@ -103,8 +103,8 @@ struct LabEntryRecoveryGateTests {
     await other.load()
     try #require(other.showingSession)
     let completed = LabCatalog.SavedSession(
-      id: try intent.expectedSessionID(), mechanics: .recall, completed: false,
-      createdAt: 2, updatedAt: 2, title: intent.text
+      id: try intent.expectedSessionID(), mechanics: .recall, createdAt: 2, updatedAt: 2,
+      title: intent.text
     )
     await backend.configure(learningSessions: [older, completed])
     await first.start()

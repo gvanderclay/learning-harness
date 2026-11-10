@@ -31,7 +31,10 @@ public struct LabEntryView: View {
           case .newGoal:
             LearningIntroductionView(model: model, send: start)
           case .reload:
+            // With no labs, the removed legacy-probe list left an empty but still-spaced slot
+            // above this button. Keep that measured 28 pt so a lab-free entry does not shift.
             Button("Reload learning", action: reload)
+              .padding(.top, model.catalog?.labs.isEmpty == true ? 28 : 0)
           }
         }
       }

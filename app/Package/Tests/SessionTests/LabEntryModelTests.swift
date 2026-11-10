@@ -231,17 +231,16 @@ struct LabEntryModelTests {
 
   @Test func currentThenSavedTimeOrderingAndResumeAreInertIncludingCompleted() async throws {
     let older = LabCatalog.SavedSession(id: .init("learning_" + String(repeating: "1", count: 32)),
-                                        mechanics: .choice, completed: false, createdAt: 1,
+                                        mechanics: .choice, createdAt: 1,
                                         updatedAt: 20)
     let newer = LabCatalog.SavedSession(id: .init("learning_" + String(repeating: "2", count: 32)),
-                                        mechanics: .recall, completed: true, createdAt: 1,
+                                        mechanics: .recall, createdAt: 1,
                                         updatedAt: 30)
     await backend.configure(learningSessions: [older, newer])
     var opened: [SessionID] = []
     let entry = model { opened.append($0) }
     await entry.load()
     #expect(entry.current?.id == newer.id)
-    #expect(entry.current?.completed == true)
     #expect(entry.showingSession == false)
     await entry.resume(newer)
     #expect(opened == [newer.id])

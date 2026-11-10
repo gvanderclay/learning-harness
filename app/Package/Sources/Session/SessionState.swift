@@ -8,7 +8,6 @@ struct SessionState {
   var isRunning = false
   var recovery: SessionRecovery = .none
   var continuation: TurnID? { recovery.continuation }
-  var mode: SessionMode = .teacher
   var progress = ""
   var writingQuestion = false
   var initialized = false
@@ -27,9 +26,6 @@ struct SessionState {
     if concluded || snapshotPhase != .probe { return max(snapshotPhase, .plan) }
     return .probe
   }
-
-  /// The probe has concluded (the saved assessment exists).
-  var probeConcluded: Bool { phase != .probe }
 
   /// The latest saved map, if any, with its history ID.
   private var latestPlan: (id: String, map: LearningMap)? {
@@ -62,7 +58,6 @@ struct SessionState {
     case .restored(let snapshot):
       lab = snapshot.lab
       title = snapshot.title
-      mode = snapshot.mode
       snapshotPhase = snapshot.phase
       concluded = false
       history = []

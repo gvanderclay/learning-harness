@@ -36,7 +36,6 @@ public struct LabCatalog: Sendable {
   public struct SavedSession: Identifiable, Sendable {
     public let id: SessionID
     public let mechanics: Mechanics
-    public let completed: Bool
     public let createdAt: Double
     public let updatedAt: Double
     public let title: String?
@@ -55,7 +54,6 @@ public struct LabCatalog: Sendable {
     public init(
       id: SessionID,
       mechanics: Mechanics,
-      completed: Bool,
       createdAt: Double,
       updatedAt: Double,
       title: String? = nil,
@@ -64,7 +62,6 @@ public struct LabCatalog: Sendable {
     ) {
       self.id = id
       self.mechanics = mechanics
-      self.completed = completed
       self.createdAt = createdAt
       self.updatedAt = updatedAt
       self.title = title

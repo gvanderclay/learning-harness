@@ -7,14 +7,13 @@ public struct SessionSnapshot: Sendable {
   public let revision: Int
   public let history: [ConversationItem]
   public let phase: Phase
-  public let mode: SessionMode
   public let recovery: SessionRecovery
   public let standing: PlanStanding?
   public var continuation: TurnID? { recovery.continuation }
   public init(
     id: SessionID, lab: String? = nil, revision: Int, history: [ConversationItem], phase: Phase,
     continuation: TurnID?, recovery: SessionRecovery? = nil, title: String? = nil,
-    mode: SessionMode = .teacher, standing: PlanStanding? = nil
+    standing: PlanStanding? = nil
   ) {
     self.standing = standing
     self.id = id
@@ -23,7 +22,6 @@ public struct SessionSnapshot: Sendable {
     self.revision = revision
     self.history = history
     self.phase = phase
-    self.mode = mode
     self.recovery = recovery ?? continuation.map(SessionRecovery.interrupted) ?? .none
   }
   /// `plan`: the probe has concluded and no teacher question has been asked yet.

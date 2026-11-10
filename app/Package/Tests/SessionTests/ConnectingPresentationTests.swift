@@ -15,7 +15,7 @@ struct ConnectingPresentationTests {
     let id = SessionID(String(repeating: "a", count: 32))
     fixture.sink.yield(.restored(.init(
       id: id, lab: nil, revision: 0, history: [], phase: .probe,
-      continuation: nil, mode: .teacher
+      continuation: nil
     )))
     // The snapshot has arrived but no lifecycle yet, so the open is still in flight.
     let opening = Task { try await fixture.model.open(id) }
@@ -60,7 +60,7 @@ struct ConnectingPresentationTests {
     let id = SessionID(String(repeating: "a", count: 32))
     fixture.sink.yield(.restored(.init(
       id: id, lab: nil, revision: 0, history: [], phase: .probe,
-      continuation: nil, mode: .teacher
+      continuation: nil
     )))
     fixture.sink.finish()
     await #expect(throws: ConnectionFailure.self) { try await fixture.model.open(id) }

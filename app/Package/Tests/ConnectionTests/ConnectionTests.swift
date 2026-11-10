@@ -124,7 +124,6 @@ struct ConnectionTests {
     let saved = try #require(catalog.learningSessions.first)
     #expect(saved.id == SessionID(learningID))
     #expect(saved.title == "My saved goal")
-    #expect(saved.completed)
     #expect(saved.mechanics == .recall)
     #expect(saved.revision == 3)
     let snapshotJSON = """

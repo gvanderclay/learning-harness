@@ -48,7 +48,7 @@ public actor BackendConnection {
         learningSessions: try wire.learningSessions.map { saved in
           .init(id: SessionID(saved.id),
                 mechanics: saved.mechanics.value1 != nil ? .choice : .recall,
-                completed: saved.phase.value1 == nil, createdAt: saved.createdAt,
+                createdAt: saved.createdAt,
                 updatedAt: saved.updatedAt, title: saved.title, revision: saved.revision,
                 waiting: try saved.waiting.map {
                   switch ($0.value1, $0.value2, $0.value3) {

@@ -24,7 +24,7 @@ struct SessionWindowPresentationTests {
     ))
     model.apply(.restored(.init(
       id: id, lab: lab, revision: 0, history: [], phase: .probe,
-      continuation: nil, title: goal, mode: .teacher
+      continuation: nil, title: goal
     )))
     #expect(model.windowTitle == expected)
     #expect(model.title == goal ?? lab ?? "Learning", "Only the window presentation is shortened")

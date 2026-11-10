@@ -74,12 +74,11 @@ struct LearningEntryModelTests {
 
   @Test func resumeIsInertAndHonorsRememberedID() async throws {
     let newer = LabCatalog.SavedSession(id: try .forLearningCreation(createID: UUID()),
-                                        mechanics: .recall, completed: true,
-                                        createdAt: 1, updatedAt: 30,
+                                        mechanics: .recall, createdAt: 1, updatedAt: 30,
                                         title: "Understand replication", revision: 8)
     let older = LabCatalog.SavedSession(id: try .forLearningCreation(createID: UUID()),
-                                        mechanics: .choice, completed: false,
-                                        createdAt: 1, updatedAt: 20, title: "Understand caches")
+                                        mechanics: .choice, createdAt: 1, updatedAt: 20,
+                                        title: "Understand caches")
     await backend.configure(labs: [.init(id: "old", name: "Old lab", goal: "")],
                             learningSessions: [older, newer])
     var opened: [SessionID] = []

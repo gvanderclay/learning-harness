@@ -36,13 +36,12 @@ struct LabEntryPersistenceTests {
     #expect(try store.read(firstScope).current == String(repeating: "c", count: 32))
   }
 
-  /// Legacy lab starts were removed. An unfinished one left on disk (unversioned v1 or v2
-  /// `legacyLab`) is ignored: nothing is created, checked or sent, and entry opens normally
-  /// with the remembered learning session kept.
+  /// Legacy lab starts are ignored before any transport call, including the explicit v1
+  /// form written during recovery, whether or not creation returned a session ID.
   @MainActor
-  @Test(arguments: [false, true])
+  @Test(arguments: [0, 1, 2], [false, true])
   func legacyPendingStartIsIgnoredWithoutTransportAndEntryOpensNormally(
-    versioned: Bool
+    version: Int, hasSession: Bool
   ) async throws {
     let folder = directory
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -50,15 +49,15 @@ struct LabEntryPersistenceTests {
     let scope = String(repeating: "a", count: 64)
     let learning = LabCatalog.SavedSession(
       id: try SessionID.forLearningCreation(createID: UUID()), mechanics: .choice,
-      completed: false, createdAt: 1, updatedAt: 2, title: "Saved goal"
+      createdAt: 1, updatedAt: 2, title: "Saved goal"
     )
     var legacy: [String: Any] = [
       "lab": "old-lab", "mechanics": "recall", "text": "Start the probe for this lab.",
       "createID": UUID().uuidString, "commandID": UUID().uuidString,
-      "session": String(repeating: "d", count: 32),
     ]
-    if versioned {
-      legacy["version"] = 2
+    if hasSession { legacy["session"] = String(repeating: "d", count: 32) }
+    if version != 0 {
+      legacy["version"] = version
       legacy["kind"] = "legacyLab"
     }
     try store.write(scope, .init())
@@ -85,6 +84,17 @@ struct LabEntryPersistenceTests {
     #expect(await backend.learningCreates.isEmpty)
     #expect(await backend.checks.isEmpty)
     #expect(await backend.sends.isEmpty)
+  }
+
+  @Test(arguments: [
+    #"{"version":1}"#,
+    #"{"version":1,"kind":"learning"}"#,
+    #"{"version":3,"kind":"legacyLab"}"#,
+    #"{"kind":"learning"}"#,
+  ])
+  func anyLegacyVersionOrKindIsIgnoredBeforePayloadDecode(marker: String) throws {
+    let data = Data(#"{"pending":\#(marker)}"#.utf8)
+    #expect(try JSONDecoder().decode(LabEntryMemory.self, from: data).pending == nil)
   }
 
   @Test func newIntentIsVersionedAndBlankOrUnknownMemoryIsRejected() throws {
