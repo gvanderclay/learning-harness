@@ -1210,3 +1210,51 @@ are recorded in the implementation report. No current mismatch or performance
 defect was established. These checks are not visible-window/physical-input,
 live-provider, performance or teaching-quality acceptance, and introduce no new
 upstream parity claim or architectural mandate.
+
+## 26. Durable initial Start ownership (2026-11-10)
+
+**Delivered slice (approved item 04).** Internal `DurableStart` now owns per-window
+durable memory/known-state, guarded save/Resume and development recheck knowledge,
+and the persist/create/check/send/open/clear protocol. `LabEntryModel` retains
+catalog generations, selection, busy/draining sidebar refresh, introduction,
+draft/error/loading copy and navigation. Computed forwarding reads the nested
+observable core; no view or public API changes.
+
+A small main-actor `StartOwnership` pool replaces entry's static owner/waiter
+dictionaries. Its shared production instance serves every window by canonical
+store/create identity; direct tests explicitly scope independent fake fixture
+groups. Registration/check/acquisition remain atomic, release wakes all waiters,
+and only a cancelled owner task hands recovery on. Ordinary failure, including
+a bare CancellationError without task cancellation, offers explicit Retry.
+Waiting feedback resets as acquisition exits, before a new owner's network/open.
+
+The caller awaits recovery without a spawned worker. A defer holds ownership
+through completed-elsewhere refetch/same-store validation and synchronous entry
+publication, or through open/check-cancellation/current+clear-save/publication.
+One synchronous completion callback preserves that lifetime without a general
+event system. Successful Start schedules sidebar refresh after busy ends; it
+does not await the catalog before showing the session.
+
+**Preserve.** Same original IDs, untrimmed goal/mechanic, acceptance fingerprint
+check before missing-command send, saved-session identity checks, unknown/lost
+receipt retention and cancellation checks/order. Completed-elsewhere local
+pending memory is retired only after successful same-store refetch. Save still
+compares only latest pending create ID synchronously; failed possibly-replaced
+writes mark local knowledge unknown. Development recheck retains its original
+read/update points rather than becoming a broad reload. Codec, file adapter,
+transport, views, existing tests, backend, prompts and teaching stay unchanged.
+No net-LOC, speed or flake reduction is claimed: the gain is a testable protocol
+home and deletion of interleaved protocol/global ownership from entry.
+
+**Evidence/limits.** A passing characterization was captured against original
+production before extraction: pending state during open, clear before entry
+publication, and failed/wrong-store completion refetch retaining local recovery.
+Direct core tests use existing closure adapters without an entry/UI model and
+cover exact order/payload, unknown write/stale-window guarding, accepted/lost
+receipt and open failure, cancelled versus ordinary owners, cancelled/multiple
+waiters, refetch ownership and independently scoped fake groups. Existing
+integrated and hosted loading suites remain unchanged. Formatting/full gate
+results and reviewable SHA are recorded in the implementation report; this is
+offline evidence, not independent exact-SHA review, native-window/physical-input,
+live-provider, power-loss or teaching-quality acceptance. No upstream or Pi
+Durable reinvestigation or new framework/dependency is part of this slice.

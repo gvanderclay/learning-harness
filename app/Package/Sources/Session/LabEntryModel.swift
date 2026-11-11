@@ -19,24 +19,22 @@ public final class LabEntryModel {
   private var refreshPending = false
   /// The refresh started when busy ended; tests await it.
   private(set) var drainingRefresh: Task<Void, Never>?
-  private(set) var loadingMessage = "Loading learning and labs…"
-  public private(set) var waitingForStartRecovery = false
+  private var transactionMessage = "Loading learning and labs…"
+  var loadingMessage: String {
+    waitingForStartRecovery ? "Another window is restoring this start…" : transactionMessage
+  }
+  public var waitingForStartRecovery: Bool { durableStart.waitingForOwnership }
   public private(set) var error: String?
   public var openingWords = ""
-  private var memory: LabEntryMemory?
-  private var entryStateKnown = false
+  private let durableStart: DurableStart
+  private var memory: LabEntryMemory? { durableStart.memory }
+  private var entryStateKnown: Bool { durableStart.entryStateKnown }
   /// The session this window opened from entry or the sidebar; selected while it shows.
   private var opened: SessionID?
   /// Bumped by each catalog request, so only the newest response is applied.
   private var catalogGeneration = 0
-  private let persistence: LabEntryPersistence
   private let transport: LabEntryTransport
   private let openSession: @MainActor (SessionID) async throws -> Void
-  /// Windows share one backend and durable entry file. A suspended Start retains ownership
-  /// across awaits so a restored/new window cannot recover the same intent concurrently.
-  private static var startsInFlight: Set<String> = []
-  private enum StartRelease: Sendable { case cancelled, settled }
-  private static var startWaiters: [String: [UUID: AsyncStream<StartRelease>.Continuation]] = [:]
 
   public var hasPendingStart: Bool { memory?.pending != nil }
   /// Set after loading the saved state, then held through Send and its retries so the
@@ -61,42 +59,41 @@ public final class LabEntryModel {
   }
 
   public init(connection: BackendConnection, session: SessionModel) {
-    transport = LabEntryTransport(connection: connection)
-    persistence = .application
+    let transport = LabEntryTransport(connection: connection)
+    self.transport = transport
+    durableStart = DurableStart(transport: transport, persistence: .application)
     openSession = { try await session.open($0) }
   }
 
   init(transport: LabEntryTransport, persistence: LabEntryPersistence,
        open: @escaping @MainActor (SessionID) async throws -> Void) {
     self.transport = transport
-    self.persistence = persistence
+    durableStart = DurableStart(transport: transport, persistence: persistence)
     openSession = open
   }
 
   /// Browsing is read-only. Only an already-persisted Start intent may send on launch.
   public func load(automaticallyRecoverStart: Bool = true) async {
     guard !busy else { return }
-    loadingMessage = "Loading learning and labs…"
+    transactionMessage = "Loading learning and labs…"
     isFirstLearning = false
     catalogGeneration += 1
     busy = true
     error = nil
     catalog = nil
-    entryStateKnown = false
-    memory = nil
+    durableStart.reset()
     current = nil
     defer { busy = false }
     do {
       let loaded = try await transport.catalog()
       try Task.checkCancellation()
       catalog = loaded
-      memory = try persistence.read(loaded.storeID)
-      entryStateKnown = true
+      try durableStart.load(scope: loaded.storeID)
       restoreCurrent()
       isFirstLearning = current == nil && !hasPendingStart &&
         loaded.learningSessions.isEmpty && loaded.unavailableLearningSessions == 0
       if let pending = memory?.pending {
-        loadingMessage = "Restoring your start…"
+        transactionMessage = "Restoring your start…"
         openingWords = pending.text
         if automaticallyRecoverStart {
           try await finishStart()
@@ -159,16 +156,15 @@ public final class LabEntryModel {
   }
 
   private func open(_ saved: LabCatalog.SavedSession) async -> Bool {
-    guard entryStateKnown, !busy, !hasPendingStart, let catalog, var memory,
+    guard entryStateKnown, !busy, !hasPendingStart, let catalog, memory != nil,
           catalog.learningSessions.contains(where: { $0.id == saved.id })
     else { return false }
-    loadingMessage = "Opening your session…"
+    transactionMessage = "Opening your session…"
     busy = true
     error = nil
     defer { busy = false }
     do {
-      memory.current = saved.id.value
-      try save(memory, scope: catalog.storeID)
+      try durableStart.saveCurrent(saved.id, scope: catalog.storeID)
       try await openSession(saved.id)
       try Task.checkCancellation()
       opened = saved.id
@@ -183,18 +179,14 @@ public final class LabEntryModel {
   }
 
   public func start() async {
-    guard canStart, let catalog, var memory else { return }
-    loadingMessage = hasPendingStart ? "Restoring your start…" : "Starting your session…"
+    guard canStart, let catalog, memory != nil else { return }
+    transactionMessage = hasPendingStart ? "Restoring your start…" : "Starting your session…"
     busy = true
     error = nil
     defer { busy = false }
     do {
-      if memory.pending == nil {
-        memory.pending = .init(mechanics: catalog.mechanics, text: openingWords,
-                               createID: UUID(), commandID: UUID())
-        // Persist both IDs and the exact payload BEFORE either network mutation.
-        try save(memory, scope: catalog.storeID)
-      }
+      try durableStart.persistIntent(scope: catalog.storeID, mechanics: catalog.mechanics,
+                                     text: openingWords)
       try await finishStart()
     } catch {
       if !Task
@@ -206,139 +198,24 @@ public final class LabEntryModel {
   }
 
   private func finishStart() async throws {
-    guard let catalog, var memory, var intent = memory.pending else { return }
-    let recoveryKey = catalog.storeID + ":" + intent.createID.uuidString
-    let ownsStart = try await acquireStart(recoveryKey)
-    defer {
-      if ownsStart {
-        Self.releaseStart(recoveryKey, reason: Task.isCancelled ? .cancelled : .settled)
+    guard let catalog else { return }
+    try await durableStart.finish(scope: catalog.storeID, open: openSession) { completion in
+      switch completion {
+      case .completedElsewhere(let refreshed):
+        // Refetch/same-store validation succeeded before replacing stale entry presentation.
+        self.catalog = refreshed
+        openingWords = ""
+        restoreCurrent()
+        isFirstLearning = false
+      case .opened(let id):
+        // The saved start now owns these words; entry must not offer them as a new goal.
+        openingWords = ""
+        opened = id
+        // Showing the session removes entry and can cancel Start. Refresh only after busy
+        // ends so a slow catalog cannot hold back or cancel the completed handoff.
+        refreshPending = true
+        showingSession = true
       }
-    }
-    try intent.validate()
-    let latest = try persistence.read(catalog.storeID)
-    if latest.pending == nil, latest.current == (try intent.expectedSessionID()).value {
-      // Another window completed this exact Start while this one was on entry. Retire
-      // its stale recovery UI without sending again or offering the saved goal as new.
-      let refreshed = try await transport.catalog()
-      try Task.checkCancellation()
-      guard refreshed.storeID == catalog.storeID else { throw ConnectionFailure.invalidResponse }
-      self.catalog = refreshed
-      self.memory = latest
-      openingWords = ""
-      restoreCurrent()
-      isFirstLearning = false
-      return
-    }
-    guard let latestIntent = latest.pending, latestIntent.createID == intent.createID else {
-      throw ConnectionFailure
-        .conflict("Another window changed the pending start. Reload learning to restore it.")
-    }
-    // The previous owner may have saved the session ID before being cancelled. Continue
-    // from that durable progress while retaining the exact original request and IDs.
-    memory = latest
-    intent = latestIntent
-    self.memory = latest
-    try intent.validate()
-    guard ownsStart else {
-      throw ConnectionFailure.unavailable(
-        "Another window could not restore this start. Retry to check its saved state."
-      )
-    }
-    try Task.checkCancellation()
-    let id: SessionID
-    if let saved = intent.session {
-      id = SessionID(saved)
-    } else {
-      id = try await transport.createLearning(intent.mechanics, intent.createID)
-    }
-    try Task.checkCancellation()
-    guard id == (try intent.expectedSessionID()) else {
-      throw ConnectionFailure
-        .invalid(
-          "The saved session does not match this start's creation identity. Your start is kept."
-        )
-    }
-    if intent.session == nil {
-      intent.session = id.value
-      memory.pending = intent
-      try save(memory, scope: catalog.storeID)
-    }
-    let command = CommandID(intent.commandID)
-    let action = SessionAction.message(intent.text)
-    // A lost receipt is not evidence of non-acceptance. Check the fingerprint in the
-    // backend's acceptance lane, without replaying a turn, before sending a missing command.
-    if try await !transport.accepted(id, command, action) {
-      try Task.checkCancellation()
-      _ = try await transport.submit(id, command, action)
-    }
-    try Task.checkCancellation()
-    try await openSession(id)
-    try Task.checkCancellation()
-    memory.current = id.value
-    memory.pending = nil
-    try save(memory, scope: catalog.storeID)
-    // The saved start now owns these words; entry must not offer them as a new goal.
-    openingWords = ""
-    opened = id
-    // New learning joins the sidebar now rather than when its first turn ends. The model runs
-    // that refresh once busy ends: showing the session removes entry, which cancels this
-    // Start's task, and a slow list must not hold the opened session back.
-    refreshPending = true
-    showingSession = true
-  }
-
-  /// A settled owner's waiters inspect the saved result; only cancellation hands ownership on.
-  private func acquireStart(_ key: String) async throws -> Bool {
-    let originalMessage = loadingMessage
-    defer {
-      waitingForStartRecovery = false
-      loadingMessage = originalMessage
-    }
-    try Task.checkCancellation()
-    while !Self.startsInFlight.insert(key).inserted {
-      waitingForStartRecovery = true
-      loadingMessage = "Another window is restoring this start…"
-      let waiter = UUID()
-      let wake = AsyncStream<StartRelease>.makeStream()
-      Self.startWaiters[key, default: [:]][waiter] = wake.continuation
-      // The release reason wakes a waiter; task cancellation also ends this wait.
-      // Registration and ownership checks are on the main actor, without a polling gap.
-      var signal = wake.stream.makeAsyncIterator()
-      let reason = await signal.next()
-      Self.startWaiters[key]?[waiter] = nil
-      if Self.startWaiters[key]?.isEmpty == true { Self.startWaiters[key] = nil }
-      try Task.checkCancellation()
-      if case .cancelled? = reason { continue }
-      return false
-    }
-    return true
-  }
-
-  private static func releaseStart(_ key: String, reason: StartRelease) {
-    startsInFlight.remove(key)
-    let waiters = startWaiters.removeValue(forKey: key) ?? [:]
-    for signal in waiters.values {
-      signal.yield(reason)
-      signal.finish()
-    }
-  }
-
-  private func save(_ next: LabEntryMemory, scope: String) throws {
-    // Do not overwrite a pending start changed by another window. Main-actor
-    // access keeps this check/write atomic within the app's single process.
-    do {
-      let latest = try persistence.read(scope)
-      guard latest.pending?.createID == memory?.pending?.createID else {
-        throw ConnectionFailure
-          .conflict("Another window changed the pending start. Reload learning to restore it.")
-      }
-      try persistence.write(scope, next)
-      memory = next
-    } catch {
-      // A write may have replaced the file before reporting failure. Until a
-      // successful reload, even apparently empty local memory is not authority.
-      entryStateKnown = false
-      throw error
     }
   }
 
@@ -350,14 +227,8 @@ public final class LabEntryModel {
         .conflict("Finish or restore the initial start before switching sessions.")
     }
     do {
-      let latest = try persistence.read(catalog.storeID)
-      guard latest.pending == nil else {
-        memory = latest
-        throw ConnectionFailure
-          .conflict("A pending start must be restored before switching sessions.")
-      }
+      try durableStart.recheckForDevelopment(scope: catalog.storeID)
     } catch {
-      entryStateKnown = false
       self.error = "Entry state changed or is uncertain. Retry to restore it before switching sessions."
       throw error
     }
