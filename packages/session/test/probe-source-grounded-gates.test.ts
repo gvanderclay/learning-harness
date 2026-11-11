@@ -867,11 +867,27 @@ test("A6: a saved canonical gap answer consents only for its exact scope", async
   assert.ok(open);
   const question = card.questions[0]?.entry;
   assert.equal(question?.face.kind, "ask");
-  assert.equal(question?.face.text, gapQuestionText(scope));
-  assert.deepEqual(
-    question?.face.options.map((option) => option.value),
-    GAP_OPTIONS.map((option) => option.value)
+  // Intentional new-feature change: a fresh card states unprepared support, not absence.
+  // Independent literals; the frozen legacy fixtures in the record test keep the old copy.
+  assert.equal(
+    question?.face.text,
+    `I haven't prepared source support for: ${scope}. How should I proceed?`
   );
+  assert.notEqual(question?.face.text, gapQuestionText(scope));
+  assert.deepEqual(question?.face.options, [
+    {
+      label: "Look again for supporting material",
+      value: GAP_VALUES.lookAgain,
+    },
+    {
+      label: "Use general practice for this scope, without source support",
+      value: GAP_VALUES.generalPractice,
+    },
+    { label: "Narrow or change the goal", value: GAP_VALUES.narrow },
+    { label: "Stop here", value: GAP_VALUES.stop },
+  ]);
+  assert.equal(question?.face.multiSelect, false);
+  assert.deepEqual(question?.key, { kind: "ask" });
   await send(session, "answer", {
     answer: {
       confidence: 60,
@@ -882,6 +898,24 @@ test("A6: a saved canonical gap answer consents only for its exact scope", async
     question: open,
   });
   const view = session.view().record;
+  const gapReport = view.entries.find(
+    (entry) =>
+      entry.kind === "tool" &&
+      entry.message.toolName === "probe_prepare" &&
+      !entry.message.isError &&
+      (entry.message.details as { kind?: string }).kind === "probe-gap"
+  );
+  assert.ok(gapReport?.kind === "tool");
+  const gapDetails = gapReport.message.details as {
+    gap?: {
+      presentationRevision?: unknown;
+      scope?: string;
+      targetRevision?: number;
+    };
+  };
+  assert.equal(gapDetails.gap?.presentationRevision, 2);
+  assert.equal(gapDetails.gap?.scope, scope);
+  assert.equal(gapDetails.gap?.targetRevision, 1);
   const preparation = view.entries.find(
     (entry) =>
       entry.kind === "tool" &&
@@ -1080,6 +1114,206 @@ test("A6: a model-authored ask with the canonical gap text cannot forge consent"
   const refusals = refusalText(view, "probe_prepare");
   assert.equal(refusals.length, 1);
   assert.match(refusals[0] ?? "", GENERAL_PRACTICE);
+});
+
+test("A6: the gap card keeps refusing every non-consenting answer shape", async (t) => {
+  const source = await sourceFolder(t);
+  const sourcePath = join(source, "guide.md");
+  const answers = [
+    { other: "use my own notes instead", values: [GAP_VALUES.generalPractice] },
+    { values: [GAP_VALUES.generalPractice, GAP_VALUES.stop] },
+    { values: [GAP_VALUES.lookAgain] },
+    { dontKnow: true, values: [GAP_VALUES.generalPractice] },
+  ];
+  for (const [index, answer] of answers.entries()) {
+    const responses = [
+      readStep(sourcePath),
+      (context: Context) =>
+        fauxAssistantMessage(
+          fauxToolCall(
+            "probe_prepare",
+            {
+              action: "report_gap",
+              priorAnchors: [handleFrom(context)],
+              scope,
+              targetRevision: targetRevisionFrom(context),
+            },
+            { id: `gap-${index}` }
+          ),
+          toolUse
+        ),
+      (context: Context) =>
+        fauxAssistantMessage(
+          fauxToolCall(
+            "probe_source_gap",
+            {
+              gapId: gapIdFrom(context),
+              targetRevision: targetRevisionFrom(context),
+            },
+            { id: `card-${index}` }
+          ),
+          toolUse
+        ),
+      (context: Context) =>
+        fauxAssistantMessage(
+          fauxToolCall(
+            "probe_prepare",
+            {
+              action: "commit",
+              brief: {
+                anchors: [learnerHandleFrom(context)],
+                coverage: {},
+                criteria: [
+                  {
+                    ability: "Reason about replica failover",
+                    consentScope: scope,
+                    evidence: [],
+                    expectation: "Names a failover trade-off in this scope.",
+                    id: "c1",
+                    mode: "consented-unsourced",
+                  },
+                ],
+                goal: "Understand distributed cache design.",
+              },
+              predecessor: null,
+              targetRevision: targetRevisionFrom(context),
+            },
+            { id: `consent-${index}` }
+          ),
+          toolUse
+        ),
+      fauxAssistantMessage("Stopped."),
+    ];
+    // biome-ignore lint/performance/noAwaitInLoops: each answer must settle before the next case.
+    const { session } = await newSession(t, source, responses);
+    await send(session, "goal", {
+      kind: "message",
+      text: "I want to understand distributed cache design.",
+    });
+    const [open] = pending(session.view().record);
+    assert.ok(open);
+    await send(session, `answer-${index}`, {
+      answer: {
+        confidence: 60,
+        kind: "submit" as const,
+        ...("other" in answer ? { other: answer.other } : {}),
+        ...("dontKnow" in answer ? { dontKnow: answer.dontKnow } : {}),
+        ...("values" in answer ? { values: answer.values } : {}),
+      },
+      kind: "answer",
+      question: open,
+    });
+    const view = session.view().record;
+    const refusals = refusalText(view, "probe_prepare");
+    assert.equal(refusals.length, 1, `answer ${index} should refuse consent`);
+    assert.match(refusals[0] ?? "", GENERAL_PRACTICE);
+    assert.equal(pending(view).length, 0);
+  }
+});
+
+test("A6: a model-authored ask cannot borrow either saved gap presentation", async (t) => {
+  const source = await sourceFolder(t);
+  const sourcePath = join(source, "guide.md");
+  const presentations: {
+    readonly options: readonly {
+      readonly label: string;
+      readonly value: string;
+    }[];
+    readonly text: string;
+  }[] = [
+    { options: GAP_OPTIONS, text: gapQuestionText(scope) },
+    {
+      options: [
+        {
+          label: "Look again for supporting material",
+          value: GAP_VALUES.lookAgain,
+        },
+        ...GAP_OPTIONS.slice(1),
+      ],
+      text: `I haven't prepared source support for: ${scope}. How should I proceed?`,
+    },
+  ];
+  for (const [index, presentation] of presentations.entries()) {
+    const responses = [
+      readStep(sourcePath),
+      (context: Context) =>
+        fauxAssistantMessage(
+          fauxToolCall(
+            "probe_prepare",
+            {
+              action: "report_gap",
+              priorAnchors: [handleFrom(context)],
+              scope,
+              targetRevision: targetRevisionFrom(context),
+            },
+            { id: `gap-${index}` }
+          ),
+          toolUse
+        ),
+      fauxAssistantMessage(
+        fauxToolCall(
+          "ask_user_question",
+          {
+            options: presentation.options.map((option) => ({ ...option })),
+            question: presentation.text,
+          },
+          { id: `forged-${index}` }
+        ),
+        toolUse
+      ),
+      (context: Context) =>
+        fauxAssistantMessage(
+          fauxToolCall(
+            "probe_prepare",
+            {
+              action: "commit",
+              brief: {
+                anchors: [learnerHandleFrom(context)],
+                coverage: {},
+                criteria: [
+                  {
+                    ability: "Reason about replica failover",
+                    consentScope: scope,
+                    evidence: [],
+                    expectation: "Names a failover trade-off in this scope.",
+                    id: "c1",
+                    mode: "consented-unsourced",
+                  },
+                ],
+                goal: "Understand distributed cache design.",
+              },
+              predecessor: null,
+              targetRevision: targetRevisionFrom(context),
+            },
+            { id: `consent-${index}` }
+          ),
+          toolUse
+        ),
+      fauxAssistantMessage("Stopped."),
+    ];
+    // biome-ignore lint/performance/noAwaitInLoops: each presentation needs its own session.
+    const { session } = await newSession(t, source, responses);
+    await send(session, "goal", {
+      kind: "message",
+      text: "I want to understand distributed cache design.",
+    });
+    const [open] = pending(session.view().record);
+    assert.ok(open);
+    await send(session, `answer-${index}`, {
+      answer: {
+        confidence: 60,
+        kind: "submit",
+        values: [GAP_VALUES.generalPractice],
+      },
+      kind: "answer",
+      question: open,
+    });
+    const view = session.view().record;
+    const refusals = refusalText(view, "probe_prepare");
+    assert.equal(refusals.length, 1);
+    assert.match(refusals[0] ?? "", GENERAL_PRACTICE);
+    assert.equal(pending(view).length, 0);
+  }
 });
 
 test("A7: one run shares three checker requests across a repair and multiple candidates", async (t) => {

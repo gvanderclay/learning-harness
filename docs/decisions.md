@@ -1511,3 +1511,61 @@ is limited to this bounded filter and its records. Focused GREEN, `just fmt`,
 `tsc` and the full `just check` gates, independent review and merge remain
 pending; offline synthetic tests do not establish live tutor source selection or
 learning outcomes.
+
+### Repair decision — discovery leads, partial coverage and gap presentation (2026-11-11)
+
+**Authority.** The owner approved `.scratch/specs/source-discovery-repair-plan.md` and its
+execution after the read-only latest-run audit: discovery returned noisy, truncated
+entries, one technical note was read, an obvious resource directory stayed unopened,
+and the fixed gap copy turned an inconclusive search into an absence claim. This record
+approves bounded offline corrections only; no live provider/native turn, owner-record
+rewrite, merge or push is authorized by it.
+
+**Bounded prompt clarification.** Only the new-policy grounding fragment
+(`source-grounded-prober/20-source-grounding.md`) now tells the prober to follow the few
+most relevant leads behind a truncated listing or a fitting unopened directory/document
+before calling the scope a gap, that a bounded empty search is not evidence of absence,
+that material covering part of the goal still supports useful criteria and questions
+while the claim and conclusion stay limited, and that `report_gap.criterionIds` may name
+only criteria the accepted brief contains. Existing tool/run/checker bounds, adaptive
+one-question-at-a-time probing, admission, provenance, authorization, budget and consent
+are unchanged. No exhaustive crawl, minimum-read ritual, hardcoded folder/book/goal or
+new background job is added; the historical prompt, shared fragments and checker
+doctrine keep their bytes.
+
+**Private gap presentation revision.** Future fixed gap cards use the stem
+`I haven't prepared source support for: <scope>. How should I proceed?` and first label
+`Look again for supporting material`; the other three labels, values, order, single
+select, question id, key and ask face are unchanged. The card selection is a private
+server-derived `GapReport.presentationRevision: 2`: an absent marker rebuilds the exact
+legacy stem and all four legacy labels, and any other persisted value is invalid and never
+falls back. `probe_prepare.report_gap` writes the literal before durable gap validation;
+the model cannot send it as an argument, and no timestamp heuristic, migration, record
+rewrite, public contract, new global policy or wire/native change is introduced. The
+shared admission predicate reconstructs each saved card from that report, so a
+revision-2 report with the legacy face (or the reverse) remains inconsistent.
+
+**Consent binding.** `gapAdmission` and `consentFor` read the same saved report. Consent
+is the exact saved answer to the card of the owning `probe_source_gap` occurrence for
+its named earlier report, exact scope and current target revision, compared against that
+report's canonical question. A model-authored ask that copies either known text, a
+crossed or unknown revision, or a wrong gap/scope/target never confers authority.
+
+**Preservation and evidence.** Every saved stamped gap card, answer and consent keeps its
+exact face, id, options/order, key, time and replay. Missing required cards remain genuine
+corruption; no card is stripped and no decode is relaxed. Maintained tests freeze two
+synthetic pre-change records captured before this change, with the source path neutralized
+to `/synthetic/legacy-guide/guide.md` (the capture files and hashes outside the tree are
+unchanged; these are path-normalized pre-change captures, not byte-identical copies), and
+prove decode/repair idempotence, two cold replays with zero provider requests, an old
+pending answer through the normal API, and an old answered card still authorizing one
+unsourced brief, empty-support checker and single publication. The new-presentation
+behavior had a genuine maintained RED before the fix; the prompt checks are text-contract
+wiring and the frozen legacy flows are characterization controls, not new-behavior REDs.
+Offline tests do not establish live model compliance, source relevance or entailment,
+question quality, cost/latency or learning outcomes.
+
+**Status.** Implementation, focused RED/GREEN, `just fmt`, `tsc` and the full `just check`
+gates, an independent exact-SHA review and the local commit remain pending at this record;
+the coordinator owns those commands and the merge decision. This addendum does not
+rewrite §28's delivered slice or the original §29 noise-filter record.

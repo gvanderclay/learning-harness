@@ -96,6 +96,8 @@ export interface GapReport {
   readonly criterionIds: readonly string[];
   readonly id: string;
   readonly note: string;
+  /** Server-derived presentation copy for this report; absent keeps the legacy face exactly. */
+  readonly presentationRevision?: 2;
   readonly priorAnchors: readonly string[];
   readonly scope: string;
   readonly targetRevision: number;
@@ -194,6 +196,7 @@ const gapSchema = Type.Object({
   }),
   id: Type.String(),
   note: Type.String({ maxLength: PROBE_BOUNDS.noteChars }),
+  presentationRevision: Type.Optional(Type.Literal(2)),
   priorAnchors: Type.Array(Type.String()),
   scope: Type.String({ maxLength: PROBE_BOUNDS.goalChars, minLength: 1 }),
   targetRevision: Type.Integer({ minimum: 1 }),
@@ -391,8 +394,9 @@ function answerFor(
 }
 
 /**
- * Consent is the exact saved answer to the canonical gap question for this scope and target.
- * It authorizes general practice only; it never becomes source evidence.
+ * The saved report named by a question's owning source-gap call, when its scope and target are
+ * the ones being consented to. The call identifies the report; the question text alone never
+ * does, so a copied ordinary ask cannot borrow a saved gap's authority.
  */
 function gapCallFor(input: {
   readonly assistant: Extract<TranscriptEntry, { kind: "assistant" }>;
@@ -400,26 +404,28 @@ function gapCallFor(input: {
   readonly question: QuestionEntry;
   readonly scope: string;
   readonly targetRevision: number;
-}): boolean {
+}): GapReport | undefined {
   const call = input.assistant.message.content.filter(
     (block) => block.type === "toolCall"
   )[input.question.source.ordinal];
   if (call?.name !== "probe_source_gap") {
-    return false;
+    return undefined;
   }
   const args = call.arguments as {
     readonly gapId?: unknown;
     readonly targetRevision?: unknown;
   };
-  return (
-    args.targetRevision === input.targetRevision &&
-    savedGaps(input.entries).some(
-      (gapReport) =>
-        gapReport.id === args.gapId &&
-        gapReport.scope === input.scope &&
-        gapReport.targetRevision === input.targetRevision
-    )
+  if (args.targetRevision !== input.targetRevision) {
+    return undefined;
+  }
+  const gap = savedGaps(input.entries).find(
+    (candidate) => candidate.id === args.gapId
   );
+  return gap !== undefined &&
+    gap.scope === input.scope &&
+    gap.targetRevision === input.targetRevision
+    ? gap
+    : undefined;
 }
 
 function answerGrantsConsent(answer: unknown): boolean {
@@ -445,37 +451,30 @@ export function consentFor(
   targetRevision: number,
   scope: string
 ): boolean {
-  const text = gapQuestionText(scope);
-  if (
-    !savedGaps(entries).some(
-      (gap) =>
-        gap.targetRevision === targetRevision &&
-        gap.scope === scope &&
-        gapQuestionText(gap.scope) === text
-    )
-  ) {
-    return false;
-  }
   for (const entry of entries) {
     if (entry.kind !== "assistant") {
       continue;
     }
     for (const question of entry.questions) {
-      if (question.face.kind !== "ask" || question.face.text !== text) {
+      if (question.face.kind !== "ask") {
+        continue;
+      }
+      const gap = gapCallFor({
+        assistant: entry,
+        entries,
+        question,
+        scope,
+        targetRevision,
+      });
+      if (
+        gap === undefined ||
+        question.face.text !==
+          gapQuestionText(gap.scope, gap.presentationRevision)
+      ) {
         continue;
       }
       const answer = answerFor(entries, entry, question);
-      if (
-        answer !== undefined &&
-        gapCallFor({
-          assistant: entry,
-          entries,
-          question,
-          scope,
-          targetRevision,
-        }) &&
-        answerGrantsConsent(answer)
-      ) {
+      if (answer !== undefined && answerGrantsConsent(answer)) {
         return true;
       }
     }
@@ -563,7 +562,14 @@ function gapAdmission(input: {
       report.targetRevision === input.target.revision
   );
   return gap
-    ? { question: sourceGapQuestion(gap.scope, input.source, input.askedAt) }
+    ? {
+        question: sourceGapQuestion(
+          gap.scope,
+          input.source,
+          input.askedAt,
+          gap.presentationRevision
+        ),
+      }
     : {
         refusal:
           "probe_source_gap must name the current target revision and an earlier saved gap report; the server builds the card.",

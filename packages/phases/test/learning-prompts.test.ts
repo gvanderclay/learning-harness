@@ -4,7 +4,11 @@ import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Type } from "typebox";
-import { loadLearningProbePrompt, probeTurn } from "../src/index.ts";
+import {
+  loadLearningProbePrompt,
+  loadSourceGroundedProbePrompt,
+  probeTurn,
+} from "../src/index.ts";
 
 const pasteExcerpt = /add the folder in the app's Settings or paste/u;
 const assessmentOnly = /without planning or teaching/u;
@@ -96,6 +100,70 @@ test("goal prober copies pinned upstream goal/strand reasoning and keeps the bas
       ]
     );
   }
+});
+
+const boundedLead =
+  "A truncated listing, or a directory or document whose title fits the goal, is a lead to follow before you judge coverage";
+const boundedAbsence =
+  "A bounded search that comes back empty is not evidence that the material is absent.";
+const partialHeading = "## Partial coverage";
+const partialClaim =
+  "a missing level rubric, certification benchmark or whole-goal map limits the claim and the conclusion";
+const bracketing = "Assess only strands you actually bracketed.";
+const criterionIds =
+  "Name in `criterionIds` only criteria your accepted brief contains";
+const logistics =
+  "Locating and reading permitted material stays your job, not the learner's.";
+const noSilentFallback =
+  "Never fall back to general practice silently, and never keep searching without bound.";
+const checkerBudget =
+  "At most three checker requests are available per explicit run, including one structural repair.";
+
+test("the new-policy prompt names bounded lead-following and partial coverage (text contract, not behavioral proof)", async () => {
+  const grounded = await loadSourceGroundedProbePrompt(directory);
+  const historical = await loadLearningProbePrompt(directory);
+  for (const line of [
+    boundedLead,
+    boundedAbsence,
+    partialHeading,
+    partialClaim,
+    bracketing,
+    criterionIds,
+    logistics,
+    noSilentFallback,
+  ]) {
+    assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
+  }
+  // The historical and new-learning baseline composition keeps its own bytes.
+  for (const line of [
+    boundedLead,
+    boundedAbsence,
+    partialHeading,
+    partialClaim,
+    logistics,
+  ]) {
+    assert.equal(
+      historical.includes(line),
+      false,
+      `historical prompt changed: ${line}`
+    );
+  }
+  // Order: doctrine, the preparation addition, the exact-question check, then shared voice.
+  const headings = [
+    "# The probe",
+    "# Ground the probe in the learner's material",
+    "# Check the exact question before it is shown",
+    "## Voice",
+  ];
+  let previous = -1;
+  for (const heading of headings) {
+    const at = grounded.indexOf(heading);
+    assert.ok(at > previous, `prompt section out of order: ${heading}`);
+    previous = at;
+  }
+  // The checker budget and the server-authored consent face are unchanged.
+  assert.ok(grounded.includes(checkerBudget));
+  assert.ok(grounded.includes("The server writes the fixed choice card"));
 });
 
 test("learning prompt startup refuses either missing adapted fragment", async (t) => {
