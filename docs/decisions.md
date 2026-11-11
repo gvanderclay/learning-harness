@@ -1357,7 +1357,9 @@ general-practice consent: exactly one `general-practice` value, no `dontKnow`,
 and no nonblank Other. The checker uses the session runtime/provider/thinking/
 signal with no tools and a three-request per-run auxiliary budget shared across
 candidates and one structural repair; exhaustion is recoverable and does not
-auto-continue.
+auto-continue. *(Quota portion superseded 2026-11-11 by §30: the per-run
+checker-request quota and its exhaustion refusal were removed by owner
+decision; the rest of this record stays as delivered history.)*
 
 The teacher request receives the normal private transcript, including the
 prober's accepted `probe_prepare`/`probe_question_check` calls and results,
@@ -1408,8 +1410,10 @@ corrections:
   untrusted catalog fields are escaped inside a data delimiter.
 - **Verifier/runtime/accounting (C2):** B4 exhaustion is a saved structural
   refusal and the run ends through recoverable failed/reply-failed settlement
-  before another foreground request; B6 completed checker usage and model
-  identity are saved privately once, including repairs, without foreground
+  before another foreground request (superseded by §30: the quota and its
+  exhaustion refusal were removed; historical saved refusals still decode);
+  B6 completed checker usage and model identity are saved privately once,
+  including repairs, without foreground
   usage; B7 checker capture uses the saved occurrence and the debug timeline
   treats only prober/teacher as foreground; B8 the six-support limit and exact
   delivered-index bound are enforced before packet/IO and shared code-point
@@ -1569,3 +1573,56 @@ question quality, cost/latency or learning outcomes.
 gates, an independent exact-SHA review and the local commit remain pending at this record;
 the coordinator owns those commands and the merge decision. This addendum does not
 rewrite §28's delivered slice or the original §29 noise-filter record.
+
+## 30. Remove the per-run checker-request quota (owner, 2026-11-11)
+
+**Authority.** The owner explicitly approved removing the per-run checker-request
+quota for now, to reconsider only if real issues appear. This reverses only the
+quota portion of §28 and its B4 correction; it is not a new teaching workflow, a
+source-check weakening or a claim that the method was validated by lab notes.
+Spec §2's copy rule therefore records this as a further owner-approved non-lab
+evidence exception, alongside the original §28 addition.
+
+**Removed.** `CHECK_BUDGET`, `VerifierBudget`, `takeBudget`, the mutable
+per-run budget carried through the run and tool context, the
+`probe-budget-exhaustion` refusal producer, the quota-only `finishTurn`
+failed-run branch, and the prompt paragraph that told the prober to stop and
+wait for Retry/Continue after a checker quota. No replacement quota, time or
+token cap, config switch, feature flag, sentinel value or dormant budget
+machinery is added. The model prompt does not mention quota, budget or request
+counts at all; the existing "revise the question or the brief" guidance remains.
+
+**Preserved.** Each candidate keeps its existing at-most-one structural-output
+repair (two auxiliary attempts), not unlimited malformed-output retries.
+Complete/verdict/index/packet/evidence/authorization checks, the no-tools
+checker, single-use exact prior receipts, source-gap consent, boundaries and
+privacy, private checker usage/model capture, and ordinary learner questions,
+Stop/Abort and genuine-failure recovery are unchanged. Rejected, uncertain and
+incomplete checks still issue no receipt and no card. Old saved
+`probe-budget-exhaustion` tool results and failed turns decode and reopen
+unchanged: the record format is not migrated or rewritten. The historical
+unstamped v2 policy keeps its exact prompt, tools and cards.
+
+**Cost and limits.** Removing the quota may increase checker requests, cost and
+latency. The owner accepted that possibility; this record invents no acceptable
+tolerance, no provider/quality guarantee and no claim about live model
+compliance. Offline tests establish the mechanics of more than three same-run
+requests, the retained one-repair limit, abort/access behavior, accounting and
+cold reopen, not live behavior.
+
+**Evidence.** The coordinator's independent public probes against unchanged
+`516ddd0` reproduced two genuine behavioral REDs (four concurrent actual
+checks; a repair plus a later candidate beyond request three) and prompt-text
+REDs; the current v3 probe is the prompt oracle. The maintained public
+Sessions/faux RED in the verifier test then failed on the original test tree
+with production/docs diff 0 (3 failures, 14 passes; `tsc` exit 0). The later
+rewrites of the quota-only A7/B4 expectations and the old prompt-budget
+assertion are explicitly authorized by this reversal; they do not have
+separate pre-fix RED chronology. The new owner requirement that the prompt not
+mention quota at all supersedes the earlier no-quota sentence, and the prompt
+contract was updated to assert absence instead.
+
+**Status.** Implementation, formatting, focused/full gates, exact-SHA review and
+merge remain coordinator-owned and pending at this record. No push, live
+provider/native run, course data or owner-record rewrite is authorized by this
+decision.

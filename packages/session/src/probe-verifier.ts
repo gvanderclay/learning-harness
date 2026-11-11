@@ -9,29 +9,11 @@ import type { Criterion, Evidence } from "@learning-harness/record";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
-/** Bounded no-tools question check (execution plan §8). One shared budget per explicit run. */
+/** Bounded no-tools question check (execution plan §8). */
 
-export const CHECK_BUDGET = 3;
 export const CHECK_PACKET_BYTES = 32 * 1024;
 export const CHECK_RATIONALE_CHARS = 2000;
 export const CHECK_SUPPORT_SPANS = 6;
-
-export interface VerifierBudget {
-  /** Structural exhaustion: a check needed the run's auxiliary budget and none remained. */
-  exhausted: boolean;
-  remaining: number;
-}
-
-export const CHECK_BUDGET_EXHAUSTED =
-  "The run's three-request checker budget is exhausted. No further checker request was sent; this refusal is saved and the turn ends through recoverable failure. A later explicit run starts a fresh budget.";
-
-export function takeBudget(budget: VerifierBudget): boolean {
-  if (budget.remaining <= 0) {
-    return false;
-  }
-  budget.remaining -= 1;
-  return true;
-}
 
 export interface Verdict {
   readonly reason: string;
@@ -280,7 +262,6 @@ export function runVerifier(input: {
   readonly authorize?: () => Promise<
     VerifierAccess | { readonly ok: false; readonly reason: string }
   >;
-  readonly budget: VerifierBudget;
   readonly onUsage?: (usage: Usage) => void;
   readonly packet: string;
   readonly runtime: ModelRuntime;
@@ -303,17 +284,11 @@ export function runVerifier(input: {
       input.onUsage
     );
   let last: { readonly error: string } | undefined;
-  // At most one structural repair, and only while the shared run budget allows it.
+  // At most one structural repair; the allowance is per candidate, not per run.
   const attempt = async (
     remaining: number
   ): Promise<{ readonly verdict: Verdict } | { readonly error: string }> => {
     if (remaining <= 0) {
-      // The repair allowance is spent. Only mark structural exhaustion when the shared
-      // run budget is also gone; otherwise this is an ordinary unusable reply.
-      if (input.budget.remaining <= 0) {
-        input.budget.exhausted = true;
-        return { error: CHECK_BUDGET_EXHAUSTED };
-      }
       return {
         error:
           last?.error ??
@@ -321,7 +296,7 @@ export function runVerifier(input: {
       };
     }
     // Saved evidence is not permission: a grant removed between replies must refuse the
-    // repair request itself, before it spends budget or reaches the provider.
+    // repair request itself, before it reaches the provider.
     if (input.authorize) {
       const access = await input.authorize();
       if (!access.ok) {
@@ -329,10 +304,6 @@ export function runVerifier(input: {
           error: `Source access changed before the checker request: ${access.reason}`,
         };
       }
-    }
-    if (!takeBudget(input.budget)) {
-      input.budget.exhausted = true;
-      return { error: CHECK_BUDGET_EXHAUSTED };
     }
     const reply = await request(last?.error);
     if (!reply.completed) {

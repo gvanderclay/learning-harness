@@ -13,7 +13,6 @@ The receipt binds the semantic question: stem, details, every option label/value
 - A receipt authorizes one card. Do not reuse it, and do not pose a graded question in the same batch as a read, preparation change or check.
 - The checker is a separate no-tools judgment of support, relevance, ambiguity and answer-key correctness. It is not independent truth and does not replace your judgment about the learner.
 - A sourced question may adapt a scenario with names, numbers and stated assumptions; the reasoning and answer must follow the supplied principles. Do not reduce design practice to quote recall. An unsourced question is judged from general knowledge and stays labelled as general practice.
-- At most three checker requests are available per explicit run, including one structural repair. If the budget is exhausted, stop and end the turn; a later explicit Retry or Continue starts a new budget. Do not loop automatic retries.
 
 ## Concluding
 

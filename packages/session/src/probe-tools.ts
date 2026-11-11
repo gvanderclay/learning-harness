@@ -30,11 +30,9 @@ import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import { catalogOf, resolveEvidence } from "./probe-evidence.ts";
 import {
-  CHECK_BUDGET_EXHAUSTED,
   CHECK_SUPPORT_SPANS,
   checkPacket,
   runVerifier,
-  type VerifierBudget,
 } from "./probe-verifier.ts";
 
 /** Source-grounded probe tools (execution plan §4). No model-authored card wording here. */
@@ -116,7 +114,6 @@ const checkInputSchema = Type.Object({
 
 interface ToolContext {
   readonly access: SourceAccess;
-  readonly budget: VerifierBudget;
   readonly capture?: DebugCapture;
   readonly runtime: ModelRuntime;
   readonly turn: string;
@@ -167,20 +164,13 @@ function accounting(
 function checkerRefusal(input: {
   readonly calls: readonly Usage[];
   readonly context: ToolContext;
-  readonly kind?: string;
-  readonly terminate?: boolean;
   readonly text: string;
 }): AgentToolResult<unknown> {
   const value = accounting(input.context, input.calls);
   return {
     content: [{ text: input.text, type: "text" }],
-    details: {
-      ...refusalDetails(input.text),
-      ...value,
-      ...(input.kind === undefined ? {} : { kind: input.kind }),
-    },
+    details: { ...refusalDetails(input.text), ...value },
     isError: true,
-    ...(input.terminate === true ? { terminate: true } : {}),
   };
 }
 
@@ -1110,7 +1100,6 @@ async function runVerdict(input: {
               currentGrant(input.context.access, input.evidencePaths),
           }
         : {}),
-      budget: input.context.budget,
       onUsage: (usage) => calls.push(usage),
       packet: input.packet.json,
       runtime,
@@ -1122,7 +1111,7 @@ async function runVerdict(input: {
     return checkerRefusal({
       calls,
       context: input.context,
-      text: `The checker request failed: ${error instanceof Error ? error.message : String(error)}. No receipt was issued; retry in a later explicit run.`,
+      text: `The checker request failed: ${error instanceof Error ? error.message : String(error)}. No receipt was issued; you may retry the check in this run.`,
     });
   }
   capture?.note(
@@ -1132,12 +1121,7 @@ async function runVerdict(input: {
     return checkerRefusal({
       calls,
       context: input.context,
-      ...(input.context.budget.exhausted
-        ? { kind: "probe-budget-exhaustion", terminate: true }
-        : {}),
-      text: input.context.budget.exhausted
-        ? CHECK_BUDGET_EXHAUSTED
-        : verdict.error,
+      text: verdict.error,
     });
   }
   // A reply that completed just as the run was aborted must not issue new authority.
