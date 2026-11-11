@@ -1359,11 +1359,12 @@ signal with no tools and a three-request per-run auxiliary budget shared across
 candidates and one structural repair; exhaustion is recoverable and does not
 auto-continue.
 
-The teacher projection omits the prober's private `probe_prepare`/
-`probe_question_check` calls and results from the inherited transcript, while
-keeping the learner-authored question/answer history and the saved assessment.
-Public history/snapshot/events do not expose draft keys, criteria, checker
-packets or private bindings.
+The teacher request receives the normal private transcript, including the
+prober's accepted `probe_prepare`/`probe_question_check` calls and results,
+so planning sees the canonical goal, scope, coverage and evidence. An earlier
+filter that hid those tool calls was not part of the approved plan and was
+removed in correction; public history/snapshot/events still do not expose draft
+keys, criteria, checker packets or private bindings.
 
 Grant policy is current-folder authorization of saved canonical identities at
 brief commit, immediately before each sourced auxiliary checker request, and for

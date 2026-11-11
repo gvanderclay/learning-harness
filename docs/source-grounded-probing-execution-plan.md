@@ -149,9 +149,9 @@ After separate owner authorization, compare actual transcripts on a few corpora/
 The SGP-I feature branch implements the fixed contracts in §4 within §5's
 allowlist: the creation stamp and historical dual policy; saved brief/receipt/
 consent/target records; shared pure admission in append, repair and invariants;
-canonical text/PDF provenance; bounded request catalog; no-tools checker and
-single-use receipts; dynamic prober tool composition; source-gap consent; teacher
-projection filtering; and full text/PDF faux integration (server/SSE/reconnect,
+canonical text/PDF provenance; bounded escaped request catalog; no-tools checker
+and single-use receipts; dynamic prober tool composition; source-gap consent;
+normal private teacher transcript; and full text/PDF faux integration (server/SSE/reconnect,
 scripted app/client, generated-client Swift). The shared synthetic faux fixture
 performs real discovery, preparation, check, publication, two diagnostics,
 conclusion and the existing teacher plan in choice and recall.

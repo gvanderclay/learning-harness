@@ -1,8 +1,4 @@
-import type {
-  AssistantMessage,
-  ToolCall,
-  ToolResultMessage,
-} from "@earendil-works/pi-ai";
+import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 import {
   type CallRef,
   candidateFingerprint,
@@ -338,45 +334,26 @@ export function savedReceipts(
   );
 }
 
-function savedAnswer(
+/** The answer saved for this exact question occurrence, never a global raw-call-id match. */
+function answerFor(
   entries: readonly TranscriptEntry[],
-  questionId: string
-):
-  | {
-      readonly assistant: Extract<TranscriptEntry, { kind: "assistant" }>;
-      readonly question: QuestionEntry;
-      readonly answer: unknown;
-    }
-  | undefined {
-  const results = new Map<string, ToolResultMessage>();
-  for (const entry of entries) {
-    if (entry.kind === "tool" && !entry.message.isError) {
-      results.set(entry.message.toolCallId, entry.message);
-    }
-  }
-  for (const entry of entries) {
-    if (entry.kind !== "assistant") {
-      continue;
-    }
-    for (const question of entry.questions) {
-      if (question.id !== questionId) {
-        continue;
-      }
-      const call = entry.message.content.filter(
-        (block) => block.type === "toolCall"
-      )[question.source.ordinal];
-      const result = call ? results.get(call.id) : undefined;
-      const details = result?.details as
-        | { answer?: unknown; kind?: string; question?: string }
-        | undefined;
-      if (
-        details?.kind === "learner-answer" &&
-        details.question === questionId
-      ) {
-        return { answer: details.answer, assistant: entry, question };
-      }
-    }
-  }
+  assistant: Extract<TranscriptEntry, { kind: "assistant" }>,
+  question: QuestionEntry
+): unknown | undefined {
+  const result = entries.find(
+    (entry): entry is Extract<TranscriptEntry, { kind: "tool" }> =>
+      entry.kind === "tool" &&
+      entry.source.assistantId === assistant.id &&
+      entry.source.ordinal === question.source.ordinal
+  );
+  const details = result?.message.details as
+    | { answer?: unknown; kind?: string; question?: string }
+    | undefined;
+  return !result?.message.isError &&
+    details?.kind === "learner-answer" &&
+    details.question === question.id
+    ? details.answer
+    : undefined;
 }
 
 /**
@@ -384,15 +361,13 @@ function savedAnswer(
  * It authorizes general practice only; it never becomes source evidence.
  */
 function gapCallFor(input: {
+  readonly assistant: Extract<TranscriptEntry, { kind: "assistant" }>;
   readonly entries: readonly TranscriptEntry[];
   readonly question: QuestionEntry;
-  readonly saved: {
-    readonly assistant: Extract<TranscriptEntry, { kind: "assistant" }>;
-  };
   readonly scope: string;
   readonly targetRevision: number;
 }): boolean {
-  const call = input.saved.assistant.message.content.filter(
+  const call = input.assistant.message.content.filter(
     (block) => block.type === "toolCall"
   )[input.question.source.ordinal];
   if (call?.name !== "probe_source_gap") {
@@ -455,11 +430,17 @@ export function consentFor(
       if (question.face.kind !== "ask" || question.face.text !== text) {
         continue;
       }
-      const saved = savedAnswer(entries, question.id);
+      const answer = answerFor(entries, entry, question);
       if (
-        saved &&
-        gapCallFor({ entries, question, saved, scope, targetRevision }) &&
-        answerGrantsConsent(saved.answer)
+        answer !== undefined &&
+        gapCallFor({
+          assistant: entry,
+          entries,
+          question,
+          scope,
+          targetRevision,
+        }) &&
+        answerGrantsConsent(answer)
       ) {
         return true;
       }
@@ -653,6 +634,15 @@ export function admitSourceGrounded(input: {
   readonly message: AssistantMessage;
 }): Admission {
   const { askedAt, assistantId, before, message } = input;
+  // The append path saves a payload whose calls never ran (error/aborted) or were discarded
+  // at the output limit (length) with no cards. Repair and invariants share this exact gate.
+  if (
+    message.stopReason === "error" ||
+    message.stopReason === "aborted" ||
+    message.stopReason === "length"
+  ) {
+    return { questions: [], refusals: new Map() };
+  }
   const calls = message.content.filter((block) => block.type === "toolCall");
   const refusals = new Map<number, string>();
   const questions: QuestionEntry[] = [];

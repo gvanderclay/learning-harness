@@ -73,7 +73,7 @@ function dispatcher(
 }
 
 for (const mechanics of ["choice", "recall"] as const) {
-  test(`A12 journey ${mechanics}: discover, prepare, check, two diagnostics, conclusion and teacher plan`, async (t) => {
+  test(`A12/R1 journey ${mechanics}: discover, prepare, check, diagnostics, conclusion and grounded teacher plan`, async (t) => {
     const source = await sourceFolder(t);
     const script = groundedProbeResponse(options());
     let teacher: Context | undefined;
@@ -150,15 +150,17 @@ for (const mechanics of ["choice", "recall"] as const) {
     assert.ok(done.entries.some((entry) => entry.kind === "probe-handoff"));
     assert.ok(teacher, "the teacher request was composed");
     const teacherText = JSON.stringify(teacher.messages);
-    for (const secret of [
-      "You check one proposed diagnostic question",
+    // R1: the teacher plans from the normal private transcript. Public history/stream/snapshot
+    // privacy is asserted separately; the model context keeps the accepted preparation.
+    for (const grounding of [
+      "Understand single-flight caching.",
       "Names concurrent misses and the shared read later callers wait on",
       "probe_question_check",
       "probe_prepare",
     ]) {
       assert.ok(
-        !teacherText.includes(secret),
-        `teacher projection exposes ${secret}`
+        teacherText.includes(grounding),
+        `teacher context omits ${grounding}`
       );
     }
   });

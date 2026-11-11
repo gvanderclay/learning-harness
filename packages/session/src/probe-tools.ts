@@ -166,28 +166,32 @@ function ordinalOf(view: RecordView, toolCallId: string): number {
 
 function learnerAnchors(view: RecordView): Map<string, string> {
   const map = new Map<string, string>();
-  for (const entry of view.entries) {
-    if (entry.kind === "user" && entry.origin === "learner") {
-      map.set(entry.id, "learner");
+  for (const item of catalogOf(view)) {
+    if (item.kind === "learner" || item.kind === "material") {
+      map.set(item.entryId, item.kind);
     }
   }
   return map;
 }
 
-/** Stable learner handles (l1, l2, ...) from the provider-visible catalog. */
+/** Stable learner-supplied handles (l1, l2, ...) from the provider-visible catalog. */
 function learnerHandleIds(view: RecordView): Map<string, string> {
   return new Map(
     catalogOf(view).flatMap((item) =>
-      item.kind === "learner" ? [[item.handle, item.entryId] as const] : []
+      item.kind === "learner" || item.kind === "material"
+        ? [[item.handle, item.entryId] as const]
+        : []
     )
   );
 }
 
-/** Stable content handles (s1, s2, ...) map to the saved tool entry they name. */
+/** Stable discovery/content handles (d1, s1, ...) map to the saved tool entry they name. */
 function sourceHandleIds(view: RecordView): Map<string, string> {
   return new Map(
     catalogOf(view).flatMap((item) =>
-      item.kind === "learner" ? [] : [[item.handle, item.entryId] as const]
+      item.kind === "learner" || item.kind === "material"
+        ? []
+        : [[item.handle, item.entryId] as const]
     )
   );
 }
@@ -442,7 +446,7 @@ function briefAnchors(input: {
     !resolved
     ? {
         error:
-          "brief.anchors must name saved learner-origin messages by their catalog handle (l1, l2, ...; the opening goal or an answered clarification).",
+          "brief.anchors must name saved learner-origin material by its catalog handle (l1, l2, ...; the opening goal, an answered ungraded clarification or a chosen lab-material snapshot).",
       }
     : { anchors: resolved };
 }
@@ -658,7 +662,7 @@ function reportGap(input: {
   ) {
     return {
       details: refusalDetails(
-        "priorAnchors must name earlier saved discovery/read/pdf results by their catalog handle (or be empty only when a saved result proved no allowed folders are accessible)."
+        "priorAnchors must name earlier saved discovery/read/pdf results by their catalog handle (d1, d2, ... for discovery; s1, ... for content; or be empty only when a saved result proved no allowed folders are accessible)."
       ),
       text: "",
     };
@@ -712,7 +716,7 @@ function reopen(input: {
   if (resolvedAnchors?.length !== 1) {
     return {
       details: refusalDetails(
-        "anchor must name a saved learner-origin message by its catalog handle (l1, l2, ...) that changed the goal."
+        "anchor must name a saved learner-origin message, answered ungraded clarification or chosen lab-material snapshot by its catalog handle (l1, l2, ...) that changed the goal."
       ),
       text: "",
     };

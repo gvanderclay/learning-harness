@@ -596,11 +596,7 @@ export class Session {
         Promise.resolve(this.#refuseQuestion(run, context)),
       finishTurn: plan.finishTurn,
       initialState: {
-        messages: agentMessages(plan, this.#record.view(), {
-          omitProbePrivate:
-            plan.kind === "teacher" &&
-            this.#record.view().probePolicy === "source-grounded",
-        }),
+        messages: agentMessages(plan, this.#record.view()),
         model: this.#models.model,
         thinkingLevel: this.#models.thinking,
         tools: [...plan.tools],

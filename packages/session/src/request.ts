@@ -128,16 +128,12 @@ export function unsavedCardError(
   return `Invalid tool input for tool "${call.name}":\n${built.problems.map((problem) => `- ${problem}`).join("\n")}`;
 }
 
-export function agentMessages(
-  plan: PhaseTurn,
-  view: RecordView,
-  options: { readonly omitProbePrivate?: boolean } = {}
-): Message[] {
+export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
   const system = createInitialSystemMessage(
     plan.systemPrompt,
     plan.tools.map(toToolDeclaration)
   );
-  const saved = projectHistory(view, options).filter(continuableHistory);
+  const saved = projectHistory(view).filter(continuableHistory);
   return [...(system ? [system] : []), ...structuredClone(saved)];
 }
 
@@ -183,11 +179,7 @@ export function preparePersistedRequest(input: {
           systemPrompt: `${plan.systemPrompt}\n\n---\n\n${catalogText(committed)}`,
         }
       : plan;
-  const omitProbePrivate =
-    plan.kind === "teacher" && committed.probePolicy === "source-grounded";
-  const messages: AgentMessage[] = agentMessages(requestPlan, committed, {
-    omitProbePrivate,
-  });
+  const messages: AgentMessage[] = agentMessages(requestPlan, committed);
   const tools = { tools: [...plan.tools] };
   const live = current.context.messages;
   const at = live.findLastIndex((message) => message.role === "assistant");

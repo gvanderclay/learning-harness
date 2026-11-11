@@ -31,7 +31,8 @@ const BRIEF_ID = /Preparation (?<id>probe-brief:\S+) accepted/u;
 const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/gmu;
 const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
 const CATALOG_HEADER = /Saved evidence handles/u;
-const CATALOG_LINES = /^- s1 \[text\] lines 1-\d+ of \d+/mu;
+const CATALOG_LINES =
+  /^- s1 \[text\] \{"active":false,"label":"lines 1-\d+ of \d+"/mu;
 const START_END = /start\/end/u;
 
 function readReceipt(text: string): string {

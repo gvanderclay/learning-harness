@@ -426,38 +426,16 @@ export function nodeIdsBefore(
   return planBefore(view, assistantId)?.tree.nodes.map((node) => node.id) ?? [];
 }
 
-const PRIVATE_PROBE_TOOLS = new Set(["probe_prepare", "probe_question_check"]);
-
-/** Project the saved transcript. The teacher must not see the prober's private brief or
- * checker-candidate payloads; the prober itself needs them to continue. */
-export function projectHistory(
-  view: RecordView,
-  options: { readonly omitProbePrivate?: boolean } = {}
-): readonly Message[] {
+/** Project the saved transcript. The teacher plans from the same private transcript as the
+ * prober, including accepted preparation and checker results; public history/stream/snapshot
+ * projection is a separate boundary. */
+export function projectHistory(view: RecordView): readonly Message[] {
   return view.entries.flatMap((entry): Message[] => {
-    if (
-      options.omitProbePrivate &&
-      entry.kind === "tool" &&
-      PRIVATE_PROBE_TOOLS.has(entry.message.toolName)
-    ) {
-      return [];
-    }
     switch (entry.kind) {
       case "user":
         return [entry.message];
-      case "assistant": {
-        if (
-          !options.omitProbePrivate ||
-          typeof entry.message.content === "string"
-        ) {
-          return [entry.message];
-        }
-        const content = entry.message.content.filter(
-          (block) =>
-            block.type !== "toolCall" || !PRIVATE_PROBE_TOOLS.has(block.name)
-        );
-        return content.length === 0 ? [] : [{ ...entry.message, content }];
-      }
+      case "assistant":
+        return [entry.message];
       case "tool":
         return [entry.message];
       case "probe-handoff":
