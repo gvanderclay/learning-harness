@@ -1,4 +1,5 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import type { Usage } from "@earendil-works/pi-ai";
 import type { DebugCapture, ModelRuntime } from "@learning-harness/models";
 import {
   candidateFingerprint,
@@ -26,6 +27,8 @@ import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import { catalogOf, resolveEvidence } from "./probe-evidence.ts";
 import {
+  CHECK_BUDGET_EXHAUSTED,
+  CHECK_SUPPORT_SPANS,
   checkPacket,
   runVerifier,
   type VerifierBudget,
@@ -121,6 +124,55 @@ function refusal(text: string) {
     content: [{ text, type: "text" as const }],
     details: refusalDetails(text),
     isError: true,
+  };
+}
+
+interface CheckerAccounting {
+  /** Completed checker requests only; absent when no reply completed. */
+  readonly calls: readonly Usage[];
+  /** The configured auxiliary model/thinking actually used for this check. */
+  readonly model: {
+    readonly api: string;
+    readonly id: string;
+    readonly provider: string;
+    readonly thinking: string;
+  };
+}
+
+/** Separately saved checker accounting, never added to foreground assistant usage. */
+function accounting(
+  context: ToolContext,
+  calls: readonly Usage[]
+): CheckerAccounting {
+  const { model, thinking } = context.runtime;
+  return {
+    calls: [...calls],
+    model: {
+      api: model.api,
+      id: model.id,
+      provider: model.provider,
+      thinking,
+    },
+  };
+}
+
+function checkerRefusal(input: {
+  readonly calls: readonly Usage[];
+  readonly context: ToolContext;
+  readonly kind?: string;
+  readonly terminate?: boolean;
+  readonly text: string;
+}): AgentToolResult<unknown> {
+  const value = accounting(input.context, input.calls);
+  return {
+    content: [{ text: input.text, type: "text" }],
+    details: {
+      ...refusalDetails(input.text),
+      ...value,
+      ...(input.kind === undefined ? {} : { kind: input.kind }),
+    },
+    isError: true,
+    ...(input.terminate === true ? { terminate: true } : {}),
   };
 }
 
@@ -474,10 +526,11 @@ function briefCoverage(coverage: {
   if (
     gaps.length > PROBE_BOUNDS.gaps ||
     notes.length > PROBE_BOUNDS.gaps ||
+    gaps.some((gap) => [...gap].length > PROBE_BOUNDS.noteChars) ||
     notes.some((note) => [...note].length > PROBE_BOUNDS.noteChars)
   ) {
     return {
-      error: `coverage allows at most ${PROBE_BOUNDS.gaps} gaps and notes, each note at most ${PROBE_BOUNDS.noteChars} characters.`,
+      error: `coverage allows at most ${PROBE_BOUNDS.gaps} gaps and notes, each gap and note at most ${PROBE_BOUNDS.noteChars} characters.`,
     };
   }
   return { gaps, notes, supported };
@@ -922,11 +975,15 @@ async function runVerdict(input: {
   readonly packet: { readonly json: string };
   readonly preparation: Preparation;
   readonly signal: AbortSignal | undefined;
+  readonly supportCount: number;
   readonly target: Target;
 }): Promise<AgentToolResult<unknown>> {
+  const batch = batchOf(input.live);
+  const ordinal = ordinalOf(input.live, input.id);
+  const occurrence = JSON.stringify([batch.id, ordinal]);
   const capture = input.context.capture?.run({
     ctx: "probe-checker",
-    toolCall: input.id,
+    toolCall: occurrence,
     turn: input.context.turn,
   });
   capture?.note("checker start");
@@ -936,6 +993,7 @@ async function runVerdict(input: {
         stream: capture.stream(input.context.runtime.stream),
       }
     : input.context.runtime;
+  const calls: Usage[] = [];
   let verdict: Awaited<ReturnType<typeof runVerifier>>;
   try {
     verdict = await runVerifier({
@@ -946,22 +1004,34 @@ async function runVerdict(input: {
           }
         : {}),
       budget: input.context.budget,
+      onUsage: (usage) => calls.push(usage),
       packet: input.packet.json,
       runtime,
       signal: input.signal,
-      supportCount: input.evidence.length,
+      supportCount: input.supportCount,
     });
   } catch (error) {
     capture?.note("checker failed");
-    return refusal(
-      `The checker request failed: ${error instanceof Error ? error.message : String(error)}. No receipt was issued; retry in a later explicit run.`
-    );
+    return checkerRefusal({
+      calls,
+      context: input.context,
+      text: `The checker request failed: ${error instanceof Error ? error.message : String(error)}. No receipt was issued; retry in a later explicit run.`,
+    });
   }
   capture?.note(
     `checker end (${"verdict" in verdict ? verdict.verdict.verdict : "refused"})`
   );
   if ("error" in verdict) {
-    return refusal(verdict.error);
+    return checkerRefusal({
+      calls,
+      context: input.context,
+      ...(input.context.budget.exhausted
+        ? { kind: "probe-budget-exhaustion", terminate: true }
+        : {}),
+      text: input.context.budget.exhausted
+        ? CHECK_BUDGET_EXHAUSTED
+        : verdict.error,
+    });
   }
   if (verdict.verdict.verdict !== "accept") {
     return {
@@ -972,6 +1042,7 @@ async function runVerdict(input: {
         },
       ],
       details: {
+        ...accounting(input.context, calls),
         error: verdict.verdict.reason,
         kind: "probe-prepare-refusal",
         ok: false,
@@ -980,7 +1051,6 @@ async function runVerdict(input: {
       isError: true,
     };
   }
-  const batch = batchOf(input.live);
   const receipt = {
     briefId: input.preparation.id,
     ...(input.criterion.consentScope === undefined
@@ -988,7 +1058,7 @@ async function runVerdict(input: {
       : { consentScope: input.criterion.consentScope }),
     criterionId: input.criterion.id,
     fingerprint: candidateFingerprint(input.candidate),
-    id: `probe-receipt:${batch.id}:${ordinalOf(input.live, input.id)}`,
+    id: `probe-receipt:${batch.id}:${ordinal}`,
     issuedAt: Date.now(),
     mode: input.criterion.mode,
     protocol: 1 as const,
@@ -1006,7 +1076,12 @@ async function runVerdict(input: {
         type: "text",
       },
     ],
-    details: { kind: "probe-question-check", ok: true, receipt },
+    details: {
+      ...accounting(input.context, calls),
+      kind: "probe-question-check",
+      ok: true,
+      receipt,
+    },
   };
 }
 
@@ -1060,10 +1135,18 @@ async function runCheck(input: {
       `The proposed question is invalid before any checker request:\n${candidate.problems.map((problem) => `- ${problem}`).join("\n")}`
     );
   }
+  // Bound the selected set before resolving identities or checking access; a packet is
+  // never built or sent for more than the declared support ceiling.
+  const selected = input.params.evidence ?? [];
+  if (selected.length > CHECK_SUPPORT_SPANS) {
+    return refusal(
+      `At most ${CHECK_SUPPORT_SPANS} support spans/quotes may be checked at once.`
+    );
+  }
   const support = await criterionSupport({
     context: input.context,
     criterion,
-    refs: input.params.evidence ?? [],
+    refs: selected,
     target,
     view,
   });
@@ -1095,6 +1178,7 @@ async function runCheck(input: {
     packet,
     preparation,
     signal: input.signal,
+    supportCount: packet.packet.support.length,
     target,
   });
 }

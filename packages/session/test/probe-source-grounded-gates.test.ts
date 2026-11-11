@@ -1132,7 +1132,6 @@ test("A7: one run shares three checker requests across a repair and multiple can
     },
     acceptVerdict(),
     acceptVerdict(),
-    fauxAssistantMessage("Stopped."),
   ];
   const { session, scripted } = await newSession(t, source, responses);
   await send(session, "goal", {
@@ -1156,7 +1155,16 @@ test("A7: one run shares three checker requests across a repair and multiple can
       .join("\n"),
     BUDGET_EXHAUSTED
   );
+  assert.equal(
+    checks[2]?.kind === "tool"
+      ? (checks[2].message.details as { kind?: string }).kind
+      : undefined,
+    "probe-budget-exhaustion"
+  );
   assert.equal(view.questions.length, 0);
+  assert.ok(view.turn.kind === "settled");
+  assert.equal(view.turn.outcome, "failed");
+  assert.equal(session.view().recovery.kind, "reply-failed");
   assert.equal(scripted.remainingResponses(), 0);
 });
 
@@ -1285,7 +1293,7 @@ test("A7: concurrent verifier candidates reserve the shared three-request budget
     acceptVerdict(),
     acceptVerdict(),
   ]);
-  const budget = { remaining: CHECK_BUDGET };
+  const budget = { exhausted: false, remaining: CHECK_BUDGET };
   const results = await Promise.all(
     Array.from({ length: 4 }, () =>
       runVerifier({

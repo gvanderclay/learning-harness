@@ -1,4 +1,8 @@
-import { type Message, normalizeContext } from "@earendil-works/pi-ai";
+import {
+  type Message,
+  normalizeContext,
+  type Usage,
+} from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@learning-harness/models";
 import type { QuestionEntry } from "@learning-harness/questions";
 import type { Criterion, Evidence } from "@learning-harness/record";
@@ -13,8 +17,13 @@ export const CHECK_RATIONALE_CHARS = 2000;
 export const CHECK_SUPPORT_SPANS = 6;
 
 export interface VerifierBudget {
+  /** Structural exhaustion: a check needed the run's auxiliary budget and none remained. */
+  exhausted: boolean;
   remaining: number;
 }
+
+export const CHECK_BUDGET_EXHAUSTED =
+  "The run's three-request checker budget is exhausted. No further checker request was sent; this refusal is saved and the turn ends through recoverable failure. A later explicit run starts a fresh budget.";
 
 export function takeBudget(budget: VerifierBudget): boolean {
   if (budget.remaining <= 0) {
@@ -95,14 +104,12 @@ function packetOf(input: {
   readonly tool: string;
 }): CheckPacket {
   const { face, key } = input.question;
-  const support = input.evidence
-    .slice(0, CHECK_SUPPORT_SPANS)
-    .map((item, offset) => ({
-      index: offset + 1,
-      kind: item.kind,
-      quote: item.quote,
-      source: supportSource(item),
-    }));
+  const support = input.evidence.map((item, offset) => ({
+    index: offset + 1,
+    kind: item.kind,
+    quote: item.quote,
+    source: supportSource(item),
+  }));
   return {
     ...(input.consentScope === undefined
       ? {}
@@ -140,6 +147,13 @@ export function checkPacket(input: {
 }):
   | { readonly packet: CheckPacket; readonly json: string }
   | { readonly error: string } {
+  // Bound the selected set before building or sending any packet: no silent slice, and a
+  // verdict can only cite indices that were actually delivered.
+  if (input.evidence.length > CHECK_SUPPORT_SPANS) {
+    return {
+      error: `At most ${CHECK_SUPPORT_SPANS} support spans/quotes may be checked at once.`,
+    };
+  }
   const packet = packetOf(input);
   const json = JSON.stringify(packet);
   if (Buffer.byteLength(json, "utf8") > CHECK_PACKET_BYTES) {
@@ -147,19 +161,22 @@ export function checkPacket(input: {
       error: `The check packet exceeds ${CHECK_PACKET_BYTES} bytes. Narrow the criterion or cite fewer/shorter support spans; nothing is truncated automatically.`,
     };
   }
-  if (packet.support.length > CHECK_SUPPORT_SPANS) {
-    return {
-      error: `At most ${CHECK_SUPPORT_SPANS} support spans/quotes may be checked at once.`,
-    };
-  }
   return { json, packet };
+}
+
+interface CheckerReply {
+  /** A successfully completed response: normal stop and text/thinking blocks only. */
+  readonly completed: boolean;
+  readonly reason: string;
+  readonly text: string;
 }
 
 async function streamOnce(
   runtime: ModelRuntime,
   messages: readonly Message[],
-  signal: AbortSignal | undefined
-): Promise<string> {
+  signal: AbortSignal | undefined,
+  onUsage: ((usage: Usage) => void) | undefined
+): Promise<CheckerReply> {
   signal?.throwIfAborted();
   const stream = await runtime.stream(
     runtime.model,
@@ -177,9 +194,22 @@ async function streamOnce(
   for await (const event of stream) {
     signal?.throwIfAborted();
     if (event.type === "done") {
-      return event.message.content
-        .flatMap((block) => (block.type === "text" ? [block.text] : []))
-        .join("\n");
+      onUsage?.(structuredClone(event.message.usage));
+      if (event.message.stopReason === "aborted") {
+        throw new DOMException("aborted", "AbortError");
+      }
+      if (event.message.stopReason === "error") {
+        throw new Error(event.message.errorMessage ?? "the model call failed");
+      }
+      return {
+        completed:
+          event.message.stopReason === "stop" &&
+          !event.message.content.some((block) => block.type === "toolCall"),
+        reason: event.message.stopReason,
+        text: event.message.content
+          .flatMap((block) => (block.type === "text" ? [block.text] : []))
+          .join("\n"),
+      };
     }
     if (event.type === "error") {
       if (event.reason === "aborted") {
@@ -251,6 +281,7 @@ export function runVerifier(input: {
     VerifierAccess | { readonly ok: false; readonly reason: string }
   >;
   readonly budget: VerifierBudget;
+  readonly onUsage?: (usage: Usage) => void;
   readonly packet: string;
   readonly runtime: ModelRuntime;
   readonly signal: AbortSignal | undefined;
@@ -268,7 +299,8 @@ export function runVerifier(input: {
           timestamp: Date.now(),
         },
       ],
-      input.signal
+      input.signal,
+      input.onUsage
     );
   let last: { readonly error: string } | undefined;
   // At most one structural repair, and only while the shared run budget allows it.
@@ -276,6 +308,12 @@ export function runVerifier(input: {
     remaining: number
   ): Promise<{ readonly verdict: Verdict } | { readonly error: string }> => {
     if (remaining <= 0) {
+      // The repair allowance is spent. Only mark structural exhaustion when the shared
+      // run budget is also gone; otherwise this is an ordinary unusable reply.
+      if (input.budget.remaining <= 0) {
+        input.budget.exhausted = true;
+        return { error: CHECK_BUDGET_EXHAUSTED };
+      }
       return {
         error:
           last?.error ??
@@ -293,13 +331,17 @@ export function runVerifier(input: {
       }
     }
     if (!takeBudget(input.budget)) {
-      return {
-        error: last?.error
-          ? `No checker budget remains after a malformed reply (${last.error}). End the turn; a new explicit run starts a fresh budget.`
-          : "The run's three-request checker budget is exhausted. End the turn without another checker request.",
-      };
+      input.budget.exhausted = true;
+      return { error: CHECK_BUDGET_EXHAUSTED };
     }
-    const parsed = parse(await request(last?.error));
+    const reply = await request(last?.error);
+    if (!reply.completed) {
+      last = {
+        error: `The checker reply was not a completed text-only verdict (stop reason: ${reply.reason}).`,
+      };
+      return attempt(remaining - 1);
+    }
+    const parsed = parse(reply.text);
     if ("error" in parsed) {
       last = parsed;
       return attempt(remaining - 1);

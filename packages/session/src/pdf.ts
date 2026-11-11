@@ -21,6 +21,17 @@ const pdfInputSchema = Type.Object({
       "What you need from the document — the specific content, explanation, or answer to extract and brief. The reader sees NOTHING else of the lesson.",
   }),
 });
+/** New-policy path declaration: a permitted discovered PDF is an honest input. */
+const discoveredPdfInputSchema = Type.Object({
+  path: Type.String({
+    description:
+      "Path to a permitted PDF (relative or absolute): the learner's own path or one you discovered inside the allowed folders.",
+  }),
+  question: Type.String({
+    description:
+      "What you need from the document — the specific content, explanation, or answer to extract and brief. The reader sees NOTHING else of the lesson.",
+  }),
+});
 const nullable = Type.Union([Type.String(), Type.Null()]);
 const usageSchema = Type.Object({
   cacheRead: Type.Number(),
@@ -83,6 +94,14 @@ export const pdfDetailsSchema = Type.Object({
   }),
 });
 const failure = /^PDF failed:/iu;
+/** Historical declaration: LearnHarness 713377f jobs.ts:70–77/127–132 intent, unchanged bytes. */
+export const PDF_DESCRIPTION =
+  "Read a learner-provided PDF on your behalf (triage, targeted extraction, visual page reading for equations and diagrams when the model supports images) and return a brief with page citations. Use it when the learner gives you a PDF path and you need its CONTENT for the lesson. The brief returns as this tool's awaited result. For quick looks at plain text files, use read instead. Only the learner's allowed folders are readable and protected-location denials apply; use ls to discover allowed folders.";
+/** New-policy prober only (execution plan §4; behavior plan §6.2): a PDF the tutor
+ * discovers inside the learner's allowed folders is an honest permitted input. Reader,
+ * access and consent mechanics are unchanged; unstamped sessions keep the bytes above. */
+export const DISCOVERED_PDF_DESCRIPTION =
+  "Read a PDF from the learner's allowed folders on your behalf (triage, targeted extraction, visual page reading for equations and diagrams when the model supports images) and return a brief with page citations. Use it when the learner gives you a PDF path or you discover a relevant permitted PDF and you need its CONTENT for the lesson. The brief returns as this tool's awaited result. For quick looks at plain text files, use read instead. Only the learner's allowed folders are readable and protected-location denials apply; use ls to discover allowed folders.";
 export function pdfTool(
   options: Omit<PdfReaderOptions, "runtime"> & {
     readonly runtime: ModelRuntime;
@@ -90,15 +109,23 @@ export function pdfTool(
     readonly turn: string;
     /** Saved occurrence identity; provider call IDs can repeat across batches. */
     readonly callIdentity?: (rawId: string) => string;
+    /** New-policy prober: permit a relevant permitted PDF found through discovery. */
+    readonly discoveredPaths?: boolean;
   }
 ): AgentTool<TSchema> {
+  const parameters =
+    options.discoveredPaths === true
+      ? discoveredPdfInputSchema
+      : pdfInputSchema;
   return {
     // jobs.ts:127–132 intent; synchronous transport and always-restricted access.
     description:
-      "Read a learner-provided PDF on your behalf (triage, targeted extraction, visual page reading for equations and diagrams when the model supports images) and return a brief with page citations. Use it when the learner gives you a PDF path and you need its CONTENT for the lesson. The brief returns as this tool's awaited result. For quick looks at plain text files, use read instead. Only the learner's allowed folders are readable and protected-location denials apply; use ls to discover allowed folders.",
+      options.discoveredPaths === true
+        ? DISCOVERED_PDF_DESCRIPTION
+        : PDF_DESCRIPTION,
     execute: async (id, input: unknown, signal) => {
       signal?.throwIfAborted();
-      if (!Value.Check(pdfInputSchema, input)) {
+      if (!Value.Check(parameters, input)) {
         return {
           content: [
             {
@@ -172,7 +199,7 @@ export function pdfTool(
     executionMode: "sequential",
     label: "PDF reader",
     name: "pdf",
-    parameters: pdfInputSchema,
+    parameters,
   };
 }
 

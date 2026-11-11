@@ -6,6 +6,9 @@ import { decodeFile, type TranscriptEntry } from "@learning-harness/record";
 
 // Diagnostic data is adapter-owned. Inspect shapes without assuming one provider.
 type Row = Record<string, unknown>;
+/** Producer labels for genuine foreground requests. Auxiliary provider calls (the PDF
+ * reader and the no-tools checker) are captured on purpose but are not foreground turns. */
+const FOREGROUND_CONTEXT: ReadonlySet<string> = new Set(["prober", "teacher"]);
 const ID = /^[a-zA-Z0-9_-]+$/u;
 const NOTABLE =
   /reasoning|response\.(?:done|completed|incomplete|failed)|error/iu;
@@ -375,11 +378,13 @@ function turnSection(
       text: requestSummary(row, fullSystem),
     });
   }
-  const foreground = turnRequests.filter((row) => row.ctx !== "pdf-reader");
+  const foreground = turnRequests.filter((row) =>
+    FOREGROUND_CONTEXT.has(String(row.ctx))
+  );
   const starts = events.filter(
     (row) =>
       row.turn === turn &&
-      row.ctx !== "pdf-reader" &&
+      FOREGROUND_CONTEXT.has(String(row.ctx)) &&
       row.note === "request start"
   );
   const responseCount = entries.filter(

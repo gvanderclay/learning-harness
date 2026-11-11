@@ -478,7 +478,7 @@ export class Session {
   #start(turn: TurnId): void {
     const run: Run = {
       agent: undefined,
-      budget: { remaining: CHECK_BUDGET },
+      budget: { exhausted: false, remaining: CHECK_BUDGET },
       failure: undefined,
       outcome: "complete",
       savedIds: new WeakMap(),
@@ -497,6 +497,12 @@ export class Session {
    * expose graded probing plus probe_done after an accepted brief. */
   #planFor(view: RecordView, run: Run): PhaseTurn {
     const { course, sources, teacher, pdf } = this.#prompts;
+    // A run keeps the agent it started with: after probe_done saves, the closing request in
+    // the same run still speaks as the prober; only the next run becomes the teacher.
+    const agent =
+      run.agent ?? (phase(view).kind === "probe" ? "probe" : "teacher");
+    const discoveredPdfPaths =
+      agent === "probe" && view.probePolicy === "source-grounded";
     const files = [
       ...sourceTools(sources),
       pdfTool({
@@ -517,13 +523,10 @@ export class Session {
         runtime: this.#models,
         semantic: pdf.semantic,
         turn: run.turn,
+        ...(discoveredPdfPaths ? { discoveredPaths: true } : {}),
         ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
       }),
     ];
-    // A run keeps the agent it started with: after probe_done saves, the closing request in
-    // the same run still speaks as the prober; only the next run becomes the teacher.
-    const agent =
-      run.agent ?? (phase(view).kind === "probe" ? "probe" : "teacher");
     if (agent === "teacher") {
       const turn = teacherTurn(teacher, view.mechanics, () =>
         executingNodeIds(this.#record.view())
@@ -594,7 +597,16 @@ export class Session {
     return new Agent({
       beforeToolCall: (context) =>
         Promise.resolve(this.#refuseQuestion(run, context)),
-      finishTurn: plan.finishTurn,
+      finishTurn: (turn) => {
+        // Structural budget exhaustion ends the run here, after every tool result in this
+        // batch was saved. An early-termination hint alone only works when every result in
+        // the batch sets it, so it cannot stop a mixed batch.
+        if (run.budget.exhausted) {
+          run.outcome = "failed";
+          return { action: "end" };
+        }
+        return plan.finishTurn(turn);
+      },
       initialState: {
         messages: agentMessages(plan, this.#record.view()),
         model: this.#models.model,

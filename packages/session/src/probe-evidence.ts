@@ -335,6 +335,13 @@ function learnerEvidence(
       `Learner evidence ${handle} needs an exact quote from the learner's message.`
     );
   }
+  // The shared span ceiling counts Unicode code points, not UTF-16 units, so learner
+  // messages and chosen lab material follow the same rule as delivered text spans.
+  if ([...(ref.quote ?? "")].length > PROBE_BOUNDS.spanChars) {
+    return bad(
+      `Learner evidence ${handle} is longer than ${PROBE_BOUNDS.spanChars} characters; quote a shorter passage.`
+    );
+  }
   const at = text.indexOf(ref.quote ?? "");
   if (at < 0 || ref.quote === undefined) {
     return bad(
