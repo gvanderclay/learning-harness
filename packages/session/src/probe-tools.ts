@@ -804,11 +804,14 @@ function reportGap(input: {
       text: "",
     };
   }
+  // The presentation revision is server-derived (repair plan §2c): a literal written here,
+  // never a model argument, a timestamp guess or a migration of an earlier report.
   const gap = {
     at: Date.now(),
     criterionIds,
     id: `probe-gap:${batchOf(live).id}:${input.ordinal}`,
     note: typeof params.note === "string" ? params.note : "",
+    presentationRevision: 2 as const,
     priorAnchors: resolvedAnchors ?? [],
     scope,
     targetRevision: target.revision,

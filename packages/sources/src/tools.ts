@@ -18,6 +18,7 @@ import {
   formatSize,
   GREP_MAX_LINE_LENGTH,
   isBinaryFile,
+  isDiscoveryNoise,
   MAX_OUTPUT_BYTES,
   matchGlob,
   readTextSlice,
@@ -295,16 +296,22 @@ export function sourceTools(
         const lines: string[] = [];
         let entryLimitReached = false;
         for (const entry of entries) {
+          let isDirectory: boolean;
+          try {
+            const full = guardedPath(join(directory, entry), policy);
+            isDirectory = (await stat(full)).isDirectory();
+          } catch {
+            // Skip entries that cannot be checked or stat'ed, as upstream does.
+            continue;
+          }
+          if (isDiscoveryNoise(entry, isDirectory)) {
+            continue;
+          }
           if (lines.length >= effectiveLimit) {
             entryLimitReached = true;
             break;
           }
-          try {
-            const full = guardedPath(join(directory, entry), policy);
-            lines.push((await stat(full)).isDirectory() ? `${entry}/` : entry);
-          } catch {
-            // Skip entries that cannot be checked or stat'ed, as upstream does.
-          }
+          lines.push(isDirectory ? `${entry}/` : entry);
         }
         if (lines.length === 0) {
           return "Directory is empty";
