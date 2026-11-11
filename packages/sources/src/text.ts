@@ -10,13 +10,50 @@ export const GREP_MAX_LINE_LENGTH = 500;
 /** Wall-clock budget for tree walks. */
 export const WALK_TIMEOUT_MS = 10_000;
 
-/** Never entered during walks; explicit paths are not filtered by this list. */
-const EXCLUDED_DIR_NAMES = new Set([
-  "node_modules",
+/** OS litter, ASCII case-insensitive. Skipped whatever the entry kind. */
+const OS_FILE_NAMES = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
+
+/** Git bookkeeping, exact basenames, skipped as a file or a directory. */
+const GIT_BOOKKEEPING_NAMES = new Set([
   ".git",
+  ".gitignore",
+  ".gitattributes",
+  ".gitmodules",
+  ".gitkeep",
+]);
+
+/** Tool/cache directories pruned by discovery; a same-named ordinary file stays visible. */
+const NOISY_DIRECTORY_NAMES = new Set([
+  "node_modules",
   "Library",
   ".Trash",
+  ".hg",
+  ".svn",
+  "__pycache__",
+  ".cache",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".ruff_cache",
+  ".venv",
+  ".next",
+  ".nuxt",
+  ".build",
 ]);
+
+/**
+ * Discovery-only noise predicate shared by path-bearing ls and the recursive find/grep
+ * walk: OS litter, Git bookkeeping and cache/vendor directories. Applied before result
+ * limits and before descent. Explicit paths and reads are not filtered by this; it is
+ * listing hygiene, not authorization.
+ */
+export function isDiscoveryNoise(name: string, isDirectory: boolean): boolean {
+  return (
+    OS_FILE_NAMES.has(name.toLowerCase()) ||
+    name.startsWith("._") ||
+    GIT_BOOKKEEPING_NAMES.has(name) ||
+    (isDirectory && NOISY_DIRECTORY_NAMES.has(name))
+  );
+}
 
 export function formatSize(bytes: number): string {
   return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)}KB` : `${bytes}B`;
@@ -151,18 +188,19 @@ export async function walkFiles(
       }
       const full = join(directory, entry.name);
       if (entry.isDirectory()) {
-        if (EXCLUDED_DIR_NAMES.has(entry.name) || options.denied(full)) {
+        if (isDiscoveryNoise(entry.name, true) || options.denied(full)) {
           continue;
         }
         if (await walk(full)) {
           return true;
         }
-      } else if (
-        entry.isFile() &&
-        !options.denied(full) &&
-        (await visit(full))
-      ) {
-        return true;
+      } else if (entry.isFile()) {
+        if (isDiscoveryNoise(entry.name, false) || options.denied(full)) {
+          continue;
+        }
+        if (await visit(full)) {
+          return true;
+        }
       }
     }
     return false;

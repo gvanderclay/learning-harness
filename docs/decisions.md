@@ -1467,3 +1467,47 @@ normal permission system. DeepSeek supplied the implementation and edit-only
 static cleanup; no permission configuration or approval bypass was added.
 Normal full gates and new exact-SHA independent OpenAI review/acceptance remain
 required before merge; regression coverage is not self-approval.
+
+## 29. Learner-source discovery noise filter (owner, 2026-11-11)
+
+**Direction.** The owner asked that learner-source discovery stop returning
+obvious OS litter, Git bookkeeping and tool/cache directories, without changing
+the read-only access policy, the learning method or the copied tool contracts.
+LearnHarness `713377f` `src/agent/tools/{fs-shared,ls,find,grep}.ts` (read in
+full) hard-excludes only `node_modules`, `.git`, `Library` and `.Trash` from
+its walker, and its `ls` does not share those exclusions. This is therefore a
+declared owner-directed deviation recorded in spec §11, not an upstream feature.
+
+**Exact defaults.** One shared entry predicate applies to path-bearing `ls`,
+`find` and directory `grep` before result/output limits and before descent:
+
+- OS files, ASCII case-insensitive basenames: `.DS_Store`, `Thumbs.db`,
+  `desktop.ini`; and names beginning `._`. These are skipped whatever the
+  entry kind.
+- Git bookkeeping, exact basenames, file or directory: `.git` (including a
+  worktree pointer file), `.gitignore`, `.gitattributes`, `.gitmodules`,
+  `.gitkeep`.
+- Directories only: preserve `node_modules`, `Library`, `.Trash`; add
+  `.hg`, `.svn`, `__pycache__`, `.cache`, `.pytest_cache`,
+  `.mypy_cache`, `.ruff_cache`, `.venv`, `.next`, `.nuxt`, `.build`.
+
+No extension, path-substring or `.gitignore` pattern filter is added. Ordinary
+files named like a directory exclusion, documents and PDFs, lockfiles, useful
+dotfiles/config, `.github/workflows` and ordinary build/dist/target directories
+stay discoverable, because they may be the learning subject.
+
+**Read/discovery distinction.** The filter changes discovery output only.
+Explicit guarded `read` of safe Git config/docs, named-file `grep`, explicit
+traversal roots and allowed-root `ls` without a path remain as before, including
+a root whose own basename is filtered. Existing sensitive/protected denials,
+canonical-path checks and symlink containment are unchanged. This adds no access
+denial or capability, no broad bans and no semantic source-relevance claim; it
+does not establish source-search sufficiency or live model behavior.
+
+**Status.** The coordinator ran the maintained RED on unchanged production
+before the fix: exit 1, 22 tests, 16 pass, 6 fail, with all existing
+`sources.test.ts` tests green; the production diff was empty. The implementation
+is limited to this bounded filter and its records. Focused GREEN, `just fmt`,
+`tsc` and the full `just check` gates, independent review and merge remain
+pending; offline synthetic tests do not establish live tutor source selection or
+learning outcomes.
