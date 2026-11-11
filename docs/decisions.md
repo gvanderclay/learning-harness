@@ -1390,3 +1390,44 @@ loop and generated-client Swift tests. Independent OpenAI review, independent
 faux acceptance, owner/live acceptance and merge remain outstanding; this
 delivered slice is not self-approval and makes no senior/staff calibration
 claim.
+
+### Correction round 1 (2026-11-11)
+
+Independent review of `d386340` and the independent acceptance audit found
+bounded defects in the delivered implementation. The coordinator authorized
+C1/C2/C3 corrections within the same execution plan; no teaching-method,
+provider, native, dependency, settings or user-data boundary changed. Delivered
+corrections:
+
+- **Record/catalog (C1):** B1 consent resolves the saved question occurrence,
+  not a global raw provider call ID; B2 append/repair/invariants share a
+  stop-reason guard so error/aborted/length payloads stay saved and card-less;
+  B3 discovery-only, answered-clarification and chosen-lab-material anchors are
+  addressable with honest provenance while discovery handles never become
+  content support; R1 the normal private teacher transcript is restored; R2
+  untrusted catalog fields are escaped inside a data delimiter.
+- **Verifier/runtime/accounting (C2):** B4 exhaustion is a saved structural
+  refusal and the run ends through recoverable failed/reply-failed settlement
+  before another foreground request; B6 completed checker usage and model
+  identity are saved privately once, including repairs, without foreground
+  usage; B7 checker capture uses the saved occurrence and the debug timeline
+  treats only prober/teacher as foreground; B8 the six-support limit and exact
+  delivered-index bound are enforced before packet/IO and shared code-point
+  limits apply to learner/lab quotes and coverage; B9 only a completed
+  normal-stop text-only checker reply can issue a receipt; R3 the new-policy
+  prober's PDF declaration honestly names discovered permitted PDFs while
+  historical bytes stay exact.
+- **Launcher/scope (C3):** B5 the actual scroll-preview mode dispatch selects
+  the grounded journey before the ordinary scroll fallback, proven through the
+  shared `scripts/faux-dispatch.ts` seam and a stamped session; N1 acknowledges
+  after the fact the narrow `scripts/debug-session.test.ts`,
+  `scripts/preview-append.test.ts` and spec §§8/12 adaptations. N1 is not
+  retroactive pre-approval and does not authorize further changes.
+
+The original public privacy boundary, historical prompt/tool/card preservation,
+grant/snapshot behavior, deterministic stop, actual auxiliary accounting and
+complete verdict checks remain. Exact tests, commands, final SHA and NOT
+CHECKED limits are recorded in
+`.scratch/reports/source-grounded-probing-implementation.md`. This correction
+round requires a fresh exact-SHA independent review and acceptance; the original
+verdicts do not cover it.

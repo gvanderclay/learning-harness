@@ -62,11 +62,15 @@ pending cards; there is no production old-policy switch.
 Text evidence stores canonical path, decoded-text snapshot hash, delivered-body
 span and tool identity; PDF evidence stores canonical path, content hash,
 page/read metadata and a code-verified quote. Receipts and bindings are saved
-atomically with the assistant entry; the teacher projection omits the prober's
-private brief/checker tool calls and results. Snapshot authorization is current
-folder containment at explicit IO/checker boundaries, not a save-time Settings
-read or a re-hash of the original. See `docs/spec.md` §§4.2/6.3/11 and
-`docs/decisions.md` §28 for the approved limits.
+atomically with the assistant entry; the teacher request receives the normal
+private transcript, including the prober's accepted `probe_prepare` and
+`probe_question_check` calls and results, so planning sees the canonical goal,
+scope, coverage and evidence. Public history/stream/snapshot projection remains
+the privacy boundary and omits draft keys, private criteria and checker packets.
+Snapshot authorization is current folder containment at explicit IO/checker
+boundaries, not a save-time Settings read or a re-hash of the original. See
+`docs/spec.md` §§4.2/6.3/11 and `docs/decisions.md` §28 for the approved
+limits.
 
 ## Bounded lab use
 

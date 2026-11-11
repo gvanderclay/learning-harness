@@ -1,6 +1,6 @@
 # Source-grounded probing: implementation plan
 
-Status: **implemented offline on the `source-grounded-probing` branch; independent exact-SHA review, faux acceptance and coordinator merge remain pending**.
+Status: **implemented offline on the `source-grounded-probing` branch, including the bounded B1–B9/R1–R3/N1 correction round; independent exact-SHA re-review, faux acceptance and coordinator merge remain pending**.
 Independent plan review returned findings; this revision incorporates the coordinator's corrections (§15). The owner has now authorized implementation with DeepSeek v4.1/max and OpenAI review (decisions §28). The corrected plan did not receive a second independent clean review; the exact implementation must.
 Baseline: learning-harness main `0d128e829531a50544a11e3235eb65df196a76e7`.
 This plan changes **learning-harness** so its tutor performs preparation automatically. The owner is not expected to do research in Pi or curate a curriculum before each session.
@@ -449,7 +449,8 @@ The rest of this proposal specifies the recommended third option. Choosing a che
 - [x] Owner approved recommended bounded execution, including method addition, checker/cost choice, scope-specific source-gap consent and historical-session preservation; see decisions §28.
 - [x] Worker-facing logical contracts, numeric bounds, file allowlist, milestones and independent gates specified in `docs/source-grounded-probing-execution-plan.md`. The implementation worker owns the concrete TypeBox/helper layout within those fixed semantics; deviations require an amendment.
 - [x] Implement the offline feature on the feature branch and run the normal full local gates; evidence is in `.scratch/reports/source-grounded-probing-implementation.md`.
-- [ ] Independently review the exact implementation SHA and pass independent faux acceptance.
+- [x] Correct the independent review/acceptance findings (B1–B9, R1–R3) and acknowledge the narrow N1 allowlist deviations after the fact; correction evidence is in the implementation report.
+- [ ] Independently re-review the exact correction SHA and pass independent faux acceptance.
 - [ ] Coordinator merge/post-merge gate and separately authorized model/owner acceptance before claiming learning-quality improvement.
 
 Review: `.scratch/reports/source-grounded-probing-plan-review.md` (original verdict **FINDINGS**; not rewritten). This revision addresses F1–F10 and F12–F14. F11's pre-shuffle hash suggestion is optional; the existing explicit shuffle-safe contract plus saved-binding design is retained rather than introducing another normalization API at planning time. The corrected revision has **not** received a second independent clean review.

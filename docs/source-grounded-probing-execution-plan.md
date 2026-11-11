@@ -95,6 +95,25 @@ SGP-I may change only:
 - Docs: domain package READMEs that already exist; `app/README.md`; this execution plan/worker packets only to record an approved amendment; `docs/spec.md` §§2/3/4.2/6.3/7/11, `docs/teaching-methodology.md` marked adaptation, `docs/decisions.md` a dated approved decision; behavior-plan status.
 - Reports/logs under assigned `.scratch/` paths.
 
+**Correction-round scope acknowledgements (2026-11-11, after the fact).** The
+original implementation also adapted two existing script tests and two spec
+sections that §5 does not name: `scripts/debug-session.test.ts` uses an explicit
+historical v2 fixture so the diagnostics CLI keeps its baseline two-request
+transcript, and `scripts/preview-append.test.ts` uses the shared grounded
+journey and a synthetic source folder so the real-gate preview/HTTP retry path
+still runs. `docs/spec.md` §8 records the creation stamp and §12 updates
+delivery status. These were narrow fixture/documentation adaptations, but they
+were **not pre-approved** in the original allowlist; the coordinator
+acknowledges them only now, as exact deviations, not as retroactive permission
+or as cover for another behavior change. Separately, the pre-approved
+`packages/record/src/file.ts` optional `probePolicy` mirror remains as stated
+above; the correction round's pre-approved narrow
+`packages/session/src/debug-timeline.ts` foreground-correlation amendment is
+recorded in the correction report. The optional
+`scripts/faux-dispatch.ts` helper was used: it holds only the scroll-preview
+grounded/ordinary responder choice shared by the launcher and its B5 regression,
+with no router, framework, user setting or native/production behavior.
+
 Everything else is read-only. In particular no production Swift/renderer/contract changes, models/auth/provider changes, dependency/lockfile changes, source settings redesign, new package/index/research service, real corpus fixtures or course edits. If the existing capture API's context type blocks checker attribution, report it before changing models/debug-capture types. Do not label checker requests as PDF-reader to bypass the boundary.
 
 ## 6. SGP-I milestones — one branch, no half-feature on main
@@ -156,12 +175,21 @@ scripted app/client, generated-client Swift). The shared synthetic faux fixture
 performs real discovery, preparation, check, publication, two diagnostics,
 conclusion and the existing teacher plan in choice and recall.
 
-Verification and the exact frozen SHA are in
-`.scratch/reports/source-grounded-probing-implementation.md`; it distinguishes
-genuine behavioral RED from inherited/fixture defects and lists NOT CHECKED
-acceptance. Offline tests do not establish semantic relevance, interview
-calibration, live cost/latency, real vision-render PDF behavior or native visual
-acceptance. The owner-approved live/trial boundary in §1 and §9 is unchanged.
+Independent review of the first frozen SHA found the B1–B9/R1–R3
+defects and N1 scope nit; the bounded correction round is implemented on the
+same branch and is described in `docs/spec.md` §11 and `docs/decisions.md`
+§28. It preserves the original public privacy boundary, historical prompt/tool/
+card bytes, grant/snapshot semantics, deterministic recoverable budget stop,
+actual auxiliary usage/capture and complete verdict checks. The B5 launcher
+correction is exercised through the shared headless mode-dispatch seam rather
+than a direct journey injection. Verification and the exact correction SHA are
+in `.scratch/reports/source-grounded-probing-implementation.md`; it
+distinguishes genuine behavioral RED from inherited/fixture defects and lists
+NOT CHECKED acceptance. Independent exact-SHA re-review and acceptance are
+pending and are not self-approved by this branch. Offline tests do not establish
+semantic relevance, interview calibration, live cost/latency, real
+vision-render PDF behavior or native visual acceptance. The owner-approved
+live/trial boundary in §1 and §9 is unchanged.
 
 ## 10. Evidence and checked limits
 

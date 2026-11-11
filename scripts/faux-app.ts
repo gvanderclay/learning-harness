@@ -21,6 +21,7 @@ import {
   isGroundedProbeRequest,
 } from "../packages/session/test/helpers/grounded-probe.ts";
 
+import { scrollPreviewDispatch } from "./faux-dispatch.ts";
 import { fauxLaunchMode, prepareQuestionPreview } from "./faux-preview.ts";
 import {
   prepareScrollPreview,
@@ -422,7 +423,14 @@ async function fauxResponse(
     );
   }
   if (mode === "scroll") {
-    return scrollResponse(context, options, state, model);
+    return scrollPreviewDispatch(
+      grounded,
+      scrollResponse,
+      context,
+      options,
+      state,
+      model
+    );
   }
   // Offline integration faults use explicit fixture input, never production launcher configuration.
   const recoveryInput =
