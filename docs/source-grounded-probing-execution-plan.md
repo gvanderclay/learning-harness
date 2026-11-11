@@ -80,6 +80,8 @@ Resource ceilings (one set of constants shared by validation/descriptions):
 - Check packet: 32 KiB UTF-8 total and at most 6 support spans/quotes; rationale 2,000 characters. Oversize fails before spending a verifier call; never truncate a key.
 - Three auxiliary verifier requests per explicit foreground run, including at most one structural-output repair. Reserve budget before awaits so parallel candidates share it. Exhaustion refuses further auxiliary IO and ends recoverably without automatic continuation/reset. Count existing bounded transport retries separately.
 
+**Current-policy override (2026-11-11, `decisions.md` §30).** The owner removed this per-run auxiliary quota and its exhaustion stop; the line above stays as the original approved chronology. The at-most-one structural-output repair per candidate remains, no replacement cap or sentinel is added, and cost/latency may grow.
+
 ## 5. Implementation scope
 
 SGP-I may change only:

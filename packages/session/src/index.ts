@@ -66,7 +66,6 @@ import {
   probeGapTool,
   probePrepareTool,
 } from "./probe-tools.ts";
-import { CHECK_BUDGET, type VerifierBudget } from "./probe-verifier.ts";
 import {
   agentMessages,
   preparePersistedRequest,
@@ -155,7 +154,6 @@ type Outcome = Extract<RecordChange, { kind: "settle" }>["outcome"];
 interface Run {
   /** Which agent this run built; set when the run starts. */
   agent: PhaseTurn["kind"] | undefined;
-  readonly budget: VerifierBudget;
   failure: { readonly error: unknown } | undefined;
   outcome: Outcome;
   readonly savedIds: WeakMap<AgentMessage, string>;
@@ -478,7 +476,6 @@ export class Session {
   #start(turn: TurnId): void {
     const run: Run = {
       agent: undefined,
-      budget: { exhausted: false, remaining: CHECK_BUDGET },
       failure: undefined,
       outcome: "complete",
       savedIds: new WeakMap(),
@@ -542,7 +539,6 @@ export class Session {
       const prepared = preparedTarget(view.entries);
       const context = {
         access: sources,
-        budget: run.budget,
         runtime: this.#models,
         turn: run.turn,
         view: () => this.#record.view(),
@@ -597,16 +593,7 @@ export class Session {
     return new Agent({
       beforeToolCall: (context) =>
         Promise.resolve(this.#refuseQuestion(run, context)),
-      finishTurn: (turn) => {
-        // Structural budget exhaustion ends the run here, after every tool result in this
-        // batch was saved. An early-termination hint alone only works when every result in
-        // the batch sets it, so it cannot stop a mixed batch.
-        if (run.budget.exhausted) {
-          run.outcome = "failed";
-          return { action: "end" };
-        }
-        return plan.finishTurn(turn);
-      },
+      finishTurn: plan.finishTurn,
       initialState: {
         messages: agentMessages(plan, this.#record.view()),
         model: this.#models.model,

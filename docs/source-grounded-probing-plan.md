@@ -306,6 +306,8 @@ This intentionally maintains two probe policies while historical records remain 
 - Proposed check packet ceiling: 32 KiB UTF-8 for canonical candidate/criterion/selected evidence, at most 6 support spans/quotes. Never silently truncate a key/citation. Verifier rationale is bounded to 2,000 characters and support indices must exist. Normal provider/context limits still apply. Exercise/freeze these proposal ceilings with fixtures before the writer starts.
 - If a public contract/native presentation change is genuinely required, stop, read native guidance/product/design/flow references and amend the allowlist. Do not silently add a screen or leak private metadata through a convenient new wire field.
 
+**Current-policy override (2026-11-11, `decisions.md` §30).** The owner removed the three-request auxiliary quota and its exhaustion stop. The earlier budget text stays as the original approved chronology. Each candidate keeps at most one structural-output repair; cost and latency may grow, and no replacement cap, config or sentinel is added.
+
 ## 11. Code ownership and intended file scope
 
 | Area | Expected responsibility |

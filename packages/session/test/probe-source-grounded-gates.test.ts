@@ -20,11 +20,7 @@ import {
 import { memoryFolders } from "@learning-harness/sources";
 import { history, snapshot } from "../src/history.ts";
 import type { Session } from "../src/index.ts";
-import {
-  CHECK_BUDGET,
-  checkPacket,
-  runVerifier,
-} from "../src/probe-verifier.ts";
+import { checkPacket, runVerifier } from "../src/probe-verifier.ts";
 import {
   historical,
   labsDirectory,
@@ -49,7 +45,6 @@ const DELIVERED_SPAN = /does not match the saved delivered span/u;
 const RECEIPT_FINGERPRINT = /differs from the one the receipt approved/u;
 const GENERAL_PRACTICE = /needs the learner's saved general-practice consent/u;
 const CHECKER_PROMPT = /You check one proposed diagnostic question/u;
-const BUDGET_EXHAUSTED = /budget is exhausted/u;
 const PACKET_OVERSIZE = /exceeds 32768 bytes/u;
 const SAME_BATCH_MUTATOR = /already ran in this batch/u;
 const SPAN_LIMIT = /at most 3/u;
@@ -1316,7 +1311,7 @@ test("A6: a model-authored ask cannot borrow either saved gap presentation", asy
   }
 });
 
-test("A7: one run shares three checker requests across a repair and multiple candidates", async (t) => {
+test("A7: one run completes a repair and every candidate in the same batch", async (t) => {
   const source = await sourceFolder(t);
   const sourcePath = join(source, "guide.md");
   const responses = [
@@ -1366,6 +1361,8 @@ test("A7: one run shares three checker requests across a repair and multiple can
     },
     acceptVerdict(),
     acceptVerdict(),
+    acceptVerdict(),
+    fauxAssistantMessage("Checks completed."),
   ];
   const { session, scripted } = await newSession(t, source, responses);
   await send(session, "goal", {
@@ -1373,32 +1370,21 @@ test("A7: one run shares three checker requests across a repair and multiple can
     text: "I want to understand single-flight caching.",
   });
   const view = session.view().record;
-  const checks = view.entries.filter(
-    (entry) =>
-      entry.kind === "tool" && entry.message.toolName === "probe_question_check"
+  const checks = view.entries.flatMap((entry) =>
+    entry.kind === "tool" && entry.message.toolName === "probe_question_check"
+      ? [entry]
+      : []
   );
   assert.equal(checks.length, 3);
-  assert.equal(
-    checks.filter((entry) => entry.kind === "tool" && !entry.message.isError)
-      .length,
-    2
-  );
-  assert.match(
-    (checks[2]?.kind === "tool" ? checks[2].message.content : [])
-      .flatMap((block) => (block.type === "text" ? [block.text] : []))
-      .join("\n"),
-    BUDGET_EXHAUSTED
-  );
-  assert.equal(
-    checks[2]?.kind === "tool"
-      ? (checks[2].message.details as { kind?: string }).kind
-      : undefined,
-    "probe-budget-exhaustion"
+  assert.ok(checks.every((entry) => !entry.message.isError));
+  assert.deepEqual(
+    checks.map((entry) => (entry.message.details as { kind?: string }).kind),
+    ["probe-question-check", "probe-question-check", "probe-question-check"]
   );
   assert.equal(view.questions.length, 0);
   assert.ok(view.turn.kind === "settled");
-  assert.equal(view.turn.outcome, "failed");
-  assert.equal(session.view().recovery.kind, "reply-failed");
+  assert.equal(view.turn.outcome, "complete");
+  assert.equal(session.view().recovery.kind, "none");
   assert.equal(scripted.remainingResponses(), 0);
 });
 
@@ -1520,18 +1506,16 @@ test("A7: an oversize check packet fails before a verifier request", () => {
   assert.match(result.error, PACKET_OVERSIZE);
 });
 
-test("A7: concurrent verifier candidates reserve the shared three-request budget", async () => {
+test("A7: concurrent verifier candidates each complete without a shared cap", async () => {
   const scripted = faux([
     acceptVerdict(),
     acceptVerdict(),
     acceptVerdict(),
     acceptVerdict(),
   ]);
-  const budget = { exhausted: false, remaining: CHECK_BUDGET };
   const results = await Promise.all(
     Array.from({ length: 4 }, () =>
       runVerifier({
-        budget,
         packet: "{}",
         runtime: scripted.runtime,
         signal: undefined,
@@ -1539,9 +1523,9 @@ test("A7: concurrent verifier candidates reserve the shared three-request budget
       })
     )
   );
-  assert.equal(budget.remaining, 0);
-  assert.equal(results.filter((result) => "verdict" in result).length, 3);
-  assert.equal(results.filter((result) => "error" in result).length, 1);
+  assert.equal(results.filter((result) => "verdict" in result).length, 4);
+  assert.equal(results.filter((result) => "error" in result).length, 0);
+  assert.equal(scripted.remainingResponses(), 0);
 });
 
 test("A10: historical v2 keeps the baseline prompt and tool declarations", async (t) => {

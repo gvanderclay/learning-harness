@@ -116,8 +116,16 @@ const logistics =
   "Locating and reading permitted material stays your job, not the learner's.";
 const noSilentFallback =
   "Never fall back to general practice silently, and never keep searching without bound.";
-const checkerBudget =
-  "At most three checker requests are available per explicit run, including one structural repair.";
+const staleQuotaInstructions = [
+  /\bquota\b/iu,
+  /\bbudget\b/iu,
+  /budget is exhausted/u,
+  /Retry or Continue/u,
+  /starts a new budget/u,
+  /stop and end the turn/u,
+  /At most three checker requests/u,
+];
+const historicalQuota = /\bquota\b|\bbudget\b/iu;
 
 test("the new-policy prompt names bounded lead-following and partial coverage (text contract, not behavioral proof)", async () => {
   const grounded = await loadSourceGroundedProbePrompt(directory);
@@ -161,9 +169,24 @@ test("the new-policy prompt names bounded lead-following and partial coverage (t
     assert.ok(at > previous, `prompt section out of order: ${heading}`);
     previous = at;
   }
-  // The checker budget and the server-authored consent face are unchanged.
-  assert.ok(grounded.includes(checkerBudget));
+  // The server-authored consent face is unchanged.
   assert.ok(grounded.includes("The server writes the fixed choice card"));
+});
+
+test("the new-policy prompt omits quota, budget and exhaustion instructions and keeps the historical composition unchanged (text contract, not behavioral proof)", async () => {
+  const grounded = await loadSourceGroundedProbePrompt(directory);
+  const historical = await loadLearningProbePrompt(directory);
+  for (const pattern of staleQuotaInstructions) {
+    assert.doesNotMatch(
+      grounded,
+      pattern,
+      `stale quota instruction: ${pattern}`
+    );
+  }
+  // The historical prompt keeps its own nine-part composition and no quota language.
+  assert.equal(historical.split("\n\n---\n\n").length, 9);
+  assert.doesNotMatch(historical, historicalQuota);
+  assert.ok(historical.includes("## 5."));
 });
 
 test("learning prompt startup refuses either missing adapted fragment", async (t) => {

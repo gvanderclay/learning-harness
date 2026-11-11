@@ -25,6 +25,7 @@ import {
   briefIdFrom,
   learnerHandleFrom,
   probeSession,
+  receiptFrom,
   refusalTexts,
   sourceFolder,
   targetRevisionFrom,
@@ -50,7 +51,6 @@ const DISCOVERED_PDF_PATH =
   "Path to a permitted PDF (relative or absolute): the learner's own path or one you discovered inside the allowed folders.";
 const DISCOVERED_PDF_DESCRIPTION =
   "Read a PDF from the learner's allowed folders on your behalf (triage, targeted extraction, visual page reading for equations and diagrams when the model supports images) and return a brief with page citations. Use it when the learner gives you a PDF path or you discover a relevant permitted PDF and you need its CONTENT for the lesson. The brief returns as this tool's awaited result. For quick looks at plain text files, use read instead. Only the learner's allowed folders are readable and protected-location denials apply; use ls to discover allowed folders.";
-const BUDGET_EXHAUSTED = /budget is exhausted/iu;
 const SELECT_ONE = /select at least one/u;
 const AT_MOST_SIX = /At most 6 support spans/u;
 const VERBATIM = /does not occur verbatim/u;
@@ -59,6 +59,7 @@ const OVERSIZE = /exceeds 32768 bytes/u;
 const LEARNER_LONG = /longer than 2000 characters/u;
 const GAP_LONG = /at most 500 characters/u;
 const INCOMPLETE = /completed|length/u;
+const REPAIR = /Your previous reply could not be used/u;
 const UNAVAILABLE_ASSOCIATION = /Foreground request association: unavailable/gu;
 const ASSOCIATION = /Foreground request association: /gu;
 const CANDIDATE = {
@@ -247,7 +248,7 @@ function checkEntries(entries: readonly TranscriptEntry[]) {
   );
 }
 
-test("B4: exhausted checker budget ends the run recoverably without another foreground request", async (t) => {
+test("B4: four checker requests complete in one run and a cold reopen keeps them without model work", async (t) => {
   const source = await sourceFolder(t);
   const counts = { checker: 0, foreground: 0 };
   const started = await probeSession(t, {
@@ -258,11 +259,11 @@ test("B4: exhausted checker budget ends the run recoverably without another fore
           [0, 1, 2, 3].map((index) => checkCall(context, `check-${index}`)),
           TOOL_USE
         ),
-      verdict([], { reason: "Not supported.", verdict: "reject" }),
-      verdict([], { reason: "Not supported.", verdict: "reject" }),
-      verdict([], { reason: "Not supported.", verdict: "reject" }),
-      fauxAssistantMessage("This foreground reply must never be requested."),
-      fauxAssistantMessage("Stopped."),
+      verdict([1]),
+      verdict([1]),
+      verdict([1]),
+      verdict([1]),
+      fauxAssistantMessage("Checked."),
     ],
     sources: source,
     wrap: counting(counts),
@@ -273,33 +274,19 @@ test("B4: exhausted checker budget ends the run recoverably without another fore
     (entry) => entry.message.toolName === "probe_question_check"
   );
   assert.equal(checks.length, 4);
-  assert.ok(checks.slice(0, 3).every((entry) => entry.message.isError));
-  const exhausted = checks.at(3);
-  assert.ok(exhausted);
-  assert.ok(exhausted.message.isError);
-  assert.equal(
-    (exhausted.message.details as { kind?: string }).kind,
-    "probe-budget-exhaustion"
-  );
-  assert.match(
-    exhausted.message.content
-      .flatMap((block) => (block.type === "text" ? [block.text] : []))
-      .join("\n"),
-    BUDGET_EXHAUSTED
-  );
-  assert.equal(counts.checker, 3);
-  assert.equal(counts.foreground, 2);
-  assert.ok(view.record.turn.kind === "settled");
-  assert.equal(view.record.turn.outcome, "failed");
-  assert.equal(view.recovery.kind, "reply-failed");
+  assert.ok(checks.every((entry) => !entry.message.isError));
+  assert.equal(counts.checker, 4);
+  assert.equal(counts.foreground, 3);
+  assert.equal(savedReceipts(view.record.entries).length, 4);
   assert.equal(view.record.questions.length, 0);
-  assert.equal(
-    started.scripted.remainingResponses(),
-    2,
-    "the post-exhaustion foreground replies stay unrequested"
-  );
+  assert.ok(view.record.turn.kind === "settled");
+  assert.equal(view.record.turn.outcome, "complete");
+  assert.equal(view.recovery.kind, "none");
+  assert.equal(started.scripted.remainingResponses(), 0);
 
   await started.sessions.close();
+  const privateRoot = await mkdtemp(resolve(".scratch/tmp/sgp-reopen-"));
+  t.after(() => rm(privateRoot, { force: true, recursive: true }));
   const reopenedFaux = faux([]);
   let reopenedCalls = 0;
   const reopened = await Sessions.start({
@@ -311,26 +298,33 @@ test("B4: exhausted checker budget ends the run recoverably without another fore
         return reopenedFaux.runtime.stream(model, context, options);
       },
     },
+    pdf: {
+      modelDirectory: join(privateRoot, "pdf-models"),
+      storeDirectory: join(privateRoot, "pdf-store"),
+    },
     promptsDirectory,
     sources: { folders: started.folders, protectedRoots: [] },
   });
   t.after(() => reopened.close());
   const session = await reopened.open(started.session.id);
-  assert.equal(session.view().recovery.kind, "reply-failed");
+  const reopenedView = session.view();
+  const { turn } = reopenedView.record;
   assert.equal(reopenedCalls, 0, "reopen performs no model work or reset");
+  assert.equal(reopenedView.recovery.kind, "none");
+  assert.ok(turn.kind === "settled");
+  assert.equal(turn.outcome, "complete");
+  assert.equal(savedReceipts(reopenedView.record.entries).length, 4);
   assert.equal(
-    session
-      .view()
-      .record.entries.filter(
-        (entry) =>
-          entry.kind === "tool" &&
-          entry.message.toolName === "probe_question_check"
-      ).length,
+    reopenedView.record.entries.filter(
+      (entry) =>
+        entry.kind === "tool" &&
+        entry.message.toolName === "probe_question_check"
+    ).length,
     4
   );
 });
 
-test("B4: a mixed non-terminating batch still ends at exhaustion", async (t) => {
+test("B4: a mixed batch completes every checker request in the same run", async (t) => {
   const source = await sourceFolder(t);
   const counts = { checker: 0, foreground: 0 };
   const started = await probeSession(t, {
@@ -341,9 +335,9 @@ test("B4: a mixed non-terminating batch still ends at exhaustion", async (t) => 
           [0, 1, 2].map((index) => checkCall(context, `check-${index}`)),
           TOOL_USE
         ),
-      verdict([], { reason: "Not supported.", verdict: "reject" }),
-      verdict([], { reason: "Not supported.", verdict: "reject" }),
-      verdict([], { reason: "Not supported.", verdict: "reject" }),
+      verdict([1]),
+      verdict([1]),
+      verdict([1]),
       (context: Context) =>
         fauxAssistantMessage(
           [
@@ -352,8 +346,8 @@ test("B4: a mixed non-terminating batch still ends at exhaustion", async (t) => 
           ],
           TOOL_USE
         ),
-      fauxAssistantMessage("This foreground reply must never be requested."),
-      fauxAssistantMessage("Stopped."),
+      verdict([1]),
+      fauxAssistantMessage("Checked."),
     ],
     sources: source,
     wrap: counting(counts),
@@ -366,23 +360,166 @@ test("B4: a mixed non-terminating batch still ends at exhaustion", async (t) => 
     listed && !listed.message.isError,
     "the non-terminating tool still ran"
   );
-  const refused = tools.filter(
-    (entry) =>
-      entry.message.toolName === "probe_question_check" && entry.message.isError
+  const checks = tools.filter(
+    (entry) => entry.message.toolName === "probe_question_check"
   );
-  assert.equal(refused.length, 4);
-  const lastRefused = refused.at(3);
-  assert.ok(lastRefused);
-  assert.equal(
-    (lastRefused.message.details as { kind?: string }).kind,
-    "probe-budget-exhaustion"
-  );
-  assert.equal(counts.checker, 3);
-  assert.equal(counts.foreground, 3);
+  assert.equal(checks.length, 4);
+  assert.ok(checks.every((entry) => !entry.message.isError));
+  assert.equal(counts.checker, 4);
+  assert.equal(counts.foreground, 4);
+  assert.equal(savedReceipts(view.record.entries).length, 4);
+  assert.equal(view.record.questions.length, 0);
   assert.ok(view.record.turn.kind === "settled");
-  assert.equal(view.record.turn.outcome, "failed");
-  assert.equal(view.recovery.kind, "reply-failed");
-  assert.equal(started.scripted.remainingResponses(), 2);
+  assert.equal(view.record.turn.outcome, "complete");
+  assert.equal(view.recovery.kind, "none");
+  assert.equal(started.scripted.remainingResponses(), 0);
+});
+
+function revisedCheck(context: Context, id: string, question: string) {
+  return fauxToolCall(
+    "probe_question_check",
+    {
+      briefId: briefIdFrom(context),
+      criterionId: "c1",
+      evidence: [{ handle: learnerHandleFrom(context), quote: GOAL }],
+      targetRevision: targetRevisionFrom(context),
+      tool: "probe",
+      ...CANDIDATE,
+      question,
+    },
+    { id }
+  );
+}
+
+function cardCall(context: Context) {
+  return fauxToolCall(
+    "probe",
+    { ...CANDIDATE, supportReceipt: receiptFrom(context) },
+    { id: "card" }
+  );
+}
+
+test("A7: one explicit run sends more than three checker requests, repairs and revises, then publishes one checked card", async (t) => {
+  const source = await sourceFolder(t);
+  const counts = { checker: 0, foreground: 0 };
+  let repairRequest = "";
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check-a"), TOOL_USE),
+      fauxAssistantMessage("not a JSON verdict"),
+      (context: Context) => {
+        const last = context.messages.at(-1);
+        repairRequest = typeof last?.content === "string" ? last.content : "";
+        return verdict([], {
+          reason: "Not supported.",
+          verdict: "reject",
+        });
+      },
+      (context: Context) =>
+        fauxAssistantMessage(
+          revisedCheck(context, "check-b", `${CANDIDATE.question} Revised?`),
+          TOOL_USE
+        ),
+      verdict([], { reason: "Still not supported.", verdict: "reject" }),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check-c"), TOOL_USE),
+      verdict([1]),
+      (context: Context) => fauxAssistantMessage(cardCall(context), TOOL_USE),
+    ],
+    sources: source,
+    wrap: counting(counts),
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  const checks = checkEntries(view.record.entries).filter(
+    (entry) => entry.message.toolName === "probe_question_check"
+  );
+  assert.match(
+    repairRequest,
+    REPAIR,
+    "the second auxiliary request is the structural repair"
+  );
+  assert.equal(counts.checker, 4, "four actual auxiliary requests were sent");
+  assert.equal(counts.foreground, 5);
+  assert.equal(checks.length, 3);
+  const [firstCheck, secondCheck, lastCheck] = checks;
+  assert.ok(firstCheck);
+  assert.ok(firstCheck.message.isError);
+  assert.ok(secondCheck);
+  assert.ok(secondCheck.message.isError);
+  assert.ok(lastCheck && !lastCheck.message.isError);
+  assert.equal(
+    (firstCheck.message.details as { calls?: readonly unknown[] }).calls
+      ?.length,
+    2,
+    "the repaired check accounts for both completed requests"
+  );
+  assert.equal(
+    (lastCheck.message.details as { kind?: string }).kind,
+    "probe-question-check"
+  );
+  assert.equal(savedReceipts(view.record.entries).length, 1);
+  assert.equal(view.record.questions.length, 1);
+  assert.equal(view.record.questions[0]?.entry.face.kind, "probe");
+  assert.ok(view.record.turn.kind === "settled");
+  assert.equal(view.record.turn.outcome, "complete");
+  assert.equal(view.recovery.kind, "none");
+  assert.equal(
+    started.scripted.remainingResponses(),
+    0,
+    "the run ended at the one card with no learner Continue"
+  );
+});
+
+test("A7: a mixed batch with a source tool still allows later checker requests past three", async (t) => {
+  const source = await sourceFolder(t);
+  const counts = { checker: 0, foreground: 0 };
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(
+          [
+            fauxToolCall("ls", {}, { id: "list" }),
+            checkCall(context, "check-a"),
+          ],
+          TOOL_USE
+        ),
+      verdict([1]),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check-b"), TOOL_USE),
+      verdict([1]),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check-c"), TOOL_USE),
+      verdict([1]),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check-d"), TOOL_USE),
+      verdict([1]),
+      (context: Context) => fauxAssistantMessage(cardCall(context), TOOL_USE),
+    ],
+    sources: source,
+    wrap: counting(counts),
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  const tools = checkEntries(view.record.entries);
+  const listed = tools.find((entry) => entry.message.toolName === "ls");
+  assert.ok(listed && !listed.message.isError);
+  const checks = tools.filter(
+    (entry) => entry.message.toolName === "probe_question_check"
+  );
+  assert.equal(counts.checker, 4);
+  assert.equal(counts.foreground, 6);
+  assert.equal(checks.length, 4);
+  assert.ok(checks.every((entry) => !entry.message.isError));
+  assert.equal(view.record.questions.length, 1);
+  assert.equal(view.record.questions[0]?.entry.face.kind, "probe");
+  assert.ok(view.record.turn.kind === "settled");
+  assert.equal(view.record.turn.outcome, "complete");
+  assert.equal(view.recovery.kind, "none");
+  assert.equal(started.scripted.remainingResponses(), 0);
 });
 
 test("B6: completed checker usage and model identity are saved privately once", async (t) => {
@@ -705,7 +842,6 @@ test("B8: verdict indices use the delivered set and oversize packets fail before
   assert.ok("packet" in packet);
   const scripted = faux([verdict([2]), verdict([2])]);
   const result = await runVerifier({
-    budget: { exhausted: false, remaining: 3 },
     packet: packet.json,
     runtime: scripted.runtime,
     signal: undefined,
@@ -789,6 +925,7 @@ test("B8: learner quotes and coverage gaps share their code-point bounds", async
 
 test("B9: an incomplete checker termination cannot issue a receipt or card", async (t) => {
   const source = await sourceFolder(t);
+  const counts = { checker: 0, foreground: 0 };
   const countedUsage = usage(4, 2);
   const started = await probeSession(t, {
     responses: [
@@ -800,6 +937,7 @@ test("B9: an incomplete checker termination cannot issue a receipt or card", asy
       fauxAssistantMessage("No receipt was issued."),
     ],
     sources: source,
+    wrap: counting(counts),
   });
   await send(started.session, "goal", { kind: "message", text: GOAL });
   const view = started.session.view();
@@ -810,6 +948,12 @@ test("B9: an incomplete checker termination cannot issue a receipt or card", asy
   assert.ok(check.message.isError);
   assert.equal(savedReceipts(view.record.entries).length, 0);
   assert.equal(view.record.questions.length, 0);
+  assert.equal(
+    counts.checker,
+    2,
+    "only the original request and its repair ran"
+  );
+  assert.equal(counts.foreground, 3);
   assert.match(
     check.message.content
       .flatMap((block) => (block.type === "text" ? [block.text] : []))
@@ -837,7 +981,6 @@ test("B9: a tool-use or tool-call reply is not a completed text verdict", async 
     cases.map(async ([label, message]) => {
       const scripted = faux([message, message]);
       const result = await runVerifier({
-        budget: { exhausted: false, remaining: 3 },
         packet: "{}",
         runtime: scripted.runtime,
         signal: undefined,
