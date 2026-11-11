@@ -23,6 +23,7 @@ import type {
 } from "./index.ts";
 import { associatedLabMaterial } from "./lab-material.ts";
 import { planFromMermaid } from "./plan.ts";
+import { preparedTarget } from "./probe-preparation.ts";
 import {
   placeholderSchema,
   probeRefusalSchema,
@@ -435,6 +436,7 @@ function appendAssistant(
             before: superseded.entries,
             mechanics: file.mechanics,
             message,
+            probePolicy: file.probePolicy ? "source-grounded" : "historical",
           }),
           turn: change.turn,
         },
@@ -479,6 +481,11 @@ function assertResultAllowed(
   }
   if (!sameRef(message.details.event.source, ref)) {
     throw new Error("The conclusion names a call other than its own.");
+  }
+  if (file.probePolicy && !preparedTarget(file.entries)) {
+    throw new Error(
+      "A source-grounded probe cannot conclude without accepted preparation for the current target."
+    );
   }
   if (conclusions(file.entries).length > 0) {
     throw new Error("The probe has already concluded.");

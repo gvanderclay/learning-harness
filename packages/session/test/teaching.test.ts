@@ -17,6 +17,7 @@ import type { Session, Sessions } from "../src/index.ts";
 import {
   answer,
   doneArgs,
+  historical,
   id,
   only,
   pending,
@@ -164,9 +165,10 @@ function script(requests: Request[]): FauxResponseStep[] {
 
 async function learning(
   sessions: Sessions,
+  labs: string,
   createId = "goal"
 ): Promise<Session> {
-  return await sessions.createLearning({ createId, mechanics: "choice" });
+  return await historical(sessions, labs, createId, "choice");
 }
 
 test("goal-first learning: probe, automatic fresh teacher, proposed and revised map, approval, predict, teach and check", async (t) => {
@@ -176,7 +178,7 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
     loadLearningProbePrompt(promptsDirectory),
     loadTeacherPrompt(promptsDirectory),
   ]);
-  const session = await learning(sessions);
+  const session = await learning(sessions, labs);
   await send(session, "m1", {
     kind: "message",
     text: "I want to understand cache stampedes.",
@@ -320,7 +322,7 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
 test("an invalid map and an untagged or unknown-node question get correctable errors; the teacher retries in the same turn", async (t) => {
   const requests: Request[] = [];
   const steps = script(requests).slice(0, 3);
-  const { sessions } = await start(t, [
+  const { labs, sessions } = await start(t, [
     ...steps,
     respond(
       requests,
@@ -368,7 +370,7 @@ test("an invalid map and an untagged or unknown-node question get correctable er
       )
     ),
   ]);
-  const session = await learning(sessions);
+  const session = await learning(sessions, labs);
   await send(session, "m1", {
     kind: "message",
     text: "Teach me cache stampedes.",
@@ -435,7 +437,7 @@ test("a node removed by a later map keeps its historical questions, answers and 
       )
     ),
   ]);
-  const session = await learning(sessions);
+  const session = await learning(sessions, labs);
   await send(session, "m1", {
     kind: "message",
     text: "Cache stampedes, please.",
@@ -446,8 +448,8 @@ test("a node removed by a later map keeps its historical questions, answers and 
     answer(only(pending(session.view().record)), ["many"])
   );
   await send(session, "m2", { kind: "message", text: "Yes." });
-  const historical = only(pending(session.view().record));
-  await send(session, "a2", answer(historical, ["one"]));
+  const earlierQuestion = only(pending(session.view().record));
+  await send(session, "a2", answer(earlierQuestion, ["one"]));
   assert.match(
     requests.find((r) => r.label === "new-tag")?.last ?? "",
     patterns.missingNode
@@ -455,7 +457,7 @@ test("a node removed by a later map keeps its historical questions, answers and 
   const check = (s: Session) => {
     const wire = snapshot(s.view());
     const old = wire.history.find(
-      (item) => item.kind === "question" && item.id === historical
+      (item) => item.kind === "question" && item.id === earlierQuestion
     );
     assert.ok(old?.kind === "question" && old.question.kind === "probe");
     assert.deepEqual(old.question.tag, { nodeId: "expiry", type: "predict" });

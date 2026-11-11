@@ -198,12 +198,22 @@ export function truncateGrepLine(line: string): {
 
 const MAX_LINES = 2000;
 
-/** Slice and truncate a text body with continuation notices (upstream `read.ts`). */
+export interface ReadSliceResult {
+  readonly bodyEnd: number;
+  readonly lineEnd: number;
+  readonly lineStart: number;
+  readonly text: string;
+  readonly totalLines: number;
+  readonly truncated: boolean;
+}
+
+/** Slice and truncate a text body with continuation notices (upstream `read.ts`). The visible
+ * text is unchanged; bodyEnd marks where generated notices begin. */
 export function readTextSlice(
   text: string,
   offset: number | undefined,
   limit: number | undefined
-): string {
+): ReadSliceResult {
   const allLines = text.split("\n");
   const total = allLines.length;
   const start = offset ? Math.max(0, offset - 1) : 0;
@@ -230,16 +240,34 @@ export function readTextSlice(
     }
     truncatedBy = "bytes";
   }
+  const body = selected.join("\n");
+  const lineStart = start + 1;
+  const lineEnd = start + selected.length;
   if (truncatedBy === null) {
     const remaining = total - (start + selected.length);
-    return remaining > 0
-      ? `${selected.join("\n")}\n\n[${remaining} more lines in file. Use offset=${start + selected.length + 1} to continue.]`
-      : selected.join("\n");
+    return {
+      bodyEnd: body.length,
+      lineEnd,
+      lineStart,
+      text:
+        remaining > 0
+          ? `${body}\n\n[${remaining} more lines in file. Use offset=${start + selected.length + 1} to continue.]`
+          : body,
+      totalLines: total,
+      truncated: remaining > 0,
+    };
   }
   const end = start + selected.length;
   const reason =
     truncatedBy === "lines"
       ? `${MAX_LINES} line limit`
       : `${formatSize(MAX_OUTPUT_BYTES)} limit`;
-  return `${selected.join("\n")}\n\n[Showing lines ${start + 1}-${end} of ${total} (${reason}). Use offset=${end + 1} to continue.]`;
+  return {
+    bodyEnd: body.length,
+    lineEnd: end,
+    lineStart,
+    text: `${body}\n\n[Showing lines ${start + 1}-${end} of ${total} (${reason}). Use offset=${end + 1} to continue.]`,
+    totalLines: total,
+    truncated: true,
+  };
 }

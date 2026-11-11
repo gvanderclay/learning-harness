@@ -12,6 +12,7 @@ import {
   snapshot,
 } from "./access.ts";
 import { type Protection, SourceAccessError } from "./paths.ts";
+import { type TextReadProvenance, textReadProvenance } from "./provenance.ts";
 import {
   capOutput,
   formatSize,
@@ -37,6 +38,7 @@ export type SourceTool = "read" | "ls" | "find" | "grep";
 /** Saved with each successful result so history can show exactly what the tutor received. */
 export interface SourceReadDetails {
   readonly ok: true;
+  readonly provenance?: TextReadProvenance;
   readonly source: {
     readonly tool: SourceTool;
     /** The path or pattern as the tutor asked for it. */
@@ -44,6 +46,11 @@ export interface SourceReadDetails {
     /** The exact text the tutor received. */
     readonly text: string;
   };
+}
+
+interface OperationResult {
+  readonly provenance?: TextReadProvenance;
+  readonly text: string;
 }
 
 export interface SourceAccess {
@@ -164,7 +171,7 @@ function sourceTool<S extends TSchema>(input: {
     params: Static<S>,
     policy: Policy,
     signal: AbortSignal | undefined
-  ) => Promise<string>;
+  ) => Promise<string | OperationResult>;
 }): AgentTool<TSchema> {
   return {
     description: input.description,
@@ -174,13 +181,13 @@ function sourceTool<S extends TSchema>(input: {
           `Invalid arguments for ${input.name}: ${[...Value.Errors(input.parameters, params)].map((e) => e.message).join("; ")}`
         );
       }
-      let text: string;
+      let result: string | OperationResult;
       try {
         const policy = await snapshot(
           input.access.folders,
           input.access.protection
         );
-        text = await input.run(params, policy, signal);
+        result = await input.run(params, policy, signal);
       } catch (error) {
         if (error instanceof SourceAccessError || error instanceof RangeError) {
           return failure(error.message);
@@ -190,8 +197,11 @@ function sourceTool<S extends TSchema>(input: {
         }
         throw error;
       }
+      const { text, provenance } =
+        typeof result === "string" ? { text: result } : result;
       const details: SourceReadDetails = {
         ok: true,
+        ...(provenance ? { provenance } : {}),
         source: { target: input.target(params), text, tool: input.name },
       };
       return { content: [{ text, type: "text" as const }], details };
@@ -245,7 +255,11 @@ export function sourceTools(
           );
         }
         const text = await readFile(absolute, { encoding: "utf8", signal });
-        return readTextSlice(text, offset, limit);
+        const slice = readTextSlice(text, offset, limit);
+        return {
+          provenance: textReadProvenance(absolute, text, slice),
+          text: slice.text,
+        };
       },
       target: ({ path }) => path,
     }),

@@ -107,6 +107,9 @@ export const descriptions = {
   explain: explainDescription("explain", true),
   probe: probeDescription,
   recall: recallDescription,
+  probe_source_gap:
+    "Offer the learner the fixed source-gap choice when no usable material covers part of the goal. " +
+    "The server builds the card; supply only the current target revision and the saved gap id.",
   ask_user_question:
     "Ask the learner a single question and pause until they answer. NOT graded — there is no correct answer. " +
     "Use when requirements are ambiguous, preferences are needed, a decision would materially affect the lesson, " +

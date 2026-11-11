@@ -18,11 +18,13 @@ import {
 import { PdfModelStore, PdfSemanticSearch } from "@learning-harness/pdf-search";
 import {
   loadLearningProbePrompt,
+  loadSourceGroundedProbePrompt,
   loadTeacherPrompt,
   nodeIdsBefore,
   type PhaseTurn,
   phase,
   probeTurn,
+  sourceGroundedProbeTurn,
   type TeacherHandoff,
   teacherHandoff,
   teacherTurn,
@@ -34,6 +36,8 @@ import {
   type CommitResult,
   type DurableInput,
   openStore,
+  preparedTarget,
+  questionRefusal,
   type RecordChange,
   type RecordHandle,
   type RecordRecovery,
@@ -57,6 +61,12 @@ import { agentEnd, history, questionWire, snapshot } from "./history.ts";
 import { labIntroduction } from "./material.ts";
 import { pdfTool } from "./pdf.ts";
 import { PdfModelAcquisition } from "./pdf-model.ts";
+import {
+  probeCheckTool,
+  probeGapTool,
+  probePrepareTool,
+} from "./probe-tools.ts";
+import { CHECK_BUDGET, type VerifierBudget } from "./probe-verifier.ts";
 import {
   agentMessages,
   preparePersistedRequest,
@@ -119,6 +129,8 @@ export interface SessionPrompts {
     readonly semantic: PdfSemanticSearch;
   };
   readonly probe: string;
+  /** New-policy prober prompt with the approved source-preparation and check additions. */
+  readonly probeSourceGrounded: string;
   /** The learner's allowed folders, read-only; armed for the prober and the teacher. */
   readonly sources: SourceAccess;
   readonly teacher: string;
@@ -143,6 +155,7 @@ type Outcome = Extract<RecordChange, { kind: "settle" }>["outcome"];
 interface Run {
   /** Which agent this run built; set when the run starts. */
   agent: PhaseTurn["kind"] | undefined;
+  readonly budget: VerifierBudget;
   failure: { readonly error: unknown } | undefined;
   outcome: Outcome;
   readonly savedIds: WeakMap<AgentMessage, string>;
@@ -465,6 +478,7 @@ export class Session {
   #start(turn: TurnId): void {
     const run: Run = {
       agent: undefined,
+      budget: { remaining: CHECK_BUDGET },
       failure: undefined,
       outcome: "complete",
       savedIds: new WeakMap(),
@@ -478,10 +492,10 @@ export class Session {
     this.#activity = { done, kind: "running", run };
   }
 
-  /** A fresh agent per turn from the saved record: the prober until the saved conclusion, then
-   * a teacher with its own prompt and registry over the same transcript. */
-  #turnPlan(run: Run): PhaseTurn {
-    const view = this.#record.view();
+  /** A fresh agent per turn, rebuilt from saved state before every request: historical records
+   * keep the baseline prober; stamped records get source-grounded preparation tools and only
+   * expose graded probing plus probe_done after an accepted brief. */
+  #planFor(view: RecordView, run: Run): PhaseTurn {
     const { course, sources, teacher, pdf } = this.#prompts;
     const files = [
       ...sourceTools(sources),
@@ -506,7 +520,11 @@ export class Session {
         ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
       }),
     ];
-    if (phase(view).kind !== "probe") {
+    // A run keeps the agent it started with: after probe_done saves, the closing request in
+    // the same run still speaks as the prober; only the next run becomes the teacher.
+    const agent =
+      run.agent ?? (phase(view).kind === "probe" ? "probe" : "teacher");
+    if (agent === "teacher") {
       const turn = teacherTurn(teacher, view.mechanics, () =>
         executingNodeIds(this.#record.view())
       );
@@ -515,16 +533,37 @@ export class Session {
         tools: [...turn.tools, ...courseTools(course), ...files],
       };
     }
-    return probeTurn(
-      this.#prompts.probe,
-      view.mechanics,
-      (rawToolCallId) => readGate(this.#record.view(), rawToolCallId),
-      files
-    );
+    const gate = (rawToolCallId: string) =>
+      readGate(this.#record.view(), rawToolCallId);
+    if (view.probePolicy === "source-grounded") {
+      const prepared = preparedTarget(view.entries);
+      const context = {
+        access: sources,
+        budget: run.budget,
+        runtime: this.#models,
+        turn: run.turn,
+        view: () => this.#record.view(),
+        ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
+      };
+      const prepare = [
+        probePrepareTool(context),
+        probeGapTool(context),
+        ...(prepared ? [probeCheckTool(context)] : []),
+      ];
+      return sourceGroundedProbeTurn(
+        this.#prompts.probeSourceGrounded,
+        view.mechanics,
+        gate,
+        prepare,
+        files,
+        prepared
+      );
+    }
+    return probeTurn(this.#prompts.probe, view.mechanics, gate, files);
   }
 
   async #run(run: Run): Promise<void> {
-    const plan = this.#turnPlan(run);
+    const plan = this.#planFor(this.#record.view(), run);
     run.agent = plan.kind;
     const capture = this.#debugCapture?.run({
       ctx: plan.kind === "probe" ? "prober" : plan.kind,
@@ -557,7 +596,11 @@ export class Session {
         Promise.resolve(this.#refuseQuestion(run, context)),
       finishTurn: plan.finishTurn,
       initialState: {
-        messages: agentMessages(plan, this.#record.view()),
+        messages: agentMessages(plan, this.#record.view(), {
+          omitProbePrivate:
+            plan.kind === "teacher" &&
+            this.#record.view().probePolicy === "source-grounded",
+        }),
         model: this.#models.model,
         thinkingLevel: this.#models.thinking,
         tools: [...plan.tools],
@@ -566,7 +609,7 @@ export class Session {
         preparePersistedRequest({
           committed: this.#record.view(),
           current,
-          plan,
+          plan: (view) => this.#planFor(view, run),
           savedIds: run.savedIds,
         }),
       sessionId: this.id,
@@ -592,11 +635,21 @@ export class Session {
         terminate: true,
       };
     }
-    const invalid = unsavedCardError(
-      view,
-      run.savedIds.get(assistantMessage),
-      toolCall
-    );
+    const assistantId = run.savedIds.get(assistantMessage);
+    if (view.probePolicy === "source-grounded") {
+      if (assistantId === undefined) {
+        return {
+          block: true,
+          reason:
+            "The running assistant message is not saved yet. End the turn and retry after it is saved.",
+        };
+      }
+      const refusal = questionRefusal(view, assistantId, toolCall);
+      if (refusal !== undefined) {
+        return { block: true, reason: refusal };
+      }
+    }
+    const invalid = unsavedCardError(view, assistantId, toolCall);
     return invalid === undefined ? undefined : { block: true, reason: invalid };
   }
 
@@ -797,6 +850,7 @@ export class Sessions {
   readonly storeId: string;
   readonly #store: RecordStore;
   readonly #learningPrompt: string;
+  readonly #probeSourceGrounded: string;
   readonly #teacherPrompt: string;
   readonly #course: CourseReader;
   readonly #models: ModelRuntime;
@@ -817,6 +871,7 @@ export class Sessions {
     readonly store: RecordStore;
     readonly storeId: string;
     readonly learningPrompt: string;
+    readonly probeSourceGrounded: string;
     readonly teacherPrompt: string;
     readonly models: ModelRuntime;
     readonly debugCaptureDirectory?: string;
@@ -830,6 +885,7 @@ export class Sessions {
     this.#store = input.store;
     this.storeId = input.storeId;
     this.#learningPrompt = input.learningPrompt;
+    this.#probeSourceGrounded = input.probeSourceGrounded;
     this.#teacherPrompt = input.teacherPrompt;
     this.#models = input.models;
     this.#debugCaptureDirectory = input.debugCaptureDirectory;
@@ -851,10 +907,12 @@ export class Sessions {
       readonly models: ModelRuntime;
     }
   ): Promise<Sessions> {
-    const [learningPrompt, teacherPrompt] = await Promise.all([
-      loadLearningProbePrompt(options.promptsDirectory),
-      loadTeacherPrompt(options.promptsDirectory),
-    ]);
+    const [learningPrompt, probeSourceGrounded, teacherPrompt] =
+      await Promise.all([
+        loadLearningProbePrompt(options.promptsDirectory),
+        loadSourceGroundedProbePrompt(options.promptsDirectory),
+        loadTeacherPrompt(options.promptsDirectory),
+      ]);
     const labs = await realpath(options.labsDirectory);
     const { captureDirectory, storeDirectory, modelDirectory, sources } =
       await sessionStorage(labs, options, homedir());
@@ -885,6 +943,7 @@ export class Sessions {
       models: options.models,
       pdf,
       pdfModel,
+      probeSourceGrounded,
       sources,
       store,
       storeId,
@@ -999,6 +1058,7 @@ export class Sessions {
         course: this.#course,
         pdf: this.#pdf,
         probe: this.#learningPrompt,
+        probeSourceGrounded: this.#probeSourceGrounded,
         sources: this.sources,
         teacher: this.#teacherPrompt,
       },

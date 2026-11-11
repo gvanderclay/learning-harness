@@ -495,6 +495,7 @@ class Store implements RecordStore {
       id,
       kind: "learning",
       mechanics: input.mechanics,
+      probePolicy: { kind: "source-grounded", version: 1 },
       revision: 1,
       turn: { kind: "none" },
       updatedAt: now,

@@ -18,6 +18,7 @@ import type {
   TurnId,
 } from "./index.ts";
 import { savedPlans } from "./plan.ts";
+import { admitSourceGrounded } from "./probe-preparation.ts";
 import { answerDetailsSchema, probeSuccessSchema } from "./schema.ts";
 import {
   HANDOFF_TEXT,
@@ -96,11 +97,25 @@ export function questionsIn(input: {
   readonly before: readonly TranscriptEntry[];
   readonly mechanics: Mechanics;
   readonly message: AssistantMessage;
+  readonly probePolicy?: "source-grounded" | "historical";
 }): QuestionEntry[] {
   if (!runsTools(input.message) || input.message.stopReason === "length") {
     return [];
   }
   const teaching = input.before.some((entry) => entry.kind === "probe-handoff");
+  // New-policy probing admits graded cards only from an earlier accepted receipt; the shared
+  // predicate also refuses a same-batch read/prepare/check or a used receipt.
+  if (input.probePolicy === "source-grounded" && !teaching) {
+    return [
+      ...admitSourceGrounded({
+        askedAt: input.askedAt,
+        assistantId: input.assistantId,
+        before: input.before,
+        mechanics: input.mechanics,
+        message: input.message,
+      }).questions,
+    ];
+  }
   // The running prober cannot pose after its own conclusion; only the teacher can.
   if (conclusions(input.before).length > 0 && !teaching) {
     return [];
@@ -167,6 +182,40 @@ export function questionStates(
         : [{ entry: question, kind: "rejected", reason: resultText(result) }];
     })
   );
+}
+
+/** Actionable refusal for one call of an already-saved assistant message; the same predicate
+ * the record used when it declined to save a card. */
+export function questionRefusal(
+  view: RecordView,
+  assistantId: string,
+  call: ToolCall
+): string | undefined {
+  const index = view.entries.findLastIndex(
+    (entry) => entry.kind === "assistant" && entry.id === assistantId
+  );
+  const batch = view.entries[index];
+  if (batch?.kind !== "assistant") {
+    throw new Error(
+      `Tool call ${call.id} belongs to no saved assistant message.`
+    );
+  }
+  const teaching = view.entries
+    .slice(0, index)
+    .some((entry) => entry.kind === "probe-handoff");
+  if (view.probePolicy !== "source-grounded" || teaching) {
+    return;
+  }
+  const ordinal = toolCalls(batch.message).findIndex(
+    (candidate) => candidate.id === call.id
+  );
+  return admitSourceGrounded({
+    askedAt: batch.message.timestamp,
+    assistantId,
+    before: view.entries.slice(0, index),
+    mechanics: view.mechanics,
+    message: batch.message,
+  }).refusals.get(ordinal);
 }
 
 export function hasPendingQuestion(
@@ -381,6 +430,7 @@ export function toView(file: SessionFile): RecordView {
     ...(file.association ? { lab: file.association.lab } : {}),
     mechanics: file.mechanics,
     phaseEvents: conclusions(file.entries),
+    probePolicy: file.probePolicy ? "source-grounded" : "historical",
     questions: questionStates(file.entries),
     revision: file.revision,
     turn: file.turn,

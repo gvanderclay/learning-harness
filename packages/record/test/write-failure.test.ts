@@ -32,7 +32,7 @@ it("a failed write keeps the last saved state on disk and in memory, and the han
   labsDirectories.push(labs);
   const store = await openStore(labs);
   stores.push(store);
-  const record = await createRecord(store);
+  const record = await createRecord(store, labs);
   const note = call("note", {}, "n1");
   const turn = await send(record, "m1", "Start this lab.");
   await end(record, turn, "a1", assistant([note]));
@@ -81,7 +81,7 @@ it("a directory sync failure after the rename leaves the outcome unknown: the ha
   labsDirectories.push(labs);
   const store = await openStore(labs);
   stores.push(store);
-  const record = await createRecord(store);
+  const record = await createRecord(store, labs);
   const input = { kind: "message", text: "Start this lab." } as const;
   const directory = await open(labs, "r");
   const prototype = Object.getPrototypeOf(directory);

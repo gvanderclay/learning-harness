@@ -59,7 +59,7 @@ async function session(): Promise<{
   const labs = await labsDirectory();
   labsDirectories.push(labs);
   const store = await openStore(labs);
-  const record = await createRecord(store);
+  const record = await createRecord(store, labs);
   return {
     crash: async () => {
       const reopened = await crashAndReopen(store, labs, record.view().id);

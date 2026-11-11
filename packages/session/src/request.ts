@@ -19,9 +19,14 @@ import {
   projectHistory,
 } from "@learning-harness/phases";
 import { questionFromCall } from "@learning-harness/questions";
-import type { RecordView, TranscriptEntry } from "@learning-harness/record";
+import {
+  currentPreparation,
+  type RecordView,
+  type TranscriptEntry,
+} from "@learning-harness/record";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { catalogText } from "./probe-evidence.ts";
 
 type AssistantEntry = Extract<TranscriptEntry, { kind: "assistant" }>;
 
@@ -74,6 +79,9 @@ export function readGate(view: RecordView, rawToolCallId: string): ProbeGate {
     conclusion: current.kind === "probe" ? null : current.conclusion,
     pendingQuestions: view.questions.filter((state) => state.kind === "pending")
       .length,
+    ...(view.probePolicy === "source-grounded"
+      ? { prepared: currentPreparation(view.entries) !== null }
+      : {}),
     source: { assistantId: batch.id, ordinal },
   };
 }
@@ -120,12 +128,16 @@ export function unsavedCardError(
   return `Invalid tool input for tool "${call.name}":\n${built.problems.map((problem) => `- ${problem}`).join("\n")}`;
 }
 
-export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
+export function agentMessages(
+  plan: PhaseTurn,
+  view: RecordView,
+  options: { readonly omitProbePrivate?: boolean } = {}
+): Message[] {
   const system = createInitialSystemMessage(
     plan.systemPrompt,
     plan.tools.map(toToolDeclaration)
   );
-  const saved = projectHistory(view).filter(continuableHistory);
+  const saved = projectHistory(view, options).filter(continuableHistory);
   return [...(system ? [system] : []), ...structuredClone(saved)];
 }
 
@@ -152,14 +164,31 @@ function unsavedPlaceholders(input: {
 }
 
 export function preparePersistedRequest(input: {
-  readonly plan: PhaseTurn;
+  readonly plan: (view: RecordView) => PhaseTurn;
   readonly committed: RecordView;
   readonly current: PrepareRequestContext;
   readonly savedIds: WeakMap<AgentMessage, string>;
 }): { readonly context: AgentContext } {
-  const { committed, current, plan, savedIds } = input;
-  const messages: AgentMessage[] = agentMessages(plan, committed);
-  const tools = current.context.tools ? { tools: current.context.tools } : {};
+  const { committed, current, savedIds } = input;
+  // Both the leading declarations and the executable set come from saved state before every
+  // request; a tool that only a prepared target may use cannot leak from an earlier batch.
+  const plan = input.plan(committed);
+  // New-policy probes get the bounded saved-evidence catalog in the system prompt. This is
+  // request context, not a tool declaration: historical prompts and tool bytes stay untouched,
+  // and the model sees stable server handles without another paid lookup round.
+  const requestPlan =
+    committed.probePolicy === "source-grounded" && plan.kind === "probe"
+      ? {
+          ...plan,
+          systemPrompt: `${plan.systemPrompt}\n\n---\n\n${catalogText(committed)}`,
+        }
+      : plan;
+  const omitProbePrivate =
+    plan.kind === "teacher" && committed.probePolicy === "source-grounded";
+  const messages: AgentMessage[] = agentMessages(requestPlan, committed, {
+    omitProbePrivate,
+  });
+  const tools = { tools: [...plan.tools] };
   const live = current.context.messages;
   const at = live.findLastIndex((message) => message.role === "assistant");
   const owner = live[at];

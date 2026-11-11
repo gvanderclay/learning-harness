@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   AssistantMessage,
@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { placeholder } from "@learning-harness/questions";
 import { decodeFile } from "../src/file.ts";
-import { isCommandId } from "../src/ids.ts";
+import { isCommandId, learningSessionIdFor } from "../src/ids.ts";
 import {
   type CommandId,
   type CommitResult,
@@ -104,11 +104,45 @@ export function placeholderFor(toolCall: ToolCall): ToolResultMessage {
   };
 }
 
+/**
+ * Explicit pre-feature v2 fixture: an unstamped record keeps the baseline prompt, tools and
+ * admission behavior. New-policy tests create through the store instead.
+ */
+export async function createHistorical(
+  store: RecordStore,
+  labs: string,
+  input: { readonly createId: string; readonly mechanics: "choice" | "recall" }
+): Promise<RecordHandle> {
+  const id = learningSessionIdFor(input.createId);
+  const now = Date.now();
+  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await writeFile(
+    sessionPath(labs, id),
+    JSON.stringify({
+      commands: [],
+      createdAt: now,
+      createId: input.createId,
+      entries: [],
+      id,
+      kind: "learning",
+      mechanics: input.mechanics,
+      revision: 1,
+      turn: { kind: "none" },
+      updatedAt: now,
+      version: 2,
+    })
+  );
+  const opened = await store.open(id);
+  assert.ok(opened);
+  return opened.record;
+}
+
 export async function createRecord(
   store: RecordStore,
+  labs: string,
   createId = "create-1"
 ): Promise<RecordHandle> {
-  return await store.createLearning({ createId, mechanics: "choice" });
+  return await createHistorical(store, labs, { createId, mechanics: "choice" });
 }
 
 export async function submit(

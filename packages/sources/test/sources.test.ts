@@ -28,6 +28,7 @@ const LINE_2001 = /^line 2001/u;
 const SKIPPED_1_UNAVAILABLE_ALLOWED = /Skipped 1 unavailable allowed folder/u;
 const SKIPPED_1_PROTECTED_ALLOWED = /Skipped 1 protected allowed folder/u;
 const CANNOT_BE_READ_RELIABLY = /cannot be read reliably/u;
+const SNAPSHOT_HASH = /^[0-9a-f]{64}$/u;
 
 interface Fixture {
   readonly app: string;
@@ -106,14 +107,18 @@ test("read returns text inside an allowed folder and saves what was read", async
   });
   assert.equal(result.isError, undefined);
   assert.equal(text(result), "# Roadmap\nCaching\nQueues\n");
-  assert.deepEqual(result.details as SourceReadDetails, {
-    ok: true,
-    source: {
-      target: join(f.notes, "README.md"),
-      text: "# Roadmap\nCaching\nQueues\n",
-      tool: "read",
-    },
+  const details = result.details as SourceReadDetails;
+  assert.equal(details.ok, true);
+  assert.deepEqual(details.source, {
+    target: join(f.notes, "README.md"),
+    text: "# Roadmap\nCaching\nQueues\n",
+    tool: "read",
   });
+  assert.equal(details.provenance?.body.start, 0);
+  assert.equal(details.provenance?.body.end, details.source.text.length);
+  assert.equal(details.provenance?.lineStart, 1);
+  assert.equal(details.provenance?.totalLines, 4);
+  assert.match(details.provenance?.snapshotHash ?? "", SNAPSHOT_HASH);
 });
 
 test("home-relative and ~ paths resolve against home, then containment applies", async () => {

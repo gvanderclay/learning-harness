@@ -9,7 +9,12 @@ import {
 import { faux } from "@learning-harness/models";
 import { debugSession } from "../src/debug-timeline.ts";
 import { Sessions } from "../src/index.ts";
-import { labsDirectory, promptsDirectory, send } from "./support.ts";
+import {
+  historical,
+  labsDirectory,
+  promptsDirectory,
+  send,
+} from "./support.ts";
 
 test("foreground associations require a complete consistent capture sequence, never a surviving suffix or conflicting equal counts", async (t) => {
   const labs = await labsDirectory(t);
@@ -30,10 +35,7 @@ test("foreground associations require a complete consistent capture sequence, ne
     promptsDirectory,
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "captures",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "captures", "choice");
   await send(session, "goal", { kind: "message", text: "test" });
   const responses = session
     .view()

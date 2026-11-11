@@ -21,6 +21,7 @@ import {
 import {
   assistant,
   call,
+  createHistorical,
   end,
   labsDirectory,
   probeArgs,
@@ -77,7 +78,7 @@ test("learning question crash repair, exact ordinary opening and receipt replay 
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
   const store = await openStore(root);
-  const record = await store.createLearning(input);
+  const record = await createHistorical(store, root, input);
   const goal = "  Understand cache expiry\nwithout a lab.  ";
   const turn = await send(record, "opening", goal);
   await end(

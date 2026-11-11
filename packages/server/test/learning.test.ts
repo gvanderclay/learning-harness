@@ -2,22 +2,23 @@ import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import {
-  fauxAssistantMessage,
-  fauxToolCall,
-} from "@earendil-works/pi-ai/providers/faux";
+import type { Context } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import type { LabsWire, SnapshotWire } from "@learning-harness/contract";
 import { Sessions } from "@learning-harness/session";
+import { memoryFolders } from "@learning-harness/sources";
 import { createServer } from "../src/app.ts";
+import { groundedServerJourney, serverQuestions } from "./grounded.ts";
 import {
   assessment,
   fixture,
+  guide,
   headers,
   lab,
-  probeArgs,
   promptsDirectory,
   snapshot as readSnapshot,
   settled,
+  sourceFolder,
   command as submitCommand,
   token,
 } from "./support.ts";
@@ -111,9 +112,48 @@ for (const mechanics of ["choice", "recall"] as const) {
   test(`loopback learning ${mechanics}: empty catalog, neutral create/open, exact goal, pending question, command check and durable resume`, async (t) => {
     const goal =
       "  I want to understand why cache misses fan out.\nNot a selected lab.  ";
-    const questionName = mechanics === "choice" ? "probe" : "recall";
-    const f = await fixture(t, [
-      (context) => {
+    const source = await sourceFolder(t);
+    const teacher = (context: Context) => {
+      const [system] = context.messages;
+      assert.ok(
+        system?.role === "system" && typeof system.content === "string"
+      );
+      assert.ok(system.content.includes("# The plan"));
+      assert.deepEqual(
+        (system.toolsAdded ?? []).map((tool) => tool.name),
+        [
+          mechanics === "choice" ? "quiz" : "explain",
+          "ask_user_question",
+          "plan_init",
+          "lab_list",
+          "lab_read",
+          "read",
+          "ls",
+          "find",
+          "grep",
+          "pdf",
+        ]
+      );
+      return fauxAssistantMessage("Here is how I would plan this.");
+    };
+    const journey = groundedServerJourney(
+      {
+        ability: "Explain why concurrent misses multiply database work",
+        assessment,
+        closingText: "Your starting-point assessment is saved.",
+        expectation:
+          "Names concurrent misses and the shared read later callers wait on.",
+        goal: "Understand why cache misses fan out.",
+        guide,
+        guidePath: "guide.md",
+        questions: serverQuestions,
+      },
+      teacher
+    );
+    let first = true;
+    const guarded = (context: Parameters<typeof journey>[0]) => {
+      if (first) {
+        first = false;
         assert.equal(
           context.messages.length,
           2,
@@ -129,48 +169,16 @@ for (const mechanics of ["choice", "recall"] as const) {
         assert.doesNotMatch(system.content, selectedLabInstructions);
         assert.ok(opening?.role === "user");
         assert.equal(opening.content, goal);
-        return fauxAssistantMessage(
-          fauxToolCall(
-            questionName,
-            mechanics === "choice"
-              ? probeArgs
-              : {
-                  correctAnswer:
-                    "PRIVATE COMMITTED ANSWER: every reader reaches the database.",
-                  question: "What happens on concurrent cache misses?",
-                }
-          ),
-          { stopReason: "toolUse" }
-        );
-      },
-      fauxAssistantMessage(fauxToolCall("probe_done", { assessment }), {
-        stopReason: "toolUse",
-      }),
-      fauxAssistantMessage("Your starting-point assessment is saved."),
-      (context) => {
-        const [system] = context.messages;
-        assert.ok(
-          system?.role === "system" && typeof system.content === "string"
-        );
-        assert.ok(system.content.includes("# The plan"));
-        assert.deepEqual(
-          (system.toolsAdded ?? []).map((tool) => tool.name),
-          [
-            mechanics === "choice" ? "quiz" : "explain",
-            "ask_user_question",
-            "plan_init",
-            "lab_list",
-            "lab_read",
-            "read",
-            "ls",
-            "find",
-            "grep",
-            "pdf",
-          ]
-        );
-        return fauxAssistantMessage("Here is how I would plan this.");
-      },
-    ]);
+      }
+      return journey(context);
+    };
+    const f = await fixture(
+      t,
+      Array.from({ length: 12 }, () => guarded),
+      {},
+      undefined,
+      source
+    );
     await rm(join(f.labs, lab), { recursive: true });
     const base = await listen(f.app);
     const empty = await request(base, "/v1/labs");
@@ -223,7 +231,11 @@ for (const mechanics of ["choice", "recall"] as const) {
     assert.equal(accepted.status, 202);
     const receipt = await accepted.json();
     await settled(f.sessions, id);
-    assert.equal(f.core.state.callCount, 1);
+    assert.equal(
+      f.core.state.callCount,
+      6,
+      "discovery, read, preparation, check and one diagnostic"
+    );
     const snapshotResponse = await request(base, `/v1/sessions/${id}`);
     const snapshot = (await snapshotResponse.json()) as SnapshotWire;
     assert.ok(!("lab" in snapshot));
@@ -264,7 +276,7 @@ for (const mechanics of ["choice", "recall"] as const) {
       ).json(),
       receipt
     );
-    assert.equal(f.core.state.callCount, 1);
+    assert.equal(f.core.state.callCount, 6);
 
     const path = join(f.labs, ".learning-harness", "sessions", `${id}.json`);
     await f.app.close();
@@ -272,10 +284,13 @@ for (const mechanics of ["choice", "recall"] as const) {
     raw.turn = { command: "opening", id: "turn:opening", kind: "unfinished" };
     await writeFile(path, JSON.stringify(raw));
     const before = await readFile(path, "utf8");
+    const resumedFolders = memoryFolders();
+    await resumedFolders.write({ folders: [source] });
     const resumed = await Sessions.start({
       labsDirectory: f.labs,
       models: f.models,
       promptsDirectory,
+      sources: { folders: resumedFolders, protectedRoots: [] },
     });
     const app = await createServer({ bearerToken: token, sessions: resumed });
     t.after(() => app.close());
@@ -298,23 +313,61 @@ for (const mechanics of ["choice", "recall"] as const) {
       await request(nextBase, `/v1/sessions/${id}`)
     ).json()) as SnapshotWire;
     assert.deepEqual(reopened.history, snapshot.history);
-    assert.equal(f.core.state.callCount, 1, "resume does not infer");
-    const answer = {
+    assert.equal(f.core.state.callCount, 6, "resume does not infer");
+    const answerFor = (
+      questionId: string,
+      values: string[],
+      text?: string
+    ) => ({
       action: {
-        answer: { kind: "skip" },
+        answer: {
+          ...(mechanics === "choice" ? { confidence: 70 } : {}),
+          kind: "submit",
+          ...(text === undefined ? {} : { text }),
+          values,
+        },
         kind: "answer",
-        question: question.id,
+        question: questionId,
       },
-      id: "answer",
-    };
+      id: `answer-${questionId}`,
+    });
+    const firstAnswer = answerFor(
+      question.id,
+      mechanics === "choice" ? ["many"] : [],
+      mechanics === "recall" ? "many" : undefined
+    );
     assert.equal(
-      (await request(nextBase, `/v1/sessions/${id}/commands`, answer)).status,
+      (await request(nextBase, `/v1/sessions/${id}/commands`, firstAnswer))
+        .status,
       202
     );
     await settled(resumed, id);
     assert.equal(
       f.core.state.callCount,
-      4,
+      9,
+      "adaptive check and second diagnostic"
+    );
+    const afterFirst = (await (
+      await request(nextBase, `/v1/sessions/${id}`)
+    ).json()) as SnapshotWire;
+    const nextQuestion = afterFirst.history.find(
+      (item) => item.kind === "question" && item.answer === undefined
+    );
+    assert.ok(nextQuestion?.kind === "question");
+    const secondAnswer = answerFor(
+      nextQuestion.id,
+      mechanics === "choice" ? ["wait"] : [],
+      mechanics === "recall" ? "wait" : undefined
+    );
+    assert.equal(
+      (await request(nextBase, `/v1/sessions/${id}/commands`, secondAnswer))
+        .status,
+      202
+    );
+    await settled(resumed, id);
+    assert.equal(
+      f.core.state.callCount,
+      12,
       "probe conclusion, closing, then one automatic teacher turn"
     );
     const final = (await (

@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import type { TestContext } from "node:test";
+import type { Context } from "@earendil-works/pi-ai";
+import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+import type { ModelRuntime } from "@learning-harness/models";
+import { type FauxRuntime, faux } from "@learning-harness/models";
+import type { RecordView } from "@learning-harness/record";
+import { memoryFolders } from "@learning-harness/sources";
+import { type Session, Sessions } from "../../src/index.ts";
+import { labsDirectory, promptsDirectory } from "../support.ts";
+
+/** Shared fixtures for the stage-3 source-grounded session tests (A4, A8, A9, A13). */
+
+export const guide =
+  "Single-flight collapses concurrent misses into one database read; later readers wait for that read.\n";
+
+export interface StartedProbe {
+  readonly folders: ReturnType<typeof memoryFolders>;
+  readonly labs: string;
+  readonly scripted: FauxRuntime;
+  readonly sessions: Sessions;
+}
+
+export interface RunningProbe extends StartedProbe {
+  readonly session: Session;
+}
+
+export async function sourceFolder(
+  t: { after: (fn: () => Promise<void>) => void },
+  files: Readonly<Record<string, string | Uint8Array>> = {
+    "guide.md": guide,
+  }
+): Promise<string> {
+  await resolve(".scratch/tmp", ".");
+  const directory = await mkdtemp(resolve(".scratch/tmp/sgp-stage3-"));
+  t.after(() => rm(directory, { force: true, recursive: true }));
+  await Promise.all(
+    Object.entries(files).map(([name, body]) =>
+      writeFile(join(directory, name), body)
+    )
+  );
+  return directory;
+}
+
+export async function startProbe(
+  t: TestContext,
+  input: {
+    readonly debugCaptureDirectory?: string;
+    readonly mechanics?: "choice" | "recall";
+    readonly models?: ModelRuntime;
+    readonly pdf?: Parameters<typeof Sessions.start>[0]["pdf"];
+    readonly responses: readonly FauxResponseStep[];
+    readonly sources: string;
+    /** Decorate the faux runtime, for request accounting or a controlled stream. */
+    readonly wrap?: (runtime: FauxRuntime) => ModelRuntime;
+  }
+): Promise<StartedProbe> {
+  const labs = await labsDirectory(t);
+  const folders = memoryFolders();
+  await folders.write({ folders: [input.sources] });
+  const scripted = faux(input.responses);
+  const sessions = await Sessions.start({
+    ...(input.debugCaptureDirectory
+      ? { debugCaptureDirectory: input.debugCaptureDirectory }
+      : {}),
+    labsDirectory: labs,
+    models: input.models ?? input.wrap?.(scripted) ?? scripted.runtime,
+    ...(input.pdf ? { pdf: input.pdf } : {}),
+    promptsDirectory,
+    sources: { folders, protectedRoots: [] },
+  });
+  t.after(() => sessions.close());
+  return { folders, labs, scripted, sessions };
+}
+
+export async function probeSession(
+  t: TestContext,
+  input: Parameters<typeof startProbe>[1]
+): Promise<RunningProbe> {
+  const started = await startProbe(t, input);
+  const session = await started.sessions.createLearning({
+    createId: "source-grounded-stage3",
+    mechanics: input.mechanics ?? "choice",
+  });
+  return { ...started, session };
+}
+
+export function requestText(context: Context): string {
+  return context.messages
+    .flatMap((message) => {
+      if (typeof message.content === "string") {
+        return [message.content];
+      }
+      return (
+        message.content as readonly { text?: string; type: string }[]
+      ).flatMap((block) =>
+        block.type === "text" && block.text ? [block.text] : []
+      );
+    })
+    .join("\n");
+}
+
+export function lastText(context: Context): string {
+  const last = context.messages.at(-1);
+  if (!last || typeof last.content === "string") {
+    return "";
+  }
+  return (last.content as readonly { text?: string; type: string }[])
+    .flatMap((block) =>
+      block.type === "text" && block.text ? [block.text] : []
+    )
+    .join("\n");
+}
+
+export function systemPrompt(context: Context): string {
+  const [system] = context.messages;
+  return typeof system?.content === "string" ? system.content : "";
+}
+
+const TEXT_HANDLE = /^- (?<handle>s\d+) \[text\]/gmu;
+const PDF_HANDLE = /^- (?<handle>s\d+) \[pdf\]/gmu;
+const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/gmu;
+const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
+const BRIEF_ID = /Preparation (?<id>probe-brief:\S+) accepted/gu;
+const GAP_ID = /Gap (?<id>probe-gap:\S+) recorded/gu;
+const RECEIPT_ID = /supportReceipt: (?<id>\S+?)\./gu;
+
+function handlePattern(kind: "pdf" | "text") {
+  return kind === "pdf" ? PDF_HANDLE : TEXT_HANDLE;
+}
+
+export function handleFrom(
+  context: Context,
+  kind: "pdf" | "text" = "text"
+): string {
+  const pattern = handlePattern(kind);
+  pattern.lastIndex = 0;
+  const match = pattern.exec(systemPrompt(context));
+  assert.ok(
+    match,
+    `no ${kind} evidence handle in the provider-visible catalog: ${systemPrompt(context).slice(-2000)}`
+  );
+  return match.groups?.handle ?? "";
+}
+
+export function handlesFrom(
+  context: Context,
+  kind: "pdf" | "text" = "text"
+): string[] {
+  const pattern = handlePattern(kind);
+  pattern.lastIndex = 0;
+  return [...systemPrompt(context).matchAll(pattern)].flatMap((match) =>
+    match.groups?.handle === undefined ? [] : [match.groups.handle]
+  );
+}
+
+export function learnerHandleFrom(context: Context): string {
+  const matches = [...systemPrompt(context).matchAll(LEARNER_HANDLE)];
+  assert.ok(
+    matches.length > 0,
+    "no learner handle in the provider-visible catalog"
+  );
+  return matches.at(-1)?.groups?.handle ?? "";
+}
+
+export function targetRevisionFrom(context: Context): number {
+  const match = TARGET_REVISION.exec(systemPrompt(context));
+  assert.ok(
+    match,
+    "no current target revision in the provider-visible catalog"
+  );
+  return Number(match.groups?.revision);
+}
+
+export function briefIdFrom(context: Context): string {
+  const matches = [...requestText(context).matchAll(BRIEF_ID)];
+  const match = matches.at(-1);
+  assert.ok(match, "no accepted brief id in provider context");
+  return match.groups?.id ?? "";
+}
+
+export function gapIdFrom(context: Context): string {
+  const matches = [...requestText(context).matchAll(GAP_ID)];
+  const match = matches.at(-1);
+  assert.ok(match, "no saved gap id in provider context");
+  return match.groups?.id ?? "";
+}
+
+export function receiptFrom(context: Context): string {
+  const matches = [...requestText(context).matchAll(RECEIPT_ID)];
+  const match = matches.at(-1);
+  assert.ok(match, "no support receipt in provider context");
+  return match.groups?.id ?? "";
+}
+
+export function refusalTexts(view: RecordView, tool: string): string[] {
+  return view.entries.flatMap((entry) =>
+    entry.kind === "tool" &&
+    entry.message.toolName === tool &&
+    entry.message.isError
+      ? [
+          (entry.message.content as readonly { text?: string; type: string }[])
+            .flatMap((block) =>
+              block.type === "text" && block.text ? [block.text] : []
+            )
+            .join("\n"),
+        ]
+      : []
+  );
+}
+
+export function savedTool(
+  view: RecordView,
+  tool: string,
+  predicate: (details: unknown) => boolean = () => true
+) {
+  return view.entries.find(
+    (entry) =>
+      entry.kind === "tool" &&
+      entry.message.toolName === tool &&
+      !entry.message.isError &&
+      predicate(entry.message.details)
+  );
+}

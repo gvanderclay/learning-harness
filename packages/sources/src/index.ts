@@ -42,6 +42,15 @@ export {
 } from "./pdf-render.ts";
 export type { PdfOutlineEntry } from "./pdf-store.ts";
 export {
+  authorizeCanonicalSources,
+  canonicalAccessError,
+  decodedTextHash,
+  type SourceAccessLike,
+  type TextReadProvenance,
+  type TextSlice,
+  textReadProvenance,
+} from "./provenance.ts";
+export {
   type SourceAccess,
   type SourceReadDetails,
   type SourceTool,

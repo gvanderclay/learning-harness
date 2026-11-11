@@ -1,15 +1,27 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
+import { sourceFolder } from "../packages/session/test/helpers/probe.ts";
 import { start } from "../packages/session/test/support.ts";
 import { settlePreviewCommand } from "./faux-preview.ts";
-import { prepareScrollPreview, scrollResponse } from "./faux-scroll.ts";
+import { prepareScrollPreview, scrollJourneyResponse } from "./faux-scroll.ts";
+
+const APPEND_PASSAGE = /Append \d+-08/u;
 
 test("scroll preview saves a reveal and long history; append uses an ordinary message", async (t) => {
+  const source = await sourceFolder(t);
+  const journey = scrollJourneyResponse({
+    path: join(source, "guide.md"),
+    quote: "Single-flight collapses concurrent misses into one database read",
+  });
   const { sessions, scripted } = await start(
     t,
-    Array.from({ length: 4 }, () => scrollResponse)
+    Array.from({ length: 40 }, () => journey),
+    undefined,
+    source
   );
   const id = await prepareScrollPreview(sessions);
+  const remaining = scripted.remainingResponses();
   const session = await sessions.open(id);
   const snapshot = async () => {
     const feed = await session.watch();
@@ -32,13 +44,13 @@ test("scroll preview saves a reveal and long history; append uses an ordinary me
     session.view().record.questions.some((item) => item.kind === "pending"),
     false
   );
-  assert.equal(scripted.remainingResponses(), 2);
+  assert.ok(remaining > 0);
   await settlePreviewCommand(session, { kind: "message", text: "Append now" });
   const updated = await snapshot();
-  assert.ok(JSON.stringify(updated.history).includes("Append 1-08"));
+  assert.match(JSON.stringify(updated.history), APPEND_PASSAGE);
   assert.deepEqual(
     updated.history.slice(0, initial.history.length),
     initial.history
   );
-  assert.equal(scripted.remainingResponses(), 1);
+  assert.equal(scripted.remainingResponses(), remaining - 1);
 });

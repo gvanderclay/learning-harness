@@ -16,6 +16,7 @@ import { faux } from "@learning-harness/models";
 import { Sessions } from "@learning-harness/session";
 import {
   answer,
+  historical,
   pending,
   probeArgs,
 } from "../packages/session/test/support.ts";
@@ -81,10 +82,9 @@ test("timeline CLI merges a faux paused turn with request settings and notable r
     promptsDirectory: join(import.meta.dirname, "../packages/phases/prompts"),
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "timeline",
-    mechanics: "choice",
-  });
+  // Explicit pre-feature control: this test exercises the local diagnostics CLI, not the
+  // source-grounded gate, so it keeps the historical two-request transcript.
+  const session = await historical(sessions, labs, "timeline", "choice");
   await settlePreviewCommand(session, {
     kind: "message",
     text: "Explain caches",
@@ -179,10 +179,7 @@ test("Responses timeline extracts exact developer prompt and additional tools", 
     promptsDirectory: join(import.meta.dirname, "../packages/phases/prompts"),
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "responses",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "responses", "choice");
   await settlePreviewCommand(session, {
     kind: "message",
     text: "Explain caches",
@@ -262,10 +259,7 @@ test("compact timeline shows learner inputs before responses and totals reasonin
     promptsDirectory: join(import.meta.dirname, "../packages/phases/prompts"),
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "compact",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "compact", "choice");
   await settlePreviewCommand(session, {
     kind: "message",
     text: "Explain caches with ``` fences",

@@ -3,13 +3,18 @@ import { mkdir, readFile, rmdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { openStore, RecordSaveError } from "../src/index.ts";
-import { labsDirectory, removeLabs, submit } from "./support.ts";
+import {
+  createHistorical,
+  labsDirectory,
+  removeLabs,
+  submit,
+} from "./support.ts";
 
 test("an association save failure leaves no receipt/material; reopening permits exact explicit retry", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
   const store = await openStore(root);
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "association-crash",
     mechanics: "choice",
   });

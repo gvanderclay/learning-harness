@@ -1338,3 +1338,54 @@ not installed/exposed in this session, so the available Pi delegate runner carri
 the same one-coordinator, isolated-worktree, full-brief and exact-SHA review gates.
 This decision approves execution, not software completion or learning-quality
 acceptance; product/model trials remain separately authorized.
+
+### Delivered slice (2026-11-10/11)
+
+The bounded offline feature is implemented on the `source-grounded-probing`
+branch: new learning is stamped `{kind:"source-grounded", version:1}`; unstamped
+v2 records keep the baseline prompt, tool declarations and pending cards. A
+new-policy probe composes a bounded request catalog of saved learner/source
+handles, saves an accepted brief through `probe_prepare`
+(commit/report_gap/reopen), and requires a single-use server-issued receipt from
+a no-tools `probe_question_check` before a graded `probe`/`recall` card can be
+saved. Missing, stale, forged, mismatched, reused, same-batch and post-`reopen`
+receipts create no card; the same pure admission predicate drives append, repair
+and invariants. Accepted briefs store canonical text spans/decoded-text hashes,
+checked PDF quote/page/hash provenance and exact consent scope; the model cannot
+manufacture them. A fixed `probe_source_gap` ask face is the only path to
+general-practice consent: exactly one `general-practice` value, no `dontKnow`,
+and no nonblank Other. The checker uses the session runtime/provider/thinking/
+signal with no tools and a three-request per-run auxiliary budget shared across
+candidates and one structural repair; exhaustion is recoverable and does not
+auto-continue.
+
+The teacher projection omits the prober's private `probe_prepare`/
+`probe_question_check` calls and results from the inherited transcript, while
+keeping the learner-authored question/answer history and the saved assessment.
+Public history/snapshot/events do not expose draft keys, criteria, checker
+packets or private bindings.
+
+Grant policy is current-folder authorization of saved canonical identities at
+brief commit, immediately before each sourced auxiliary checker request, and for
+new IO. It is not a save-path Settings await, watcher, re-read/re-hash or
+immediate-revocation promise. An exact unused receipt and an already pending
+question survive later grant removal; revocation still blocks new sourced
+preparation/checks/reads, including structural repair. Stage 3 observed that a
+deleted original whose read was already accepted keeps its saved text snapshot
+usable while a new read fails; this is documented bounded snapshot behavior, not
+a new existence requirement.
+
+PDF support reuses the unchanged reader: a permitted discovered PDF is an honest
+input, semantic weights remain optional, and missing weights fall back to exact
+lookup/extraction/rendering with an actionable note and no automatic download or
+consent card. Unverified/visual-only material is a gap, not support.
+
+Cost/limits remain as approved: at least three requests per accepted diagnostic
+after preparation, plus discovery/preparation overhead; semantic relevance,
+entailment, question quality, cost/latency and learning outcomes are not
+established by offline tests. The complete offline path is exercised through
+synthetic text/PDF fixtures, faux server/SSE/reconnect, the scripted app/client
+loop and generated-client Swift tests. Independent OpenAI review, independent
+faux acceptance, owner/live acceptance and merge remain outstanding; this
+delivered slice is not self-approval and makes no senior/staff calibration
+claim.

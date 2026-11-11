@@ -19,6 +19,7 @@ import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
 import {
   assessment,
+  historical,
   id,
   labsDirectory,
   only,
@@ -96,10 +97,12 @@ for (const mechanics of ["choice", "recall"] as const) {
         return { scripted, sessions: opened };
       };
       let active = await start(true);
-      let session = await active.sessions.createLearning({
-        createId: "experiment",
-        mechanics,
-      });
+      let session = await historical(
+        active.sessions,
+        labs,
+        "experiment",
+        mechanics
+      );
       const goal =
         "MEASURED_RUN_FIXTURE: understand which cache-stampede claims a measured run can support.";
       await send(session, "goal", { kind: "message", text: goal });

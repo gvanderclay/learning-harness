@@ -463,7 +463,7 @@ are used by these checks.
 ## Checks
 
 - `just app-test` prepares local web assets and runs Swift Testing.
-- `just app-integration` starts the actual v1 server with Pi's faux provider and runs generated-client choice and recall journeys through HTTP and SSE.
+- `just app-integration` starts the actual v1 server with Pi's faux provider and runs generated-client choice and recall journeys through HTTP and SSE. The faux launcher explicitly grants one synthetic reference note under its throwaway labs folder; the scripted new-policy journey discovers and reads it, saves a diagnostic brief, checks the exact question/private answer through a separate no-tools request, publishes receipt-bearing diagnostics, concludes and reaches the teacher plan. It never auto-grants a real folder, downloads semantic PDF weights or calls a live provider.
 - `just app-build` prepares assets, generates the Xcode project, and builds the macOS app.
 - `just check` runs all existing backend and spike gates, plus these checks and strict authored Swift formatting.
 

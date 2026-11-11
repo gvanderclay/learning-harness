@@ -39,6 +39,21 @@ starts a fresh teacher turn in the same live run, or offers Continue when the
 run did not complete. Opening a concluded session never requests a turn.
 Historic markers, results and lab material are not rewritten.
 
+## Source-grounded policy
+
+`loadSourceGroundedProbePrompt` composes the copied baseline prober fragments
+plus the new-policy `20-source-grounding.md` and `25-question-check.md`
+fragments. Historical sessions keep `loadLearningProbePrompt` unchanged.
+`sourceGroundedProbeTurn` exposes only clarification, preparation/source tools
+and `probe_source_gap` before an accepted brief; after acceptance it adds the
+receipt-bearing graded tool and `probe_done`. `conclude` refuses a new-policy
+`probe_done` without accepted preparation. `projectHistory(view,
+{omitProbePrivate:true})` removes the prober's private `probe_prepare`/
+`probe_question_check` tool calls and results from the teacher request without
+rewriting the saved record; the session uses it only for a stamped teacher.
+The session, not this package, appends the bounded saved-evidence catalog to a
+new-policy request; catalog text is request context, not a tool-schema change.
+
 ## Slice adaptations
 
 `probe_done` reads saved gate facts at sequential execution time. The caller

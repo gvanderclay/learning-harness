@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -8,6 +9,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import type { SnapshotWire } from "@learning-harness/contract";
 import { Sessions } from "@learning-harness/session";
+import { memoryFolders } from "@learning-harness/sources";
 import type { FastifyInstance } from "fastify";
 import { createServer } from "../src/app.ts";
 
@@ -24,6 +26,9 @@ export const probeArgs = {
   ],
   question: "What happens on concurrent cache misses?",
 };
+export const guide =
+  "Single-flight collapses concurrent misses into one database read; later readers wait for that read.\n";
+
 export const assessment = {
   forLearner:
     "- You can trace independent cache reads.\n- Your next step is to trace callers sharing a request.",
@@ -45,11 +50,52 @@ export const rootScratch = join(
   "tmp"
 );
 
+export async function sourceFolder(t: TestContext): Promise<string> {
+  const folder = await mkdtemp(join(rootScratch, "reference-"));
+  t.after(() => rm(folder, { force: true, recursive: true }));
+  await writeFile(join(folder, "guide.md"), guide);
+  return folder;
+}
+
+/** Explicit pre-feature record for baseline mechanics (pending cards, lab association). */
+export async function historicalSession(
+  sessions: Sessions,
+  labs: string,
+  createId: string,
+  mechanics: "choice" | "recall" = "choice"
+): Promise<string> {
+  const id = `learning_${createHash("sha256")
+    .update(JSON.stringify(["learning", createId]))
+    .digest("hex")
+    .slice(0, 32)}`;
+  const now = Date.now();
+  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await writeFile(
+    join(labs, ".learning-harness", "sessions", `${id}.json`),
+    JSON.stringify({
+      commands: [],
+      createdAt: now,
+      createId,
+      entries: [],
+      id,
+      kind: "learning",
+      mechanics,
+      revision: 1,
+      turn: { kind: "none" },
+      updatedAt: now,
+      version: 2,
+    })
+  );
+  await sessions.open(id as Parameters<Sessions["open"]>[0]);
+  return id;
+}
+
 export async function fixture(
   t: TestContext,
   responses: FauxResponseStep[] = [],
   options: Parameters<typeof createFauxCore>[0] = {},
-  pdf?: Parameters<typeof Sessions.start>[0]["pdf"]
+  pdf?: Parameters<typeof Sessions.start>[0]["pdf"],
+  source?: string
 ) {
   await mkdir(rootScratch, { recursive: true });
   const labs = await mkdtemp(join(rootScratch, "http-"));
@@ -66,11 +112,16 @@ export async function fixture(
     stream: core.streamSimple,
     thinking: "off",
   } as const;
+  const folders = memoryFolders();
+  if (source) {
+    await folders.write({ folders: [source] });
+  }
   const sessions = await Sessions.start({
     ...(pdf ? { pdf } : {}),
     labsDirectory: labs,
     models,
     promptsDirectory,
+    ...(source ? { sources: { folders, protectedRoots: [] } } : {}),
   });
   const app = await createServer({
     bearerToken: token,
@@ -78,7 +129,7 @@ export async function fixture(
     sessions,
   });
   t.after(() => app.close());
-  return { app, core, labs, models, sessions };
+  return { app, core, folders, labs, models, sessions };
 }
 
 export async function create(

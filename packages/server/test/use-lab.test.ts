@@ -6,12 +6,11 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import type { FastifyInstance } from "fastify";
 import {
   assessment,
   command,
   fixture,
-  headers,
+  historicalSession,
   lab,
   probeArgs,
   settled,
@@ -20,17 +19,6 @@ import {
 
 const toolUse = { stopReason: "toolUse" } as const;
 const spec = "# Cache stampede\n\n## Goal\n\nExplain fan-out.";
-
-async function createLearning(app: FastifyInstance, createId: string) {
-  const response = await app.inject({
-    headers,
-    method: "POST",
-    payload: { createId, mechanics: "choice" },
-    url: "/v1/learning-sessions",
-  });
-  assert.equal(response.statusCode, 201, response.body);
-  return response.json<{ id: string }>().id;
-}
 
 test("use-lab: reading never associates; one explicit choice saves material once, replays, and refuses conflicts", async (t) => {
   const f = await fixture(t, [
@@ -43,7 +31,9 @@ test("use-lab: reading never associates; one explicit choice saves material once
   ]);
   await mkdir(join(f.labs, "hot-keys"));
   await writeFile(join(f.labs, "hot-keys", "spec.md"), "# Hot keys\n");
-  const id = await createLearning(f.app, "use-lab");
+  // Explicit pre-feature control: lab association is unrelated baseline mechanics; the
+  // source-grounded gate is covered by the loopback and generated-client journeys.
+  const id = await historicalSession(f.sessions, f.labs, "use-lab");
   assert.equal(
     (await command(f.app, id, "m1", { kind: "message", text: "Teach me." }))
       .statusCode,
@@ -111,7 +101,7 @@ test("use-lab: reading never associates; one explicit choice saves material once
   );
   assert.equal(f.core.state.callCount, 5, "replays and refusals start no turn");
 
-  const fresh = await createLearning(f.app, "fresh");
+  const fresh = await historicalSession(f.sessions, f.labs, "fresh");
   const missing = await command(f.app, fresh, "missing", {
     kind: "use-lab",
     lab: "nope",

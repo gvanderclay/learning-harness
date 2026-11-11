@@ -21,7 +21,7 @@ for (const learnerList of [false, true]) {
     t.after(() => removeLabs(root));
     const store = await openStore(root);
     t.after(() => store.close());
-    const record = await createRecord(store);
+    const record = await createRecord(store, root);
     const assessment = {
       strands: [
         {

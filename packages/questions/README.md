@@ -29,6 +29,22 @@ share one check. Face kinds remain `probe`/`recall`, with `face.nodeId` and
 `face.type` tags, so authoritative grading/answer/reveal machinery is unchanged.
 The record owns which map prefix supplies those node ids.
 
+## Source-grounded probe support
+
+`gradedQuestionTools(mechanics)` declares the same authored `probe`/`recall`
+payload plus a required `supportReceipt` reference; the baseline
+`questionTools` declarations remain byte-identical for historical sessions.
+`candidateOf` normalizes a proposed question with the existing authoring path,
+and `candidateFingerprint` is the shuffle-independent contract (all option
+label/value pairs, stem/details/explanation, correct-value set, multiSelect,
+recall commitment, tool and mode). `probe_source_gap` is an internal question
+tool whose schema names only a saved gap/target; `sourceGapQuestion` builds the
+fixed single-select `ask` face with fixed values. `generalPracticeConsent`
+accepts only one `general-practice` value with no `dontKnow` and no nonblank
+Other. `questionIdentity` is the shared saved-call identity; `supportReceiptOf`
+reads the receipt reference. These are private tool/protocol contracts, not a
+new public QuestionFace kind.
+
 ## Adaptations
 
 - Question IDs encode the assistant message and call ordinal as a JSON tuple string, and shuffles are seeded from that ID rather than the provider's call ID (`docs/decisions.md` §4).

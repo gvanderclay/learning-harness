@@ -29,7 +29,7 @@ async function fresh() {
   labsDirectories.push(labs);
   const store = await openStore(labs);
   stores.push(store);
-  return { labs, record: await createRecord(store), store };
+  return { labs, record: await createRecord(store, labs), store };
 }
 
 const first = call("note", { text: "one" }, "call-1");

@@ -9,6 +9,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import {
   doneArgs,
+  historical,
   labsDirectory,
   only,
   pending,
@@ -74,10 +75,7 @@ for (const route of ["no-fit", "decline"] as const) {
       }),
     ];
     const { sessions, scripted } = await start(t, steps, labs);
-    const session = await sessions.createLearning({
-      createId: route,
-      mechanics: "choice",
-    });
+    const session = await historical(sessions, labs, route, "choice");
     const identity = session.id;
     await send(session, "goal", {
       kind: "message",

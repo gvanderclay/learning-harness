@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import fsp, { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import fsp, {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -11,9 +19,12 @@ import type { Mechanics, QuestionId } from "@learning-harness/questions";
 import type {
   CommandId,
   DurableInput,
+  RecordHandle,
+  RecordStore,
   RecordView,
   SessionId,
 } from "@learning-harness/record";
+import { memoryFolders } from "@learning-harness/sources";
 import {
   type CommandOutcome,
   type Session,
@@ -91,7 +102,8 @@ export async function labsDirectory(t: TestContext): Promise<string> {
 export async function start(
   t: TestContext,
   responses: readonly FauxResponseStep[],
-  labs?: string
+  labs?: string,
+  source?: string
 ): Promise<{
   readonly labs: string;
   readonly scripted: FauxRuntime;
@@ -99,20 +111,110 @@ export async function start(
 }> {
   const directory = labs ?? (await labsDirectory(t));
   const scripted = faux(responses);
+  const folders = memoryFolders();
+  if (source) {
+    await folders.write({ folders: [source] });
+  }
   const sessions = await Sessions.start({
     labsDirectory: directory,
     models: scripted.runtime,
     promptsDirectory,
+    ...(source ? { sources: { folders, protectedRoots: [] } } : {}),
   });
   t.after(() => sessions.close());
+  roots.set(sessions, directory);
   return { labs: directory, scripted, sessions };
+}
+
+function saveFixture(
+  labs: string,
+  sessionId: SessionId,
+  file: Record<string, unknown>
+): Promise<void> {
+  const path = sessionFile(labs, sessionId);
+  return writeFile(`${path}.fixture.tmp`, JSON.stringify(file)).then(() =>
+    rename(`${path}.fixture.tmp`, path)
+  );
+}
+
+const roots = new WeakMap<Sessions, string>();
+
+/**
+ * Explicit pre-feature v2 fixture for legacy journey tests: an unstamped record keeps the
+ * baseline prober prompt, tool declarations and admission. New-policy journeys create through
+ * Sessions.createLearning and exercise the real preparation gate.
+ */
+export async function historical(
+  sessions: Sessions,
+  labs: string,
+  createId: string,
+  mechanics: Mechanics = "choice"
+): Promise<Session> {
+  const sessionId = `learning_${createHash("sha256")
+    .update(JSON.stringify(["learning", createId]))
+    .digest("hex")
+    .slice(0, 32)}` as SessionId;
+  const now = Date.now();
+  await mkdir(join(labs, ".learning-harness", "sessions"), {
+    recursive: true,
+  });
+  await saveFixture(labs, sessionId, {
+    commands: [],
+    createdAt: now,
+    createId,
+    entries: [],
+    id: sessionId,
+    kind: "learning",
+    mechanics,
+    revision: 1,
+    turn: { kind: "none" },
+    updatedAt: now,
+    version: 2,
+  });
+  return await sessions.open(sessionId);
+}
+
+/** Explicit pre-feature v2 fixture for the RecordStore-level waiting tests. */
+export async function createHistorical(
+  store: RecordStore,
+  labs: string,
+  input: { readonly createId: string; readonly mechanics: Mechanics }
+): Promise<RecordHandle> {
+  const sessionId = `learning_${createHash("sha256")
+    .update(JSON.stringify(["learning", input.createId]))
+    .digest("hex")
+    .slice(0, 32)}` as SessionId;
+  const now = Date.now();
+  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await saveFixture(labs, sessionId, {
+    commands: [],
+    createdAt: now,
+    createId: input.createId,
+    entries: [],
+    id: sessionId,
+    kind: "learning",
+    mechanics: input.mechanics,
+    revision: 1,
+    turn: { kind: "none" },
+    updatedAt: now,
+    version: 2,
+  });
+  const opened = await store.open(sessionId);
+  if (!opened) {
+    throw new Error("The historical fixture was not readable.");
+  }
+  return opened.record;
 }
 
 export function create(
   sessions: Sessions,
   mechanics: Mechanics = "choice"
 ): Promise<Session> {
-  return sessions.createLearning({ createId: "journey", mechanics });
+  const labs = roots.get(sessions);
+  if (!labs) {
+    throw new Error("create() needs a sessions value started by start().");
+  }
+  return historical(sessions, labs, "journey", mechanics);
 }
 
 export function sessionFile(labs: string, session: SessionId): string {
