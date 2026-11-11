@@ -261,19 +261,28 @@ for (const boundary of [
     const first = storeParticipant(t);
     const second = storeParticipant(t);
     const entry = join(f.storeDirectory, f.hash, "text.json");
-    const originalWrite = fs.writeFile;
+    const originalOpen = fs.open;
     const originalRename = fs.rename;
     const originalRemove = fs.rm;
     restoreFilesystem(t);
     if (boundary === "before-commit") {
       t.mock.method(
         fs,
-        "writeFile",
-        async (...args: Parameters<typeof originalWrite>) => {
-          await originalWrite(...args);
+        "open",
+        async (...args: Parameters<typeof originalOpen>) => {
+          const handle = await originalOpen(...args);
           if (String(args[0]).startsWith(`${entry}.`)) {
-            await publication.enter();
+            const write = handle.writeFile.bind(handle);
+            t.mock.method(
+              handle,
+              "writeFile",
+              async (...writeArgs: Parameters<typeof write>) => {
+                await write(...writeArgs);
+                await publication.enter();
+              }
+            );
           }
+          return handle;
         }
       );
     } else if (boundary === "cleanup") {

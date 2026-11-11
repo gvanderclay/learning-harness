@@ -114,12 +114,12 @@ export class CredentialFileStore implements CredentialStore {
     const temp = `${this.path}.${randomUUID()}.tmp`;
     const handle = await open(temp, "wx", 0o600);
     try {
-      await handle.writeFile(`${JSON.stringify(data, null, 2)}\n`);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    try {
+      try {
+        await handle.writeFile(`${JSON.stringify(data, null, 2)}\n`);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
       await rename(temp, this.path);
     } finally {
       await unlink(temp).catch((error: NodeJS.ErrnoException) => {

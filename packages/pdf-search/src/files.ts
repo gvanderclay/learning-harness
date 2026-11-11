@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   type Protection,
@@ -36,13 +36,14 @@ export async function atomicJson(
 ) {
   await privateDirectory(dirname(path), protection);
   const temp = `${path}.${randomUUID()}.tmp`;
+  signal?.throwIfAborted();
+  const handle = await open(temp, "wx", 0o600);
   try {
-    signal?.throwIfAborted();
-    await writeFile(temp, JSON.stringify(value), {
-      flag: "wx",
-      mode: 0o600,
-      signal,
-    });
+    try {
+      await handle.writeFile(JSON.stringify(value), { signal });
+    } finally {
+      await handle.close();
+    }
     signal?.throwIfAborted();
     // Commit: no await between the abort check and dispatch. Late abort never
     // removes a published/shared successful artifact (same as sources text store).

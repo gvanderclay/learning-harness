@@ -182,6 +182,7 @@ async function download(
 ) {
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
   const temp = `${path}.${randomUUID()}.tmp`;
+  let owned = false;
   try {
     const response = await modelResponse(artifact.url, fetcher, bounded);
     const length = response.headers.get("content-length");
@@ -199,6 +200,7 @@ async function download(
       throw new Error("Empty model download");
     }
     const file = await open(temp, "wx", 0o600);
+    owned = true;
     const hash = createHash("sha256");
     let bytes = 0;
     try {
@@ -236,6 +238,8 @@ async function download(
     await rename(temp, path); // publication commit; late abort does not undo success
     return path;
   } finally {
-    await rm(temp, { force: true });
+    if (owned) {
+      await rm(temp, { force: true });
+    }
   }
 }

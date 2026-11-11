@@ -1258,3 +1258,41 @@ results and reviewable SHA are recorded in the implementation report; this is
 offline evidence, not independent exact-SHA review, native-window/physical-input,
 live-provider, power-loss or teaching-quality acceptance. No upstream or Pi
 Durable reinvestigation or new framework/dependency is part of this slice.
+
+## 27. Owned temporary-file reliability (2026-11-10)
+
+**Authorization.** The owner separately approved a bounded reliability pass after
+the file-replacement assessment. This is a behavior fix, not the shared-writer
+extraction deferred by §22, and grants no storage framework or policy redesign.
+
+**Delivered slice.** CredentialFileStore now cleans an exclusively acquired temp
+after write, file-sync or awaited-close failure as well as rename failure.
+FolderFile and PDF text publication acquire temps with native exclusive open,
+write through that owned handle and await close before rename; collisions reject
+without truncating, following, publishing or removing the existing name. Vector
+JSON publication and model acquisition likewise remove only temps whose exclusive
+open succeeded. Model download changes only its cleanup ownership guard.
+
+**Preserve.** Credential locks, refresh persistence after callback cancellation,
+strict symlink rules and file sync are unchanged. Folder parsing, queue recovery
+and catch-only cleanup remain. Text/vector shared builds retain the pre-dispatch
+abort check with no await before rename dispatch; close is awaited before that
+check, and abort during/after rename cannot revoke shared success. Existing
+encodings, formats, names, permissions, protection/admission and lazy creation
+remain; no retries, directory sync, public IO seam, record-store or teaching
+change. Cleanup failures other than tolerated absence still surface. Nested
+finally/catch ordering means close failure overrides write/sync failure and
+cleanup failure overrides an earlier failure; successful cleanup preserves the
+original failure, with credential lock-release errors retaining final precedence.
+
+**Evidence/limits.** Genuine RED tests on unchanged production reproduced owned
+credential leaks, settings/text clobbering and vector/model nonowned-temp removal.
+Synthetic files and injected fake model responses cover collisions (including
+symlinks/dangling links), partial writes, sync/close/rename failures, cleanup,
+retry and abort boundaries. Existing shared-publication/cancellation assertions
+remain; only their before-commit fixture changes from pathname writes to the real
+owned handle's write completion. Formatting/full offline gate results, snapshots
+and exact SHA are in the implementation report. No real credentials, course,
+provider, model download/inference, app launch or desktop operation is exercised.
+These checks do not prove all IO interleavings, adversarial/network-filesystem
+safety, power-loss durability or native/live acceptance.
