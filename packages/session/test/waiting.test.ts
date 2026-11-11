@@ -5,7 +5,13 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { openStore } from "@learning-harness/record";
-import { id, labsDirectory, probeArgs, start } from "./support.ts";
+import {
+  createHistorical,
+  id,
+  labsDirectory,
+  probeArgs,
+  start,
+} from "./support.ts";
 
 // The native recovery controls offer Continue for these three states and Retry
 // for reply-failed. Keep discovery in step with the actual opened SessionView.
@@ -29,7 +35,7 @@ for (const scenario of [
     const labs = await labsDirectory(t);
     const store = await openStore(labs);
     t.after(() => store.close());
-    const record = await store.createLearning({
+    const record = await createHistorical(store, labs, {
       createId: "waiting",
       mechanics: "choice",
     });

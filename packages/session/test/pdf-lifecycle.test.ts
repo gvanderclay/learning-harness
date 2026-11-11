@@ -13,7 +13,13 @@ import { MODEL } from "@learning-harness/pdf-search";
 import { sourceTools } from "@learning-harness/sources";
 import { Sessions } from "../src/index.ts";
 import { tinyPdf } from "./helpers/tiny-pdf.ts";
-import { id, labsDirectory, promptsDirectory, send } from "./support.ts";
+import {
+  historical,
+  id,
+  labsDirectory,
+  promptsDirectory,
+  send,
+} from "./support.ts";
 
 const denied = /protected|Access denied/u;
 const refusedDirectory = /outside the course and credential\/agent locations/u;
@@ -205,10 +211,7 @@ test("tutor Abort drains a nested reader but not independent consent; shutdown d
     promptsDirectory,
   });
   await manager.sources.folders.write({ folders: [labs] });
-  const session = await manager.createLearning({
-    createId: "abort",
-    mechanics: "choice",
-  });
+  const session = await historical(manager, labs, "abort", "choice");
   await session.submit({
     action: { kind: "message", text: "Read." },
     id: id("goal"),
@@ -270,10 +273,7 @@ test("a nested reader stops on current-policy revocation without another reader 
   });
   t.after(() => manager.close());
   await manager.sources.folders.write({ folders: [labs] });
-  const session = await manager.createLearning({
-    createId: "revoke",
-    mechanics: "choice",
-  });
+  const session = await historical(manager, labs, "revoke", "choice");
   await send(session, "goal", { kind: "message", text: "Read." });
   assert.equal(models.remainingResponses(), 0);
   const result = session

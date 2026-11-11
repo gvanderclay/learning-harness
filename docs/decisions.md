@@ -1338,3 +1338,132 @@ not installed/exposed in this session, so the available Pi delegate runner carri
 the same one-coordinator, isolated-worktree, full-brief and exact-SHA review gates.
 This decision approves execution, not software completion or learning-quality
 acceptance; product/model trials remain separately authorized.
+
+### Delivered slice (2026-11-10/11)
+
+The bounded offline feature is implemented on the `source-grounded-probing`
+branch: new learning is stamped `{kind:"source-grounded", version:1}`; unstamped
+v2 records keep the baseline prompt, tool declarations and pending cards. A
+new-policy probe composes a bounded request catalog of saved learner/source
+handles, saves an accepted brief through `probe_prepare`
+(commit/report_gap/reopen), and requires a single-use server-issued receipt from
+a no-tools `probe_question_check` before a graded `probe`/`recall` card can be
+saved. Missing, stale, forged, mismatched, reused, same-batch and post-`reopen`
+receipts create no card; the same pure admission predicate drives append, repair
+and invariants. Accepted briefs store canonical text spans/decoded-text hashes,
+checked PDF quote/page/hash provenance and exact consent scope; the model cannot
+manufacture them. A fixed `probe_source_gap` ask face is the only path to
+general-practice consent: exactly one `general-practice` value, no `dontKnow`,
+and no nonblank Other. The checker uses the session runtime/provider/thinking/
+signal with no tools and a three-request per-run auxiliary budget shared across
+candidates and one structural repair; exhaustion is recoverable and does not
+auto-continue.
+
+The teacher request receives the normal private transcript, including the
+prober's accepted `probe_prepare`/`probe_question_check` calls and results,
+so planning sees the canonical goal, scope, coverage and evidence. An earlier
+filter that hid those tool calls was not part of the approved plan and was
+removed in correction; public history/snapshot/events still do not expose draft
+keys, criteria, checker packets or private bindings.
+
+Grant policy is current-folder authorization of saved canonical identities at
+brief commit, immediately before each sourced auxiliary checker request, and for
+new IO. It is not a save-path Settings await, watcher, re-read/re-hash or
+immediate-revocation promise. An exact unused receipt and an already pending
+question survive later grant removal; revocation still blocks new sourced
+preparation/checks/reads, including structural repair. Stage 3 observed that a
+deleted original whose read was already accepted keeps its saved text snapshot
+usable while a new read fails; this is documented bounded snapshot behavior, not
+a new existence requirement.
+
+PDF support reuses the unchanged reader: a permitted discovered PDF is an honest
+input, semantic weights remain optional, and missing weights fall back to exact
+lookup/extraction/rendering with an actionable note and no automatic download or
+consent card. Unverified/visual-only material is a gap, not support.
+
+Cost/limits remain as approved: at least three requests per accepted diagnostic
+after preparation, plus discovery/preparation overhead; semantic relevance,
+entailment, question quality, cost/latency and learning outcomes are not
+established by offline tests. The complete offline path is exercised through
+synthetic text/PDF fixtures, faux server/SSE/reconnect, the scripted app/client
+loop and generated-client Swift tests. Independent OpenAI review, independent
+faux acceptance, owner/live acceptance and merge remain outstanding; this
+delivered slice is not self-approval and makes no senior/staff calibration
+claim.
+
+### Correction round 1 (2026-11-11)
+
+Independent review of `d386340` and the independent acceptance audit found
+bounded defects in the delivered implementation. The coordinator authorized
+C1/C2/C3 corrections within the same execution plan; no teaching-method,
+provider, native, dependency, settings or user-data boundary changed. Delivered
+corrections:
+
+- **Record/catalog (C1):** B1 consent resolves the saved question occurrence,
+  not a global raw provider call ID; B2 append/repair/invariants share a
+  stop-reason guard so error/aborted/length payloads stay saved and card-less;
+  B3 discovery-only, answered-clarification and chosen-lab-material anchors are
+  addressable with honest provenance while discovery handles never become
+  content support; R1 the normal private teacher transcript is restored; R2
+  untrusted catalog fields are escaped inside a data delimiter.
+- **Verifier/runtime/accounting (C2):** B4 exhaustion is a saved structural
+  refusal and the run ends through recoverable failed/reply-failed settlement
+  before another foreground request; B6 completed checker usage and model
+  identity are saved privately once, including repairs, without foreground
+  usage; B7 checker capture uses the saved occurrence and the debug timeline
+  treats only prober/teacher as foreground; B8 the six-support limit and exact
+  delivered-index bound are enforced before packet/IO and shared code-point
+  limits apply to learner/lab quotes and coverage; B9 only a completed
+  normal-stop text-only checker reply can issue a receipt; R3 the new-policy
+  prober's PDF declaration honestly names discovered permitted PDFs while
+  historical bytes stay exact.
+- **Launcher/scope (C3):** B5 the actual scroll-preview mode dispatch selects
+  the grounded journey before the ordinary scroll fallback, proven through the
+  shared `scripts/faux-dispatch.ts` seam and a stamped session; N1 acknowledges
+  after the fact the narrow `scripts/debug-session.test.ts`,
+  `scripts/preview-append.test.ts` and spec §§8/12 adaptations. N1 is not
+  retroactive pre-approval and does not authorize further changes.
+
+The original public privacy boundary, historical prompt/tool/card preservation,
+grant/snapshot behavior, deterministic stop, actual auxiliary accounting and
+complete verdict checks remain. Exact tests, commands, final SHA and NOT
+CHECKED limits are recorded in
+`.scratch/reports/source-grounded-probing-implementation.md`. This correction
+round requires a fresh exact-SHA independent review and acceptance; the original
+verdicts do not cover it.
+
+### Correction round 2 (2026-11-11)
+
+The OpenAI code review and independent public-API audit of `19bb67f` confirmed
+prior corrections in their tested cases but returned four new findings. C4 keeps
+the approved method and source/permission boundaries unchanged:
+
+- **B10:** criterion IDs and gap arrays share the durable 64-character/eight-item
+  limits; canonical preparation, gap and target successes must validate against
+  the fold's contract before success is acknowledged. Invalid inputs receive a
+  recoverable refusal, not a successful result that the fold silently ignores.
+- **B11:** unfinished preparation observes cancellation across current-grant
+  authorization and before acceptance. This does not revoke preparation already
+  accepted before Abort or change the issued-receipt/snapshot policy.
+- **B12:** a diagnostic receipt is consumed only by its admitted graded
+  `probe`/`recall` publication. Incidental extras on an unrelated ungraded ask
+  cannot spend that authority; genuine graded reuse remains refused.
+- **B13:** final graded entries use the owning assistant's actual publication
+  timestamp; the preflight's synthetic zero stays outside semantic matching.
+
+The coordinator reproduced all six public failures before these edits and reran
+the unchanged assertions successfully afterward, including both mechanics and
+restarts. Maintained regressions and positive controls also pass. The initial
+maintained receipt-kind RED failed on a test-helper mistake before its intended
+assertion; only its independent pre-fix public reproduction is valid RED evidence.
+This does not repair the initial implementation's test-first chronology.
+
+Unreleased pre-correction stamped scratch records with `askedAt:0` do not satisfy
+the corrected invariant; no migration or owner-record rewrite is introduced.
+Historical unstamped v2 records retain their existing policy and exact cards.
+After delegated command approvals repeatedly timed out, the owner explicitly
+authorized coordinator execution of tests, formatting and full checks under the
+normal permission system. DeepSeek supplied the implementation and edit-only
+static cleanup; no permission configuration or approval bypass was added.
+Normal full gates and new exact-SHA independent OpenAI review/acceptance remain
+required before merge; regression coverage is not self-approval.

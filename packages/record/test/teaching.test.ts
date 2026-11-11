@@ -14,6 +14,7 @@ import { repair } from "../src/repair.ts";
 import {
   assistant,
   call,
+  createHistorical,
   end,
   labsDirectory,
   probeArgs,
@@ -78,7 +79,10 @@ async function fixture(
   t.after(() => removeLabs(root));
   const store = await openStore(root);
   t.after(() => store.close());
-  const record = await store.createLearning({ createId: "teacher", mechanics });
+  const record = await createHistorical(store, root, {
+    createId: "teacher",
+    mechanics,
+  });
   const path = join(
     root,
     ".learning-harness",

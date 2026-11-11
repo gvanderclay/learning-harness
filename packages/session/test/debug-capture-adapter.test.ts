@@ -12,7 +12,13 @@ import {
 } from "@learning-harness/models";
 import { debugSession } from "../src/debug-timeline.ts";
 import { Sessions } from "../src/index.ts";
-import { doneArgs, labsDirectory, promptsDirectory, send } from "./support.ts";
+import {
+  doneArgs,
+  historical,
+  labsDirectory,
+  promptsDirectory,
+  send,
+} from "./support.ts";
 
 const PAUSED = "This session has been paused.";
 const PROBER_TOOLS = [
@@ -187,10 +193,7 @@ async function runAdapter(t: TestContext, captures: string | undefined) {
     ...(captures ? { debugCaptureDirectory: captures } : {}),
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "real-adapter",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "real-adapter", "choice");
   await send(session, "start", { kind: "message", text: "Explain caches" });
   const { record } = session.view();
   assert.equal(

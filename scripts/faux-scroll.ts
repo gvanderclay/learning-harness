@@ -5,6 +5,11 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import type { Session, Sessions } from "@learning-harness/session";
 import {
+  type GroundedQuestion,
+  groundedProbeResponse,
+  isGroundedProbeRequest,
+} from "../packages/session/test/helpers/grounded-probe.ts";
+import {
   prepareQuestionPreview,
   settlePreviewCommand,
 } from "./faux-preview.ts";
@@ -31,24 +36,49 @@ const rendererSamples = [
   "```mermaid\nnot a diagram\n```",
 ].join("\n\n");
 
-// Opt-in fixture only. No provider, teaching prompt or production tool changes.
-export const scrollResponse: FauxResponseFactory = (context) => {
+export function scrollQuestion(): GroundedQuestion {
+  return {
+    correctAnswer: "many",
+    explanation: passages("Explanation", 12),
+    options: [
+      { label: "One request", value: "one" },
+      { label: "Many requests", value: "many" },
+    ],
+    stem: "Scroll fixture: how many independent requests can concurrent misses start?",
+  };
+}
+
+function scrollFor(context: Parameters<FauxResponseFactory>[0]) {
   const results = context.messages.filter(
     (message) => message.role === "toolResult" && !message.isError
   );
   if (results.length === 0) {
+    const question = scrollQuestion();
     return fauxAssistantMessage(
       fauxToolCall("probe", {
-        correctAnswer: "many",
-        explanation: passages("Explanation", 12),
-        options: [
-          { label: "One request", value: "one" },
-          { label: "Many requests", value: "many" },
-        ],
-        question:
-          "Scroll fixture: how many independent requests can concurrent misses start?",
+        correctAnswer: question.correctAnswer,
+        explanation: question.explanation ?? "",
+        options: question.options ?? [],
+        question: question.stem,
       }),
       { stopReason: "toolUse" }
+    );
+  }
+  const teacher = context.messages
+    .flatMap((message) =>
+      message.role === "system" ? (message.toolsAdded ?? []) : []
+    )
+    .some((tool) => tool.name === "plan_init");
+  const hasPassages = context.messages.some(
+    (message) =>
+      message.role === "assistant" &&
+      message.content.some(
+        (block) => block.type === "text" && block.text.includes("Passage-32")
+      )
+  );
+  if (teacher && !hasPassages) {
+    return fauxAssistantMessage(
+      `${passages("Passage", 32)}\n\n${rendererSamples}`
     );
   }
   const replies = context.messages.filter(
@@ -56,12 +86,44 @@ export const scrollResponse: FauxResponseFactory = (context) => {
       message.role === "assistant" &&
       message.content.some((block) => block.type === "text")
   ).length;
-  return fauxAssistantMessage(
-    replies === 0
-      ? `${passages("Passage", 32)}\n\n${rendererSamples}`
-      : passages(`Append ${replies}`, 8)
-  );
-};
+  return fauxAssistantMessage(passages(`Append ${replies}`, 8));
+}
+
+// Opt-in fixture only. No provider, teaching prompt or production tool changes.
+export const scrollResponse: FauxResponseFactory = (context) =>
+  scrollFor(context);
+
+/** Scroll preview journey: real discovery, preparation, check, receipt, then long rendering. */
+export function scrollJourneyResponse(input: {
+  readonly path: string;
+  readonly quote: string;
+}) {
+  const script = groundedProbeResponse({
+    ability: "Explain how concurrent misses share one database read",
+    assessment: {
+      forLearner:
+        "- You can follow the shared read.\n- The next step is tracing the waiters.",
+      strands: [
+        {
+          assessment: "Floor: independent reads. Ceiling: shared waiters.",
+          strand: "single flight",
+        },
+      ],
+    },
+    closingText: "The scroll fixture is saved.",
+    expectation: "Names concurrent misses and the shared read.",
+    goal: "Understand cache stampedes.",
+    guidance: {
+      file: "cache-guide.md",
+      kind: "file",
+      path: input.path,
+      quote: input.quote,
+    },
+    questions: [scrollQuestion()],
+  });
+  return (context: Parameters<FauxResponseFactory>[0]) =>
+    isGroundedProbeRequest(context) ? script(context) : scrollFor(context);
+}
 
 export async function prepareScrollPreview(
   sessions: Sessions

@@ -35,6 +35,7 @@ function repose(
     before: file.entries.slice(0, -1),
     mechanics: file.mechanics,
     message: last.message,
+    probePolicy: file.probePolicy ? "source-grounded" : "historical",
   }).filter((question) => !known.has(question.source.ordinal));
   if (added.length === 0) {
     return { entries: file.entries, ids: [] };

@@ -10,7 +10,13 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
 import { Sessions } from "../src/index.ts";
-import { doneArgs, labsDirectory, promptsDirectory, send } from "./support.ts";
+import {
+  doneArgs,
+  historical,
+  labsDirectory,
+  promptsDirectory,
+  send,
+} from "./support.ts";
 
 test("session wires capture hooks for prober and teacher, with saved turn correlation", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "lh-session-debug-"));
@@ -44,10 +50,7 @@ test("session wires capture hooks for prober and teacher, with saved turn correl
     promptsDirectory,
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "capture",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "capture", "choice");
   await send(session, "start", { kind: "message", text: "Explain caches" });
   // Automatic teacher wake settles in the same watched lifecycle.
   await session.abort();
@@ -102,8 +105,9 @@ test("ordinary faux provider does not invoke either hook; disabled sessions crea
   );
   await stream.result();
   assert.equal(called, false);
+  const labs = await labsDirectory(t);
   const sessions = await Sessions.start({
-    labsDirectory: await labsDirectory(t),
+    labsDirectory: labs,
     models: faux([
       (_context, options) => {
         assert.equal(options?.onPayload, undefined);
@@ -114,10 +118,7 @@ test("ordinary faux provider does not invoke either hook; disabled sessions crea
     promptsDirectory,
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "off",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "off", "choice");
   await send(session, "start", { kind: "message", text: "Explain caches" });
   assert.deepEqual(await readdir(root), []);
 });

@@ -19,7 +19,31 @@ import {
   healEncodedArguments,
   prepareQuestionArguments,
 } from "./heal.ts";
+import { sourceGapInputSchema } from "./probe-source-gap.ts";
+import {
+  probeWithReceiptSchema,
+  recallWithReceiptSchema,
+} from "./probe-support.ts";
 import { shuffleOptions } from "./shuffle.ts";
+
+// biome-ignore lint/performance/noBarrelFile: questions is a root-only public package boundary.
+export {
+  GAP_OPTIONS,
+  GAP_VALUES,
+  gapQuestionText,
+  generalPracticeConsent,
+  PROBE_SOURCE_GAP,
+  sourceGapInputSchema,
+  sourceGapQuestion,
+} from "./probe-source-gap.ts";
+export {
+  approvedToolFor,
+  candidateFingerprint,
+  candidateOf,
+  probeWithReceiptSchema,
+  recallWithReceiptSchema,
+  supportReceiptOf,
+} from "./probe-support.ts";
 
 export type Mechanics = "choice" | "recall";
 export type QuestionToolName =
@@ -27,7 +51,8 @@ export type QuestionToolName =
   | "recall"
   | "quiz"
   | "explain"
-  | "ask_user_question";
+  | "ask_user_question"
+  | "probe_source_gap";
 export interface TeachingTag {
   readonly nodeId: string;
   readonly type: "predict" | "check";
@@ -148,6 +173,7 @@ const schemas = {
   ask_user_question: askInputSchema,
   explain: explainInputObject,
   probe: quizInputBase,
+  probe_source_gap: sourceGapInputSchema,
   quiz: quizInputObject,
   recall: explainInputBase,
 };
@@ -209,7 +235,7 @@ function isQuestionId(value: string): value is QuestionId {
   return Value.Check(identitySchema, JSON.parse(value));
 }
 
-function questionId(source: CallRef): QuestionId {
+export function questionIdentity(source: CallRef): QuestionId {
   const id = JSON.stringify([source.assistantId, source.ordinal]);
   if (!isQuestionId(id)) {
     throw new Error(
@@ -313,7 +339,11 @@ function fromArguments(
           type: Reflect.get(args as object, "type") as TeachingTag["type"],
         }
       : {};
-  const base = { askedAt, id: questionId(source), source: { ...source } };
+  const base = {
+    askedAt,
+    id: questionIdentity(source),
+    source: { ...source },
+  };
   switch (name) {
     case "quiz":
     case "probe": {
@@ -380,6 +410,14 @@ function fromArguments(
           key: { committedAnswer: args.correctAnswer, kind: "recall" },
         },
         kind: "valid",
+      };
+    }
+    case "probe_source_gap": {
+      return {
+        kind: "invalid",
+        problems: [
+          "probe_source_gap must name a saved gap; the server builds its card.",
+        ],
       };
     }
     case "ask_user_question": {
@@ -604,6 +642,52 @@ export function questionTools(
     parameters: schemas[name],
     prepareArguments: (args: unknown) => prepare(name, args),
   }));
+}
+
+/**
+ * New-policy graded tools: the same authored payload plus a required receipt reference. Only the
+ * schema and declaration change, so historical declarations stay byte-identical.
+ */
+export function gradedQuestionTools(
+  mechanics: Mechanics
+): readonly AgentTool<TSchema, QuestionPlaceholder>[] {
+  const name: QuestionToolName = mechanics === "choice" ? "probe" : "recall";
+  const parameters =
+    mechanics === "choice" ? probeWithReceiptSchema : recallWithReceiptSchema;
+  return [
+    {
+      description: descriptions[name],
+      execute: (toolCallId: string, args: unknown) => {
+        const result = fromArguments(
+          name,
+          args,
+          { assistantId: toolCallId, ordinal: 0 },
+          0
+        );
+        if (result.kind === "invalid") {
+          return Promise.resolve({
+            content: [
+              {
+                text: `Invalid tool input for tool "${name}":\n${result.problems
+                  .map((problem) => `- ${problem}`)
+                  .join("\n")}`,
+                type: "text",
+              },
+            ],
+            details: { kind: "question-placeholder" },
+            isError: true,
+          } satisfies AgentToolResult<QuestionPlaceholder>);
+        }
+        return Promise.resolve(placeholder());
+      },
+      executionMode: "sequential",
+      label: name,
+      name,
+      parameters,
+      prepareArguments: (args: unknown) =>
+        healEncodedArguments(prepareQuestionArguments(args), parameters),
+    },
+  ];
 }
 
 export function questionStopper(): FinishTurn {

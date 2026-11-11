@@ -7,6 +7,7 @@ import { associatedLabMaterial } from "../src/lab-material.ts";
 import {
   assistant,
   call,
+  createHistorical,
   end,
   labsDirectory,
   probeArgs,
@@ -27,7 +28,7 @@ test("contained readLab returns exact spec and is read-only; missing, traversal 
     id: "cache-stampede",
     spec,
   });
-  const learning = await store.createLearning({
+  const learning = await createHistorical(store, root, {
     createId: "read",
     mechanics: "choice",
   });
@@ -59,7 +60,7 @@ test("use-lab atomically keeps stable neutral identity, exact material and one a
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
   const store = await openStore(root);
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "associate",
     mechanics: "choice",
   });
@@ -139,7 +140,7 @@ test("busy, pending and second-lab gates refuse without reading unsafe/missing m
   t.after(() => removeLabs(root));
   const store = await openStore(root);
   t.after(() => store.close());
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "gates",
     mechanics: "choice",
   });
@@ -190,7 +191,7 @@ test("missing spec leaves acceptance absent and the handle usable for a later ex
   t.after(() => removeLabs(root));
   const store = await openStore(root);
   t.after(() => store.close());
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "failure",
     mechanics: "choice",
   });

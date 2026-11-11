@@ -1,0 +1,1334 @@
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import type { Usage } from "@earendil-works/pi-ai";
+import type { DebugCapture, ModelRuntime } from "@learning-harness/models";
+import {
+  candidateFingerprint,
+  candidateOf,
+  placeholder,
+} from "@learning-harness/questions";
+import type { RecordView, TranscriptEntry } from "@learning-harness/record";
+import {
+  type Criterion,
+  consentFor,
+  currentPreparation,
+  currentTarget,
+  type Evidence,
+  gapDetailsProblem,
+  PROBE_BOUNDS,
+  type Preparation,
+  preparationDetailsProblem,
+  savedGaps,
+  type Target,
+  targetDetailsProblem,
+} from "@learning-harness/record";
+import {
+  authorizeCanonicalSources,
+  canonicalAccessError,
+  type SourceAccess,
+} from "@learning-harness/sources";
+import { type Static, type TSchema, Type } from "typebox";
+import { Value } from "typebox/value";
+import { catalogOf, resolveEvidence } from "./probe-evidence.ts";
+import {
+  CHECK_BUDGET_EXHAUSTED,
+  CHECK_SUPPORT_SPANS,
+  checkPacket,
+  runVerifier,
+  type VerifierBudget,
+} from "./probe-verifier.ts";
+
+/** Source-grounded probe tools (execution plan §4). No model-authored card wording here. */
+
+const evidenceRefSchema = Type.Object({
+  end: Type.Optional(Type.Integer({ minimum: 0 })),
+  handle: Type.String({ minLength: 1 }),
+  page: Type.Optional(Type.Integer({ minimum: 1 })),
+  quote: Type.Optional(Type.String()),
+  start: Type.Optional(Type.Integer({ minimum: 0 })),
+});
+const criterionInputSchema = Type.Object({
+  ability: Type.String(),
+  consentScope: Type.Optional(Type.String()),
+  evidence: Type.Optional(Type.Array(evidenceRefSchema)),
+  expectation: Type.String(),
+  id: Type.String({
+    maxLength: PROBE_BOUNDS.criterionIdChars,
+    minLength: 1,
+  }),
+  mode: Type.Union([
+    Type.Literal("sourced"),
+    Type.Literal("consented-unsourced"),
+  ]),
+});
+const prepareInputSchema = Type.Object({
+  action: Type.Union([
+    Type.Literal("commit"),
+    Type.Literal("report_gap"),
+    Type.Literal("reopen"),
+  ]),
+  anchor: Type.Optional(Type.String()),
+  anchors: Type.Optional(Type.Array(Type.String())),
+  brief: Type.Optional(
+    Type.Object({
+      anchors: Type.Array(Type.String()),
+      coverage: Type.Object({
+        gaps: Type.Optional(Type.Array(Type.String())),
+        notes: Type.Optional(Type.Array(Type.String())),
+        supported: Type.Optional(Type.Array(Type.String())),
+      }),
+      criteria: Type.Array(criterionInputSchema),
+      goal: Type.String(),
+    })
+  ),
+  criterionIds: Type.Optional(
+    Type.Array(Type.String(), { maxItems: PROBE_BOUNDS.criteria })
+  ),
+  expectedRevision: Type.Optional(Type.Integer({ minimum: 1 })),
+  goal: Type.Optional(Type.String()),
+  note: Type.Optional(Type.String()),
+  predecessor: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  priorAnchors: Type.Optional(Type.Array(Type.String())),
+  reason: Type.Optional(Type.String()),
+  scope: Type.Optional(Type.String()),
+  targetRevision: Type.Optional(Type.Integer({ minimum: 1 })),
+});
+type CheckInput = Static<typeof checkInputSchema>;
+
+const checkInputSchema = Type.Object({
+  briefId: Type.String({ minLength: 1 }),
+  correctAnswer: Type.Optional(
+    Type.Union([Type.String(), Type.Array(Type.String())])
+  ),
+  criterionId: Type.String({ minLength: 1 }),
+  details: Type.Optional(Type.String()),
+  evidence: Type.Optional(Type.Array(evidenceRefSchema)),
+  explanation: Type.Optional(Type.String()),
+  multiSelect: Type.Optional(Type.Boolean()),
+  options: Type.Optional(
+    Type.Array(
+      Type.Object({ label: Type.String(), value: Type.Optional(Type.String()) })
+    )
+  ),
+  question: Type.String(),
+  targetRevision: Type.Integer({ minimum: 1 }),
+  tool: Type.Union([Type.Literal("probe"), Type.Literal("recall")]),
+});
+
+interface ToolContext {
+  readonly access: SourceAccess;
+  readonly budget: VerifierBudget;
+  readonly capture?: DebugCapture;
+  readonly runtime: ModelRuntime;
+  readonly turn: string;
+  readonly view: () => RecordView;
+}
+
+function refusalDetails(text: string) {
+  return { error: text, kind: "probe-prepare-refusal", ok: false as const };
+}
+
+function refusal(text: string) {
+  return {
+    content: [{ text, type: "text" as const }],
+    details: refusalDetails(text),
+    isError: true,
+  };
+}
+
+interface CheckerAccounting {
+  /** Completed checker requests only; absent when no reply completed. */
+  readonly calls: readonly Usage[];
+  /** The configured auxiliary model/thinking actually used for this check. */
+  readonly model: {
+    readonly api: string;
+    readonly id: string;
+    readonly provider: string;
+    readonly thinking: string;
+  };
+}
+
+/** Separately saved checker accounting, never added to foreground assistant usage. */
+function accounting(
+  context: ToolContext,
+  calls: readonly Usage[]
+): CheckerAccounting {
+  const { model, thinking } = context.runtime;
+  return {
+    calls: [...calls],
+    model: {
+      api: model.api,
+      id: model.id,
+      provider: model.provider,
+      thinking,
+    },
+  };
+}
+
+function checkerRefusal(input: {
+  readonly calls: readonly Usage[];
+  readonly context: ToolContext;
+  readonly kind?: string;
+  readonly terminate?: boolean;
+  readonly text: string;
+}): AgentToolResult<unknown> {
+  const value = accounting(input.context, input.calls);
+  return {
+    content: [{ text: input.text, type: "text" }],
+    details: {
+      ...refusalDetails(input.text),
+      ...value,
+      ...(input.kind === undefined ? {} : { kind: input.kind }),
+    },
+    isError: true,
+    ...(input.terminate === true ? { terminate: true } : {}),
+  };
+}
+
+/** State visible before the executing assistant batch. Tool results saved earlier in the same
+ * batch are real transcript entries, but they cannot become evidence or preparation for a call
+ * the model authored before seeing them; the fixed protocol requires earlier-batch evidence. */
+function beforeBatch(view: RecordView): RecordView {
+  const index = view.entries.findLastIndex(
+    (entry) => entry.kind === "assistant"
+  );
+  return index <= 0 ? view : { ...view, entries: view.entries.slice(0, index) };
+}
+
+function batchOf(view: RecordView): {
+  readonly entry: Extract<TranscriptEntry, { kind: "assistant" }>;
+  readonly id: string;
+  readonly ordinal: number;
+} {
+  const entry = view.entries.findLast(
+    (item): item is Extract<TranscriptEntry, { kind: "assistant" }> =>
+      item.kind === "assistant"
+  );
+  if (!entry) {
+    throw new Error("A probe tool ran without a saved assistant batch.");
+  }
+  return { entry, id: entry.id, ordinal: 0 };
+}
+
+function ordinalOf(view: RecordView, toolCallId: string): number {
+  const entry = view.entries.findLast(
+    (item): item is Extract<TranscriptEntry, { kind: "assistant" }> =>
+      item.kind === "assistant"
+  );
+  const index =
+    entry?.message.content
+      .filter((block) => block.type === "toolCall")
+      .findIndex((call) => call.id === toolCallId) ?? -1;
+  if (!entry || index < 0) {
+    throw new Error(`Tool call ${toolCallId} is not in the executing batch.`);
+  }
+  return index;
+}
+
+function learnerAnchors(view: RecordView): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const item of catalogOf(view)) {
+    if (item.kind === "learner" || item.kind === "material") {
+      map.set(item.entryId, item.kind);
+    }
+  }
+  return map;
+}
+
+/** Stable learner-supplied handles (l1, l2, ...) from the provider-visible catalog. */
+function learnerHandleIds(view: RecordView): Map<string, string> {
+  return new Map(
+    catalogOf(view).flatMap((item) =>
+      item.kind === "learner" || item.kind === "material"
+        ? [[item.handle, item.entryId] as const]
+        : []
+    )
+  );
+}
+
+/** Stable discovery/content handles (d1, s1, ...) map to the saved tool entry they name. */
+function sourceHandleIds(view: RecordView): Map<string, string> {
+  return new Map(
+    catalogOf(view).flatMap((item) =>
+      item.kind === "learner" || item.kind === "material"
+        ? []
+        : [[item.handle, item.entryId] as const]
+    )
+  );
+}
+
+/** Accept a saved record id for compatibility, or the provider-visible handle the model sees. */
+function savedIds(
+  anchors: readonly string[],
+  saved: ReadonlySet<string>,
+  handles: ReadonlyMap<string, string>
+): string[] | undefined {
+  const ids = anchors.map((anchor) => {
+    if (saved.has(anchor)) {
+      return anchor;
+    }
+    const id = handles.get(anchor);
+    return id !== undefined && saved.has(id) ? id : undefined;
+  });
+  return ids.some((id) => id === undefined) ? undefined : (ids as string[]);
+}
+
+/** True when an earlier tool in the executing batch already saved preparation state. */
+function mutatedSince(before: RecordView, live: RecordView): boolean {
+  return (
+    currentTarget(before.entries).revision !==
+      currentTarget(live.entries).revision ||
+    currentPreparation(before.entries)?.id !==
+      currentPreparation(live.entries)?.id ||
+    savedGaps(before.entries).length !== savedGaps(live.entries).length
+  );
+}
+
+function mutationRefusal(
+  view: RecordView,
+  live: RecordView
+): string | undefined {
+  return mutatedSince(view, live)
+    ? "Another probe_prepare change already ran in this batch. End the turn before preparing again; a same-batch change cannot become evidence, readiness or a card for this batch."
+    : undefined;
+}
+
+function bounded(
+  name: string,
+  value: string,
+  limit: number
+): string | undefined {
+  if (value.trim().length === 0) {
+    return `${name} must not be blank.`;
+  }
+  return [...value].length > limit
+    ? `${name} exceeds ${limit} characters.`
+    : undefined;
+}
+
+function savedToolEntryIds(view: RecordView): Set<string> {
+  return new Set(
+    view.entries.flatMap((entry) =>
+      entry.kind === "tool" &&
+      ["find", "grep", "ls", "pdf", "read"].includes(entry.message.toolName)
+        ? [entry.id]
+        : []
+    )
+  );
+}
+
+function noFoldersWitness(view: RecordView): boolean {
+  return view.entries.some(
+    (entry) =>
+      entry.kind === "tool" &&
+      entry.message.isError &&
+      ["find", "grep", "ls", "read"].includes(entry.message.toolName) &&
+      textOf(entry.message.content).includes("no accessible allowed folders")
+  );
+}
+
+/** Current-grant check for saved canonical identities; failures stay recoverable. */
+async function currentGrant(
+  access: SourceAccess,
+  paths: readonly string[]
+): Promise<
+  { readonly ok: true } | { readonly ok: false; readonly reason: string }
+> {
+  try {
+    return await authorizeCanonicalSources(access, paths);
+  } catch (error) {
+    return { ok: false, reason: canonicalAccessError(error) };
+  }
+}
+
+function textOf(
+  content: readonly { readonly text?: string; readonly type: string }[]
+): string {
+  return content
+    .flatMap((block) =>
+      block.type === "text" && block.text ? [block.text] : []
+    )
+    .join("\n");
+}
+
+interface ResolvedCriteria {
+  readonly criteria: Criterion[];
+  readonly handles: Set<string>;
+  readonly paths: string[];
+}
+
+interface CriterionInput {
+  readonly ability?: unknown;
+  readonly consentScope?: unknown;
+  readonly evidence?: unknown;
+  readonly expectation?: unknown;
+  readonly id?: unknown;
+  readonly mode?: unknown;
+}
+
+interface ResolvedCriterion {
+  readonly criterion: Criterion;
+  readonly handles: readonly string[];
+  readonly paths: readonly string[];
+}
+
+function sourcedCriterion(
+  item: CriterionInput,
+  view: RecordView
+): ResolvedCriterion | { readonly error: string } {
+  const refs = Array.isArray(item.evidence) ? item.evidence : [];
+  if (refs.length > PROBE_BOUNDS.spansPerCriterion) {
+    return {
+      error: `Criterion ${String(item.id)} cites ${refs.length} spans; at most ${PROBE_BOUNDS.spansPerCriterion} are allowed per criterion.`,
+    };
+  }
+  const result = resolveEvidence(view, refs as never);
+  if ("error" in result) {
+    return result;
+  }
+  if (result.evidence.evidence.length === 0) {
+    return {
+      error: `Criterion ${String(item.id)} is sourced but cites no evidence.`,
+    };
+  }
+  return {
+    criterion: {
+      ability: item.ability as string,
+      evidence: [...result.evidence.evidence],
+      expectation: item.expectation as string,
+      id: item.id as string,
+      mode: "sourced",
+    },
+    handles: result.evidence.evidence.map((evidence) => evidence.handle),
+    paths: result.evidence.canonicalPaths,
+  };
+}
+
+function unsourcedCriterion(
+  item: CriterionInput,
+  view: RecordView,
+  target: Target
+): ResolvedCriterion | { readonly error: string } {
+  const scope = typeof item.consentScope === "string" ? item.consentScope : "";
+  const problem = bounded(
+    "criterion.consentScope",
+    scope,
+    PROBE_BOUNDS.goalChars
+  );
+  if (problem) {
+    return { error: problem };
+  }
+  if (
+    (Array.isArray(item.evidence) && item.evidence.length > 0) ||
+    !consentFor(view.entries, target.revision, scope)
+  ) {
+    return {
+      error: `Criterion ${String(item.id)} needs the learner's saved general-practice consent for its exact scope "${scope}", and no source evidence.`,
+    };
+  }
+  return {
+    criterion: {
+      ability: item.ability as string,
+      consentScope: scope,
+      evidence: [],
+      expectation: item.expectation as string,
+      id: item.id as string,
+      mode: "consented-unsourced",
+    },
+    handles: [],
+    paths: [],
+  };
+}
+
+/** The drafted criterion's model-facing text must be present and within its declared bound. */
+function criterionTextProblem(item: CriterionInput): string | undefined {
+  for (const [name, value] of [
+    ["criterion.ability", item.ability],
+    ["criterion.expectation", item.expectation],
+  ] as const) {
+    const problem =
+      typeof value === "string"
+        ? bounded(name, value, PROBE_BOUNDS.criterionChars)
+        : `${name} must be a string.`;
+    if (problem) {
+      return problem;
+    }
+  }
+  return undefined;
+}
+
+/** Resolve one drafted criterion into the canonical shape its mode requires. */
+function resolveCriterion(input: {
+  readonly item: CriterionInput;
+  readonly target: Target;
+  readonly view: RecordView;
+}): ResolvedCriterion | { readonly error: string } {
+  const { item } = input;
+  const problem = criterionTextProblem(item);
+  if (problem) {
+    return { error: problem };
+  }
+  if (item.mode === "sourced") {
+    return sourcedCriterion(item, input.view);
+  }
+  if (item.mode === "consented-unsourced") {
+    return unsourcedCriterion(item, input.view, input.target);
+  }
+  return {
+    error: `Criterion ${String(item.id)} mode must be "sourced" or "consented-unsourced".`,
+  };
+}
+
+function resolveCriteria(input: {
+  readonly criteria: readonly unknown[];
+  readonly target: Target;
+  readonly view: RecordView;
+}): ResolvedCriteria | { readonly error: string } {
+  const criteria: Criterion[] = [];
+  const handles = new Set<string>();
+  const paths: string[] = [];
+  const ids = new Set<string>();
+  for (const raw of input.criteria) {
+    const item = raw as CriterionInput;
+    if (typeof item.id !== "string" || ids.has(item.id)) {
+      return { error: "Every criterion needs a unique nonblank local id." };
+    }
+    if ([...item.id].length > PROBE_BOUNDS.criterionIdChars) {
+      return {
+        error: `Criterion id exceeds ${PROBE_BOUNDS.criterionIdChars} characters. Use a short local id; over-bound ids are refused rather than truncated.`,
+      };
+    }
+    ids.add(item.id);
+    const result = resolveCriterion({
+      item,
+      target: input.target,
+      view: input.view,
+    });
+    if ("error" in result) {
+      return result;
+    }
+    criteria.push(result.criterion);
+    for (const handle of result.handles) {
+      handles.add(handle);
+    }
+    paths.push(...result.paths);
+  }
+  return { criteria, handles, paths };
+}
+
+function briefAnchors(input: {
+  readonly brief: { readonly anchors?: unknown };
+  readonly view: RecordView;
+}): { readonly anchors: string[] } | { readonly error: string } {
+  const anchors = Array.isArray(input.brief.anchors) ? input.brief.anchors : [];
+  const anchorStrings = anchors.filter(
+    (anchor): anchor is string => typeof anchor === "string"
+  );
+  const resolved = savedIds(
+    anchorStrings,
+    new Set(learnerAnchors(input.view).keys()),
+    learnerHandleIds(input.view)
+  );
+  return anchors.length === 0 ||
+    anchorStrings.length !== anchors.length ||
+    !resolved
+    ? {
+        error:
+          "brief.anchors must name saved learner-origin material by its catalog handle (l1, l2, ...; the opening goal, an answered ungraded clarification or a chosen lab-material snapshot).",
+      }
+    : { anchors: resolved };
+}
+
+function briefCoverage(coverage: {
+  readonly gaps?: unknown;
+  readonly notes?: unknown;
+  readonly supported?: unknown;
+}):
+  | {
+      readonly gaps: string[];
+      readonly notes: string[];
+      readonly supported: string[];
+    }
+  | { readonly error: string } {
+  const supported = Array.isArray(coverage.supported)
+    ? coverage.supported.filter((id): id is string => typeof id === "string")
+    : [];
+  const gaps = Array.isArray(coverage.gaps)
+    ? coverage.gaps.filter((gap): gap is string => typeof gap === "string")
+    : [];
+  const notes = Array.isArray(coverage.notes)
+    ? coverage.notes.filter((note): note is string => typeof note === "string")
+    : [];
+  if (
+    gaps.length > PROBE_BOUNDS.gaps ||
+    notes.length > PROBE_BOUNDS.gaps ||
+    gaps.some((gap) => [...gap].length > PROBE_BOUNDS.noteChars) ||
+    notes.some((note) => [...note].length > PROBE_BOUNDS.noteChars)
+  ) {
+    return {
+      error: `coverage allows at most ${PROBE_BOUNDS.gaps} gaps and notes, each gap and note at most ${PROBE_BOUNDS.noteChars} characters.`,
+    };
+  }
+  return { gaps, notes, supported };
+}
+
+/** A draft needs 1–bound criteria whose saved evidence identities resolve within the shared refs cap. */
+function resolveBriefCriteria(input: {
+  readonly criteria: unknown;
+  readonly target: Target;
+  readonly view: RecordView;
+}): ResolvedCriteria | { readonly error: string } {
+  const criteria = Array.isArray(input.criteria) ? input.criteria : [];
+  if (criteria.length === 0 || criteria.length > PROBE_BOUNDS.criteria) {
+    return { error: `A brief needs 1–${PROBE_BOUNDS.criteria} criteria.` };
+  }
+  const resolved = resolveCriteria({
+    criteria,
+    target: input.target,
+    view: input.view,
+  });
+  if ("error" in resolved) {
+    return resolved;
+  }
+  return resolved.handles.size > PROBE_BOUNDS.refs
+    ? {
+        error: `The brief cites ${resolved.handles.size} distinct evidence handles; at most ${PROBE_BOUNDS.refs} are allowed.`,
+      }
+    : resolved;
+}
+
+/** Saved identities are not permission: a commit is a new IO boundary. Revoked folders are
+ * rejected before the brief becomes readiness; no Settings await happens before a tool call. */
+async function canonicalGrantProblem(
+  access: SourceAccess,
+  paths: readonly string[]
+): Promise<string | undefined> {
+  if (paths.length === 0) {
+    return undefined;
+  }
+  const authorized = await currentGrant(access, paths);
+  return authorized.ok ? undefined : authorized.reason;
+}
+
+async function commitPreparation(input: {
+  readonly context: ToolContext;
+  readonly ordinal: number;
+  readonly params: Record<string, unknown>;
+  readonly signal: AbortSignal | undefined;
+}): Promise<{ readonly details: unknown; readonly text: string }> {
+  const { context, params, signal } = input;
+  const live = context.view();
+  const view = beforeBatch(live);
+  const mutation = mutationRefusal(view, live);
+  if (mutation) {
+    return { details: refusalDetails(mutation), text: "" };
+  }
+  // Freshness reads the live state, so a repeated mutator cannot overwrite a newer target or
+  // preparation saved earlier in this batch. Evidence still resolves from the pre-batch prefix.
+  const target = currentTarget(live.entries);
+  const current = currentPreparation(live.entries);
+  const revision = params.targetRevision;
+  if (revision !== target.revision) {
+    return {
+      details: refusalDetails(
+        `targetRevision ${String(revision)} is not the current revision ${target.revision}. Reopen the target first if the goal changed.`
+      ),
+      text: "",
+    };
+  }
+  const predecessor = params.predecessor ?? null;
+  if (predecessor !== (current?.id ?? null)) {
+    return {
+      details: refusalDetails(
+        `predecessor must name the accepted brief being replaced (${current?.id ?? "null"}).`
+      ),
+      text: "",
+    };
+  }
+  const brief = params.brief as
+    | {
+        anchors?: unknown;
+        coverage?: {
+          gaps?: unknown;
+          notes?: unknown;
+          supported?: unknown;
+        };
+        criteria?: unknown;
+        goal?: unknown;
+      }
+    | undefined;
+  if (!brief) {
+    return { details: refusalDetails("commit needs a brief."), text: "" };
+  }
+  const goalProblem = bounded(
+    "brief.goal",
+    typeof brief.goal === "string" ? brief.goal : "",
+    PROBE_BOUNDS.goalChars
+  );
+  if (goalProblem) {
+    return { details: refusalDetails(goalProblem), text: "" };
+  }
+  const anchorResult = briefAnchors({ brief, view });
+  if ("error" in anchorResult) {
+    return { details: refusalDetails(anchorResult.error), text: "" };
+  }
+  const resolvedAnchors = anchorResult.anchors;
+  const resolved = resolveBriefCriteria({
+    criteria: brief.criteria,
+    target,
+    view,
+  });
+  if ("error" in resolved) {
+    return { details: refusalDetails(resolved.error), text: "" };
+  }
+  const { handles, paths } = resolved;
+  const grantProblem = await canonicalGrantProblem(context.access, paths);
+  if (grantProblem) {
+    return { details: refusalDetails(grantProblem), text: "" };
+  }
+  // The grant read is the only suspension point before acceptance. An abort while it was
+  // pending leaves this work unfinished, so it must not become new accepted readiness.
+  if (signal?.aborted) {
+    return {
+      details: refusalDetails(
+        "The run was aborted while the current folder grant was being checked, so this preparation is unfinished. Nothing was accepted; prepare again in a later run if you still need this brief."
+      ),
+      text: "",
+    };
+  }
+  const coverage = briefCoverage(brief.coverage ?? {});
+  if ("error" in coverage) {
+    return { details: refusalDetails(coverage.error), text: "" };
+  }
+  const preparation: Preparation = {
+    acceptedAt: Date.now(),
+    anchors: resolvedAnchors,
+    coverage: {
+      gaps: coverage.gaps,
+      notes: coverage.notes,
+      supported: coverage.supported,
+    },
+    criteria: resolved.criteria,
+    goal: brief.goal as string,
+    id: `probe-brief:${batchOf(live).id}:${input.ordinal}`,
+    protocol: 1,
+    targetRevision: target.revision,
+  };
+  const details = {
+    kind: "probe-preparation" as const,
+    ok: true as const,
+    preparation,
+  };
+  const problem = preparationDetailsProblem(details);
+  if (problem) {
+    return { details: refusalDetails(problem), text: "" };
+  }
+  return {
+    details,
+    text: `Preparation ${preparation.id} accepted for target revision ${target.revision}: ${resolved.criteria.length} criteria, ${handles.size} distinct evidence references. It is a basis for questions, not a validated curriculum.`,
+  };
+}
+
+function reportGap(input: {
+  readonly context: ToolContext;
+  readonly ordinal: number;
+  readonly params: Record<string, unknown>;
+}): { readonly details: unknown; readonly text: string } {
+  const live = input.context.view();
+  const view = beforeBatch(live);
+  const mutation = mutationRefusal(view, live);
+  if (mutation) {
+    return { details: refusalDetails(mutation), text: "" };
+  }
+  const target = currentTarget(live.entries);
+  const { params } = input;
+  if (params.targetRevision !== target.revision) {
+    return {
+      details: refusalDetails(
+        `targetRevision must be the current revision ${target.revision}.`
+      ),
+      text: "",
+    };
+  }
+  const scope = typeof params.scope === "string" ? params.scope : "";
+  const problem = bounded("scope", scope, PROBE_BOUNDS.goalChars);
+  if (problem) {
+    return { details: refusalDetails(problem), text: "" };
+  }
+  if (
+    typeof params.note === "string" &&
+    [...params.note].length > PROBE_BOUNDS.noteChars
+  ) {
+    return {
+      details: refusalDetails(
+        `note exceeds ${PROBE_BOUNDS.noteChars} characters; shorten it rather than truncating.`
+      ),
+      text: "",
+    };
+  }
+  const criterionIds = Array.isArray(params.criterionIds)
+    ? params.criterionIds.filter((id): id is string => typeof id === "string")
+    : [];
+  if (criterionIds.length > PROBE_BOUNDS.criteria) {
+    return {
+      details: refusalDetails(
+        `A gap report names at most ${PROBE_BOUNDS.criteria} criterion ids; ${criterionIds.length} were supplied. Name each covered criterion once; over-bound reports are refused rather than truncated.`
+      ),
+      text: "",
+    };
+  }
+  const brief = currentPreparation(live.entries);
+  if (
+    criterionIds.some((id) => !brief?.criteria.some((item) => item.id === id))
+  ) {
+    return {
+      details: refusalDetails(
+        "Named criterionIds must exist in the accepted brief; omit them when no brief exists yet."
+      ),
+      text: "",
+    };
+  }
+  const anchors = Array.isArray(params.priorAnchors)
+    ? params.priorAnchors.filter((id): id is string => typeof id === "string")
+    : [];
+  const tools = savedToolEntryIds(view);
+  const resolvedAnchors = savedIds(anchors, tools, sourceHandleIds(view));
+  if (
+    anchors.length === 0
+      ? !noFoldersWitness(view)
+      : resolvedAnchors === undefined
+  ) {
+    return {
+      details: refusalDetails(
+        "priorAnchors must name earlier saved discovery/read/pdf results by their catalog handle (d1, d2, ... for discovery; s1, ... for content; or be empty only when a saved result proved no allowed folders are accessible)."
+      ),
+      text: "",
+    };
+  }
+  const gap = {
+    at: Date.now(),
+    criterionIds,
+    id: `probe-gap:${batchOf(live).id}:${input.ordinal}`,
+    note: typeof params.note === "string" ? params.note : "",
+    priorAnchors: resolvedAnchors ?? [],
+    scope,
+    targetRevision: target.revision,
+  };
+  const details = { gap, kind: "probe-gap" as const, ok: true as const };
+  const contractIssue = gapDetailsProblem(details);
+  if (contractIssue) {
+    return { details: refusalDetails(contractIssue), text: "" };
+  }
+  return {
+    details,
+    text: `Gap ${gap.id} recorded for "${scope}". It is not readiness and grants no consent.`,
+  };
+}
+
+function reopen(input: {
+  readonly context: ToolContext;
+  readonly params: Record<string, unknown>;
+}): { readonly details: unknown; readonly text: string } {
+  const live = input.context.view();
+  const view = beforeBatch(live);
+  const mutation = mutationRefusal(view, live);
+  if (mutation) {
+    return { details: refusalDetails(mutation), text: "" };
+  }
+  const target = currentTarget(live.entries);
+  const { params } = input;
+  if (params.expectedRevision !== target.revision) {
+    return {
+      details: refusalDetails(
+        `expectedRevision must be the current revision ${target.revision}.`
+      ),
+      text: "",
+    };
+  }
+  const goal = typeof params.goal === "string" ? params.goal : "";
+  const gorProblem = bounded("goal", goal, PROBE_BOUNDS.goalChars);
+  if (gorProblem) {
+    return { details: refusalDetails(gorProblem), text: "" };
+  }
+  const anchor = typeof params.anchor === "string" ? params.anchor : "";
+  const resolvedAnchors = savedIds(
+    [anchor],
+    new Set(learnerAnchors(view).keys()),
+    learnerHandleIds(view)
+  );
+  if (resolvedAnchors?.length !== 1) {
+    return {
+      details: refusalDetails(
+        "anchor must name a saved learner-origin message, answered ungraded clarification or chosen lab-material snapshot by its catalog handle (l1, l2, ...) that changed the goal."
+      ),
+      text: "",
+    };
+  }
+  const next: Target = {
+    anchors: resolvedAnchors,
+    goal,
+    revision: target.revision + 1,
+  };
+  const details = {
+    kind: "probe-target" as const,
+    ok: true as const,
+    target: next,
+  };
+  const problem = targetDetailsProblem(details);
+  if (problem) {
+    return { details: refusalDetails(problem), text: "" };
+  }
+  return {
+    details,
+    text: `Target revision ${next.revision} recorded. Earlier criteria, consent and receipts no longer authorize future graded questions.`,
+  };
+}
+
+export function probePrepareTool(context: ToolContext): AgentTool<TSchema> {
+  return {
+    description:
+      "Prepare source-grounded probing. Actions: commit an accepted diagnostic brief (criteria, observable expectations, per-criterion sourced evidence or exact saved general-practice consent, coverage); report_gap record a model-judged missing scope with prior search/read anchors; reopen record a learner-anchored goal change. The server resolves evidence identities and spans; failed commits are not readiness. The request's evidence catalog lists the saved handles you can cite.",
+    execute: async (_id, params: unknown, signal) => {
+      signal?.throwIfAborted();
+      if (!Value.Check(prepareInputSchema, params)) {
+        return refusal(
+          `Invalid probe_prepare input: ${Value.Errors(
+            prepareInputSchema,
+            params
+          )
+            .slice(0, 3)
+            .map((problem) => problem.message)
+            .join("; ")}`
+        );
+      }
+      const input = params as Record<string, unknown>;
+      const view = context.view();
+      const ordinal = ordinalOf(view, _id);
+      let result: { readonly details: unknown; readonly text: string };
+      if (input.action === "commit") {
+        result = await commitPreparation({
+          context,
+          ordinal,
+          params: input,
+          signal,
+        });
+      } else if (input.action === "report_gap") {
+        result = reportGap({ context, ordinal, params: input });
+      } else {
+        result = reopen({ context, params: input });
+      }
+      const details = result.details as {
+        readonly error?: string;
+        readonly ok?: boolean;
+      };
+      return details.ok === false
+        ? refusal(details.error ?? "Preparation was refused.")
+        : {
+            content: [{ text: result.text, type: "text" as const }],
+            details,
+          };
+    },
+    executionMode: "sequential",
+    label: "Prepare probing",
+    name: "probe_prepare",
+    parameters: prepareInputSchema,
+  };
+}
+
+export function probeGapTool(context: ToolContext): AgentTool<TSchema> {
+  return {
+    description:
+      "Offer the fixed source-gap choice when no usable material covers part of the goal. Supply the current target revision and an earlier saved gap id; the server builds the exact card and wording.",
+    execute: (_id, params: unknown, signal) => {
+      signal?.throwIfAborted();
+      if (!Value.Check(sourceGapSchema, params)) {
+        return Promise.resolve({
+          content: [
+            {
+              text: "Invalid probe_source_gap input: targetRevision and gapId are required.",
+              type: "text",
+            },
+          ],
+          details: {
+            error: "invalid",
+            kind: "probe-prepare-refusal",
+            ok: false,
+          },
+          isError: true,
+        });
+      }
+      const live = context.view();
+      const view = beforeBatch(live);
+      const mutation = mutationRefusal(view, live);
+      if (mutation) {
+        return Promise.resolve({
+          content: [{ text: mutation, type: "text" }],
+          details: {
+            error: mutation,
+            kind: "probe-prepare-refusal",
+            ok: false,
+          },
+          isError: true,
+        });
+      }
+      const target = currentTarget(live.entries);
+      const gap = savedGaps(view.entries).find(
+        (candidate) =>
+          candidate.id === params.gapId &&
+          candidate.targetRevision === target.revision &&
+          params.targetRevision === target.revision
+      );
+      if (!gap) {
+        return Promise.resolve({
+          content: [
+            {
+              text: `probe_source_gap must name a saved gap for the current target revision ${target.revision}. Report the gap first.`,
+              type: "text",
+            },
+          ],
+          details: {
+            error: "stale-gap",
+            kind: "probe-prepare-refusal",
+            ok: false,
+          },
+          isError: true,
+        });
+      }
+      return Promise.resolve(placeholder());
+    },
+    executionMode: "sequential",
+    label: "Source gap",
+    name: "probe_source_gap",
+    parameters: sourceGapSchema,
+  };
+}
+
+const sourceGapSchema = Type.Object({
+  gapId: Type.String({ minLength: 1 }),
+  targetRevision: Type.Integer({ minimum: 1 }),
+});
+
+async function criterionSupport(input: {
+  readonly context: ToolContext;
+  readonly criterion: Criterion;
+  readonly refs: readonly {
+    readonly end?: number;
+    readonly handle?: string;
+    readonly page?: number;
+    readonly quote?: string;
+    readonly start?: number;
+  }[];
+  readonly target: Target;
+  readonly view: RecordView;
+}): Promise<
+  | {
+      readonly evidence: Evidence[];
+      readonly evidencePaths: readonly string[];
+    }
+  | { readonly error: string }
+> {
+  if (input.criterion.mode === "consented-unsourced") {
+    const scope = input.criterion.consentScope ?? "";
+    return consentFor(input.view.entries, input.target.revision, scope)
+      ? { evidence: [], evidencePaths: [] }
+      : {
+          error:
+            "This unsourced criterion has no saved general-practice consent for its exact scope. Ask the source-gap choice again; consent cannot be inferred.",
+        };
+  }
+  if (input.refs.length === 0) {
+    return {
+      error: `Criterion ${input.criterion.id} is sourced; select at least one of its accepted evidence references.`,
+    };
+  }
+  const resolved = resolveEvidence(input.view, input.refs);
+  if ("error" in resolved) {
+    return resolved;
+  }
+  const allowed = new Set(input.criterion.evidence.map((item) => item.id));
+  if (resolved.evidence.evidence.some((item) => !allowed.has(item.id))) {
+    return {
+      error:
+        "The selected evidence is not part of this criterion's accepted support. Cite the brief's own references.",
+    };
+  }
+  const authorized = await currentGrant(
+    input.context.access,
+    resolved.evidence.canonicalPaths
+  );
+  return authorized.ok
+    ? {
+        evidence: [...resolved.evidence.evidence],
+        evidencePaths: resolved.evidence.canonicalPaths,
+      }
+    : { error: authorized.reason };
+}
+
+type CheckedCandidate = Extract<
+  ReturnType<typeof candidateOf>,
+  { readonly candidate: unknown }
+>["candidate"];
+
+async function runVerdict(input: {
+  readonly candidate: CheckedCandidate;
+  readonly context: ToolContext;
+  readonly criterion: Criterion;
+  readonly evidence: readonly Evidence[];
+  readonly evidencePaths: readonly string[];
+  readonly id: string;
+  readonly live: RecordView;
+  readonly packet: { readonly json: string };
+  readonly preparation: Preparation;
+  readonly signal: AbortSignal | undefined;
+  readonly supportCount: number;
+  readonly target: Target;
+}): Promise<AgentToolResult<unknown>> {
+  const batch = batchOf(input.live);
+  const ordinal = ordinalOf(input.live, input.id);
+  const occurrence = JSON.stringify([batch.id, ordinal]);
+  const capture = input.context.capture?.run({
+    ctx: "probe-checker",
+    toolCall: occurrence,
+    turn: input.context.turn,
+  });
+  capture?.note("checker start");
+  const runtime = capture
+    ? {
+        ...input.context.runtime,
+        stream: capture.stream(input.context.runtime.stream),
+      }
+    : input.context.runtime;
+  const calls: Usage[] = [];
+  let verdict: Awaited<ReturnType<typeof runVerifier>>;
+  try {
+    verdict = await runVerifier({
+      ...(input.evidencePaths.length > 0
+        ? {
+            authorize: () =>
+              currentGrant(input.context.access, input.evidencePaths),
+          }
+        : {}),
+      budget: input.context.budget,
+      onUsage: (usage) => calls.push(usage),
+      packet: input.packet.json,
+      runtime,
+      signal: input.signal,
+      supportCount: input.supportCount,
+    });
+  } catch (error) {
+    capture?.note("checker failed");
+    return checkerRefusal({
+      calls,
+      context: input.context,
+      text: `The checker request failed: ${error instanceof Error ? error.message : String(error)}. No receipt was issued; retry in a later explicit run.`,
+    });
+  }
+  capture?.note(
+    `checker end (${"verdict" in verdict ? verdict.verdict.verdict : "refused"})`
+  );
+  if ("error" in verdict) {
+    return checkerRefusal({
+      calls,
+      context: input.context,
+      ...(input.context.budget.exhausted
+        ? { kind: "probe-budget-exhaustion", terminate: true }
+        : {}),
+      text: input.context.budget.exhausted
+        ? CHECK_BUDGET_EXHAUSTED
+        : verdict.error,
+    });
+  }
+  // A reply that completed just as the run was aborted must not issue new authority.
+  if (input.signal?.aborted) {
+    return checkerRefusal({
+      calls,
+      context: input.context,
+      text: "The run was aborted before a receipt could be issued, so this check is unfinished. No receipt was issued; check the question again in a later run.",
+    });
+  }
+  if (verdict.verdict.verdict !== "accept") {
+    return {
+      content: [
+        {
+          text: `The checker did not accept this question (${verdict.verdict.verdict}): ${verdict.verdict.reason}. Revise the question or the brief; no card will be shown.`,
+          type: "text",
+        },
+      ],
+      details: {
+        ...accounting(input.context, calls),
+        error: verdict.verdict.reason,
+        kind: "probe-prepare-refusal",
+        ok: false,
+        verdict: verdict.verdict.verdict,
+      },
+      isError: true,
+    };
+  }
+  const receipt = {
+    briefId: input.preparation.id,
+    ...(input.criterion.consentScope === undefined
+      ? {}
+      : { consentScope: input.criterion.consentScope }),
+    criterionId: input.criterion.id,
+    fingerprint: candidateFingerprint(input.candidate),
+    id: `probe-receipt:${batch.id}:${ordinal}`,
+    issuedAt: Date.now(),
+    mode: input.criterion.mode,
+    protocol: 1 as const,
+    targetRevision: input.target.revision,
+    verdict: {
+      reason: verdict.verdict.reason,
+      support: [...verdict.verdict.support],
+      verdict: "accept" as const,
+    },
+  };
+  return {
+    content: [
+      {
+        text: `Question checked and accepted for criterion "${input.criterion.id}". supportReceipt: ${receipt.id}. Pose this exact question next with that receipt; any change to the stem, options, key, explanation, details or multiSelect needs a new check.`,
+        type: "text",
+      },
+    ],
+    details: {
+      ...accounting(input.context, calls),
+      kind: "probe-question-check",
+      ok: true,
+      receipt,
+    },
+  };
+}
+
+async function runCheck(input: {
+  readonly context: ToolContext;
+  readonly id: string;
+  readonly params: CheckInput;
+  readonly signal: AbortSignal | undefined;
+}): Promise<AgentToolResult<unknown>> {
+  const live = input.context.view();
+  const view = beforeBatch(live);
+  const mutation = mutationRefusal(view, live);
+  if (mutation) {
+    return refusal(mutation);
+  }
+  const target = currentTarget(live.entries);
+  const preparation = currentPreparation(view.entries);
+  if (
+    !preparation ||
+    input.params.targetRevision !== target.revision ||
+    input.params.briefId !== preparation.id
+  ) {
+    return refusal(
+      "The check names no current accepted brief for this target revision. Prepare and accept the brief first."
+    );
+  }
+  const criterion = preparation.criteria.find(
+    (item) => item.id === input.params.criterionId
+  );
+  if (!criterion) {
+    return refusal(
+      `Criterion ${input.params.criterionId} is not in the accepted brief.`
+    );
+  }
+  const expectedTool = view.mechanics === "choice" ? "probe" : "recall";
+  if (input.params.tool !== expectedTool) {
+    return refusal(
+      `This session's graded tool is ${expectedTool}; the candidate must use it.`
+    );
+  }
+  const candidate = candidateOf(input.params.tool, {
+    correctAnswer: input.params.correctAnswer,
+    details: input.params.details,
+    explanation: input.params.explanation,
+    multiSelect: input.params.multiSelect,
+    options: input.params.options,
+    question: input.params.question,
+  });
+  if (!("candidate" in candidate)) {
+    return refusal(
+      `The proposed question is invalid before any checker request:\n${candidate.problems.map((problem) => `- ${problem}`).join("\n")}`
+    );
+  }
+  // Bound the selected set before resolving identities or checking access; a packet is
+  // never built or sent for more than the declared support ceiling.
+  const selected = input.params.evidence ?? [];
+  if (selected.length > CHECK_SUPPORT_SPANS) {
+    return refusal(
+      `At most ${CHECK_SUPPORT_SPANS} support spans/quotes may be checked at once.`
+    );
+  }
+  const support = await criterionSupport({
+    context: input.context,
+    criterion,
+    refs: selected,
+    target,
+    view,
+  });
+  if ("error" in support) {
+    return refusal(support.error);
+  }
+  input.signal?.throwIfAborted();
+  const { evidence, evidencePaths } = support;
+  const packet = checkPacket({
+    ...(criterion.consentScope === undefined
+      ? {}
+      : { consentScope: criterion.consentScope }),
+    criterion,
+    evidence,
+    goal: preparation.goal,
+    question: candidate.candidate.entry,
+    tool: input.params.tool,
+  });
+  if ("error" in packet) {
+    return refusal(packet.error);
+  }
+  return runVerdict({
+    candidate: candidate.candidate,
+    context: input.context,
+    criterion,
+    evidence,
+    evidencePaths,
+    id: input.id,
+    live,
+    packet,
+    preparation,
+    signal: input.signal,
+    supportCount: packet.packet.support.length,
+    target,
+  });
+}
+
+export function probeCheckTool(context: ToolContext): AgentTool<TSchema> {
+  return {
+    description:
+      "Check one proposed diagnostic question and its private answer BEFORE posing it. Supply the current target revision, accepted brief id, criterion id, the graded tool name and the complete authored payload. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.",
+    execute: async (_id, params: unknown, signal) => {
+      signal?.throwIfAborted();
+      if (!Value.Check(checkInputSchema, params)) {
+        return refusal(
+          `Invalid probe_question_check input: ${Value.Errors(
+            checkInputSchema,
+            params
+          )
+            .slice(0, 3)
+            .map((problem) => problem.message)
+            .join("; ")}`
+        );
+      }
+      return await runCheck({
+        context,
+        id: _id,
+        params: params as CheckInput,
+        signal,
+      });
+    },
+    executionMode: "sequential",
+    label: "Check question",
+    name: "probe_question_check",
+    parameters: checkInputSchema,
+  };
+}
+
+export const PROBE_TOOL_NAMES = [
+  "probe_prepare",
+  "probe_source_gap",
+  "probe_question_check",
+] as const;

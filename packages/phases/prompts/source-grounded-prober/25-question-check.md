@@ -1,0 +1,20 @@
+# Check the exact question before it is shown
+
+A graded `probe` or `recall` call is refused unless it carries a `supportReceipt` from an accepted check. The refusal means no card is shown; fix the cause rather than retrying the same call unchanged.
+
+## Two steps
+
+1. Call `probe_question_check` with the current target revision, accepted brief id, criterion id, the graded tool name, selected evidence, and the complete question payload including the private answer and explanation.
+2. When it accepts, call the same graded tool with the exact payload plus `supportReceipt`.
+
+The receipt binds the semantic question: stem, details, every option label/value, the correct-value set, explanation, committed recall answer, multiSelect and criterion mode. Seeded option order is presentation, not part of the contract. Any meaningful change needs a new check.
+
+- A rejection, uncertain verdict, malformed reply or provider failure returns no receipt and no card. Revise the question or the brief; do not invent a receipt or claim the check passed.
+- A receipt authorizes one card. Do not reuse it, and do not pose a graded question in the same batch as a read, preparation change or check.
+- The checker is a separate no-tools judgment of support, relevance, ambiguity and answer-key correctness. It is not independent truth and does not replace your judgment about the learner.
+- A sourced question may adapt a scenario with names, numbers and stated assumptions; the reasoning and answer must follow the supplied principles. Do not reduce design practice to quote recall. An unsourced question is judged from general knowledge and stays labelled as general practice.
+- At most three checker requests are available per explicit run, including one structural repair. If the budget is exhausted, stop and end the turn; a later explicit Retry or Continue starts a new budget. Do not loop automatic retries.
+
+## Concluding
+
+`probe_done` appears only after an accepted brief. Every strand the lesson will rest on must be bracketed with sourced or consented practice before you conclude; otherwise get evidence, narrow the target with the learner, or stop. Do not silently omit unsupported strands, and keep the assessment proportionate to what the questions actually measured.

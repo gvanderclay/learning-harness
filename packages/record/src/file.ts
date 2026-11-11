@@ -27,6 +27,10 @@ export interface SessionFile {
   readonly id: SessionId;
   readonly kind: "learning";
   readonly mechanics: Mechanics;
+  readonly probePolicy?: {
+    readonly kind: "source-grounded";
+    readonly version: 1;
+  };
   readonly revision: number;
   readonly teacherHandoff?: TeacherHandoff;
   readonly turn: TurnState;

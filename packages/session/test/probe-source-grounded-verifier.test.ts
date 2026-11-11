@@ -1,0 +1,901 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { type TestContext, test } from "node:test";
+import type { Context, Usage } from "@earendil-works/pi-ai";
+import {
+  fauxAssistantMessage,
+  fauxText,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
+import {
+  type FauxRuntime,
+  faux,
+  type ModelRuntime,
+} from "@learning-harness/models";
+import {
+  savedPreparations,
+  savedReceipts,
+  type TranscriptEntry,
+} from "@learning-harness/record";
+import { debugSession } from "../src/debug-timeline.ts";
+import { Sessions } from "../src/index.ts";
+import { checkPacket, runVerifier } from "../src/probe-verifier.ts";
+import {
+  briefIdFrom,
+  learnerHandleFrom,
+  probeSession,
+  refusalTexts,
+  sourceFolder,
+  targetRevisionFrom,
+} from "./helpers/probe.ts";
+import {
+  historical,
+  labsDirectory,
+  promptsDirectory,
+  send,
+} from "./support.ts";
+
+/** SGP-C2 correctness regressions: B4, B6, B7, B8/F1, B9 and R3. */
+
+const TOOL_USE = { stopReason: "toolUse" } as const;
+const GOAL =
+  "A shared in-flight operation lets later callers wait for one result.";
+const CHECKER_PROMPT = "You check one proposed diagnostic question";
+const HISTORICAL_PDF_DESCRIPTION =
+  "Read a learner-provided PDF on your behalf (triage, targeted extraction, visual page reading for equations and diagrams when the model supports images) and return a brief with page citations. Use it when the learner gives you a PDF path and you need its CONTENT for the lesson. The brief returns as this tool's awaited result. For quick looks at plain text files, use read instead. Only the learner's allowed folders are readable and protected-location denials apply; use ls to discover allowed folders.";
+const HISTORICAL_PDF_PATH =
+  "Path to the learner's PDF (relative or absolute), exactly as they gave it.";
+const DISCOVERED_PDF_PATH =
+  "Path to a permitted PDF (relative or absolute): the learner's own path or one you discovered inside the allowed folders.";
+const DISCOVERED_PDF_DESCRIPTION =
+  "Read a PDF from the learner's allowed folders on your behalf (triage, targeted extraction, visual page reading for equations and diagrams when the model supports images) and return a brief with page citations. Use it when the learner gives you a PDF path or you discover a relevant permitted PDF and you need its CONTENT for the lesson. The brief returns as this tool's awaited result. For quick looks at plain text files, use read instead. Only the learner's allowed folders are readable and protected-location denials apply; use ls to discover allowed folders.";
+const BUDGET_EXHAUSTED = /budget is exhausted/iu;
+const SELECT_ONE = /select at least one/u;
+const AT_MOST_SIX = /At most 6 support spans/u;
+const VERBATIM = /does not occur verbatim/u;
+const MISSING_INDEX = /support index that does not exist/u;
+const OVERSIZE = /exceeds 32768 bytes/u;
+const LEARNER_LONG = /longer than 2000 characters/u;
+const GAP_LONG = /at most 500 characters/u;
+const INCOMPLETE = /completed|length/u;
+const UNAVAILABLE_ASSOCIATION = /Foreground request association: unavailable/gu;
+const ASSOCIATION = /Foreground request association: /gu;
+const CANDIDATE = {
+  correctAnswer: "wait",
+  explanation: "They wait for the shared result.",
+  options: [
+    { label: "Wait", value: "wait" },
+    { label: "Duplicate", value: "dup" },
+  ],
+  question: "What do later callers do?",
+} as const;
+
+function usage(input: number, output: number, reasoning?: number): Usage {
+  return {
+    cacheRead: 0,
+    cacheWrite: 0,
+    cost: {
+      cacheRead: 0,
+      cacheWrite: 0,
+      input: 0,
+      output: 0,
+      total: 0,
+    },
+    input,
+    output,
+    ...(reasoning === undefined ? {} : { reasoning }),
+    totalTokens: input + output,
+  };
+}
+
+function preparation(
+  context: Context,
+  options: {
+    readonly coverage?: { readonly gaps?: string[]; readonly notes?: string[] };
+    readonly goal?: string;
+    readonly quote?: string;
+  } = {}
+) {
+  return fauxAssistantMessage(
+    fauxToolCall(
+      "probe_prepare",
+      {
+        action: "commit",
+        brief: {
+          anchors: [learnerHandleFrom(context)],
+          coverage: options.coverage ?? {},
+          criteria: [
+            {
+              ability: "Explain shared work",
+              evidence: [
+                {
+                  handle: learnerHandleFrom(context),
+                  quote: options.quote ?? GOAL,
+                },
+              ],
+              expectation: "Names waiting",
+              id: "c1",
+              mode: "sourced",
+            },
+          ],
+          goal: options.goal ?? "Understand shared work.",
+        },
+        predecessor: null,
+        targetRevision: targetRevisionFrom(context),
+      },
+      { id: "prep" }
+    ),
+    TOOL_USE
+  );
+}
+
+function checkCall(
+  context: Context,
+  id: string,
+  evidence: readonly { readonly handle: string; readonly quote: string }[] = [
+    { handle: learnerHandleFrom(context), quote: GOAL },
+  ]
+) {
+  return fauxToolCall(
+    "probe_question_check",
+    {
+      briefId: briefIdFrom(context),
+      criterionId: "c1",
+      evidence,
+      targetRevision: targetRevisionFrom(context),
+      tool: "probe",
+      ...CANDIDATE,
+    },
+    { id }
+  );
+}
+
+function verdict(
+  support: readonly number[],
+  options: {
+    readonly reason?: string;
+    readonly reporter?: Usage;
+    readonly stopReason?: "pending" | "length" | "toolUse" | "stop";
+    readonly verdict?: "accept" | "reject" | "uncertain";
+  } = {}
+) {
+  const message = fauxAssistantMessage(
+    JSON.stringify({
+      reason: options.reason ?? "Supported.",
+      support,
+      verdict: options.verdict ?? "accept",
+    }),
+    options.stopReason === undefined ? {} : { stopReason: options.stopReason }
+  );
+  if (options.reporter) {
+    message.usage = options.reporter;
+  }
+  return message;
+}
+
+/** Test-only adapter: the faux provider estimates token usage itself, so replace the
+ * completed message usage with known values for checker and/or foreground requests. */
+function usageWrap(
+  scripted: FauxRuntime,
+  checkerUsages: readonly Usage[]
+): ModelRuntime {
+  let index = 0;
+  return {
+    ...scripted.runtime,
+    stream: (model, context, options) => {
+      const system = String(context.messages[0]?.content ?? "");
+      if (!system.includes(CHECKER_PROMPT)) {
+        return scripted.runtime.stream(model, context, options);
+      }
+      const injected = checkerUsages[index] ?? checkerUsages.at(-1);
+      index += 1;
+      return (async function* () {
+        const source = await scripted.runtime.stream(model, context, options);
+        for await (const event of source) {
+          if (event.type === "done" && injected !== undefined) {
+            yield {
+              ...event,
+              message: {
+                ...event.message,
+                usage: structuredClone(injected),
+              },
+            };
+          } else {
+            yield event;
+          }
+        }
+      })() as never;
+    },
+  };
+}
+
+function counting(counts: { checker: number; foreground: number }) {
+  return (scripted: FauxRuntime): ModelRuntime => ({
+    ...scripted.runtime,
+    stream: (model, context, options) => {
+      const system = String(context.messages[0]?.content ?? "");
+      if (system.includes(CHECKER_PROMPT)) {
+        counts.checker += 1;
+      } else {
+        counts.foreground += 1;
+      }
+      return scripted.runtime.stream(model, context, options);
+    },
+  });
+}
+
+function toolsOf(context: Context) {
+  const [system] = context.messages;
+  return system?.role === "system" ? (system.toolsAdded ?? []) : [];
+}
+
+function pdfPath(
+  tools: readonly { readonly name: string; readonly parameters?: unknown }[]
+) {
+  const pdf = tools.find((tool) => tool.name === "pdf");
+  const parameters = pdf?.parameters as
+    | { properties?: { path?: { description?: string } } }
+    | undefined;
+  return parameters?.properties?.path?.description;
+}
+
+function checkEntries(entries: readonly TranscriptEntry[]) {
+  return entries.filter(
+    (entry): entry is Extract<TranscriptEntry, { kind: "tool" }> =>
+      entry.kind === "tool"
+  );
+}
+
+test("B4: exhausted checker budget ends the run recoverably without another foreground request", async (t) => {
+  const source = await sourceFolder(t);
+  const counts = { checker: 0, foreground: 0 };
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(
+          [0, 1, 2, 3].map((index) => checkCall(context, `check-${index}`)),
+          TOOL_USE
+        ),
+      verdict([], { reason: "Not supported.", verdict: "reject" }),
+      verdict([], { reason: "Not supported.", verdict: "reject" }),
+      verdict([], { reason: "Not supported.", verdict: "reject" }),
+      fauxAssistantMessage("This foreground reply must never be requested."),
+      fauxAssistantMessage("Stopped."),
+    ],
+    sources: source,
+    wrap: counting(counts),
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  const checks = checkEntries(view.record.entries).filter(
+    (entry) => entry.message.toolName === "probe_question_check"
+  );
+  assert.equal(checks.length, 4);
+  assert.ok(checks.slice(0, 3).every((entry) => entry.message.isError));
+  const exhausted = checks.at(3);
+  assert.ok(exhausted);
+  assert.ok(exhausted.message.isError);
+  assert.equal(
+    (exhausted.message.details as { kind?: string }).kind,
+    "probe-budget-exhaustion"
+  );
+  assert.match(
+    exhausted.message.content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("\n"),
+    BUDGET_EXHAUSTED
+  );
+  assert.equal(counts.checker, 3);
+  assert.equal(counts.foreground, 2);
+  assert.ok(view.record.turn.kind === "settled");
+  assert.equal(view.record.turn.outcome, "failed");
+  assert.equal(view.recovery.kind, "reply-failed");
+  assert.equal(view.record.questions.length, 0);
+  assert.equal(
+    started.scripted.remainingResponses(),
+    2,
+    "the post-exhaustion foreground replies stay unrequested"
+  );
+
+  await started.sessions.close();
+  const reopenedFaux = faux([]);
+  let reopenedCalls = 0;
+  const reopened = await Sessions.start({
+    labsDirectory: started.labs,
+    models: {
+      ...reopenedFaux.runtime,
+      stream: (model, context, options) => {
+        reopenedCalls += 1;
+        return reopenedFaux.runtime.stream(model, context, options);
+      },
+    },
+    promptsDirectory,
+    sources: { folders: started.folders, protectedRoots: [] },
+  });
+  t.after(() => reopened.close());
+  const session = await reopened.open(started.session.id);
+  assert.equal(session.view().recovery.kind, "reply-failed");
+  assert.equal(reopenedCalls, 0, "reopen performs no model work or reset");
+  assert.equal(
+    session
+      .view()
+      .record.entries.filter(
+        (entry) =>
+          entry.kind === "tool" &&
+          entry.message.toolName === "probe_question_check"
+      ).length,
+    4
+  );
+});
+
+test("B4: a mixed non-terminating batch still ends at exhaustion", async (t) => {
+  const source = await sourceFolder(t);
+  const counts = { checker: 0, foreground: 0 };
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(
+          [0, 1, 2].map((index) => checkCall(context, `check-${index}`)),
+          TOOL_USE
+        ),
+      verdict([], { reason: "Not supported.", verdict: "reject" }),
+      verdict([], { reason: "Not supported.", verdict: "reject" }),
+      verdict([], { reason: "Not supported.", verdict: "reject" }),
+      (context: Context) =>
+        fauxAssistantMessage(
+          [
+            checkCall(context, "check-again"),
+            fauxToolCall("ls", {}, { id: "list" }),
+          ],
+          TOOL_USE
+        ),
+      fauxAssistantMessage("This foreground reply must never be requested."),
+      fauxAssistantMessage("Stopped."),
+    ],
+    sources: source,
+    wrap: counting(counts),
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  const tools = checkEntries(view.record.entries);
+  const listed = tools.find((entry) => entry.message.toolName === "ls");
+  assert.ok(
+    listed && !listed.message.isError,
+    "the non-terminating tool still ran"
+  );
+  const refused = tools.filter(
+    (entry) =>
+      entry.message.toolName === "probe_question_check" && entry.message.isError
+  );
+  assert.equal(refused.length, 4);
+  const lastRefused = refused.at(3);
+  assert.ok(lastRefused);
+  assert.equal(
+    (lastRefused.message.details as { kind?: string }).kind,
+    "probe-budget-exhaustion"
+  );
+  assert.equal(counts.checker, 3);
+  assert.equal(counts.foreground, 3);
+  assert.ok(view.record.turn.kind === "settled");
+  assert.equal(view.record.turn.outcome, "failed");
+  assert.equal(view.recovery.kind, "reply-failed");
+  assert.equal(started.scripted.remainingResponses(), 2);
+});
+
+test("B6: completed checker usage and model identity are saved privately once", async (t) => {
+  const source = await sourceFolder(t);
+  const checkerUsage = usage(11, 7);
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check"), TOOL_USE),
+      verdict([1]),
+      fauxAssistantMessage("Checked."),
+    ],
+    sources: source,
+    wrap: (scripted) => usageWrap(scripted, [checkerUsage]),
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  const entries = checkEntries(view.record.entries);
+  const check = entries.find(
+    (entry) => entry.message.toolName === "probe_question_check"
+  );
+  assert.ok(check);
+  const details = check.message.details as {
+    calls?: unknown;
+    model?: unknown;
+    receipt?: { model?: unknown; usage?: unknown };
+  };
+  assert.deepEqual(details.calls, [checkerUsage]);
+  assert.deepEqual(details.model, {
+    api: started.scripted.runtime.model.api,
+    id: started.scripted.runtime.model.id,
+    provider: started.scripted.runtime.model.provider,
+    thinking: started.scripted.runtime.thinking,
+  });
+  const [firstCall] = details.calls as Usage[];
+  assert.ok(firstCall);
+  assert.equal(
+    "reasoning" in firstCall,
+    false,
+    "an unreported reasoning counter stays absent"
+  );
+  assert.equal(
+    check.message.usage,
+    undefined,
+    "no AgentToolResult foreground usage"
+  );
+  assert.equal(details.receipt?.usage, undefined);
+  assert.equal(details.receipt?.model, undefined);
+  assert.equal(
+    entries.filter((entry) => {
+      const value = entry.message.details as { calls?: unknown } | undefined;
+      return Array.isArray(value?.calls);
+    }).length,
+    1,
+    "usage is attached to exactly one saved result"
+  );
+  const requesting = view.record.entries.find(
+    (entry) =>
+      entry.kind === "assistant" &&
+      entry.message.content.some(
+        (block) =>
+          block.type === "toolCall" && block.name === "probe_question_check"
+      )
+  );
+  assert.ok(requesting && requesting.kind === "assistant");
+  assert.notDeepEqual(
+    requesting.message.usage,
+    checkerUsage,
+    "checker usage is never folded into the foreground assistant message"
+  );
+  assert.equal(typeof requesting.message.usage.input, "number");
+});
+
+test("B6: repairs and rejections keep each completed checker request's usage", async (t) => {
+  const source = await sourceFolder(t);
+  const malformedUsage = usage(5, 2);
+  const rejectionUsage = usage(9, 4);
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check"), TOOL_USE),
+      fauxAssistantMessage("not a JSON verdict"),
+      verdict([], {
+        reason: "Not supported.",
+        verdict: "reject",
+      }),
+      fauxAssistantMessage("No usable diagnostic."),
+    ],
+    sources: source,
+    wrap: (scripted) => usageWrap(scripted, [malformedUsage, rejectionUsage]),
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  const check = checkEntries(view.record.entries).find(
+    (entry) => entry.message.toolName === "probe_question_check"
+  );
+  assert.ok(check);
+  assert.ok(check.message.isError);
+  const details = check.message.details as {
+    calls?: unknown;
+    model?: unknown;
+  };
+  assert.deepEqual(details.calls, [malformedUsage, rejectionUsage]);
+  assert.ok(details.model);
+  assert.equal(savedReceipts(view.record.entries).length, 0);
+});
+
+test("B7: checker capture uses the saved occurrence and foreground timeline correlation survives", async (t) => {
+  const source = await sourceFolder(t);
+  const capture = await mkdtemp(resolve(".scratch/tmp/sgp-c2-capture-"));
+  t.after(() => rm(capture, { force: true, recursive: true }));
+  const started = await probeSession(t, {
+    debugCaptureDirectory: capture,
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "same"), TOOL_USE),
+      verdict([1]),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "same"), TOOL_USE),
+      verdict([1]),
+      fauxAssistantMessage("Checked."),
+    ],
+    sources: source,
+    wrap: (scripted) => ({
+      ...scripted.runtime,
+      stream: (model, context, options) => {
+        options?.onPayload?.(
+          { input: context.messages, model: model.id },
+          model
+        );
+        return scripted.runtime.stream(model, context, options);
+      },
+    }),
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  const checkBatches = view.record.entries.filter(
+    (entry) =>
+      entry.kind === "assistant" &&
+      entry.message.content.some(
+        (block) =>
+          block.type === "toolCall" && block.name === "probe_question_check"
+      )
+  );
+  assert.equal(checkBatches.length, 2);
+  const occurrences = checkBatches.map((entry) =>
+    JSON.stringify([entry.id, 0])
+  );
+  assert.notEqual(occurrences[0], occurrences[1]);
+  const events = (
+    await readFile(join(capture, view.record.id, "events.jsonl"), "utf8")
+  )
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+  const starts = events.filter(
+    (event) => event.ctx === "probe-checker" && event.note === "request start"
+  );
+  assert.equal(starts.length, 2);
+  assert.deepEqual(
+    starts.map((event) => event.toolCall),
+    occurrences
+  );
+  for (const event of starts) {
+    assert.equal(typeof event.toolCall, "string");
+    const parsed = JSON.parse(String(event.toolCall)) as unknown[];
+    assert.equal(parsed.length, 2);
+    assert.ok(
+      checkBatches.some((entry) => entry.id === parsed[0]),
+      "the checker names a saved assistant occurrence, not the raw provider id"
+    );
+  }
+  const receipts = savedReceipts(view.record.entries);
+  assert.equal(receipts.length, 2);
+  for (const [index, receipt] of receipts.entries()) {
+    const occurrence = occurrences[index];
+    assert.ok(occurrence);
+    assert.ok(receipt.id.includes(String(JSON.parse(occurrence)[0])));
+  }
+  const timeline = await debugSession({
+    capturesDirectory: capture,
+    labsDirectory: started.labs,
+    target: view.record.id,
+  });
+  assert.equal(
+    (timeline.match(UNAVAILABLE_ASSOCIATION) ?? []).length,
+    0,
+    "auxiliary checker rows are excluded from foreground correlation"
+  );
+  assert.equal(
+    (timeline.match(ASSOCIATION) ?? []).length,
+    view.record.entries.filter((entry) => entry.kind === "assistant").length
+  );
+});
+
+async function supportCase(t: TestContext, selected: number) {
+  const source = await sourceFolder(t);
+  const counts = { checker: 0, foreground: 0 };
+  let delivered: number | undefined;
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) => {
+        const handle = learnerHandleFrom(context);
+        const evidence = Array.from({ length: selected }, () => ({
+          handle,
+          quote: GOAL,
+        }));
+        return fauxAssistantMessage(
+          checkCall(context, "check", evidence),
+          TOOL_USE
+        );
+      },
+      (context: Context) => {
+        const last = context.messages.at(-1);
+        const packet = JSON.parse(
+          typeof last?.content === "string" ? last.content : "{}"
+        ) as { support?: unknown[] };
+        delivered = packet.support?.length;
+        return verdict([Math.max(1, selected)]);
+      },
+      fauxAssistantMessage("No checker was sent; stopped."),
+    ],
+    sources: source,
+    wrap: counting(counts),
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  return {
+    counts,
+    delivered,
+    receipts: savedReceipts(view.record.entries).length,
+    refusals: refusalTexts(view.record, "probe_question_check"),
+  };
+}
+
+test("B8: selected support is bounded at six before any packet or auxiliary call", async (t) => {
+  const none = await supportCase(t, 0);
+  assert.equal(none.counts.checker, 0);
+  assert.equal(none.receipts, 0);
+  assert.match(none.refusals[0] ?? "", SELECT_ONE);
+
+  const one = await supportCase(t, 1);
+  assert.equal(one.counts.checker, 1);
+  assert.equal(one.delivered, 1);
+  assert.equal(one.receipts, 1);
+
+  const six = await supportCase(t, 6);
+  assert.equal(six.counts.checker, 1);
+  assert.equal(six.delivered, 6);
+  assert.equal(six.receipts, 1);
+
+  const seven = await supportCase(t, 7);
+  assert.equal(seven.counts.checker, 0);
+  assert.equal(seven.delivered, undefined);
+  assert.equal(seven.receipts, 0);
+  assert.match(seven.refusals[0] ?? "", AT_MOST_SIX);
+
+  const source = await sourceFolder(t);
+  const counts = { checker: 0, foreground: 0 };
+  const missing = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(
+          checkCall(context, "check", [
+            {
+              handle: learnerHandleFrom(context),
+              quote: "not in the learner message",
+            },
+          ]),
+          TOOL_USE
+        ),
+      fauxAssistantMessage("No checker was sent."),
+    ],
+    sources: source,
+    wrap: counting(counts),
+  });
+  await send(missing.session, "goal", { kind: "message", text: GOAL });
+  assert.equal(counts.checker, 0);
+  assert.match(
+    refusalTexts(missing.session.view().record, "probe_question_check")[0] ??
+      "",
+    VERBATIM
+  );
+});
+
+test("B8: verdict indices use the delivered set and oversize packets fail before IO", async () => {
+  const item = {
+    handle: "l1",
+    id: "learner:l1:0-4",
+    kind: "learner" as const,
+    quote: "fact",
+    target: "learner message",
+  };
+  const criterion = {
+    ability: "a",
+    evidence: [item],
+    expectation: "e",
+    id: "c1",
+    mode: "sourced" as const,
+  };
+  const question = {
+    askedAt: 0,
+    face: { kind: "recall" as const, text: "q" },
+    id: "q" as never,
+    key: { committedAnswer: "answer", kind: "recall" as const },
+    source: { assistantId: "a", ordinal: 0 },
+  };
+  const packet = checkPacket({
+    criterion,
+    evidence: [item],
+    goal: "g",
+    question,
+    tool: "recall",
+  });
+  assert.ok("packet" in packet);
+  const scripted = faux([verdict([2]), verdict([2])]);
+  const result = await runVerifier({
+    budget: { exhausted: false, remaining: 3 },
+    packet: packet.json,
+    runtime: scripted.runtime,
+    signal: undefined,
+    supportCount: packet.packet.support.length,
+  });
+  assert.ok("error" in result);
+  assert.match(result.error, MISSING_INDEX);
+
+  const oversize = checkPacket({
+    criterion,
+    evidence: [item],
+    goal: "g",
+    question: {
+      ...question,
+      face: { kind: "recall", text: "q".repeat(40_000) },
+    },
+    tool: "recall",
+  });
+  assert.ok("error" in oversize);
+  assert.match(oversize.error, OVERSIZE);
+});
+
+test("B8: learner quotes and coverage gaps share their code-point bounds", async (t) => {
+  const long = "x".repeat(3000);
+  const longSource = await sourceFolder(t);
+  const longSession = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context, { quote: long }),
+      fauxAssistantMessage("Prepared?"),
+    ],
+    sources: longSource,
+  });
+  await send(longSession.session, "goal", { kind: "message", text: long });
+  const longView = longSession.session.view();
+  assert.equal(savedPreparations(longView.record.entries).length, 0);
+  assert.match(
+    refusalTexts(longView.record, "probe_prepare")[0] ?? "",
+    LEARNER_LONG
+  );
+
+  const emoji = "\u{1F600}".repeat(2000);
+  const emojiSource = await sourceFolder(t);
+  const emojiSession = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context, { quote: emoji }),
+      fauxAssistantMessage("Prepared."),
+    ],
+    sources: emojiSource,
+  });
+  await send(emojiSession.session, "goal", { kind: "message", text: emoji });
+  const emojiPreparations = savedPreparations(
+    emojiSession.session.view().record.entries
+  );
+  assert.equal(emojiPreparations.length, 1);
+  assert.equal(
+    [...(emojiPreparations[0]?.criteria[0]?.evidence[0]?.quote ?? "")].length,
+    2000
+  );
+
+  const gapSource = await sourceFolder(t);
+  const gapSession = await probeSession(t, {
+    responses: [
+      (context: Context) =>
+        preparation(context, { coverage: { gaps: ["g".repeat(501)] } }),
+      (context: Context) =>
+        preparation(context, { coverage: { gaps: ["g".repeat(500)] } }),
+      fauxAssistantMessage("Prepared."),
+    ],
+    sources: gapSource,
+  });
+  await send(gapSession.session, "goal", { kind: "message", text: GOAL });
+  const gapView = gapSession.session.view();
+  const gapPreparations = savedPreparations(gapView.record.entries);
+  assert.equal(gapPreparations.length, 1);
+  assert.equal(gapPreparations[0]?.coverage.gaps[0]?.length, 500);
+  assert.match(
+    refusalTexts(gapView.record, "probe_prepare")[0] ?? "",
+    GAP_LONG
+  );
+});
+
+test("B9: an incomplete checker termination cannot issue a receipt or card", async (t) => {
+  const source = await sourceFolder(t);
+  const countedUsage = usage(4, 2);
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check"), TOOL_USE),
+      verdict([1], { reporter: countedUsage, stopReason: "length" }),
+      verdict([1], { reporter: countedUsage, stopReason: "length" }),
+      fauxAssistantMessage("No receipt was issued."),
+    ],
+    sources: source,
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view();
+  const check = checkEntries(view.record.entries).find(
+    (entry) => entry.message.toolName === "probe_question_check"
+  );
+  assert.ok(check);
+  assert.ok(check.message.isError);
+  assert.equal(savedReceipts(view.record.entries).length, 0);
+  assert.equal(view.record.questions.length, 0);
+  assert.match(
+    check.message.content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("\n"),
+    INCOMPLETE
+  );
+});
+
+test("B9: a tool-use or tool-call reply is not a completed text verdict", async () => {
+  const cases = [
+    ["toolUse", verdict([1], { stopReason: "toolUse" })],
+    ["length", verdict([1], { stopReason: "length" })],
+    [
+      "tool-call-block",
+      fauxAssistantMessage(
+        [
+          fauxText('{"reason":"Supported.","support":[1],"verdict":"accept"}'),
+          fauxToolCall("read", { path: "guide.md" }),
+        ],
+        { stopReason: "stop" }
+      ),
+    ],
+  ] as const;
+  const results = await Promise.all(
+    cases.map(async ([label, message]) => {
+      const scripted = faux([message, message]);
+      const result = await runVerifier({
+        budget: { exhausted: false, remaining: 3 },
+        packet: "{}",
+        runtime: scripted.runtime,
+        signal: undefined,
+        supportCount: 1,
+      });
+      return [label, result] as const;
+    })
+  );
+  for (const [label, result] of results) {
+    assert.ok("error" in result, `${label} must not return a verdict`);
+  }
+});
+
+test("R3: the stamped prober declares discovered permitted PDFs; historical bytes stay exact", async (t) => {
+  let stamped: readonly {
+    readonly description?: string;
+    readonly name: string;
+    readonly parameters?: unknown;
+  }[] = [];
+  const source = await sourceFolder(t);
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => {
+        stamped = toolsOf(context);
+        return fauxAssistantMessage("Stopped.");
+      },
+    ],
+    sources: source,
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const current = stamped.find((tool) => tool.name === "pdf");
+  assert.equal(current?.description, DISCOVERED_PDF_DESCRIPTION);
+  assert.equal(pdfPath(stamped), DISCOVERED_PDF_PATH);
+
+  const labs = await labsDirectory(t);
+  let old: readonly {
+    readonly description?: string;
+    readonly name: string;
+    readonly parameters?: unknown;
+  }[] = [];
+  const scripted = faux([
+    (context: Context) => {
+      old = toolsOf(context);
+      return fauxAssistantMessage("Started.");
+    },
+  ]);
+  const sessions = await Sessions.start({
+    labsDirectory: labs,
+    models: scripted.runtime,
+    promptsDirectory,
+  });
+  t.after(() => sessions.close());
+  const historicalSession = await historical(sessions, labs, "baseline-pdf");
+  await send(historicalSession, "goal", {
+    kind: "message",
+    text: "I want to understand caching.",
+  });
+  const before = old.find((tool) => tool.name === "pdf");
+  assert.equal(before?.description, HISTORICAL_PDF_DESCRIPTION);
+  assert.equal(pdfPath(old), HISTORICAL_PDF_PATH);
+});

@@ -43,6 +43,35 @@ Explicit learner input consumes a pending intent through the normal receipt
 lane. Same-current-turn complete settlement can be amended to aborted/failed
 when cancellation arrives during its fsync; an older turn cannot be rewritten.
 
+## Source-grounded probe policy
+
+New learning is stamped at creation with an immutable private
+`probePolicy: {kind:"source-grounded", version:1}`; an absent stamp is the
+historical v2 policy, not a record to migrate. New-policy probes save
+`probe_prepare` briefs/gap reports/reopened targets, `probe_question_check`
+receipts and canonical evidence as ordinary tool results. One pure
+`admitSourceGrounded` predicate is shared by append, repair and invariants: a
+graded `probe`/`recall` call needs an earlier matching unused receipt, cannot
+use a same-batch read/prepare/check, cannot cross mode/scope/revision, and a
+batch that mutates preparation cannot admit a card. Refused calls save no
+question entry or event; only an admitted-but-missing (or saved-but-unadmitted)
+card is a storage inconsistency. A new-policy `probe_done` also requires
+accepted preparation. Historical records keep the baseline prompt, tools and
+pending cards; there is no production old-policy switch.
+
+Text evidence stores canonical path, decoded-text snapshot hash, delivered-body
+span and tool identity; PDF evidence stores canonical path, content hash,
+page/read metadata and a code-verified quote. Receipts and bindings are saved
+atomically with the assistant entry; the teacher request receives the normal
+private transcript, including the prober's accepted `probe_prepare` and
+`probe_question_check` calls and results, so planning sees the canonical goal,
+scope, coverage and evidence. Public history/stream/snapshot projection remains
+the privacy boundary and omits draft keys, private criteria and checker packets.
+Snapshot authorization is current folder containment at explicit IO/checker
+boundaries, not a save-time Settings read or a re-hash of the original. See
+`docs/spec.md` §§4.2/6.3/11 and `docs/decisions.md` §28 for the approved
+limits.
+
 ## Bounded lab use
 
 `RecordStore.readLab(id)` reuses the catalog's canonical contained-spec loader.

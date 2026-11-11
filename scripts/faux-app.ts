@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
   type FauxResponseFactory,
   fauxAssistantMessage,
@@ -13,10 +14,20 @@ import {
 import { debugCaptureDirectory, faux } from "@learning-harness/models";
 import { serve } from "@learning-harness/server";
 import { Sessions } from "@learning-harness/session";
+import { memoryFolders } from "@learning-harness/sources";
 import { tinyPdf } from "../packages/pdf-reader/test/helpers/tiny-pdf.ts";
+import {
+  groundedProbeResponse,
+  isGroundedProbeRequest,
+} from "../packages/session/test/helpers/grounded-probe.ts";
 
+import { scrollPreviewDispatch } from "./faux-dispatch.ts";
 import { fauxLaunchMode, prepareQuestionPreview } from "./faux-preview.ts";
-import { prepareScrollPreview, scrollResponse } from "./faux-scroll.ts";
+import {
+  prepareScrollPreview,
+  scrollJourneyResponse,
+  scrollResponse,
+} from "./faux-scroll.ts";
 import { measuredLabSpec, teachingResponse } from "./faux-teaching.ts";
 import { previewControlPath, writePreviewControl } from "./preview-append.ts";
 
@@ -314,6 +325,40 @@ export async function launchFauxApp(
   }
 }
 
+/** Synthetic reference material; the faux launcher grants only this test folder. */
+export const cacheGuide =
+  "Single-flight collapses concurrent misses into one database read; later readers wait for that read.\n";
+
+export const cacheGuideQuote =
+  "Single-flight collapses concurrent misses into one database read";
+
+const probeQuestions = [
+  {
+    correctAnswer: "many",
+    explanation:
+      "PRIVATE EXPLANATION: independent readers each reach the database.",
+    options: [
+      { label: "One request", value: "one" },
+      { label: "Many requests", value: "many" },
+    ],
+    recallAnswer:
+      "PRIVATE COMMITMENT: every concurrent miss independently reaches the database.",
+    stem: "How many requests reach the database when **N** readers miss? Use $N \\ge 1$.",
+  },
+  {
+    correctAnswer: "wait",
+    explanation:
+      "PRIVATE EXPLANATION: later callers wait for the same in-flight read.",
+    options: [
+      { label: "Start another read", value: "duplicate" },
+      { label: "Wait for the shared read", value: "wait" },
+    ],
+    recallAnswer:
+      "PRIVATE COMMITMENT: later callers wait for the same in-flight read.",
+    stem: "After one caller starts a shared read for a key, what do later callers on that key do?",
+  },
+] as const;
+
 function fauxPdfResponse(context: Parameters<FauxResponseFactory>[0]) {
   const pdfOpening = context.messages.find(
     (m) =>
@@ -362,6 +407,7 @@ function fauxPdfResponse(context: Parameters<FauxResponseFactory>[0]) {
 async function fauxResponse(
   mode: ReturnType<typeof fauxLaunchMode>,
   recoveryFailures: Set<string>,
+  grounded: (context: Parameters<FauxResponseFactory>[0]) => AssistantMessage,
   ...[context, options, state, model]: Parameters<FauxResponseFactory>
 ) {
   const testing = mode === "test";
@@ -377,7 +423,14 @@ async function fauxResponse(
     );
   }
   if (mode === "scroll") {
-    return scrollResponse(context, options, state, model);
+    return scrollPreviewDispatch(
+      grounded,
+      scrollResponse,
+      context,
+      options,
+      state,
+      model
+    );
   }
   // Offline integration faults use explicit fixture input, never production launcher configuration.
   const recoveryInput =
@@ -390,7 +443,11 @@ async function fauxResponse(
     );
   const recoveryKey = recoveryInput && JSON.stringify(recoveryInput);
   const answered = context.messages.some(
-    (message) => message.role === "toolResult"
+    (message) =>
+      message.role === "toolResult" &&
+      (message.toolName === "probe" ||
+        message.toolName === "recall" ||
+        message.toolName === "ask_user_question")
   );
   if (
     recoveryKey &&
@@ -405,6 +462,9 @@ async function fauxResponse(
       errorMessage: "PRIVATE faux provider failure sentinel",
       stopReason: "error",
     });
+  }
+  if (isGroundedProbeRequest(context)) {
+    return grounded(context);
   }
   // The teacher inherits the probe_done result, so select by the registry it was given.
   const teaching = teachingResponse(context);
@@ -507,11 +567,47 @@ async function runFauxCommand(): Promise<void> {
   }
   await mkdir(join(labs, "cache-stampede"), { recursive: true });
   await writeFile(join(labs, "cache-stampede/spec.md"), measuredLabSpec);
+  const reference = join(labs, "reference");
+  await mkdir(reference, { recursive: true });
+  const guidePath = join(reference, "cache-guide.md");
+  await writeFile(guidePath, cacheGuide);
+  const folders = memoryFolders();
+  await folders.write({ folders: [reference] });
 
   const testing = mode === "test";
   const recoveryFailures = new Set<string>();
+  const grounded =
+    mode === "scroll"
+      ? scrollJourneyResponse({ path: guidePath, quote: cacheGuideQuote })
+      : groundedProbeResponse({
+          ability:
+            "Explain how a shared in-flight read prevents duplicate database work",
+          assessment: {
+            forLearner:
+              "- You can follow independent cache reads.\n- You'll start by tracing shared requests, where your explanation got shaky.",
+            strands: [
+              {
+                assessment: "Floor: independent reads. Ceiling: coordination.",
+                strand: "Cache misses",
+              },
+            ],
+            summary: "Start with fan-out, then coordinate misses.",
+          },
+          closingText:
+            "Your starting point is saved. The teacher can plan from here.",
+          expectation:
+            "Names concurrent misses and the shared read later callers wait on.",
+          goal: "Understand cache misses.",
+          guidance: {
+            file: "cache-guide.md",
+            kind: "file",
+            path: guidePath,
+            quote: cacheGuideQuote,
+          },
+          questions: [...probeQuestions],
+        });
   const response: FauxResponseFactory = (...args) =>
-    fauxResponse(mode, recoveryFailures, ...args);
+    fauxResponse(mode, recoveryFailures, grounded, ...args);
   const models = faux(Array.from({ length: 256 }, () => response)).runtime;
   // Faux services never inspect HOME model stores or download/initialize inference.
   const pdfRoot = await mkdtemp(join(scratch, "faux-pdf-"));
@@ -546,6 +642,7 @@ async function runFauxCommand(): Promise<void> {
       storeDirectory: join(pdfRoot, "store"),
     },
     promptsDirectory: join(root, "packages/phases/prompts"),
+    sources: { folders, protectedRoots: [] },
   });
   const token = randomBytes(32).toString("hex");
   const server = await serve({ bearerToken: token, sessions });

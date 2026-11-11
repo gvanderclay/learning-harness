@@ -6,6 +6,7 @@ import { openStore } from "../src/index.ts";
 import {
   assistant,
   call,
+  createHistorical,
   end,
   labsDirectory,
   probeArgs,
@@ -35,7 +36,7 @@ for (const scenario of [
     t.after(() => removeLabs(root));
     const store = await openStore(root);
     t.after(() => store.close());
-    const record = await store.createLearning({
+    const record = await createHistorical(store, root, {
       createId: "waiting",
       mechanics: "choice",
     });
@@ -191,7 +192,7 @@ test("learning summary does not label a live unfinished reply as stopped", async
   t.after(() => removeLabs(root));
   const store = await openStore(root);
   t.after(() => store.close());
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "running",
     mechanics: "choice",
   });

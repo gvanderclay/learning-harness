@@ -10,6 +10,7 @@ import type { Session } from "../src/index.ts";
 import {
   afterEachSave,
   doneArgs,
+  historical,
   id,
   send,
   settled,
@@ -62,7 +63,7 @@ for (const point of [
 ] as const) {
   test(`an abort during ${point} save starts no teacher request and leaves explicit Continue`, async (t) => {
     let session: Session | undefined;
-    const { scripted, sessions } = await start(t, responses());
+    const { labs, scripted, sessions } = await start(t, responses());
     const { fired, stopped } = abortWhen(
       t,
       () => session,
@@ -72,10 +73,7 @@ for (const point of [
             saved.teacherHandoff?.kind === "pending"
           : saved.teacherHandoff?.kind === "consumed"
     );
-    session = await sessions.createLearning({
-      createId: point,
-      mechanics: "choice",
-    });
+    session = await historical(sessions, labs, point, "choice");
     await send(session, "m1", {
       kind: "message",
       text: "Teach me cache stampedes.",

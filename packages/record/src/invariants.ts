@@ -10,6 +10,7 @@ import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
 import { associatedLabMaterial } from "./lab-material.ts";
 import { planFromMermaid, savedPlans } from "./plan.ts";
+import { admitSourceGrounded, preparedTarget } from "./probe-preparation.ts";
 import {
   answerDetailsSchema,
   probeRefusalSchema,
@@ -32,6 +33,7 @@ const faceKinds: Record<string, QuestionEntry["face"]["kind"]> = {
   ask_user_question: "ask",
   explain: "recall",
   probe: "probe",
+  probe_source_gap: "ask",
   quiz: "probe",
   recall: "recall",
 };
@@ -40,9 +42,38 @@ function duplicates(values: readonly string[]): string[] {
   return values.filter((value, index) => values.indexOf(value) !== index);
 }
 
+/** Only a missing/unexpected admitted card is an inconsistency; a refused call is legitimate. */
+function admissionProblems(
+  entry: AssistantEntry,
+  before: readonly TranscriptEntry[],
+  policy: "source-grounded" | "historical",
+  mechanics: SessionFile["mechanics"]
+): string[] {
+  if (
+    policy !== "source-grounded" ||
+    before.some((item) => item.kind === "probe-handoff")
+  ) {
+    return [];
+  }
+  const admitted = admitSourceGrounded({
+    askedAt: entry.message.timestamp,
+    assistantId: entry.id,
+    before,
+    mechanics,
+    message: entry.message,
+  });
+  return isDeepStrictEqual(admitted.questions, entry.questions)
+    ? []
+    : [
+        `${entry.id} has a question the source-grounded admission predicate would not save`,
+      ];
+}
+
 function questionProblems(
   entry: AssistantEntry,
-  before: readonly TranscriptEntry[]
+  before: readonly TranscriptEntry[],
+  policy: "source-grounded" | "historical",
+  mechanics: SessionFile["mechanics"]
 ): string[] {
   const calls = toolCalls(entry.message);
   if (
@@ -54,6 +85,7 @@ function questionProblems(
   const problems = duplicates(
     entry.questions.map((question) => String(question.source.ordinal))
   ).map((ordinal) => `${entry.id} has two questions for call ${ordinal}`);
+  problems.push(...admissionProblems(entry, before, policy, mechanics));
   for (const question of entry.questions) {
     const call = calls[question.source.ordinal];
     const expectedId = JSON.stringify([entry.id, question.source.ordinal]);
@@ -290,13 +322,28 @@ export function fileProblems(file: SessionFile): string[] {
     ),
     ...entries.flatMap((entry, index) => {
       if (entry.kind === "assistant") {
-        return questionProblems(entry, entries.slice(0, index));
+        return questionProblems(
+          entry,
+          entries.slice(0, index),
+          file.probePolicy ? "source-grounded" : "historical",
+          file.mechanics
+        );
       }
       const problem =
         entry.kind === "tool" ? toolProblem(entries, index, entry) : undefined;
       return problem ? [problem] : [];
     }),
     ...batches(entries).flatMap(batchProblems),
+    ...entries.flatMap((entry, index) =>
+      entry.kind === "tool" &&
+      entry.message.toolName === PROBE_DONE &&
+      !entry.message.isError &&
+      Value.Check(probeSuccessSchema, entry.message.details) &&
+      file.probePolicy &&
+      !preparedTarget(entries.slice(0, index))
+        ? ["a source-grounded conclusion has no accepted preparation"]
+        : []
+    ),
     ...handoffProblems(entries),
     ...teachingProblems(file),
     ...duplicates(file.commands.map((command) => command.receipt.id)).map(

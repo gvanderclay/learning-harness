@@ -13,6 +13,7 @@ import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
+  historical,
   lab,
   labsDirectory,
   pending,
@@ -72,10 +73,7 @@ test("the prober reads allowed learner files", async (t) => {
     sources: { folders: new FolderFile(folders), protectedRoots: [] },
   });
   t.after(() => sessions.close());
-  const learning = await sessions.createLearning({
-    createId: "prober-sources",
-    mechanics: "choice",
-  });
+  const learning = await historical(sessions, labs, "prober-sources", "choice");
   await send(learning, "goal", {
     kind: "message",
     text: "Learn what my roadmap at notes/roadmap.md covers.",
@@ -132,10 +130,7 @@ test("the teacher reads allowed learner files; history shows exactly what it rec
     sources: { folders: new FolderFile(folders), protectedRoots: [] },
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "sources",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "sources", "choice");
   await send(session, "goal", { kind: "message", text: "Learn caching." });
   await send(session, "roadmap", {
     kind: "message",
@@ -211,10 +206,12 @@ test("orphaned <lab>/sessions records stay closed to read and grep under an allo
     sources: { folders: new FolderFile(folders), protectedRoots: [] },
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "orphaned-records",
-    mechanics: "choice",
-  });
+  const session = await historical(
+    sessions,
+    labs,
+    "orphaned-records",
+    "choice"
+  );
   await send(session, "goal", { kind: "message", text: "Learn caching." });
   await send(session, "records", {
     kind: "message",
@@ -258,10 +255,7 @@ test("without a saved folder list the teacher's file tools exist but read nothin
     folders: [],
     ok: true,
   });
-  const session = await sessions.createLearning({
-    createId: "no-sources",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "no-sources", "choice");
   await send(session, "goal", { kind: "message", text: "Learn caching." });
   await send(session, "list", { kind: "message", text: "Look at my notes." });
   assert.equal(scripted.remainingResponses(), 0);

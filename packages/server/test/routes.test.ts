@@ -14,6 +14,7 @@ import {
   create,
   fixture,
   headers,
+  historicalSession,
   lab,
   missingId,
   probeArgs,
@@ -270,11 +271,13 @@ test("commands reject invalid structures and question identifiers without accept
 });
 
 test("pending cards hide solutions until an answer; answer retries read receipts and never regrade or rerun", async (t) => {
-  const { app, sessions, core } = await fixture(t, [
+  // Explicit pre-feature control: this test covers baseline pending-card mechanics, not the
+  // source-grounded admission gate, and keeps the historical exact card/order/key.
+  const { app, labs, sessions, core } = await fixture(t, [
     choiceQuestion(),
     fauxAssistantMessage("Continue from the answer."),
   ]);
-  const id = await create(app);
+  const id = await historicalSession(sessions, labs, "pending-cards");
   const accepted = await command(app, id, "m1", startMessage);
   assert.equal(accepted.statusCode, 202);
   await settled(sessions, id);
@@ -330,7 +333,9 @@ test("pending cards hide solutions until an answer; answer retries read receipts
 });
 
 test("a sibling answer has a nullable receipt turn and skip never reveals its solution", async (t) => {
-  const { app, sessions, core } = await fixture(t, [
+  // Explicit pre-feature control for sibling pending cards; the new-policy gate is covered by
+  // the loopback and generated-client journeys.
+  const { app, labs, sessions, core } = await fixture(t, [
     fauxAssistantMessage(
       [
         fauxToolCall("probe", probeArgs, { id: "first" }),
@@ -340,7 +345,7 @@ test("a sibling answer has a nullable receipt turn and skip never reveals its so
     ),
     fauxAssistantMessage("Both answers are saved."),
   ]);
-  const id = await create(app);
+  const id = await historicalSession(sessions, labs, "sibling-cards");
   await command(app, id, "m", startMessage);
   await settled(sessions, id);
   const cards = (await snapshot(app, id)).history.filter(

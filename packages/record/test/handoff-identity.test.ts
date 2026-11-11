@@ -4,6 +4,7 @@ import { openStore } from "../src/index.ts";
 import {
   assistant,
   call,
+  createHistorical,
   end,
   labsDirectory,
   removeLabs,
@@ -19,7 +20,7 @@ test("automatic handoff chooses a deterministic unused suffix when a learner rec
   t.after(() => removeLabs(root));
   const store = await openStore(root);
   t.after(() => store.close());
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "collision-before",
     mechanics: "choice",
   });
@@ -77,7 +78,7 @@ test("a future learner input cannot reuse the consumed internal turn, including 
   t.after(() => removeLabs(root));
   const store = await openStore(root);
   t.after(() => store.close());
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "collision-after",
     mechanics: "choice",
   });

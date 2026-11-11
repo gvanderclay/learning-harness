@@ -31,8 +31,33 @@ export {
   planFromMermaid,
   savedPlans,
 } from "./plan.ts";
+export {
+  admitSourceGrounded,
+  type CheckReceipt,
+  type Criterion,
+  consentFor,
+  currentPreparation,
+  currentTarget,
+  type Evidence,
+  type GapReport,
+  gapDetailsProblem,
+  type LearnerEvidence,
+  type PdfEvidence,
+  PROBE_BOUNDS,
+  PROBE_POLICY,
+  type Preparation,
+  preparationDetailsProblem,
+  preparedTarget,
+  savedGaps,
+  savedPreparations,
+  savedReceipts,
+  type Target,
+  type TextEvidence,
+  targetDetailsProblem,
+} from "./probe-preparation.ts";
 export { canContinue, recordRecovery } from "./recovery.ts";
-export { learningPhase } from "./transcript.ts";
+export { repair } from "./repair.ts";
+export { learningPhase, questionRefusal } from "./transcript.ts";
 
 export class RecordAccessError extends Error {
   readonly reason: "missing-lab" | "invalid-lab" | "id-reused";
@@ -171,6 +196,8 @@ export interface RecordView {
   readonly mechanics: Mechanics;
   readonly phaseEvents: readonly ProbeConcluded[];
   readonly plans: readonly SavedPlan[];
+  /** Stamped at creation; absent means the historical baseline prober policy. */
+  readonly probePolicy: "source-grounded" | "historical";
   readonly questions: readonly QuestionState[];
   readonly revision: number;
   readonly teacherHandoff: TeacherHandoff;

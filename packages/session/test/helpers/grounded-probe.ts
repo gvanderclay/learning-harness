@@ -1,0 +1,458 @@
+import { join } from "node:path";
+import type {
+  AssistantMessage,
+  Context,
+  JsonObject,
+  Message,
+  ToolResultMessage,
+} from "@earendil-works/pi-ai";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
+
+/**
+ * Shared scripted source-grounded probe fixture for faux integration journeys.
+ *
+ * It is deliberately stateless: every step is derived from the provider-visible transcript, so
+ * the same factory can be queued repeatedly and survives a backend restart. It exercises real
+ * discovery, preparation, checker and receipt admission; it does not claim semantic quality.
+ */
+
+const toolUse = { stopReason: "toolUse" } as const;
+const CHECKER_PROMPT = "You check one proposed diagnostic question";
+const FOLDER_LINE = /^\/\S/u;
+const TEXT_HANDLE = /^- (?<handle>s\d+) \[text\]/mu;
+const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/mu;
+const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
+const BRIEF_ID = /Preparation (?<id>probe-brief:\S+) accepted/gu;
+const RECEIPT_ID = /supportReceipt: (?<id>\S+?)\./gu;
+
+export interface GroundedQuestion {
+  readonly correctAnswer: string | readonly string[];
+  readonly details?: string;
+  readonly explanation?: string;
+  readonly multiSelect?: boolean;
+  readonly options?: readonly {
+    readonly label: string;
+    readonly value: string;
+  }[];
+  /** Recall commitment, when it differs from the choice option value. */
+  readonly recallAnswer?: string;
+  readonly stem: string;
+}
+
+export interface GroundedGuidance {
+  readonly file: string;
+  readonly kind: "file";
+  /** Optional absolute folder; otherwise the synthetic allowed folder from ls is used. */
+  readonly path?: string;
+  readonly quote: string;
+}
+
+export interface GroundedProbeOptions {
+  readonly ability: string;
+  readonly assessment: {
+    readonly forLearner?: string;
+    readonly strands: readonly {
+      readonly assessment: string;
+      readonly strand: string;
+    }[];
+    readonly summary?: string;
+  };
+  readonly closingText?: string;
+  readonly expectation: string;
+  readonly goal: string;
+  /** File mode discovers/reads the synthetic reference; learner mode quotes the opening goal. */
+  readonly guidance: GroundedGuidance | { readonly kind: "learner" };
+  readonly questions: readonly GroundedQuestion[];
+  readonly readFailedText?: string;
+}
+
+function textOf(message: Message): string {
+  if (message.role === "assistant") {
+    return message.content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("\n");
+  }
+  if (typeof message.content === "string") {
+    return message.content;
+  }
+  return message.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n");
+}
+
+function requestText(context: Context): string {
+  return context.messages.map((message) => textOf(message)).join("\n");
+}
+
+function systemText(context: Context): string {
+  const [system] = context.messages;
+  return system?.role === "system" && typeof system.content === "string"
+    ? system.content
+    : "";
+}
+
+function declaredTools(context: Context): readonly string[] {
+  const tools =
+    context.tools ??
+    context.messages.flatMap((message) =>
+      message.role === "system" ? (message.toolsAdded ?? []) : []
+    );
+  return tools.map((tool) => tool.name);
+}
+
+function resultsOf(context: Context): readonly ToolResultMessage[] {
+  return context.messages.filter(
+    (message): message is ToolResultMessage => message.role === "toolResult"
+  );
+}
+
+function successful(
+  results: readonly ToolResultMessage[]
+): readonly ToolResultMessage[] {
+  return results.filter((message) => !message.isError);
+}
+
+function learnerQuote(context: Context): string {
+  const last = context.messages.findLast(
+    (message): message is Extract<Message, { role: "user" }> =>
+      message.role === "user"
+  );
+  if (!last) {
+    throw new Error("grounded probe fixture has no learner text to quote");
+  }
+  const text =
+    typeof last.content === "string"
+      ? last.content
+      : last.content
+          .flatMap((block) => (block.type === "text" ? [block.text] : []))
+          .join("\n");
+  const trimmed = text.trim();
+  if (trimmed.length === 0) {
+    throw new Error("grounded probe fixture has no learner text to quote");
+  }
+  return [...trimmed].slice(0, 2000).join("");
+}
+
+function handleFrom(context: Context, pattern: RegExp, kind: string): string {
+  const match = pattern.exec(systemText(context));
+  if (!match?.groups?.handle) {
+    throw new Error(
+      `grounded probe fixture found no ${kind} handle in the request catalog`
+    );
+  }
+  return match.groups.handle;
+}
+
+function targetRevisionFrom(context: Context): number {
+  const match = TARGET_REVISION.exec(systemText(context));
+  if (!match?.groups?.revision) {
+    throw new Error(
+      "grounded probe fixture found no target revision in the request catalog"
+    );
+  }
+  return Number(match.groups.revision);
+}
+
+function briefIdFrom(context: Context): string {
+  const match = [...requestText(context).matchAll(BRIEF_ID)].at(-1);
+  if (!match?.groups?.id) {
+    throw new Error("grounded probe fixture found no accepted brief id");
+  }
+  return match.groups.id;
+}
+
+function receiptFrom(context: Context): string {
+  const match = [...requestText(context).matchAll(RECEIPT_ID)].at(-1);
+  if (!match?.groups?.id) {
+    throw new Error("grounded probe fixture found no support receipt");
+  }
+  return match.groups.id;
+}
+
+function allowedFolder(context: Context): string | undefined {
+  const listing = successful(resultsOf(context))
+    .filter((message) => message.toolName === "ls")
+    .at(-1);
+  if (!listing) {
+    return;
+  }
+  const folder = textOf(listing)
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => FOLDER_LINE.test(line));
+  return folder;
+}
+
+function fileRef(
+  context: Context,
+  guidance: GroundedGuidance
+): {
+  readonly end: number;
+  readonly handle: string;
+  readonly start: number;
+} {
+  const read = successful(resultsOf(context))
+    .filter((message) => message.toolName === "read")
+    .at(-1);
+  if (!read) {
+    throw new Error("grounded probe fixture has no read result to quote");
+  }
+  const delivered = textOf(read);
+  const start = delivered.indexOf(guidance.quote);
+  if (start < 0) {
+    throw new Error(
+      `grounded probe fixture quote does not occur in the delivered read: ${guidance.quote}`
+    );
+  }
+  return {
+    end: start + guidance.quote.length,
+    handle: handleFrom(context, TEXT_HANDLE, "text"),
+    start,
+  };
+}
+
+function learnerRef(context: Context): {
+  readonly handle: string;
+  readonly quote: string;
+} {
+  return {
+    handle: handleFrom(context, LEARNER_HANDLE, "learner"),
+    quote: learnerQuote(context),
+  };
+}
+
+function evidenceFor(
+  context: Context,
+  guidance: GroundedProbeOptions["guidance"]
+): JsonObject {
+  if (guidance.kind === "learner") {
+    const { handle, quote } = learnerRef(context);
+    return { handle, quote };
+  }
+  const ref = fileRef(context, guidance);
+  return { end: ref.end, handle: ref.handle, start: ref.start };
+}
+
+function questionPayload(
+  question: GroundedQuestion,
+  mechanic: "choice" | "recall"
+): JsonObject {
+  if (mechanic === "recall") {
+    return {
+      correctAnswer: question.recallAnswer ?? question.correctAnswer,
+      ...(question.details === undefined ? {} : { details: question.details }),
+      question: question.stem,
+    };
+  }
+  return {
+    correctAnswer: question.correctAnswer,
+    ...(question.details === undefined ? {} : { details: question.details }),
+    ...(question.explanation === undefined
+      ? {}
+      : { explanation: question.explanation }),
+    ...(question.multiSelect === undefined
+      ? {}
+      : { multiSelect: question.multiSelect }),
+    ...(question.options === undefined ? {} : { options: question.options }),
+    question: question.stem,
+  };
+}
+
+function mechanicOf(context: Context): "choice" | "recall" {
+  return declaredTools(context).includes("recall") ? "recall" : "choice";
+}
+
+function toolOf(context: Context): "probe" | "recall" {
+  return mechanicOf(context) === "recall" ? "recall" : "probe";
+}
+
+function checkerReply(context: Context): AssistantMessage {
+  const last = context.messages.at(-1);
+  const packet = last ? textOf(last) : "";
+  let support = 1;
+  try {
+    const parsed: unknown = JSON.parse(packet.slice(packet.indexOf("{")));
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      Array.isArray(Reflect.get(parsed, "support"))
+    ) {
+      support = Reflect.get(parsed, "support").length > 0 ? 1 : 0;
+    }
+  } catch {
+    // A malformed fixture packet still gets an accept with no support.
+    support = 0;
+  }
+  return fauxAssistantMessage(
+    JSON.stringify({
+      reason:
+        "The synthetic quoted evidence entails the proposed key for this fixture.",
+      support: support > 0 ? [1] : [],
+      verdict: "accept",
+    })
+  );
+}
+
+export function isGroundedProbeRequest(context: Context): boolean {
+  return (
+    systemText(context).startsWith(CHECKER_PROMPT) ||
+    declaredTools(context).includes("probe_prepare")
+  );
+}
+
+function discoveryMessage(
+  options: GroundedProbeOptions,
+  context: Context,
+  results: readonly ToolResultMessage[]
+): AssistantMessage | undefined {
+  if (options.guidance.kind !== "file") {
+    return;
+  }
+  if (!results.some((message) => message.toolName === "ls")) {
+    return fauxAssistantMessage(fauxToolCall("ls", {}), toolUse);
+  }
+  if (results.some((message) => message.toolName === "read")) {
+    return;
+  }
+  const folder = allowedFolder(context);
+  const path =
+    options.guidance.path ??
+    (folder ? join(folder, options.guidance.file) : undefined);
+  if (!path) {
+    throw new Error(
+      "grounded probe fixture could not resolve the synthetic reference path"
+    );
+  }
+  return fauxAssistantMessage(fauxToolCall("read", { path }), toolUse);
+}
+
+function prepareMessage(
+  options: GroundedProbeOptions,
+  context: Context
+): AssistantMessage {
+  return fauxAssistantMessage(
+    fauxToolCall(
+      "probe_prepare",
+      {
+        action: "commit",
+        brief: {
+          anchors: [handleFrom(context, LEARNER_HANDLE, "learner")],
+          coverage: {},
+          criteria: [
+            {
+              ability: options.ability,
+              evidence: [evidenceFor(context, options.guidance)],
+              expectation: options.expectation,
+              id: "c1",
+              mode: "sourced",
+            },
+          ],
+          goal: options.goal,
+        },
+        predecessor: null,
+        targetRevision: targetRevisionFrom(context),
+      },
+      { id: "prepare" }
+    ),
+    toolUse
+  );
+}
+
+function checkMessage(
+  options: GroundedProbeOptions,
+  context: Context,
+  index: number
+): AssistantMessage {
+  const question = options.questions[index];
+  if (!question) {
+    throw new Error("grounded probe fixture ran out of scripted questions");
+  }
+  return fauxAssistantMessage(
+    fauxToolCall(
+      "probe_question_check",
+      {
+        briefId: briefIdFrom(context),
+        criterionId: "c1",
+        evidence: [evidenceFor(context, options.guidance)],
+        targetRevision: targetRevisionFrom(context),
+        tool: toolOf(context),
+        ...questionPayload(question, mechanicOf(context)),
+      },
+      { id: `check-${index}` }
+    ),
+    toolUse
+  );
+}
+
+function gradedMessage(
+  options: GroundedProbeOptions,
+  context: Context,
+  index: number
+): AssistantMessage {
+  const question = options.questions[index];
+  if (!question) {
+    throw new Error("grounded probe fixture has no question for its receipt");
+  }
+  return fauxAssistantMessage(
+    fauxToolCall(
+      toolOf(context),
+      {
+        supportReceipt: receiptFrom(context),
+        ...questionPayload(question, mechanicOf(context)),
+      },
+      { id: `question-${index}` }
+    ),
+    toolUse
+  );
+}
+
+/** A stateless faux step. Queue the same function for every expected request. */
+export function groundedProbeResponse(options: GroundedProbeOptions) {
+  return (context: Context): AssistantMessage => {
+    if (systemText(context).startsWith(CHECKER_PROMPT)) {
+      return checkerReply(context);
+    }
+    const results = successful(resultsOf(context));
+    if (results.some((message) => message.toolName === "probe_done")) {
+      return fauxAssistantMessage(
+        options.closingText ?? "Your starting point is saved."
+      );
+    }
+    const prepared = results.some(
+      (message) => message.toolName === "probe_prepare"
+    );
+    if (!prepared) {
+      return (
+        discoveryMessage(options, context, results) ??
+        prepareMessage(options, context)
+      );
+    }
+    const checks = results.filter(
+      (message) => message.toolName === "probe_question_check"
+    ).length;
+    const answered = results.filter(
+      (message) => message.toolName === "probe" || message.toolName === "recall"
+    ).length;
+    if (answered > checks || checks > options.questions.length) {
+      throw new Error(
+        "grounded probe fixture transcript does not match the scripted question plan"
+      );
+    }
+    if (answered === options.questions.length) {
+      return fauxAssistantMessage(
+        fauxToolCall(
+          "probe_done",
+          { assessment: options.assessment },
+          { id: "done" }
+        ),
+        toolUse
+      );
+    }
+    return checks === answered
+      ? checkMessage(options, context, answered)
+      : gradedMessage(options, context, answered);
+  };
+}

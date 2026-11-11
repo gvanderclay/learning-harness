@@ -3,10 +3,8 @@ import { readFile } from "node:fs/promises";
 import { get } from "node:http";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import {
-  fauxAssistantMessage,
-  fauxToolCall,
-} from "@earendil-works/pi-ai/providers/faux";
+import type { Context } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import {
   type StreamEvent,
   StreamEventSchema,
@@ -15,14 +13,16 @@ import {
 import { Value } from "typebox/value";
 import { serve } from "../src/index.ts";
 import { streamFeed } from "../src/stream.ts";
+import { groundedServerJourney, serverQuestions } from "./grounded.ts";
 import {
   command,
   create,
   fixture,
+  guide,
   headers,
-  probeArgs,
   settled,
   snapshot,
+  sourceFolder,
   token,
 } from "./support.ts";
 
@@ -177,12 +177,30 @@ test("loopback SSE is snapshot-first, gap-free across concurrent acceptance, fra
 test("wire question streaming never sends arguments or the solution before a committed answer", {
   timeout: 10_000,
 }, async (t) => {
-  const { app } = await fixture(t, [
-    fauxAssistantMessage(fauxToolCall("probe", probeArgs), {
-      stopReason: "toolUse",
-    }),
-    fauxAssistantMessage("Your answer is saved."),
-  ]);
+  const source = await sourceFolder(t);
+  const journey = groundedServerJourney(
+    {
+      ability: "Explain why concurrent misses multiply database work",
+      assessment: {
+        forLearner: "- You can follow independent cache reads.",
+        strands: [{ assessment: "Understands fan-out.", strand: "expiry" }],
+      },
+      closingText: "Your starting-point assessment is saved.",
+      expectation: "Names concurrent misses and the shared read.",
+      goal: "Understand cache fan-out.",
+      guide,
+      guidePath: "guide.md",
+      questions: serverQuestions,
+    },
+    (_context: Context) => fauxAssistantMessage("Your answer is saved.")
+  );
+  const { app } = await fixture(
+    t,
+    Array.from({ length: 12 }, () => journey),
+    {},
+    undefined,
+    source
+  );
   const id = await create(app);
   const stream = await connection(t, await listen(app), id);
   assert.equal((await stream.event()).type, "snapshot");
@@ -198,7 +216,8 @@ test("wire question streaming never sends arguments or the solution before a com
   const asked = seen.find((event) => event.type === "question");
   assert.ok(asked?.type === "question");
   assert.ok(seen.some((event) => event.type === "tool_call_start"));
-  assert.ok(!JSON.stringify(seen).includes(probeArgs.explanation));
+  const explanation = serverQuestions[0]?.explanation ?? "";
+  assert.ok(!JSON.stringify(seen).includes(explanation));
   assert.ok(!JSON.stringify(seen).includes("correctAnswer"));
   assert.equal(seen.at(-2)?.type, "question");
   await command(app, id, "a", {
@@ -208,10 +227,14 @@ test("wire question streaming never sends arguments or the solution before a com
   });
   let revealed = false;
   for await (const event of repeat(stream.event)) {
-    if (event.type === "message_end" && event.item.kind === "question") {
+    if (
+      event.type === "message_end" &&
+      event.item.kind === "question" &&
+      event.item.id === asked.question.id
+    ) {
       assert.ok(event.item.answer);
       assert.ok(event.item.reveal?.kind === "probe");
-      assert.equal(event.item.reveal.explanation, probeArgs.explanation);
+      assert.equal(event.item.reveal.explanation, explanation);
       revealed = true;
     }
     if (event.type === "agent_end") {

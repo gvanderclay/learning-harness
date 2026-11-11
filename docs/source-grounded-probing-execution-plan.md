@@ -1,6 +1,6 @@
 # Source-grounded probing — delegated execution plan
 
-Status: **owner-approved for bounded offline implementation, independent review and gated merge; not yet implemented**.
+Status: **implemented offline on the `source-grounded-probing` branch; independent OpenAI code review, independent faux acceptance and the coordinator merge/post-merge gate remain outstanding**.
 Code baseline checked: `0d128e829531a50544a11e3235eb65df196a76e7`.
 Behavior proposal: [source-grounded-probing-plan.md](source-grounded-probing-plan.md).
 
@@ -86,11 +86,33 @@ SGP-I may change only:
 - Sources: `packages/sources/src/{index,access,tools,text}.ts`; new `provenance.ts` if needed; source tests/helpers. Read `paths.ts` fully, reuse denials, do not loosen them.
 - Questions: `packages/questions/src/{index,authoring,descriptions}.ts`; new `probe-support.ts`/`probe-source-gap.ts`; question tests/fixtures. No grading/shuffle/healing policy rewrite.
 - Record: `packages/record/src/{index,schema,reduce,transcript,repair,invariants,store}.ts`; new `probe-preparation.ts`/`probe-admission.ts`; record tests/fixtures. Store changes only for creation-policy plumbing, not file publication/lease/durability.
+  - **Approved amendment (2026-11-10, coordinator):** `packages/record/src/file.ts` may carry only the
+    optional `probePolicy` interface field (4 added lines). No decoder or storage-behavior change is
+    authorized by this amendment.
 - Phases: `packages/phases/src/index.ts`; new `probe-preparation.ts`; new policy-only `prompts/source-grounded-prober/*.md`; phase README/prompts README/tests/fixtures. Baseline prompt files and teacher core remain unchanged.
 - Session: `packages/session/src/{index,request,history,pdf,decide}.ts`; new `probe-tools.ts`, `probe-evidence.ts`, `probe-verifier.ts`; session tests/fixtures/helpers. PDF changes limited to trusted provenance and honest discovered-path wording, not reader mechanics.
 - Integration: `packages/server/test/**`; `scripts/faux-app.ts`, `scripts/faux-app.test.ts`, `scripts/faux-teaching.ts`, `scripts/faux-teaching.test.ts`, `scripts/faux-preview.ts`, `scripts/faux-preview.test.ts`, `scripts/faux-scroll.ts`, `scripts/faux-scroll.test.ts`; a shared test-only faux helper under `packages/session/test/helpers/`; and only `app/Package/Tests/ConnectionTests/{GoalLearningLiveBackendTests,LiveBackendTests,PdfLiveBackendTests,TeachingLiveBackendTests}.swift`, `app/Package/Tests/SessionTests/LabEntryLiveBackendTests.swift` if needed for scripted faux compatibility.
 - Docs: domain package READMEs that already exist; `app/README.md`; this execution plan/worker packets only to record an approved amendment; `docs/spec.md` §§2/3/4.2/6.3/7/11, `docs/teaching-methodology.md` marked adaptation, `docs/decisions.md` a dated approved decision; behavior-plan status.
 - Reports/logs under assigned `.scratch/` paths.
+
+**Correction-round scope acknowledgements (2026-11-11, after the fact).** The
+original implementation also adapted two existing script tests and two spec
+sections that §5 does not name: `scripts/debug-session.test.ts` uses an explicit
+historical v2 fixture so the diagnostics CLI keeps its baseline two-request
+transcript, and `scripts/preview-append.test.ts` uses the shared grounded
+journey and a synthetic source folder so the real-gate preview/HTTP retry path
+still runs. `docs/spec.md` §8 records the creation stamp and §12 updates
+delivery status. These were narrow fixture/documentation adaptations, but they
+were **not pre-approved** in the original allowlist; the coordinator
+acknowledges them only now, as exact deviations, not as retroactive permission
+or as cover for another behavior change. Separately, the pre-approved
+`packages/record/src/file.ts` optional `probePolicy` mirror remains as stated
+above; the correction round's pre-approved narrow
+`packages/session/src/debug-timeline.ts` foreground-correlation amendment is
+recorded in the correction report. The optional
+`scripts/faux-dispatch.ts` helper was used: it holds only the scroll-preview
+grounded/ordinary responder choice shared by the launcher and its B5 regression,
+with no router, framework, user setting or native/production behavior.
 
 Everything else is read-only. In particular no production Swift/renderer/contract changes, models/auth/provider changes, dependency/lockfile changes, source settings redesign, new package/index/research service, real corpus fixtures or course edits. If the existing capture API's context type blocks checker attribution, report it before changing models/debug-capture types. Do not label checker requests as PDF-reader to bypass the boundary.
 
@@ -140,6 +162,34 @@ Only the coordinator merges, and only after CLEAN/PASS on the same final SHA. Ve
 ## 9. Separate product acceptance
 
 After separate owner authorization, compare actual transcripts on a few corpora/goals including a held-out case and historical control. Agree acceptable cost/latency before running. Keep only if actual source choice/question support/adaptation improve with acceptable overhead. Leaks/unchecked cards block release; repeated false rejects or poor relevance/latency require a bounded correction or owner-approved revert. Offline passes establish mechanics, not interview calibration or learning outcomes.
+
+## 9a. Delivery status (2026-11-11)
+
+The SGP-I feature branch implements the fixed contracts in §4 within §5's
+allowlist: the creation stamp and historical dual policy; saved brief/receipt/
+consent/target records; shared pure admission in append, repair and invariants;
+canonical text/PDF provenance; bounded escaped request catalog; no-tools checker
+and single-use receipts; dynamic prober tool composition; source-gap consent;
+normal private teacher transcript; and full text/PDF faux integration (server/SSE/reconnect,
+scripted app/client, generated-client Swift). The shared synthetic faux fixture
+performs real discovery, preparation, check, publication, two diagnostics,
+conclusion and the existing teacher plan in choice and recall.
+
+Independent review of the first frozen SHA found the B1–B9/R1–R3
+defects and N1 scope nit; the bounded correction round is implemented on the
+same branch and is described in `docs/spec.md` §11 and `docs/decisions.md`
+§28. It preserves the original public privacy boundary, historical prompt/tool/
+card bytes, grant/snapshot semantics, deterministic recoverable budget stop,
+actual auxiliary usage/capture and complete verdict checks. The B5 launcher
+correction is exercised through the shared headless mode-dispatch seam rather
+than a direct journey injection. Verification and the exact correction SHA are
+in `.scratch/reports/source-grounded-probing-implementation.md`; it
+distinguishes genuine behavioral RED from inherited/fixture defects and lists
+NOT CHECKED acceptance. Independent exact-SHA re-review and acceptance are
+pending and are not self-approved by this branch. Offline tests do not establish
+semantic relevance, interview calibration, live cost/latency, real
+vision-render PDF behavior or native visual acceptance. The owner-approved
+live/trial boundary in §1 and §9 is unchanged.
 
 ## 10. Evidence and checked limits
 

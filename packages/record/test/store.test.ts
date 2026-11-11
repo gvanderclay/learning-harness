@@ -16,6 +16,7 @@ import {
 import {
   assistant,
   call,
+  createHistorical,
   createRecord,
   end,
   lab,
@@ -89,8 +90,8 @@ describe("store lease", () => {
   });
 
   it("a closed store refuses opens and commits", async () => {
-    const { store } = await fresh();
-    const record = await createRecord(store);
+    const { labs, store } = await fresh();
+    const record = await createRecord(store, labs);
     await store.close();
     await assert.rejects(store.open(record.view().id), closed);
     await assert.rejects(send(record, "m1", "hi"), closed);
@@ -103,7 +104,10 @@ describe("store lease", () => {
       mechanics: "choice",
     });
     const closing = store.close();
-    const late = assert.rejects(createRecord(store, "late"), closed);
+    const late = assert.rejects(
+      store.createLearning({ createId: "late", mechanics: "choice" }),
+      closed
+    );
     let released = false;
     closing.then(() => {
       released = true;
@@ -126,9 +130,9 @@ describe("store lease", () => {
 
 describe("create and open", () => {
   it("a retried create finds the same neutral session without adding material", async () => {
-    const { store } = await fresh();
-    const first = await createRecord(store);
-    const again = await store.createLearning({
+    const { labs, store } = await fresh();
+    const first = await createRecord(store, labs);
+    const again = await createHistorical(store, labs, {
       createId: "create-1",
       mechanics: "choice",
     });
@@ -138,30 +142,33 @@ describe("create and open", () => {
 
   it("a create retried by a new backend reopens the saved session", async () => {
     const { labs, store } = await fresh();
-    const first = await createRecord(store);
+    const first = await store.createLearning({
+      createId: "create-1",
+      mechanics: "choice",
+    });
     await send(first, "m1", "hello");
     await store.close();
     const next = await openStore(labs);
     stores.push(next);
-    const again = await createRecord(next);
+    const again = await next.createLearning({
+      createId: "create-1",
+      mechanics: "choice",
+    });
     assert.deepEqual(again.view().entries, first.view().entries);
   });
 
   it("a createId reused with other mechanics is refused while the session is open", async () => {
     const { store } = await fresh();
-    await createRecord(store);
+    await store.createLearning({ createId: "create-1", mechanics: "choice" });
     await assert.rejects(
-      store.createLearning({
-        createId: "create-1",
-        mechanics: "recall",
-      }),
+      store.createLearning({ createId: "create-1", mechanics: "recall" }),
       alreadyNamed
     );
   });
 
   it("a createId reused with other mechanics is refused after a restart", async () => {
     const { labs, store } = await fresh();
-    await createRecord(store);
+    await createRecord(store, labs);
     await store.close();
     const next = await openStore(labs);
     stores.push(next);
@@ -222,7 +229,7 @@ describe("create and open", () => {
   for (const [name, rewrite, message] of unreadable) {
     it(`a file with ${name} is refused, never replaced`, async () => {
       const { labs, store } = await fresh();
-      const record = await createRecord(store);
+      const record = await createRecord(store, labs);
       await send(record, "m1", "opening");
       const { id } = record.view();
       await store.close();
@@ -247,7 +254,7 @@ describe("create and open", () => {
         " without adopting or rewriting the record",
       async () => {
         const { labs, store } = await fresh();
-        const { id } = (await createRecord(store)).view();
+        const { id } = (await createRecord(store, labs)).view();
         await store.close();
         const path = sessionPath(labs, id);
         const original = JSON.parse(await readFile(path, "utf8"));
@@ -260,7 +267,10 @@ describe("create and open", () => {
         stores.push(next);
         const corrupt = (error: unknown) =>
           error instanceof RecordFileError && error.reason === "corrupt-record";
-        await assert.rejects(createRecord(next), corrupt);
+        await assert.rejects(
+          next.createLearning({ createId: "create-1", mechanics: "choice" }),
+          corrupt
+        );
         await assert.rejects(next.open(id), corrupt);
         assert.equal(await readFile(path, "utf8"), text);
       }
@@ -332,7 +342,7 @@ describe("commits that would save an unreadable file", () => {
   for (const { name, refusal, run } of cases) {
     it(`${name} is refused with memory and disk unchanged, and the handle keeps committing`, async () => {
       const { labs, store } = await fresh();
-      const record = await createRecord(store);
+      const record = await createRecord(store, labs);
       const { allowed, refused } = await run(record);
       const path = sessionPath(labs, record.view().id);
       const saved = await readFile(path, "utf8");
@@ -358,7 +368,7 @@ describe("commits that would save an unreadable file", () => {
 describe("the record owns its copies", () => {
   it("a message the caller changes after its commit stays as saved in memory and on disk", async () => {
     const { labs, store } = await fresh();
-    const record = await createRecord(store);
+    const record = await createRecord(store, labs);
     const turn = await send(record, "m1", "Start");
     const message = assistant("saved text");
     const committing = end(record, turn, "a1", message);
@@ -383,8 +393,8 @@ describe("the record owns its copies", () => {
   });
 
   it("a view cannot be changed, so memory never runs ahead of disk", async () => {
-    const { store } = await fresh();
-    const record = await createRecord(store);
+    const { labs, store } = await fresh();
+    const record = await createRecord(store, labs);
     const turn = await send(record, "m1", "Start");
     const committed = await end(record, turn, "a1", assistant("saved text"));
     assert.equal(committed.kind, "committed");

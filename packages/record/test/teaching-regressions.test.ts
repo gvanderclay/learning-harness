@@ -4,6 +4,7 @@ import { learningPhase, openStore } from "../src/index.ts";
 import {
   assistant,
   call,
+  createHistorical,
   end,
   labsDirectory,
   removeLabs,
@@ -19,7 +20,7 @@ test("late Abort amends only the same current completed turn and disables automa
   t.after(() => removeLabs(root));
   const store = await openStore(root);
   t.after(() => store.close());
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "late-abort",
     mechanics: "choice",
   });
@@ -72,7 +73,7 @@ test("raw invalid tagged teacher call with no retry advances snapshot/discovery 
   t.after(() => removeLabs(root));
   const store = await openStore(root);
   t.after(() => store.close());
-  const record = await store.createLearning({
+  const record = await createHistorical(store, root, {
     createId: "raw-phase",
     mechanics: "choice",
   });

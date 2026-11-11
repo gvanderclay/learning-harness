@@ -9,6 +9,7 @@ import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
+  historical,
   only,
   pending,
   promptsDirectory,
@@ -46,10 +47,7 @@ test("same-batch map replacement cannot retroactively reject a card saved agains
     ),
     fauxAssistantMessage("Your answer to the original foundation is saved."),
   ]);
-  const session = await sessions.createLearning({
-    createId: "map-prefix",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "map-prefix", "choice");
   await send(session, "goal", {
     kind: "message",
     text: "Understand independent requests.",
@@ -92,7 +90,7 @@ test("same-batch map replacement cannot retroactively reject a card saved agains
 });
 
 test("a new node introduced in the same assistant batch is not usable until its map has saved", async (t) => {
-  const { sessions, scripted } = await start(t, [
+  const { labs, sessions, scripted } = await start(t, [
     fauxAssistantMessage(fauxToolCall("probe_done", doneArgs), toolUse),
     fauxAssistantMessage("Starting point saved."),
     fauxAssistantMessage(fauxToolCall("plan_init", { mermaid: mapA }), toolUse),
@@ -116,10 +114,7 @@ test("a new node introduced in the same assistant batch is not usable until its 
       );
     },
   ]);
-  const session = await sessions.createLearning({
-    createId: "map-new-node",
-    mechanics: "choice",
-  });
+  const session = await historical(sessions, labs, "map-new-node", "choice");
   await send(session, "goal", {
     kind: "message",
     text: "Understand independent requests.",

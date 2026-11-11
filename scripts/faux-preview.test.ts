@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
-import {
-  fauxAssistantMessage,
-  fauxToolCall,
-} from "@earendil-works/pi-ai/providers/faux";
-import { probeArgs, start } from "../packages/session/test/support.ts";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import { sourceFolder } from "../packages/session/test/helpers/probe.ts";
+import { start } from "../packages/session/test/support.ts";
 import { fauxLaunchMode, prepareQuestionPreview } from "./faux-preview.ts";
+import { scrollJourneyResponse } from "./faux-scroll.ts";
 
 const usageError = /Usage/u;
 const missingQuestionError = /without a saved pending probe/u;
@@ -27,13 +27,19 @@ test("preview is explicit and cannot be combined with integration tests", () => 
 });
 
 test("preview prepares one saved unanswered probe and reopening does not run again", async (t) => {
-  const { sessions, scripted } = await start(t, [
-    fauxAssistantMessage(fauxToolCall("probe", probeArgs), {
-      stopReason: "toolUse",
-    }),
-    fauxAssistantMessage("Unused"),
-  ]);
+  const source = await sourceFolder(t);
+  const journey = scrollJourneyResponse({
+    path: join(source, "guide.md"),
+    quote: "Single-flight collapses concurrent misses into one database read",
+  });
+  const { sessions, scripted } = await start(
+    t,
+    Array.from({ length: 30 }, () => journey),
+    undefined,
+    source
+  );
   const id = await prepareQuestionPreview(sessions);
+  const remaining = scripted.remainingResponses();
   const session = await sessions.open(id);
   const { record } = session.view();
   assert.equal(record.kind, "learning");
@@ -41,7 +47,7 @@ test("preview prepares one saved unanswered probe and reopening does not run aga
   assert.equal(record.turn.kind, "settled");
   assert.equal(record.questions.length, 1);
   assert.equal(record.questions[0]?.kind, "pending");
-  assert.equal(scripted.remainingResponses(), 1);
+  assert.ok(remaining > 0, "the scripted preview consumed real gate requests");
   const feed = await session.watch();
   try {
     for await (const event of feed.events) {
@@ -61,7 +67,7 @@ test("preview prepares one saved unanswered probe and reopening does not run aga
   } finally {
     feed.close();
   }
-  assert.equal(scripted.remainingResponses(), 1);
+  assert.equal(scripted.remainingResponses(), remaining);
 });
 
 test("a settled turn without a question is not a successful preview", async (t) => {

@@ -1,6 +1,6 @@
 # Source-grounded probing: implementation plan
 
-Status: **owner-approved for the bounded offline execution packet; implementation/review gates pending**.
+Status: **implemented offline on the `source-grounded-probing` branch, including the bounded B1–B9/R1–R3/N1 correction round; independent exact-SHA re-review, faux acceptance and coordinator merge remain pending**.
 Independent plan review returned findings; this revision incorporates the coordinator's corrections (§15). The owner has now authorized implementation with DeepSeek v4.1/max and OpenAI review (decisions §28). The corrected plan did not receive a second independent clean review; the exact implementation must.
 Baseline: learning-harness main `0d128e829531a50544a11e3235eb65df196a76e7`.
 This plan changes **learning-harness** so its tutor performs preparation automatically. The owner is not expected to do research in Pi or curate a curriculum before each session.
@@ -439,7 +439,7 @@ The rest of this proposal specifies the recommended third option. Choosing a che
 
 ## 15. Planning status and approval boundary
 
-**The owner approved bounded execution through the linked worker packet. Implementation and independent acceptance gates remain outstanding.**
+**The owner approved bounded execution through the linked worker packet. The offline implementation and local full gate are complete on the feature branch; independent exact-SHA review/acceptance and merge remain outstanding.**
 
 - [x] Admission feasibility integrated: saved preparation, bounded evidence catalog, exact-question receipts, shared pure admission and recoverable refusals.
 - [x] Independent plan review completed; coordinator incorporated its findings in this revision.
@@ -448,8 +448,10 @@ The rest of this proposal specifies the recommended third option. Choosing a che
 - [x] Historical prompt/tool policy, its maintenance tradeoff, affected fixtures, documentation scope and trial keep/rework criteria stated.
 - [x] Owner approved recommended bounded execution, including method addition, checker/cost choice, scope-specific source-gap consent and historical-session preservation; see decisions §28.
 - [x] Worker-facing logical contracts, numeric bounds, file allowlist, milestones and independent gates specified in `docs/source-grounded-probing-execution-plan.md`. The implementation worker owns the concrete TypeBox/helper layout within those fixed semantics; deviations require an amendment.
-- [ ] Independently review the exact implementation SHA and pass the normal full gates after implementation.
-- [ ] Separately authorize and complete model/owner acceptance before claiming learning-quality improvement.
+- [x] Implement the offline feature on the feature branch and run the normal full local gates; evidence is in `.scratch/reports/source-grounded-probing-implementation.md`.
+- [x] Correct the independent review/acceptance findings (B1–B9, R1–R3) and acknowledge the narrow N1 allowlist deviations after the fact; correction evidence is in the implementation report.
+- [ ] Independently re-review the exact correction SHA and pass independent faux acceptance.
+- [ ] Coordinator merge/post-merge gate and separately authorized model/owner acceptance before claiming learning-quality improvement.
 
 Review: `.scratch/reports/source-grounded-probing-plan-review.md` (original verdict **FINDINGS**; not rewritten). This revision addresses F1–F10 and F12–F14. F11's pre-shuffle hash suggestion is optional; the existing explicit shuffle-safe contract plus saved-binding design is retained rather than introducing another normalization API at planning time. The corrected revision has **not** received a second independent clean review.
 

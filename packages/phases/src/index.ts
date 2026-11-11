@@ -4,6 +4,7 @@ import type { AgentTool, FinishTurn } from "@earendil-works/pi-agent-core";
 import type { Message } from "@earendil-works/pi-ai";
 import {
   type CallRef,
+  gradedQuestionTools,
   type Mechanics,
   questionStopper,
   questionTools,
@@ -166,6 +167,27 @@ async function learningShared(
 /** LearnHarness composeInstructions("teacher") order at 713377f: base, sorted teacher
  * fragments, sorted shared appendix. 40-jobs keeps only synchronous PDF learner sources;
  * research, 50-demos and 55-images remain unarmed. */
+/** New-policy prober: the copied baseline doctrine plus the approved source-preparation and
+ * exact-question-check additions. Historical sessions keep the baseline composition. */
+export async function loadSourceGroundedProbePrompt(
+  directory: string
+): Promise<string> {
+  const [base, baseline, grounded, numberedShared] = await Promise.all([
+    readFile(join(directory, "system-prompt.md"), "utf8"),
+    readFragments(join(directory, "learning-prober"), REQUIRED_PHASE),
+    readFragments(join(directory, "source-grounded-prober"), [
+      "20-source-grounding.md",
+      "25-question-check.md",
+    ]),
+    learningShared(directory, "learning-shared"),
+  ]);
+  return compose({
+    base,
+    numberedPhase: [...baseline, ...grounded],
+    numberedShared,
+  });
+}
+
 export async function loadTeacherPrompt(directory: string): Promise<string> {
   const [base, numberedPhase, numberedShared] = await Promise.all([
     readFile(join(directory, "system-prompt.md"), "utf8"),
@@ -178,6 +200,9 @@ export async function loadTeacherPrompt(directory: string): Promise<string> {
 export interface ProbeGate {
   readonly conclusion: ProbeConcluded | null;
   readonly pendingQuestions: number;
+  /** Source-grounded runs cannot conclude before an accepted brief; undefined keeps historical
+   * sessions exactly as they were. */
+  readonly prepared?: boolean;
   readonly source: CallRef;
 }
 
@@ -229,6 +254,13 @@ export function conclude(
   input: ProbeDoneInput,
   gate: ProbeGate
 ): ProbeSuccessDetails | ProbeRefusalDetails {
+  if (gate.prepared === false) {
+    return {
+      ok: false,
+      error:
+        "No accepted preparation exists for the current target. Commit a source-grounded brief (or record explicit learner narrowing) before concluding; unsupported strands cannot be silently dropped.",
+    };
+  }
   if (gate.pendingQuestions > 0) {
     return {
       ok: false,
@@ -337,6 +369,36 @@ export function probeTurn(
 }
 
 /**
+ * New-policy probe composition: graded probing and probe_done appear only after an accepted
+ * brief; clarification, preparation and bounded source tools stay available throughout.
+ * prepareTools are the session-owned probe_prepare/probe_evidence/probe_check/gap tools.
+ */
+export function sourceGroundedProbeTurn(
+  prompt: string,
+  mechanics: Mechanics,
+  readGate: (id: string) => ProbeGate,
+  prepareTools: readonly AgentTool<TSchema>[],
+  fileTools: readonly AgentTool<TSchema>[],
+  prepared: boolean
+): PhaseTurn {
+  const askOnly = questionTools(mechanics).filter(
+    (tool) => tool.name === "ask_user_question"
+  );
+  return {
+    finishTurn: questionStopper(),
+    kind: "probe",
+    systemPrompt: prompt,
+    tools: [
+      ...(prepared ? gradedQuestionTools(mechanics) : []),
+      ...askOnly,
+      ...prepareTools,
+      ...fileTools,
+      ...(prepared ? [probeDoneTool(readGate)] : []),
+    ],
+  };
+}
+
+/**
  * A fresh teacher over the same transcript (LearnHarness createTeacherTools at 713377f):
  * the mechanic's quiz or explain with a validated nodeId, ask_user_question and plan_init.
  * Upstream's read/ls/find/grep are added by the session from `@learning-harness/sources`;
@@ -364,19 +426,26 @@ export function nodeIdsBefore(
   return planBefore(view, assistantId)?.tree.nodes.map((node) => node.id) ?? [];
 }
 
+/** Project the saved transcript. The teacher plans from the same private transcript as the
+ * prober, including accepted preparation and checker results; public history/stream/snapshot
+ * projection is a separate boundary. */
 export function projectHistory(view: RecordView): readonly Message[] {
-  return view.entries.map((entry): Message => {
+  return view.entries.flatMap((entry): Message[] => {
     switch (entry.kind) {
       case "user":
+        return [entry.message];
       case "assistant":
+        return [entry.message];
       case "tool":
-        return entry.message;
+        return [entry.message];
       case "probe-handoff":
-        return {
-          content: [{ text: entry.content, type: "text" }],
-          role: "user",
-          timestamp: entry.timestamp,
-        };
+        return [
+          {
+            content: [{ text: entry.content, type: "text" }],
+            role: "user",
+            timestamp: entry.timestamp,
+          },
+        ];
       default: {
         const exhaustive: never = entry;
         return exhaustive;

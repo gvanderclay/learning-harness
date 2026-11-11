@@ -9,8 +9,8 @@ import { agentEnd, snapshot } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
 import {
   answer,
-  create,
   doneArgs,
+  historical,
   id,
   labsDirectory,
   pending,
@@ -64,7 +64,7 @@ for (const failure of ["returned", "thrown"] as const) {
         promptsDirectory,
       });
       t.after(() => sessions.close());
-      const session = await create(sessions);
+      const session = await historical(sessions, labs, "journey");
       const feed = await session.watch();
       const events: unknown[] = [];
       const observed = (async () => {
@@ -159,7 +159,7 @@ for (const failure of ["returned", "thrown"] as const) {
 }
 
 test("failure after saved conclusion starts no automatic teacher; retrying runs the teacher, not the prober", async (t) => {
-  const { sessions, scripted } = await start(t, [
+  const { labs, sessions, scripted } = await start(t, [
     fauxAssistantMessage(fauxToolCall("probe_done", doneArgs), {
       stopReason: "toolUse",
     }),
@@ -178,7 +178,7 @@ test("failure after saved conclusion starts no automatic teacher; retrying runs 
       return fauxAssistantMessage("Let's plan.");
     },
   ]);
-  const session = await create(sessions);
+  const session = await historical(sessions, labs, "journey");
   await send(session, "start", opening);
   assert.equal(session.view().record.phaseEvents.length, 1);
   assert.deepEqual(session.view().recovery, {
@@ -193,7 +193,7 @@ test("failure after saved conclusion starts no automatic teacher; retrying runs 
 });
 
 test("pending sibling question takes precedence over failed reply recovery", async (t) => {
-  const { sessions } = await start(t, [
+  const { labs, sessions } = await start(t, [
     fauxAssistantMessage(
       [
         fauxToolCall("probe", probeArgs),
@@ -202,7 +202,7 @@ test("pending sibling question takes precedence over failed reply recovery", asy
       { stopReason: "toolUse" }
     ),
   ]);
-  const session = await create(sessions);
+  const session = await historical(sessions, labs, "journey");
   await send(session, "start", opening);
   assert.equal(pending(session.view().record).length, 2);
   assert.deepEqual(session.view().recovery, { kind: "none" });

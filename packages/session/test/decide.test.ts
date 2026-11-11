@@ -112,6 +112,7 @@ function view(input: {
     mechanics: "choice",
     phaseEvents: input.concluded ? [conclusion] : [],
     plans: [],
+    probePolicy: "historical",
     questions: input.questions ?? [],
     revision: 3,
     teacherHandoff: { kind: "none" },

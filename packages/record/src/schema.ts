@@ -297,6 +297,12 @@ export const fileSchema = Type.Object(
       })
     ),
     kind: Type.Literal("learning"),
+    probePolicy: Type.Optional(
+      Type.Object({
+        kind: Type.Literal("source-grounded"),
+        version: Type.Literal(1),
+      })
+    ),
     teacherHandoff: Type.Optional(
       Type.Union([
         Type.Object({ kind: Type.Literal("none") }),

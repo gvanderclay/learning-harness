@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { Agent } from "@earendil-works/pi-agent-core";
@@ -12,6 +13,7 @@ import {
   openStore,
   type RecordHandle,
   type RecordStore,
+  type SessionId,
   type TurnId,
 } from "@learning-harness/record";
 import {
@@ -72,8 +74,33 @@ export async function fresh(
     await store.close();
     await rm(labs, { force: true, recursive: true });
   });
-  const record = await store.createLearning({ createId: "probe", mechanics });
-  return { labs, record, store };
+  // Explicit pre-feature v2 fixture: the baseline prober keeps its exact prompt, tools and
+  // admission so these composition/cadence tests exercise the historical policy honestly.
+  const id = `learning_${createHash("sha256")
+    .update(JSON.stringify(["learning", "probe"]))
+    .digest("hex")
+    .slice(0, 32)}` as SessionId;
+  const now = Date.now();
+  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await writeFile(
+    join(labs, ".learning-harness", "sessions", `${id}.json`),
+    JSON.stringify({
+      commands: [],
+      createdAt: now,
+      createId: "probe",
+      entries: [],
+      id,
+      kind: "learning",
+      mechanics,
+      revision: 1,
+      turn: { kind: "none" },
+      updatedAt: now,
+      version: 2,
+    })
+  );
+  const opened = await store.open(id);
+  assert.ok(opened);
+  return { labs, record: opened.record, store };
 }
 
 export async function accept(

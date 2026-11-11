@@ -50,3 +50,18 @@ Frames contain an `event` line, one JSON `data` line, and a blank line. Idle str
 `just contract` regenerates the v1 document. `just check` checks it for byte-for-byte drift.
 
 Tests use real session managers and Pi 1.4.0's faux provider. The faux API used by the fixtures is defined in `@earendil-works/pi-ai/dist/providers/faux.d.ts` and `faux.js`, both read in full during implementation. No live provider requests are part of these tests.
+
+## Source-grounded journeys
+
+`POST /v1/learning-sessions` now creates stamped new-policy learning. Server
+integration tests therefore exercise the real gate: a synthetic reference
+folder is explicitly granted, the scripted model performs `ls`/`read`,
+`probe_prepare`, `probe_question_check` (with a separate no-tools checker
+request), then a receipt-bearing diagnostic, an adaptive second diagnostic and
+`probe_done`. The auxiliary checker runs through the session runtime and is
+captured under `probe-checker`, separate from foreground and PDF-reader
+contexts. Historical pending-card and lab-association route tests use explicit
+pre-feature fixtures for baseline mechanics; the full loopback journey and SSE
+question streaming are stamped. Faux/offline evidence certifies transport,
+storage, admission and privacy mechanics, not live provider behavior or semantic
+question quality.

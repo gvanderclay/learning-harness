@@ -11,10 +11,7 @@ import fsp, {
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
-import {
-  fauxAssistantMessage,
-  fauxToolCall,
-} from "@earendil-works/pi-ai/providers/faux";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import type { LabsWire } from "@learning-harness/contract";
 import { Sessions } from "@learning-harness/session";
 import { createServer } from "../src/app.ts";
@@ -24,7 +21,6 @@ import {
   fixture,
   headers,
   lab,
-  probeArgs,
   promptsDirectory,
   settled,
   token,
@@ -38,11 +34,7 @@ function recordDirectory(labs: string) {
 }
 
 test("authenticated catalog has only lab introductions and learning resume metadata, without repair or tutor runs", async (t) => {
-  const f = await fixture(t, [
-    fauxAssistantMessage(fauxToolCall("probe", probeArgs), {
-      stopReason: "toolUse",
-    }),
-  ]);
+  const f = await fixture(t, [fauxAssistantMessage("I have your goal.")]);
   const unauthorized = await f.app.inject({ url: "/v1/labs" });
   assert.equal(unauthorized.statusCode, 401);
   const empty = await f.app.inject({ headers, url: "/v1/labs" });

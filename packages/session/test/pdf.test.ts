@@ -12,7 +12,12 @@ import { debugSession } from "../src/debug-timeline.ts";
 import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
 import { tinyPdf } from "./helpers/tiny-pdf.ts";
-import { labsDirectory, promptsDirectory, send } from "./support.ts";
+import {
+  historical,
+  labsDirectory,
+  promptsDirectory,
+  send,
+} from "./support.ts";
 
 const settings = /Settings → PDF search by meaning/u;
 const complete = /PDF reading complete/u;
@@ -74,10 +79,7 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
     promptsDirectory,
   });
   await manager.sources.folders.write({ folders: [labs] });
-  const session = await manager.createLearning({
-    createId: "pdf",
-    mechanics: "choice",
-  });
+  const session = await historical(manager, labs, "pdf", "choice");
   await send(session, "goal", { kind: "message", text: "Read the PDF." });
   assert.equal(scripted.remainingResponses(), 0);
   const view = session.view().record;
@@ -214,10 +216,7 @@ test("denied PDF is an inspectable failed delivery, zero nested model calls", as
     promptsDirectory,
   });
   t.after(() => manager.close());
-  const session = await manager.createLearning({
-    createId: "denied",
-    mechanics: "choice",
-  });
+  const session = await historical(manager, labs, "denied", "choice");
   await send(session, "goal", { kind: "message", text: "Read." });
   assert.equal(scripted.remainingResponses(), 0);
   const result = session.view().record.entries.find((e) => e.kind === "tool");
