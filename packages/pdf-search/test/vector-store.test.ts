@@ -80,7 +80,7 @@ for (const boundary of [
       publication = gate(t),
       a = participant(t),
       b = participant(t);
-    const originalWrite = fs.writeFile,
+    const originalOpen = fs.open,
       originalRename = fs.rename,
       originalRemove = fs.rm,
       originalRead = fs.readFile;
@@ -100,12 +100,21 @@ for (const boundary of [
     if (boundary === "before-commit") {
       t.mock.method(
         fs,
-        "writeFile",
-        async (...args: Parameters<typeof originalWrite>) => {
-          await originalWrite(...args);
+        "open",
+        async (...args: Parameters<typeof originalOpen>) => {
+          const handle = await originalOpen(...args);
           if (String(args[0]).startsWith(`${f.path}.`)) {
-            await publication.enter();
+            const write = handle.writeFile.bind(handle);
+            t.mock.method(
+              handle,
+              "writeFile",
+              async (...writeArgs: Parameters<typeof write>) => {
+                await write(...writeArgs);
+                await publication.enter();
+              }
+            );
           }
+          return handle;
         }
       );
     } else if (boundary === "cleanup") {

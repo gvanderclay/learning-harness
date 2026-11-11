@@ -1,12 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  chmod,
-  mkdir,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
@@ -190,12 +183,14 @@ async function loadOrBuild(
   await mkdir(hashDirectory, { mode: 0o700, recursive: true });
   await chmod(hashDirectory, 0o700);
   const temp = `${path}.${randomUUID()}.tmp`;
+  signal?.throwIfAborted();
+  const handle = await open(temp, "wx", 0o600);
   try {
-    signal?.throwIfAborted();
-    await writeFile(temp, `${JSON.stringify(entry)}\n`, {
-      mode: 0o600,
-      signal,
-    });
+    try {
+      await handle.writeFile(`${JSON.stringify(entry)}\n`, { signal });
+    } finally {
+      await handle.close();
+    }
     signal?.throwIfAborted();
     // Commit point: dispatch rename in this same synchronous turn. Node's async
     // rename has no AbortSignal option (node:fs/promises rename API); once dispatched,

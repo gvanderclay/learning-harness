@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import {
   checkedSourcePath,
@@ -96,12 +96,15 @@ export class FolderFile implements FolderSource {
     const next = this.#writing.then(async () => {
       await mkdir(dirname(this.path), { recursive: true });
       const temp = `${this.path}.${randomUUID()}.tmp`;
+      const handle = await open(temp, "wx", 0o600);
       try {
-        await writeFile(
-          temp,
-          `${JSON.stringify({ folders: parsed.folders }, null, 2)}\n`,
-          { mode: 0o600 }
-        );
+        try {
+          await handle.writeFile(
+            `${JSON.stringify({ folders: parsed.folders }, null, 2)}\n`
+          );
+        } finally {
+          await handle.close();
+        }
         await rename(temp, this.path);
       } catch (error) {
         await rm(temp, { force: true });
