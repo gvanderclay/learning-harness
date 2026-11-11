@@ -11,7 +11,7 @@ import {
   sourceGapQuestion,
   supportReceiptOf,
 } from "@learning-harness/questions";
-import { Type } from "typebox";
+import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { TranscriptEntry } from "./index.ts";
 
@@ -21,6 +21,7 @@ export const PROBE_POLICY = "source-grounded";
 export const PROBE_BOUNDS = {
   criteria: 8,
   criterionChars: 1000,
+  criterionIdChars: 64,
   gaps: 8,
   goalChars: 2000,
   noteChars: 500,
@@ -160,7 +161,10 @@ const criterionSchema = Type.Object({
     maxItems: PROBE_BOUNDS.spansPerCriterion,
   }),
   expectation: Type.String({ maxLength: PROBE_BOUNDS.criterionChars }),
-  id: Type.String({ maxLength: 64, minLength: 1 }),
+  id: Type.String({
+    maxLength: PROBE_BOUNDS.criterionIdChars,
+    minLength: 1,
+  }),
   mode: Type.Union([
     Type.Literal("sourced"),
     Type.Literal("consented-unsourced"),
@@ -244,6 +248,36 @@ export const probeRefusalDetailsSchema = Type.Object({
   kind: Type.Literal("probe-prepare-refusal"),
   ok: Type.Literal(false),
 });
+
+function contractProblem(
+  label: string,
+  schema: TSchema,
+  details: unknown
+): string | undefined {
+  if (Value.Check(schema, details)) {
+    return undefined;
+  }
+  const [problem] = Value.Errors(schema, details);
+  const location = problem
+    ? `${problem.instancePath} ${problem.message}`.trim()
+    : "";
+  return `The ${label} result does not satisfy the durable ${label} contract${location ? ` (${location})` : ""}. Nothing was saved; shorten or split the over-bound input instead of retrying it.`;
+}
+
+/** The fold consumes these exact schemas; canonical success details must validate first. */
+export function preparationDetailsProblem(
+  details: unknown
+): string | undefined {
+  return contractProblem("preparation", preparationDetailsSchema, details);
+}
+
+export function gapDetailsProblem(details: unknown): string | undefined {
+  return contractProblem("gap report", gapDetailsSchema, details);
+}
+
+export function targetDetailsProblem(details: unknown): string | undefined {
+  return contractProblem("target", targetDetailsSchema, details);
+}
 
 interface ContentBlock {
   readonly text?: string;
@@ -449,33 +483,34 @@ export function consentFor(
   return false;
 }
 
-/** Received receipts already bound to an admitted card can never authorize another. */
-function usedReceipts(
-  entries: readonly TranscriptEntry[],
-  questions: (
-    entry: TranscriptEntry & { kind: "assistant" }
-  ) => readonly QuestionEntry[]
-): Set<string> {
+/**
+ * Receipts already spent by an admitted graded publication. Only a saved `probe`/`recall`
+ * card consumes one: an incidental receipt-looking extra on an ordinary ask, a source-gap
+ * card or a teacher question is not a publication and never spends diagnostic authority.
+ */
+function usedReceipts(entries: readonly TranscriptEntry[]): Set<string> {
   const used = new Set<string>();
   for (const entry of entries) {
     if (entry.kind !== "assistant") {
       continue;
     }
-    for (const question of questions(entry)) {
+    for (const question of entry.questions) {
+      if (question.face.kind !== "probe" && question.face.kind !== "recall") {
+        continue;
+      }
       const call = entry.message.content.filter(
         (block) => block.type === "toolCall"
       )[question.source.ordinal];
-      const receipt = supportReceiptOf(call?.arguments);
+      if (call?.name !== "probe" && call?.name !== "recall") {
+        continue;
+      }
+      const receipt = supportReceiptOf(call.arguments);
       if (receipt) {
         used.add(receipt);
       }
     }
   }
   return used;
-}
-
-function questionsOf(entry: TranscriptEntry & { kind: "assistant" }) {
-  return entry.questions;
 }
 
 export interface Admission {
@@ -536,6 +571,7 @@ function gapAdmission(input: {
 }
 
 function gradedAdmission(input: {
+  readonly askedAt: number;
   readonly before: readonly TranscriptEntry[];
   readonly call: ToolCall;
   readonly mutates: boolean;
@@ -605,7 +641,8 @@ function gradedAdmission(input: {
   const built = candidateOf(
     input.call.name,
     input.call.arguments,
-    input.source
+    input.source,
+    input.askedAt
   );
   if (!("candidate" in built)) {
     return {
@@ -650,7 +687,7 @@ export function admitSourceGrounded(input: {
   const preparation = currentPreparation(before);
   const gaps = savedGaps(before);
   const receipts = savedReceipts(before);
-  const used = usedReceipts(before, questionsOf);
+  const used = usedReceipts(before);
   const mutates = calls.some((call) => call.name === "probe_prepare");
   calls.forEach((call, ordinal) => {
     const source: CallRef = { assistantId, ordinal };
@@ -661,6 +698,7 @@ export function admitSourceGrounded(input: {
       result = gapAdmission({ askedAt, call, gaps, source, target });
     } else if (call.name === "probe" || call.name === "recall") {
       result = gradedAdmission({
+        askedAt,
         before,
         call,
         mutates,

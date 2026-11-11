@@ -40,17 +40,20 @@ export {
   currentTarget,
   type Evidence,
   type GapReport,
+  gapDetailsProblem,
   type LearnerEvidence,
   type PdfEvidence,
   PROBE_BOUNDS,
   PROBE_POLICY,
   type Preparation,
+  preparationDetailsProblem,
   preparedTarget,
   savedGaps,
   savedPreparations,
   savedReceipts,
   type Target,
   type TextEvidence,
+  targetDetailsProblem,
 } from "./probe-preparation.ts";
 export { canContinue, recordRecovery } from "./recovery.ts";
 export { repair } from "./repair.ts";

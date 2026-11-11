@@ -1431,3 +1431,39 @@ CHECKED limits are recorded in
 `.scratch/reports/source-grounded-probing-implementation.md`. This correction
 round requires a fresh exact-SHA independent review and acceptance; the original
 verdicts do not cover it.
+
+### Correction round 2 (2026-11-11)
+
+The OpenAI code review and independent public-API audit of `19bb67f` confirmed
+prior corrections in their tested cases but returned four new findings. C4 keeps
+the approved method and source/permission boundaries unchanged:
+
+- **B10:** criterion IDs and gap arrays share the durable 64-character/eight-item
+  limits; canonical preparation, gap and target successes must validate against
+  the fold's contract before success is acknowledged. Invalid inputs receive a
+  recoverable refusal, not a successful result that the fold silently ignores.
+- **B11:** unfinished preparation observes cancellation across current-grant
+  authorization and before acceptance. This does not revoke preparation already
+  accepted before Abort or change the issued-receipt/snapshot policy.
+- **B12:** a diagnostic receipt is consumed only by its admitted graded
+  `probe`/`recall` publication. Incidental extras on an unrelated ungraded ask
+  cannot spend that authority; genuine graded reuse remains refused.
+- **B13:** final graded entries use the owning assistant's actual publication
+  timestamp; the preflight's synthetic zero stays outside semantic matching.
+
+The coordinator reproduced all six public failures before these edits and reran
+the unchanged assertions successfully afterward, including both mechanics and
+restarts. Maintained regressions and positive controls also pass. The initial
+maintained receipt-kind RED failed on a test-helper mistake before its intended
+assertion; only its independent pre-fix public reproduction is valid RED evidence.
+This does not repair the initial implementation's test-first chronology.
+
+Unreleased pre-correction stamped scratch records with `askedAt:0` do not satisfy
+the corrected invariant; no migration or owner-record rewrite is introduced.
+Historical unstamped v2 records retain their existing policy and exact cards.
+After delegated command approvals repeatedly timed out, the owner explicitly
+authorized coordinator execution of tests, formatting and full checks under the
+normal permission system. DeepSeek supplied the implementation and edit-only
+static cleanup; no permission configuration or approval bypass was added.
+Normal full gates and new exact-SHA independent OpenAI review/acceptance remain
+required before merge; regression coverage is not self-approval.

@@ -38,11 +38,13 @@ export function approvedToolFor(
 
 /** Normalize a proposed graded question with the questions package, before any model IO.
  * Callers pass the real call source when the candidate is about to be saved, so the saved
- * question id and its seeded option order belong to that occurrence. */
+ * question id and its seeded option order belong to that occurrence; preflight keeps the
+ * synthetic zero time until final admission supplies the owning assistant timestamp. */
 export function candidateOf(
   name: string,
   args: unknown,
-  source: CallRef = { assistantId: "probe-question-check", ordinal: 0 }
+  source: CallRef = { assistantId: "probe-question-check", ordinal: 0 },
+  askedAt = 0
 ):
   | { readonly candidate: Candidate }
   | { readonly problems: readonly string[] } {
@@ -58,7 +60,7 @@ export function candidateOf(
     name,
     type: "toolCall",
   };
-  const built = questionFromCall(call, source, 0);
+  const built = questionFromCall(call, source, askedAt);
   return built.kind === "valid"
     ? { candidate: { entry: built.entry, tool } }
     : { problems: built.problems };
