@@ -1296,3 +1296,45 @@ and exact SHA are in the implementation report. No real credentials, course,
 provider, model download/inference, app launch or desktop operation is exercised.
 These checks do not prove all IO interleavings, adversarial/network-filesystem
 safety, power-loss durability or native/live acceptance.
+
+## 28. Source-grounded probing — bounded execution approved (2026-11-10)
+
+**Authority.** After reviewing the behavior proposal, TL;DR, DeepTutor provenance,
+implementation sequence and worker execution plan, the owner instructed:
+“Ok use deepseek v4.1 workers on max for implementation and review with openai agents.”
+Proceed under `source-grounded-probing-execution-plan.md`, with one DeepSeek
+v4.1 Flash implementation owner at max and independent OpenAI code review and
+faux acceptance audit. Merge only the clean reviewed exact tree and run the full
+post-merge check. No push, live provider/native trial, course edit or real user
+source/session/settings/credential access is approved.
+
+**Method/evidence exception.** Spec §2 ordinarily requires approved lab-note
+evidence for a non-forced method addition. The owner instead approves this bounded
+addition based on the non-lab diagnostic audit and explicit request for research
+before question selection. Do not invent lab notes. Record actual implemented
+adaptations in spec §11 and mark methodology adaptations. Borrow source preparation,
+objective-bound briefs and exact question/private-answer checks from the cited
+DeepTutor reference; retain adaptive one-question-at-a-time LearnHarness probing.
+No validated senior/staff rubric or independent proof of model judgments is claimed.
+
+**Defaults.** Require the full bounded checker/receipt before new-policy diagnostic
+card creation, accepting at least three model requests per accepted diagnostic
+plus preparation. Scope-specific canonical learner consent permits distinctly
+unsourced practice when material is missing, including partially uncovered goals.
+Use current grants at preparation, new auxiliary verification and new IO; already
+issued exact unused receipts and pending questions survive later grant removal.
+
+**Historical-policy exception.** Contrary to §21's general no-backward-compatibility
+preference, preserve existing unstamped v2 learning sessions with baseline prompts,
+tool schemas and exact pending cards. New learning gets an immutable source-grounded
+policy marker. This knowingly maintains two probe policies; it does not restore v1
+selected-lab records, migrate/rewrite histories or change the teacher cadence.
+
+**Execution limits.** The installed DeepSeek agent preset is
+`opencode-go/deepseek-v4.1-flash`, thinking max, with no public-data restriction;
+the tool roster's older description is stale. Source code is permitted for this
+explicitly requested coding model, but study data remains out of scope. Orca is
+not installed/exposed in this session, so the available Pi delegate runner carries
+the same one-coordinator, isolated-worktree, full-brief and exact-SHA review gates.
+This decision approves execution, not software completion or learning-quality
+acceptance; product/model trials remain separately authorized.
