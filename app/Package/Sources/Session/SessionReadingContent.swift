@@ -62,6 +62,10 @@ struct SessionReadingContent {
       case .labMaterial(let material):
         sections.append(Self.materialSection(
           id: entry.id, material, expanded: expandedDisclosures.contains(entry.id)))
+      case .figure(let svg, let notes):
+        sections.append(.init(id: entry.id, blocks: svg.isEmpty
+            ? [.init(.label, "Figure could not be created"), .init(.plain, notes)]
+            : [.init(.figure, svg), .init(.label, "Figure"), .init(.plain, notes)]))
       case .interruptedTool(let text):
         sections.append(.init(id: entry.id, blocks: [.init(.label, text)]))
       case .sourceRead:

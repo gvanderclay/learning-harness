@@ -58,7 +58,7 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   // base, 05, 10, 20, 28, 30, 40-jobs, 50-demos, 55-images, then seven shared fragments
   assert.equal(upstream.length, 16);
   const ours = (await loadTeacherPrompt(directory)).split(SEPARATOR);
-  assert.equal(ours.length, 14);
+  assert.equal(ours.length, 15);
   assert.equal(ours[0], upstream[0], "shared base");
   for (const index of [1, 3, 4, 5]) {
     assert.equal(ours[index], upstream[index], `teacher fragment ${index}`);
@@ -87,13 +87,25 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   const learning = (await loadLearningProbePrompt(directory)).split(SEPARATOR);
   for (const index of [0, 1, 2, 3, 4, 6]) {
     assert.equal(
-      ours[7 + index],
+      ours[8 + index],
       upstream[9 + index],
       `shared fragment ${index}`
     );
-    assert.equal(ours[7 + index], learning[2 + index]);
+    assert.equal(ours[8 + index], learning[2 + index]);
   }
-  const material = ours[12] ?? "";
+  const visual = ours[7] ?? "";
+  const upstreamVisual = (upstream[7] ?? "")
+    .split("### `visual` — precise static figures\n\n")[1]
+    ?.split("\n\n")[0];
+  assert.ok(upstreamVisual, "the copied fixture contains the visual doctrine");
+  assert.ok(
+    visual.includes(
+      upstreamVisual.replace("A background sub-agent", "A sub-agent")
+    )
+  );
+  assert.ok(visual.includes("The call is awaited"));
+  assert.ok(visual.includes("A text-only model cannot inspect a render"));
+  const material = ours[13] ?? "";
   assert.notEqual(material, upstream[14]);
   assert.match(material, patterns.labList);
   assert.match(material, patterns.labRead);

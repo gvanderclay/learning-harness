@@ -366,6 +366,12 @@ export const HistoryItemSchema = named(
       ref(PlanMapSchema),
       ref(LabMaterialSchema),
       ref(SourceReadSchema),
+      Type.Object({
+        id: Id,
+        kind: Type.Literal("figure"),
+        notes: Type.String(),
+        svg: Type.String(),
+      }),
     ],
     { $id: "HistoryItem" }
   )

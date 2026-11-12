@@ -670,6 +670,18 @@ If a response is uncertain, **Reload and retry the same action** first reopens s
 
 Storage and scheduler provenance are in `packages/review/README.md`, spec §8 and decision §33. Offscreen tests cover eligible controls, 480/980 pt inbox/source/attempt actions, private pending mapping and lost-response recovery. Running-window, physical input and appearance-switch acceptance were not performed; the parent reserved those for the owner after merge.
 
+## Checked static figures
+
+The teacher can request `visual {brief}` for precise spatial figures that Mermaid cannot express.
+The awaited maker uses the session model to write, render and inspect its final SVG before the
+figure appears in the lesson. Text-only models report the missing capability and produce no figure.
+Figures are bounded static SVG, independently checked before rasterization and WebKit display;
+no scripts, CSS, animation, image/file/network loads or interactive demos are admitted.
+The saved result includes the delivered figure and notes, so reopening never regenerates it.
+The maker’s separate usage/model identity is private saved data, not foreground usage.
+This is a model inspection gate, not a correctness guarantee; offline coverage and adaptations
+are recorded in `docs/decisions.md` §34. Learner-image annotations and artifact controls are not included.
+
 ## Private model diagnostics
 
 Capture is off by default. Enable it explicitly for a launch:

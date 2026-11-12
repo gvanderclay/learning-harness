@@ -144,6 +144,7 @@ const REQUIRED_TEACHER = [
   "28-predictions.md",
   "30-question-principles.md",
   "40-jobs.md",
+  "50-visuals.md",
 ];
 
 /** The shared appendix plus one learner-files variant. The prober and the teacher get separate
@@ -166,7 +167,7 @@ async function learningShared(
 
 /** LearnHarness composeInstructions("teacher") order at 713377f: base, sorted teacher
  * fragments, sorted shared appendix. 40-jobs keeps only synchronous PDF learner sources;
- * research, 50-demos and 55-images remain unarmed. */
+ * research, interactive demos and 55-images remain unarmed; 50-visuals is awaited. */
 /** New-policy prober: the copied baseline doctrine plus the approved source-preparation and
  * exact-question-check additions. Historical sessions keep the baseline composition. */
 export async function loadSourceGroundedProbePrompt(
@@ -402,7 +403,7 @@ export function sourceGroundedProbeTurn(
  * A fresh teacher over the same transcript (LearnHarness createTeacherTools at 713377f):
  * the mechanic's quiz or explain with a validated nodeId, ask_user_question and plan_init.
  * Upstream's read/ls/find/grep are added by the session from `@learning-harness/sources`;
- * pdf is added by Session; show_image and background job tools remain omitted.
+ * pdf and the awaited visual maker are added by Session; show_image and background jobs remain omitted.
  * `nodeIds` reads the map active for the executing batch.
  */
 export function teacherTurn(

@@ -10,7 +10,11 @@ extension ConversationItem {
   public var id: String {
     switch self {
     case .text(let id, _, _, _), .handoff(let id, _), .plan(let id, _),
-         .labMaterial(let id, _), .sourceRead(let id, _), .interruptedTool(let id, _, _): id
+         .labMaterial(let id, _), .sourceRead(let id, _), .figure(let id, _, _), .interruptedTool(
+           let id,
+           _,
+           _
+         ): id
     case .question(let id, _, _, _, _): id.value
     }
   }

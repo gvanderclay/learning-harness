@@ -10,6 +10,7 @@ public enum ConversationItem: Sendable, Equatable {
   case plan(id: String, map: LearningMap)
   case labMaterial(id: String, material: LabMaterial)
   case sourceRead(id: String, source: SourceRead)
+  case figure(id: String, svg: String, notes: String)
   case interruptedTool(id: String, name: String, text: String)
   public enum Author: Sendable { case learner, tutor }
 }
