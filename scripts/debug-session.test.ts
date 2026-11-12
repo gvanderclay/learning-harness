@@ -254,7 +254,12 @@ test("compact timeline shows learner inputs before responses and totals reasonin
       fauxAssistantMessage(fauxToolCall("probe", probeArgs), {
         stopReason: "toolUse",
       }),
+      // Prose straight after the answer stalls the probe: the run saves a hidden nudge and the
+      // next card ends it (packages/session/src/stall.ts).
       fauxAssistantMessage("This session has been paused."),
+      fauxAssistantMessage(fauxToolCall("probe", probeArgs), {
+        stopReason: "toolUse",
+      }),
     ]).runtime,
     promptsDirectory: join(import.meta.dirname, "../packages/phases/prompts"),
   });
@@ -293,7 +298,7 @@ test("compact timeline shows learner inputs before responses and totals reasonin
     join(root, "missing"),
   ]);
   assert.ok(
-    result.includes("Reasoning tokens total: 7; zero-reasoning requests: 1 / 2")
+    result.includes("Reasoning tokens total: 7; zero-reasoning requests: 2 / 3")
   );
   assert.ok(
     result.includes(
@@ -309,8 +314,14 @@ test("compact timeline shows learner inputs before responses and totals reasonin
   const answerPosition = result.indexOf("Answer to probe");
   assert.ok(answerPosition > (responsePositions[0] ?? 0));
   assert.ok(answerPosition < (responsePositions[1] ?? 0));
+  const nudgePosition = result.indexOf("Input (nudge):");
+  assert.ok(nudgePosition > (responsePositions[1] ?? 0));
+  assert.ok(nudgePosition < (responsePositions[2] ?? 0));
+  assert.ok(!result.slice(nudgePosition).startsWith("Learner:"));
+  // Three responses and the nudge fit in 85 lines; dumping either tool call or the usage
+  // objects over several lines would pass 100.
   assert.ok(
-    result.split("\n").length < 80,
+    result.split("\n").length < 100,
     "compact output must avoid multiline tool/usage dumps"
   );
 });

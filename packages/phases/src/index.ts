@@ -429,7 +429,9 @@ export function nodeIdsBefore(
 /** Project the saved transcript. The teacher plans from the same private transcript as the
  * prober, including accepted preparation and checker results; public history/stream/snapshot
  * projection is a separate boundary. */
-export function projectHistory(view: RecordView): readonly Message[] {
+export function projectHistory(
+  view: Pick<RecordView, "entries">
+): readonly Message[] {
   return view.entries.flatMap((entry): Message[] => {
     switch (entry.kind) {
       case "user":

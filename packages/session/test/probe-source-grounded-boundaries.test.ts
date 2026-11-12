@@ -154,6 +154,9 @@ test("R2-B10: an over-bound criterion id is refused recoverably, then a 64-chara
         reopenedTools = declarations(context);
         return fauxAssistantMessage("Brief accepted.");
       },
+      // A tool-less reply right after a tool result stalls the probe, so the run nudges once
+      // (stall.ts); this second reply ends it.
+      fauxAssistantMessage("The brief is ready for a first question."),
       (context: Context) => {
         reopenedTools = declarations(context);
         return fauxAssistantMessage("Nothing else to prepare.");

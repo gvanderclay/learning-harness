@@ -264,6 +264,9 @@ test("B4: four checker requests complete in one run and a cold reopen keeps them
       verdict([1]),
       verdict([1]),
       fauxAssistantMessage("Checked."),
+      // A tool-less reply right after a tool result stalls the probe, so the run nudges once
+      // (stall.ts); this second reply ends it.
+      fauxAssistantMessage("Still checked."),
     ],
     sources: source,
     wrap: counting(counts),
@@ -276,7 +279,8 @@ test("B4: four checker requests complete in one run and a cold reopen keeps them
   assert.equal(checks.length, 4);
   assert.ok(checks.every((entry) => !entry.message.isError));
   assert.equal(counts.checker, 4);
-  assert.equal(counts.foreground, 3);
+  // Three scripted steps plus the reply to the stall nudge.
+  assert.equal(counts.foreground, 4);
   assert.equal(savedReceipts(view.record.entries).length, 4);
   assert.equal(view.record.questions.length, 0);
   assert.ok(view.record.turn.kind === "settled");
@@ -348,6 +352,9 @@ test("B4: a mixed batch completes every checker request in the same run", async 
         ),
       verdict([1]),
       fauxAssistantMessage("Checked."),
+      // A tool-less reply right after a tool result stalls the probe, so the run nudges once
+      // (stall.ts); this second reply ends it.
+      fauxAssistantMessage("Still checked."),
     ],
     sources: source,
     wrap: counting(counts),
@@ -366,7 +373,8 @@ test("B4: a mixed batch completes every checker request in the same run", async 
   assert.equal(checks.length, 4);
   assert.ok(checks.every((entry) => !entry.message.isError));
   assert.equal(counts.checker, 4);
-  assert.equal(counts.foreground, 4);
+  // Four scripted steps plus the reply to the stall nudge.
+  assert.equal(counts.foreground, 5);
   assert.equal(savedReceipts(view.record.entries).length, 4);
   assert.equal(view.record.questions.length, 0);
   assert.ok(view.record.turn.kind === "settled");
@@ -935,6 +943,9 @@ test("B9: an incomplete checker termination cannot issue a receipt or card", asy
       verdict([1], { reporter: countedUsage, stopReason: "length" }),
       verdict([1], { reporter: countedUsage, stopReason: "length" }),
       fauxAssistantMessage("No receipt was issued."),
+      // A tool-less reply right after a tool result stalls the probe, so the run nudges once
+      // (stall.ts); this second reply ends it.
+      fauxAssistantMessage("Still no receipt."),
     ],
     sources: source,
     wrap: counting(counts),
@@ -953,7 +964,8 @@ test("B9: an incomplete checker termination cannot issue a receipt or card", asy
     2,
     "only the original request and its repair ran"
   );
-  assert.equal(counts.foreground, 3);
+  // Three scripted steps plus the reply to the stall nudge.
+  assert.equal(counts.foreground, 4);
   assert.match(
     check.message.content
       .flatMap((block) => (block.type === "text" ? [block.text] : []))

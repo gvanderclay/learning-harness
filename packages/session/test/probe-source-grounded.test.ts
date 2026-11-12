@@ -507,6 +507,9 @@ test("new-policy refusal: an unprepared graded call saves no card and never conc
       toolUse
     ),
     fauxAssistantMessage("Stopped."),
+    // A tool-less reply right after a tool result stalls the probe, so the run nudges once
+    // (stall.ts); this second reply ends it.
+    fauxAssistantMessage("Still stopped."),
     fauxAssistantMessage(
       fauxToolCall(
         "ask_user_question",

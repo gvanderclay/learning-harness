@@ -273,9 +273,11 @@ test("commands reject invalid structures and question identifiers without accept
 test("pending cards hide solutions until an answer; answer retries read receipts and never regrade or rerun", async (t) => {
   // Explicit pre-feature control: this test covers baseline pending-card mechanics, not the
   // source-grounded admission gate, and keeps the historical exact card/order/key.
+  // The reply to an answer poses the next card: a prose reply there would stall the probe and be
+  // nudged (packages/session/src/stall.ts).
   const { app, labs, sessions, core } = await fixture(t, [
     choiceQuestion(),
-    fauxAssistantMessage("Continue from the answer."),
+    choiceQuestion(),
   ]);
   const id = await historicalSession(sessions, labs, "pending-cards");
   const accepted = await command(app, id, "m1", startMessage);
@@ -343,7 +345,8 @@ test("a sibling answer has a nullable receipt turn and skip never reveals its so
       ],
       { stopReason: "toolUse" }
     ),
-    fauxAssistantMessage("Both answers are saved."),
+    // The reply to the answers poses the next card; prose would be nudged (stall.ts).
+    choiceQuestion(),
   ]);
   const id = await historicalSession(sessions, labs, "sibling-cards");
   await command(app, id, "m", startMessage);

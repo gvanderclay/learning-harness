@@ -448,6 +448,9 @@ test("A2: a used receipt cannot authorize a second card", async (t) => {
         toolUse
       ),
     fauxAssistantMessage("Stopped."),
+    // A tool-less reply right after a tool result stalls the probe, so the run nudges once
+    // (stall.ts); this second reply ends it.
+    fauxAssistantMessage("Still stopped."),
   ];
   const { session } = await newSession(t, source, responses);
   await send(session, "goal", {
@@ -1363,6 +1366,9 @@ test("A7: one run completes a repair and every candidate in the same batch", asy
     acceptVerdict(),
     acceptVerdict(),
     fauxAssistantMessage("Checks completed."),
+    // A tool-less reply right after a tool result stalls the probe, so the run nudges once
+    // (stall.ts); this second reply ends it.
+    fauxAssistantMessage("Still checking."),
   ];
   const { session, scripted } = await newSession(t, source, responses);
   await send(session, "goal", {

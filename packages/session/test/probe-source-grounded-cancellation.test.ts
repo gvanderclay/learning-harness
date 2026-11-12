@@ -91,6 +91,9 @@ test("R2-B11: abort while a sourced commit awaits the current grant saves no acc
     responses: [
       readStep(path),
       fauxAssistantMessage("Source saved."),
+      // A tool-less reply right after a tool result stalls the probe, so the run nudges once
+      // (stall.ts); this second reply ends it.
+      fauxAssistantMessage("Ready to prepare."),
       prepareWithAbort,
     ],
     sources: source,

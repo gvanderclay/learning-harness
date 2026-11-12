@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { test } from "node:test";
-import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
 import { phase } from "@learning-harness/phases";
 import type { RecordView } from "@learning-harness/record";
 import { RecordSaveError } from "@learning-harness/record";
@@ -11,6 +14,7 @@ import { SessionAccessError } from "../src/index.ts";
 import { drive, journeyReusingCallIds } from "./journey.ts";
 import {
   afterEachSave,
+  askArgs,
   create,
   failSave,
   id,
@@ -109,9 +113,15 @@ test("a crash after each save of the journey reloads to the crash table's state,
       const labs = await labsDirectory(t);
       await mkdir(dirname(sessionFile(labs, final.id)), { recursive: true });
       await writeFile(sessionFile(labs, final.id), text);
+      // Continue ends on a card: a tool-less prober reply right after an answer or a tool
+      // result would stall the probe and be nudged (stall.ts).
       const { scripted, sessions } = await start(
         t,
-        [fauxAssistantMessage("Picking up where we stopped.")],
+        [
+          fauxAssistantMessage(fauxToolCall("ask_user_question", askArgs), {
+            stopReason: "toolUse",
+          }),
+        ],
         labs
       );
       const session = await sessions.open(final.id);

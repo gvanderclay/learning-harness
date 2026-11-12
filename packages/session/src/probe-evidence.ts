@@ -259,9 +259,10 @@ function catalogItemFor(
   active: ReadonlySet<string>
 ): CatalogItem | undefined {
   if (entry.kind === "user") {
-    return entry.origin === "resume"
-      ? undefined
-      : userCatalogItem(entry, handles, active);
+    // Resume and nudge texts are the app's, not learner evidence.
+    return entry.origin === "learner" || entry.origin === "lab-material"
+      ? userCatalogItem(entry, handles, active)
+      : undefined;
   }
   return entry.kind === "tool"
     ? toolCatalogItem(entry, handles, active)

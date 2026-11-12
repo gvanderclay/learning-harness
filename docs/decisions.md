@@ -1626,3 +1626,61 @@ contract was updated to assert absence instead.
 merge remain coordinator-owned and pending at this record. No push, live
 provider/native run, course data or owner-record rewrite is authorized by this
 decision.
+
+## 31. Session evidence can change copied behaviour; stalled-turn nudge (owner, 2026-11-12)
+
+**Authority.** On 2026-11-12, after session `learning_4d7dbc09` kept stopping
+without a next question, the owner said the work had been too hesitant to
+change behaviour copied from LearnHarness. Spec §2's copy rule is revised:
+LearnHarness stays the starting point, but evidence that a copied behaviour
+fails here (a saved session record or debug capture, a lab note, or the
+owner's request) is enough to change it, without waiting for lab notes or for
+upstream. Each deviation is still recorded with its evidence in spec §11, and
+here when it changes a settled decision. The "non-lab evidence exception"
+wording in §28 and §30 describes the earlier rule. `AGENTS.md` and
+`teaching-methodology.md` §15 item 5 follow the revised rule.
+
+**Changed: stalled turns.** When a completed reply calls no tool, the session
+checks saved state (`packages/session/src/stall.ts`):
+
+- While the probe is open, a prober reply stalls when it is empty, or when it
+  has text and comes straight after a tool result, an answer or an earlier
+  nudge. A prose reply to the learner's own message may stand, and the closing
+  sentence after `probe_done` never stalls.
+- A teacher reply stalls only when it is empty; the teacher may end a turn in
+  prose.
+- A stall saves a hidden user entry with origin `nudge` (text in
+  `packages/record/src/texts.ts` `NUDGE_TEXT`), and the same run asks again.
+  A run sends at most two nudges, and at most one after a reply with text;
+  after that the run ends as before, with no new learner-visible notice.
+- Requests leave out empty completed replies and nudges that already have a
+  reply; the record keeps both. Public history and the prober's evidence
+  catalog leave nudges out; the debug timeline shows them as `Input (nudge)`.
+- A crash right after a nudge reopens to Continue, which answers the saved
+  nudge without a resume marker.
+
+Every trigger reads saved state, never the reply's wording. The guard applies
+to both probe policies; no prompt, tool declaration or question card changes.
+The record adds the `nudge` origin with no migration (§21).
+
+**Evidence.** Session `learning_4d7dbc09` had empty final replies straight
+after answers at entries 111, 117, 131 and 149, and prose stops after answers
+at 125 and 167; its debug capture shows later requests carrying two or three
+of the earlier empty replies. `learning_32f35952` stopped in prose after
+rejected checks (entries 17 and 47). LearnHarness `713377f` has no such guard
+for tutor turns; its PDF reader nudges once when it finishes without reading
+(`src/agent/subagents/pdf-reader.ts` 213–253). DeepTutor `60fb3bd`
+`deeptutor/agents/loop/python_scheduler.py` 76–90 recovers empty rounds up to
+`emptyRecoveryBudget` (2 in `native_seed.py` 120) and redirects a tool-less
+finish at most once, when a capability's own state proves tool work remains
+(`pipeline.py` 959 `_capability_finish_instruction`).
+
+**Tests and limits.** `packages/record/test/nudge.test.ts` and
+`packages/session/test/stall.test.ts` cover the rules above; with the stall
+check and the request filter disabled, six of the seven session tests fail.
+Existing tests in ten files whose scripted prober ended in prose after an
+answer or tool result now end on a card or script the reply to the nudge.
+Beyond that, only the verifier tests' foreground request counts (one more, for
+the nudge reply) and the compact debug timeline's line bound (three responses
+and a nudge) changed. Offline faux tests establish the mechanics, not that the
+live model answers a nudge with a good next question.
