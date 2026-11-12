@@ -6,4 +6,5 @@ public enum SessionAction: Sendable, Equatable {
   case continueInterrupted
   /// Explicitly associate one lab (by catalog ID, never a path) with this learning session.
   case useLab(String)
+  case dismissSteer(String)
 }

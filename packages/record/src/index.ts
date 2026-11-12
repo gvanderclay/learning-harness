@@ -201,6 +201,11 @@ export type TeacherHandoff =
       readonly conclusionId: string;
       readonly turn: TurnId;
     };
+export interface QueuedSteer {
+  readonly id: string;
+  readonly text: string;
+  readonly timestamp: number;
+}
 export interface RecordView {
   readonly compactions?: readonly Compaction[];
   readonly currentPlan: SavedPlan | null;
@@ -214,6 +219,7 @@ export interface RecordView {
   /** Stamped at creation; absent means the historical baseline prober policy. */
   readonly probePolicy: "source-grounded" | "historical";
   readonly questions: readonly QuestionState[];
+  readonly queuedSteers: readonly QueuedSteer[];
   readonly revision: number;
   readonly teacherHandoff: TeacherHandoff;
   readonly title?: string;
@@ -239,8 +245,14 @@ export type DurableInput =
       readonly answer: AnswerInput;
     }
   | { readonly kind: "continue" }
+  | { readonly kind: "dismiss-steer"; readonly steer: string }
   | { readonly kind: "use-lab"; readonly lab: string };
 export type RecordChange =
+  | {
+      readonly kind: "deliver-steers";
+      readonly turn: TurnId;
+      readonly now: number;
+    }
   | {
       readonly kind: "compaction";
       readonly compaction: Compaction;
@@ -251,6 +263,8 @@ export type RecordChange =
       readonly kind: "input";
       readonly command: CommandId;
       readonly input: DurableInput;
+      /** Session liveness can outlast the record ticket while settlement saves. */
+      readonly queue?: boolean;
       readonly now: number;
     }
   | {
@@ -289,7 +303,8 @@ export type CommitResult =
         | "already-answered"
         | "cannot-continue"
         | "busy"
-        | "lab-already-associated";
+        | "lab-already-associated"
+        | "steer-not-queued";
     }
   | { readonly kind: "unknown-question" };
 export interface RepairReport {

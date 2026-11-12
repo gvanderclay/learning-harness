@@ -381,7 +381,7 @@ test("a sibling answer has a nullable receipt turn and skip never reveals its so
   assert.equal(core.state.callCount, 2);
 });
 
-test("busy accepts only exact retries, and abort is idempotent without running another provider", async (t) => {
+test("busy queues messages, accepts exact retries, refuses other commands, and abort is idempotent", async (t) => {
   const reached = Promise.withResolvers<void>();
   const { app, core } = await fixture(t, [
     async (_context, options) => {
@@ -400,9 +400,35 @@ test("busy accepts only exact retries, and abort is idempotent without running a
   const replay = await command(app, id, "m1", startMessage);
   assert.equal(replay.statusCode, 202);
   assert.deepEqual(replay.json(), accepted.json());
-  const busy = await command(app, id, "m2", startMessage);
+  const queued = await command(app, id, "m2", startMessage);
+  assert.equal(queued.statusCode, 202);
+  assert.deepEqual((await snapshot(app, id)).queuedSteers, [
+    { id: "input:m2", text: startMessage.text },
+  ]);
+  const busy = await command(app, id, "c", { kind: "continue" });
   assert.equal(busy.statusCode, 409);
   assert.equal(busy.json().code, "busy");
+  const dismiss = await command(app, id, "d", {
+    kind: "dismiss-steer",
+    steer: "input:m2",
+  });
+  assert.equal(dismiss.statusCode, 202);
+  assert.deepEqual(
+    (
+      await command(app, id, "d", { kind: "dismiss-steer", steer: "input:m2" })
+    ).json(),
+    dismiss.json()
+  );
+  assert.deepEqual((await snapshot(app, id)).queuedSteers, []);
+  assert.equal(
+    (
+      await command(app, id, "d-late", {
+        kind: "dismiss-steer",
+        steer: "input:m2",
+      })
+    ).json().code,
+    "steer-not-queued"
+  );
   const reused = await command(app, id, "m1", {
     ...startMessage,
     text: "Different",

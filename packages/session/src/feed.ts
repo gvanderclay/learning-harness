@@ -39,7 +39,8 @@ export class Subscriber implements SessionFeed {
 
   #alreadyInSnapshot(event: StreamEvent): boolean {
     return (
-      event.type === "message_end" && event.revision <= this.#snapshotRevision
+      (event.type === "message_end" || event.type === "queued_steers") &&
+      event.revision <= this.#snapshotRevision
     );
   }
 

@@ -7,6 +7,7 @@ export function canContinue(view: RecordView): boolean {
   return (
     !view.questions.some((state) => state.kind === "pending") &&
     (view.turn.kind === "interrupted" ||
+      view.queuedSteers.length > 0 ||
       role === "user" ||
       role === "toolResult")
   );
@@ -31,6 +32,9 @@ export function recordRecovery(record: RecordView): RecordRecovery {
       conclusionId: record.teacherHandoff.conclusionId,
       kind: "teacher-pending",
     };
+  }
+  if (record.queuedSteers.length > 0 && record.turn.kind === "settled") {
+    return { kind: "continue-required", turn: record.turn.id };
   }
   return { kind: "none" };
 }

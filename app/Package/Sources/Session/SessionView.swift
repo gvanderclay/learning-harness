@@ -118,6 +118,11 @@ public struct SessionView: View {
           .id(status)
           .quietArrival()
       }
+      if !model.queuedSteers.isEmpty {
+        QueuedSteersView(steers: model.queuedSteers, canDismiss: model.canDismissSteer) { id in
+          run { try await model.dismissSteer(id) }
+        }
+      }
       // Like upstream's dock, a pending question is the only input: the message field
       // returns after an authoritative answer or skip. Status, errors and recovery stay.
       if !model.hasOpenQuestion {
@@ -137,7 +142,9 @@ public struct SessionView: View {
             .disabled(!model.canSend)
           Button("Send", systemImage: "arrow.up", action: sendMessage)
             .labelStyle(.iconOnly)
-            .help("Send message (Return). Shift-Return inserts a new line.")
+            .help(model
+              .isRunning ? "Queue message for the tutor’s next step (Return)." :
+              "Send message (Return). Shift-Return inserts a new line.")
             .disabled(!canSendMessage)
         }
         .quietArrival()
@@ -190,6 +197,7 @@ public struct SessionView: View {
       return "Reconnect to continue"
     }
     if model.replyAborted { return "Continue the stopped reply first" }
+    if model.isRunning { return "Message the tutor’s next step" }
     if model.phase == .plan && model.hasMap {
       return "Approve the route or ask for changes"
     }

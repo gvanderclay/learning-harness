@@ -26,6 +26,7 @@ import {
   pending,
   probeArgs,
   send,
+  settled,
   start,
 } from "./support.ts";
 
@@ -561,13 +562,12 @@ test("Abort during summarization keeps the input, accounts only completed replie
     "accepted"
   );
   await running;
-  assert.deepEqual(
-    await session.submit({
-      action: { kind: "message", text: "Another input." },
-      id: id("concurrent"),
-    }),
-    { kind: "refused", reason: "busy" }
-  );
+  // A message during the run is queued rather than refused (queued steering, decisions.md §35).
+  const queued = await session.submit({
+    action: { kind: "message", text: "Another input." },
+    id: id("concurrent"),
+  });
+  assert.ok(queued.kind === "accepted" && queued.receipt.turn === null);
   await session.abort();
   const after = session.view().record;
   const attempt = only(after.compactions ?? []);
@@ -593,6 +593,64 @@ test("Abort during summarization keeps the input, accounts only completed replie
     )
   );
   assert.equal(first.scripted.remainingResponses(), 1);
+});
+
+test("a steer queued while the summary is written does not make the checkpoint stale, and stays queued behind the card", async (t) => {
+  const labs = await labsDirectory(t);
+  const before = await seed(labs);
+  let summarizing: (() => void) | undefined;
+  const running = new Promise<void>((resolve) => {
+    summarizing = resolve;
+  });
+  let release: (() => void) | undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const first = await start(
+    t,
+    [
+      async () => {
+        summarizing?.();
+        await released;
+        return fauxAssistantMessage(summary);
+      },
+      card(),
+    ],
+    labs
+  );
+  const session = await first.sessions.open(before.id);
+  assert.equal(
+    (
+      await session.submit({
+        action: { kind: "message", text: "Next step." },
+        id: id("next"),
+      })
+    ).kind,
+    "accepted"
+  );
+  await running;
+  const queued = await session.submit({
+    action: { kind: "message", text: "Focus on coalescing." },
+    id: id("steer"),
+  });
+  assert.ok(queued.kind === "accepted" && queued.receipt.turn === null);
+  const done = settled(session);
+  release?.();
+  await done;
+  const after = session.view().record;
+  const checkpoint = only(after.compactions ?? []);
+  assert.equal(checkpoint.result.kind, "complete");
+  assert.deepEqual(after.turn, {
+    id: "turn:next",
+    kind: "settled",
+    outcome: "complete",
+  });
+  assert.equal(only(pending(after)).length > 0, true);
+  assert.deepEqual(
+    after.queuedSteers.map((steer) => steer.text),
+    ["Focus on coalescing."]
+  );
+  assert.equal(first.scripted.remainingResponses(), 0);
 });
 
 test("an incomplete summary is accounted but never replaces the transcript, and Retry can compact", async (t) => {

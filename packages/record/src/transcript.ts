@@ -433,6 +433,7 @@ export function toView(file: SessionFile): RecordView {
     phaseEvents: conclusions(file.entries),
     probePolicy: file.probePolicy ? "source-grounded" : "historical",
     questions: questionStates(file.entries),
+    queuedSteers: file.queuedSteers ?? [],
     revision: file.revision,
     turn: file.turn,
   };

@@ -460,6 +460,27 @@ client also exercises failure/retry against the actual faux server. Native visua
 inspection and real-provider recovery remain unverified; no GUI or live credentials
 are used by these checks.
 
+## Queued messages while the tutor works
+
+The message field remains available while the tutor is working. Send saves a
+message into the session queue; a quiet right-aligned line waits above the field
+until the next tutor step receives it. The line's dismiss button removes only
+undelivered input, with the same saved command-receipt/recovery rules as Send.
+Delivery moves the exact message into history. A dismissal that loses the race
+with delivery cannot remove history.
+
+A pending question still owns input: answer or skip it through its card. A
+message accepted while the turn is live, just before the card appears, waits
+behind it rather than being rejected or treated as an answer.
+Messages already waiting remain visible and dismissible behind that card and
+ride the next answer run. Waiting messages survive backend restart, Abort and
+provider failure. Reconnect never runs them; Continue/Retry reply or the next
+explicit learner run delivers them. A message that missed the final delivery
+poll offers explicit Continue rather than silently starting another reply.
+
+Offline tests cover these rules; real-provider responsiveness, native appearance
+and hands-on accessibility acceptance remain unverified.
+
 ## Checks
 
 - `just app-test` prepares local web assets and runs Swift Testing.

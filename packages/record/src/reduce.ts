@@ -111,7 +111,10 @@ function assertUniqueIds(entries: readonly TranscriptEntry[]): void {
 function saved(
   file: SessionFile,
   patch: Partial<
-    Pick<SessionFile, "commands" | "entries" | "turn" | "compactions">
+    Pick<
+      SessionFile,
+      "commands" | "entries" | "turn" | "queuedSteers" | "compactions"
+    >
   >,
   now: number
 ): SessionFile {
@@ -213,13 +216,14 @@ function planContinue(
   const role = lastRole(file.entries);
   const resumable =
     file.turn.kind === "interrupted" ||
+    (file.queuedSteers?.length ?? 0) > 0 ||
     role === "user" ||
     role === "toolResult";
   if (!resumable || hasPendingQuestion(file.entries)) {
     return { kind: "conflict", reason: "cannot-continue" };
   }
   const entries: readonly TranscriptEntry[] =
-    role === "assistant"
+    role === "assistant" && !file.queuedSteers?.length
       ? [
           ...file.entries,
           {
@@ -307,6 +311,8 @@ function planInput(
 ): Plan | Refusal {
   const { command, input, now } = change;
   switch (input.kind) {
+    case "dismiss-steer":
+      throw new Error("Dismissal is handled before planning a turn.");
     case "use-lab":
       return planUseLab(file, change, context);
     case "message":
@@ -344,6 +350,15 @@ function reduceInput(
   }
   if (internalTurnCollision(file, change.command)) {
     return { next: file, result: { kind: "conflict", reason: "id-reused" } };
+  }
+  if (
+    change.input.kind === "dismiss-steer" ||
+    (change.input.kind === "message" &&
+      (change.queue ||
+        file.turn.kind === "unfinished" ||
+        file.queuedSteers?.length))
+  ) {
+    return reduceSteerInput(file, change);
   }
   if (change.input.kind === "use-lab") {
     const refusal = labUseRefusal(file, change.input.lab);
@@ -733,12 +748,124 @@ function reduceNudge(file: SessionFile, change: Change<"nudge">): Reduced {
   );
 }
 
+/** Queue/dismiss and their exact command receipt share one durable write. */
+function reduceSteerInput(file: SessionFile, change: Change<"input">): Reduced {
+  const queue = file.queuedSteers ?? [];
+  let queuedSteers: NonNullable<SessionFile["queuedSteers"]>;
+  let turn: TurnId | null = null;
+  if (change.input.kind === "dismiss-steer") {
+    const target = change.input.steer;
+    if (!queue.some((steer) => steer.id === target)) {
+      return {
+        next: file,
+        result: { kind: "conflict", reason: "steer-not-queued" },
+      };
+    }
+    queuedSteers = queue.filter((steer) => steer.id !== target);
+  } else if (change.input.kind === "message") {
+    if (
+      hasPendingQuestion(file.entries) &&
+      !change.queue &&
+      file.turn.kind !== "unfinished"
+    ) {
+      return {
+        next: file,
+        result: { kind: "conflict", reason: "pending-question" },
+      };
+    }
+    queuedSteers = [
+      ...queue,
+      {
+        id: `input:${change.command}`,
+        text: change.input.text,
+        timestamp: change.now,
+      },
+    ];
+    turn =
+      change.queue || file.turn.kind === "unfinished"
+        ? null
+        : turnFor(change.command);
+  } else {
+    throw new Error("Only a learner message or queued dismissal belongs here.");
+  }
+  const receipt: CommandReceipt = {
+    id: change.command,
+    revision: file.revision + 1,
+    turn,
+  };
+  const inputFile =
+    file.teacherHandoff?.kind === "pending" && turn
+      ? {
+          ...file,
+          teacherHandoff: {
+            conclusionId: file.teacherHandoff.conclusionId,
+            kind: "consumed" as const,
+            turn,
+          },
+        }
+      : file;
+  const next = saved(
+    inputFile,
+    {
+      commands: [
+        ...file.commands,
+        { fingerprint: fingerprint(change.input), receipt },
+      ],
+      queuedSteers,
+      turn: turn
+        ? { command: change.command, id: turn, kind: "unfinished" }
+        : file.turn,
+    },
+    change.now
+  );
+  return {
+    next,
+    result: { kind: "accepted", receipt, startTurn: turn, view: toView(next) },
+  };
+}
+
+function reduceDelivery(
+  file: SessionFile,
+  change: Change<"deliver-steers">
+): Reduced {
+  requireTurn(file, change.turn);
+  if (!file.queuedSteers?.length || hasPendingQuestion(file.entries)) {
+    return unchanged(file);
+  }
+  return committed(
+    saved(
+      file,
+      {
+        entries: [
+          ...file.entries,
+          ...file.queuedSteers.map(
+            (steer): TranscriptEntry => ({
+              id: steer.id,
+              kind: "user",
+              message: {
+                content: steer.text,
+                role: "user",
+                timestamp: steer.timestamp,
+              },
+              origin: "learner",
+            })
+          ),
+        ],
+        queuedSteers: [],
+      },
+      change.now
+    )
+  );
+}
+
 export function reduce(
   file: SessionFile,
   change: RecordChange,
   labContext?: { id: string; spec: string }
 ): Reduced {
   switch (change.kind) {
+    case "deliver-steers":
+      return reduceDelivery(file, change);
     case "compaction": {
       requireTurn(file, change.compaction.turn);
       if (

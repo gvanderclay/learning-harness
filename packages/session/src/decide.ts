@@ -13,11 +13,19 @@ export type Decision =
   | { readonly kind: "accept"; readonly startsRun: boolean }
   | { readonly kind: "refuse"; readonly reason: Refusal };
 
-function decideAction(view: RecordView, action: DurableInput): Decision {
+function decideAction(
+  view: RecordView,
+  action: DurableInput,
+  active: boolean
+): Decision {
   const pending = view.questions.filter((state) => state.kind === "pending");
   switch (action.kind) {
+    case "dismiss-steer":
+      return view.queuedSteers.some((steer) => steer.id === action.steer)
+        ? { kind: "accept", startsRun: false }
+        : { kind: "refuse", reason: "steer-not-queued" };
     case "message":
-      return pending.length > 0
+      return pending.length > 0 && !active
         ? { kind: "refuse", reason: "pending-question" }
         : { kind: "accept", startsRun: true };
     case "answer": {
@@ -68,8 +76,15 @@ export function decide(
       outcome: { kind: "accepted", receipt: prior, replay: true },
     };
   }
-  if (active) {
+  if (
+    active &&
+    command.action.kind !== "message" &&
+    command.action.kind !== "dismiss-steer"
+  ) {
     return { kind: "refuse", reason: "busy" };
   }
-  return decideAction(view, command.action);
+  const decision = decideAction(view, command.action, active);
+  return active && decision.kind === "accept"
+    ? { ...decision, startsRun: false }
+    : decision;
 }

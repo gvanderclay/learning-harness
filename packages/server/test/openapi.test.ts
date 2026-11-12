@@ -14,6 +14,7 @@ const eventNames = [
   "error",
   "message_end",
   "question",
+  "queued_steers",
   "snapshot",
   "text_delta",
   "tool_call_start",

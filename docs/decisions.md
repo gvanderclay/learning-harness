@@ -1759,3 +1759,80 @@ DeepTutor `60fb3bd` sources read in full: `deeptutor/services/practice/scheduler
 - This request is static authored figures only. Learner-image annotation/snapshot access, downloads, inversion/fullscreen UI and interactive demos remain outside this slice. Preserve the Notes-grounded lesson layout and natural width shrinking to the reading column; keep the white figure backing in either appearance instead of changing the owner’s appearance.
 
 **Evidence and limits.** Maintained tests cover final-source look/re-render, mixed render/write batches, unsafe source, raster output including marker arrowhead pixels, text-only no-request behavior, cancellation and invalid stops/ceiling; session tests exercise teacher-only arming, isolated brief, saved result/model/usage, snapshot and inert reopen; Swift tests cover generated wire mapping, presentation and offscreen WebKit image isolation/safety/natural sizing at 420/980 pt in both appearances. Exact command results are in `.scratch/reports/checked-visuals.md`. Offline faux checks are not live-provider vision support, generated geometry quality, owner acceptance, running-window appearance, artifact controls or native-addon shipping/signing validation.
+
+## 35. Durable queued learner steering (owner, 2026-11-12)
+
+**Decision.** Supersede §6.6's busy-message refusal: while a turn runs, a learner
+message saves into the record's optional `queuedSteers` array with its exact
+command receipt. The next safe assistant/tool-batch boundary delivers every waiting
+message FIFO through Pi 1.4.0 `Agent.steer` with `steeringMode: "all"`.
+Delivery first atomically moves the messages into the transcript with learner
+origin and their existing input IDs. Requests, prompts and question tools do not
+change. A prose reply to a delivered steer is learner-directed, not the tool-result
+stall from §31; empty-reply nudges still apply.
+
+**Pending cards and recovery.** A question stopper wins before delivery. A queued
+message cannot answer, skip or replace a pending card. While a run is live,
+messages are accepted even after a card saves but before it is visible, then park
+behind that card (parent-approved save-to-visible-card refinement). Once idle with
+a pending card, ordinary messages remain refused and the composer is hidden.
+Already queued messages wait for the final sibling answer and join that answer
+run's first request. An abort, failure or missed final
+poll leaves waiting input intact. Open/watch is inert. Continue (or a later explicit
+message) delivers it once, preserving input order, command replay and handoff
+ownership. A queue-only settled tail offers Continue even if the last saved reply
+was complete prose. Session liveness can outlast the record's settlement ticket;
+the internal queue flag keeps input arriving in that seam from starting a second run.
+
+**Dismissal and presentation.** A receipt-protected `dismiss-steer` command removes
+only an undelivered queue entry, even while running or a card is pending; it never
+starts a turn. Reusing its ID/payload replays its saved receipt. Delivery/dismissal
+share the acceptance lane: a late dismissal returns `steer-not-queued`, restores
+saved state and never edits history. Snapshot plus revisioned queue events expose
+durable waiting lines; delivery's stable-ID history entry replaces its line.
+The native composer stays enabled while working, apart from existing connection,
+uncertain-command and pending-card gates. Waiting lines are quiet, single-line,
+right-aligned, truncated at 240 pt, with full text in help/accessibility and a
+labelled native dismiss button. System secondary caption text replaces upstream's
+low-opacity web styling.
+
+**Copied and adapted.** Read in full at LearnHarness `a636647`:
+`components/queued-steers.tsx` 1–36; `src/server/jobs.ts` 1–801
+(learner queue/admission/delivery/reconciliation 251–364);
+`app/api/chats/[id]/steer/route.ts` 1–36;
+`src/agent/teacher-agent.ts` 1–412 (stopper before poll and all-at-once mode
+256–280); `src/server/chat-handler.ts` 1–1008
+(registration 801–810 and settlement 893–915);
+and `src/server/dismissal-park.ts` 1–87.
+Upstream user steering is memory-only, loses waiting messages on server restart,
+and uses a separate route with a 409-to-send client fallback. This app's one
+command lane instead decides send versus queue at acceptance and saves before
+the model sees input (§8). The requested queue-removal control is an addition:
+upstream's parked dismissal is about question/problem cards, not queued messages.
+No upstream question-discard semantics are adopted. Installed pi-agent-core 1.4.0
+`dist/agent.js`, `agent.d.ts`, `agent-loop.js` and `agent-loop.d.ts`
+were read: steer drains before a request/after the completed tool batch; followUp
+would wait until the run otherwise stopped and is not the right vehicle.
+
+**Compaction interaction (found at merge).** §32's checkpoint save requires the
+record revision the summary was built from. Before queued steering no learner write
+could land during a run; now a queue or dismissal during summarization advanced the
+revision, the save was rejected as stale and the turn failed. The session commits the
+checkpoint in the acceptance lane and takes the current revision only when the
+transcript (append-only: same length and tail ID) and checkpoint count are unchanged;
+any other change keeps the stale guard. The record's guard and its tests are
+unchanged. A regression test failed before this fix (successful summary with a
+queued steer); §32's abort test now expects the concurrent message to queue instead
+of the old busy refusal.
+
+**Verification boundary.** Offline faux, real-file crash/failure injection, HTTP/SSE,
+generated-client mapping and offscreen native composer tests cover acceptance,
+FIFO, dismissal/replay, failed saves, pending/sibling cards, Abort/Continue,
+settlement races and nudge interaction. Full gate and exact command results are
+in the worker report. The parent approved updating only the old running-composer
+expectation (non-running recovery assertions stay unchanged) and repairing the
+shared offscreen accessibility walk after a WebKit remote node raised a KVC
+exception. The walk now checks supported getters; its existing bounded readiness
+helper and dismiss-enabled assertion remain. Every offscreen-host client passes
+in the full SessionTests run. No live provider, real learner record, native-window
+visual acceptance or physical keyboard/VoiceOver trial was run for this change.
