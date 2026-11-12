@@ -3,6 +3,8 @@ import SwiftUI
 
 struct SessionReadingView: View {
   @Bindable var model: SessionModel
+  var review: ReviewBankModel?
+  @State private var reviewAction: Task<Void, Never>?
   // Non-observable policy state: scrolling does not re-project the transcript every frame.
   @State private var scroll = ReadingScrollState()
   @State private var position = ScrollPosition()
@@ -11,10 +13,17 @@ struct SessionReadingView: View {
   @State private var trace = ReadingScrollTrace()
 
   var body: some View {
-    let reading = model.reading
+    let reading = SessionReadingContent(entries: model.entries, progress: model.progress,
+                                        progressMessage: model.progressMessage,
+                                        position: model.learningPosition,
+                                        expandedDisclosures: model.expandedDisclosures,
+                                        allowReview: review != nil)
     ScrollView {
       VStack(alignment: .leading, spacing: 28) {
-        ConversationDocument(sections: reading.sections, layoutChanged: { layout in
+        ConversationDocument(sections: reading.sections, reviewLater: { question in
+          guard let session = model.sessionID, let review else { return }
+          reviewAction = Task { await review.enroll(session: session, question: question) }
+        }, layoutChanged: { layout in
           traceState("document height=\(layout.height) anchors=\(layout.anchors.count)")
           apply(scroll.documentChanged(layout))
         }) { id, expanded in
@@ -46,6 +55,7 @@ struct SessionReadingView: View {
       .padding(.vertical, ReadingScrollState.readingPadding)
       .frame(maxWidth: .infinity)
     }
+    .onDisappear { reviewAction?.cancel() }
     .scrollPosition($position)
     .defaultScrollAnchor(.top, for: .alignment)
     .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in

@@ -20,7 +20,7 @@ public struct LessonSection: Codable, Equatable, Sendable, Identifiable {
 public struct LessonBlock: Codable, Equatable, Sendable {
   public enum Kind: String, Codable, Sendable {
     case markdown, label, heading, subheading, disclosure
-    case review, response, option, thinking
+    case review, response, option, thinking, reviewLater
     /// Tool output shown verbatim as plain text (never markdown), capped at a fixed height with
     /// a per-step Show all when cut off.
     case output

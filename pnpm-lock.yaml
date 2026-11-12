@@ -155,6 +155,18 @@ importers:
       '@learning-harness/questions':
         specifier: workspace:*
         version: link:../questions
+      '@learning-harness/review':
+        specifier: workspace:*
+        version: link:../review
+      typebox:
+        specifier: 1.3.27
+        version: 1.3.27
+
+  packages/review:
+    dependencies:
+      '@learning-harness/questions':
+        specifier: workspace:*
+        version: link:../questions
       typebox:
         specifier: 1.3.27
         version: 1.3.27
@@ -170,6 +182,9 @@ importers:
       '@learning-harness/contract':
         specifier: workspace:*
         version: link:../contract
+      '@learning-harness/review':
+        specifier: workspace:*
+        version: link:../review
       '@learning-harness/session':
         specifier: workspace:*
         version: link:../session

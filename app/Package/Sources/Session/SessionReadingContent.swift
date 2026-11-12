@@ -11,7 +11,7 @@ struct SessionReadingContent {
   init(
     entries: [SessionModel.Entry], progress: String, progressMessage: String? = nil,
     position: LearningPosition = .none,
-    expandedDisclosures: Set<String> = []
+    expandedDisclosures: Set<String> = [], allowReview: Bool = false
   ) {
     var sections: [LessonSection] = []
     /// Reads with no tutor prose between them, gathered into the section that ends `sections`.
@@ -43,7 +43,14 @@ struct SessionReadingContent {
         sections.append(.init(id: entry.id, blocks: blocks))
       case .question(let card):
         if let section = card.documentSection(id: entry.id) {
-          sections.append(section)
+          if allowReview, card.role != .predict, case .probe = card.content,
+             case .probe? = card.result {
+            sections.append(.init(id: section.id,
+                                  blocks: section.blocks + [.init(.reviewLater, card.id.value)],
+                                  expanded: section.expanded))
+          } else {
+            sections.append(section)
+          }
         }
       case .handoff(let assessment):
         sections.append(Self.assessmentSection(

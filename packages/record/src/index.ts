@@ -12,6 +12,11 @@ import type {
   QuestionEntry,
   QuestionId,
 } from "@learning-harness/questions";
+import type {
+  ReviewCommand,
+  ReviewOutcome,
+  reviewInbox,
+} from "@learning-harness/review";
 import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
 import type { NudgeReason } from "./texts.ts";
@@ -346,6 +351,9 @@ export interface RecordStore {
   readLab: (
     lab: string
   ) => Promise<{ readonly id: string; readonly spec: string }>;
+  review: (command: ReviewCommand, now?: number) => Promise<ReviewOutcome>;
+  /** Explicitly reopen the aggregate from disk; required after an uncertain review write. */
+  reviewInbox: () => Promise<ReturnType<typeof reviewInbox>>;
 }
 /** Exclusive app-store lease; validates contained paths, refuses a second backend. */
 export function openStore(labsDirectory: string): Promise<RecordStore> {
