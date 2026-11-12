@@ -12,11 +12,17 @@ import type {
   QuestionEntry,
   QuestionId,
 } from "@learning-harness/questions";
+import type { Compaction } from "./compaction.ts";
 import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
 import type { NudgeReason } from "./texts.ts";
 
 // biome-ignore lint/performance/noBarrelFile: record is a root-only public package boundary.
+export {
+  activeCompaction,
+  type Checkpoint,
+  type Compaction,
+} from "./compaction.ts";
 export { decodeFile } from "./file.ts";
 export type {
   PlanEdge,
@@ -191,6 +197,7 @@ export type TeacherHandoff =
       readonly turn: TurnId;
     };
 export interface RecordView {
+  readonly compactions?: readonly Compaction[];
   readonly currentPlan: SavedPlan | null;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
@@ -229,6 +236,11 @@ export type DurableInput =
   | { readonly kind: "continue" }
   | { readonly kind: "use-lab"; readonly lab: string };
 export type RecordChange =
+  | {
+      readonly kind: "compaction";
+      readonly compaction: Compaction;
+      readonly revision: number;
+    }
   | { readonly kind: "teacher-handoff"; readonly now: number }
   | {
       readonly kind: "input";

@@ -9,6 +9,7 @@ import {
   isQuestionTool,
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
+import { compactionProblems } from "./compaction.ts";
 import type { SessionFile } from "./file.ts";
 import { turnFor } from "./ids.ts";
 import type {
@@ -109,7 +110,9 @@ function assertUniqueIds(entries: readonly TranscriptEntry[]): void {
 
 function saved(
   file: SessionFile,
-  patch: Partial<Pick<SessionFile, "commands" | "entries" | "turn">>,
+  patch: Partial<
+    Pick<SessionFile, "commands" | "entries" | "turn" | "compactions">
+  >,
   now: number
 ): SessionFile {
   if (patch.entries) {
@@ -736,6 +739,23 @@ export function reduce(
   labContext?: { id: string; spec: string }
 ): Reduced {
   switch (change.kind) {
+    case "compaction": {
+      requireTurn(file, change.compaction.turn);
+      if (
+        change.revision !== file.revision ||
+        file.entries.at(-1)?.id !== change.compaction.afterEntryId
+      ) {
+        throw new Error("Compaction was built from stale saved state.");
+      }
+      const compactions = [...(file.compactions ?? []), change.compaction];
+      const problems = compactionProblems(file.entries, compactions);
+      if (problems.length) {
+        throw new Error(problems.join("; "));
+      }
+      return committed(
+        saved(file, { compactions }, change.compaction.timestamp)
+      );
+    }
     case "input":
       return reduceInput(file, change, labContext);
     case "message-end":

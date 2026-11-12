@@ -1,5 +1,6 @@
 import type { Mechanics } from "@learning-harness/questions";
 import { Value } from "typebox/value";
+import type { Compaction } from "./compaction.ts";
 import {
   type CommandReceipt,
   RecordFileError,
@@ -21,6 +22,7 @@ export interface SessionFile {
     readonly receipt: CommandReceipt;
     readonly fingerprint: string;
   }[];
+  readonly compactions?: readonly Compaction[];
   readonly createdAt: number;
   readonly createId: string;
   readonly entries: readonly TranscriptEntry[];
