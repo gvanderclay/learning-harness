@@ -3,6 +3,8 @@ import Session
 import SwiftUI
 
 struct SessionWindow: View {
+  @State private var review: ReviewBankModel?
+  @State private var showingReview = false
   @State private var model: SessionModel?
   @State private var connection: BackendConnection?
   @State private var entry: LabEntryModel?
@@ -71,8 +73,10 @@ struct SessionWindow: View {
           .textSelection(.enabled)
           .padding()
       }
-      if let model, showingDevelopmentSession || entry?.showingSession == true {
-        SessionView(model: model, labs: entry?.catalog?.labs ?? [])
+      if showingReview, let review {
+        ReviewBankView(model: review, openSource: openReviewSource)
+      } else if let model, showingDevelopmentSession || entry?.showingSession == true {
+        SessionView(model: model, labs: entry?.catalog?.labs ?? [], review: review)
       } else if let entry {
         LabEntryView(model: entry).disabled(createRequest != nil)
       } else {
@@ -86,9 +90,21 @@ struct SessionWindow: View {
     }
     .frame(minWidth: 480, minHeight: 420)
     .background(Color(nsColor: .textBackgroundColor))
-    .navigationTitle(showingSession ? (model?.windowTitle ?? "Learning") : "Learning Harness")
+    .navigationTitle(
+      showingReview ? "Review" : showingSession ? (model?.windowTitle ?? "Learning") :
+        "Learning Harness"
+    )
     .toolbar {
-      if showingDevelopmentSession || entry?.showingSession == true {
+      ToolbarItem {
+        Button(
+          showingReview ? "Back to learning" : "Review",
+          systemImage: showingReview ? "chevron.left" : "bookmark"
+        ) {
+          if showingReview { closeReview() } else { showingReview = true }
+        }
+        .disabled(review == nil || !canSwitchDevelopmentSession)
+      }
+      if !showingReview && (showingDevelopmentSession || entry?.showingSession == true) {
         ToolbarItem(placement: .navigation) {
           Button("Learning", systemImage: "chevron.left", action: returnToEntry)
             .disabled(!canSwitchDevelopmentSession)
@@ -108,6 +124,7 @@ struct SessionWindow: View {
 
   private func openSaved(_ id: SessionID) {
     guard canSwitchDevelopmentSession, let entry else { return }
+    if showingReview { openReviewSource(id); return }
     actionTask = Task {
       await entry.openSaved(id)
       // The row replaced any development session, or failed back to the start screen.
@@ -153,6 +170,7 @@ struct SessionWindow: View {
     do {
       try await backend.awaitReadiness()
       connection = backend
+      review = ReviewBankModel(connection: backend)
       let sessionModel = SessionModel(connection: backend)
       model = sessionModel
       let entryModel = LabEntryModel(connection: backend, session: sessionModel)
@@ -187,6 +205,23 @@ struct SessionWindow: View {
 
   private var canRunDevelopmentAction: Bool {
     !busy && connection != nil && entry?.canUseDevelopmentControls == true
+  }
+
+  private func openReviewSource(_ id: SessionID) {
+    guard canSwitchDevelopmentSession, let entry, let model else { return }
+    actionTask = Task {
+      do {
+        try await entry.performDevelopmentAction { try await model.open(id) }
+        try Task.checkCancellation()
+        showingDevelopmentSession = true
+        showingReview = false
+      } catch { self.error = "The source session could not be opened. It may be unavailable." }
+    }
+  }
+
+  private func closeReview() {
+    if showingSession, let id = model?.sessionID { openReviewSource(id) }
+    else { showingReview = false }
   }
 
   private func returnToEntry() {

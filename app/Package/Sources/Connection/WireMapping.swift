@@ -88,9 +88,9 @@ enum WireMapping {
   static func item(_ value: Components.Schemas.HistoryItem) throws -> ConversationItem {
     switch (
       value.value1, value.value2, value.value3, value.value4, value.value5, value.value6,
-      value.value7
+      value.value7, value.value8
     ) {
-    case (.some(let t), nil, nil, nil, nil, nil, nil):
+    case (.some(let t), nil, nil, nil, nil, nil, nil, nil):
       let author: ConversationItem.Author
       switch (t.author.value1, t.author.value2) {
       case (.some, nil): author = .learner
@@ -98,7 +98,7 @@ enum WireMapping {
       default: throw ConnectionFailure.invalidResponse
       }
       return .text(id: t.id, author: author, text: t.text, failed: t.failed)
-    case (nil, .some(let q), nil, nil, nil, nil, nil):
+    case (nil, .some(let q), nil, nil, nil, nil, nil, nil):
       let content = try question(q.question)
       let tag = try Self.tag(q.question)
       guard content.id.value == q.id else { throw ConnectionFailure.invalidResponse }
@@ -114,17 +114,17 @@ enum WireMapping {
       return .question(
         id: QuestionID(q.id), content: content, answer: answer, reveal: reveal, tag: tag
       )
-    case (nil, nil, .some(let h), nil, nil, nil, nil):
+    case (nil, nil, .some(let h), nil, nil, nil, nil, nil):
       return .handoff(id: h.id, assessment: assessment(h.assessment))
-    case (nil, nil, nil, .some(let t), nil, nil, nil):
+    case (nil, nil, nil, .some(let t), nil, nil, nil, nil):
       return .interruptedTool(id: t.id, name: t.name, text: t.text)
-    case (nil, nil, nil, nil, .some(let p), nil, nil):
+    case (nil, nil, nil, nil, .some(let p), nil, nil, nil):
       return .plan(id: p.id, map: LearningMap(
         version: p.version,
         nodes: p.nodes.map { .init(id: $0.id, title: $0.title) },
         edges: p.edges.map { .init(from: $0.from, to: $0.to) }
       ))
-    case (nil, nil, nil, nil, nil, .some(let m), nil):
+    case (nil, nil, nil, nil, nil, .some(let m), nil, nil):
       let source: LabMaterial.Source
       switch (m.source.value1, m.source.value2) {
       case (.some, nil): source = .read
@@ -134,7 +134,7 @@ enum WireMapping {
       return .labMaterial(
         id: m.id, material: LabMaterial(lab: m.lab, source: source, text: m.text)
       )
-    case (nil, nil, nil, nil, nil, nil, .some(let r)):
+    case (nil, nil, nil, nil, nil, nil, .some(let r), nil):
       let tool: SourceRead.Tool
       switch (r.tool.value1, r.tool.value2, r.tool.value3, r.tool.value4, r.tool.value5) {
       case (.some, nil, nil, nil, nil): tool = .read
@@ -145,6 +145,8 @@ enum WireMapping {
       default: throw ConnectionFailure.invalidResponse
       }
       return .sourceRead(id: r.id, source: SourceRead(tool: tool, target: r.target, text: r.text))
+    case (nil, nil, nil, nil, nil, nil, nil, .some(let figure)):
+      return .figure(id: figure.id, svg: figure.svg, notes: figure.notes)
     default: throw ConnectionFailure.invalidResponse
     }
   }

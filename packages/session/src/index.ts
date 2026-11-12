@@ -57,6 +57,7 @@ import {
   type SourceAccess,
   sourceTools,
 } from "@learning-harness/sources";
+import { ensureCompacted } from "./compaction.ts";
 import { type CourseReader, courseTools } from "./course.ts";
 import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
@@ -77,8 +78,8 @@ import {
   unsavedCardError,
 } from "./request.ts";
 import { NUDGES_PER_RUN, stallOf } from "./stall.ts";
-
 import { type SessionStorageOptions, sessionStorage } from "./storage.ts";
+import { visualTool } from "./visual.ts";
 
 // biome-ignore lint/performance/noBarrelFile: session exposes diagnostics through its public boundary.
 export { debugSession } from "./debug-timeline.ts";
@@ -405,6 +406,27 @@ export class Session {
     }
   }
 
+  /**
+   * A learner may queue or dismiss a steer while the summary is being written (decisions.md §35).
+   * Those writes advance the record revision but leave the transcript and checkpoints the summary
+   * covered unchanged; entries are append-only, so equal length and tail mean equal content. Only
+   * then does the checkpoint take the current revision; any other change keeps the stale guard.
+   */
+  #rebaseCompaction(
+    change: RecordChange,
+    summarized: RecordView
+  ): RecordChange {
+    if (change.kind !== "compaction") {
+      return change;
+    }
+    const now = this.#record.view();
+    const unchanged =
+      now.entries.length === summarized.entries.length &&
+      now.entries.at(-1)?.id === summarized.entries.at(-1)?.id &&
+      (now.compactions?.length ?? 0) === (summarized.compactions?.length ?? 0);
+    return unchanged ? { ...change, revision: now.revision } : change;
+  }
+
   async #commit(change: RecordChange): Promise<CommitResult> {
     try {
       return await this.#record.commit(change);
@@ -561,7 +583,16 @@ export class Session {
       );
       return {
         ...turn,
-        tools: [...turn.tools, ...courseTools(course), ...files],
+        tools: [
+          ...turn.tools,
+          ...courseTools(course),
+          ...files,
+          visualTool({
+            runtime: this.#models,
+            turn: run.turn,
+            ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
+          }),
+        ],
       };
     }
     const gate = (rawToolCallId: string) =>
@@ -648,13 +679,31 @@ export class Session {
         thinkingLevel: this.#models.thinking,
         tools: [...plan.tools],
       },
-      prepareRequest: (current) =>
-        preparePersistedRequest({
-          committed: this.#record.view(),
-          current,
-          plan: (view) => this.#planFor(view, run),
-          savedIds: run.savedIds,
-        }),
+      prepareRequest: async (current) => {
+        const prepare = () =>
+          preparePersistedRequest({
+            committed: this.#record.view(),
+            current,
+            plan: (view) => this.#planFor(view, run),
+            savedIds: run.savedIds,
+          });
+        const prepared = prepare();
+        const summarized = this.#record.view();
+        await ensureCompacted({
+          commit: (change) =>
+            this.#lane.run(() =>
+              this.#commit(this.#rebaseCompaction(change, summarized))
+            ),
+          messages: prepared.context.messages,
+          runtime: this.#models,
+          signal: run.stop.signal,
+          turn: run.turn,
+          view: summarized,
+          ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
+        });
+        run.stop.signal.throwIfAborted();
+        return prepare();
+      },
       sessionId: this.id,
       steeringMode: "all",
       streamFn: capture?.stream(this.#models.stream) ?? this.#models.stream,
@@ -1082,6 +1131,18 @@ export class Sessions {
       storeId,
       teacherPrompt,
     });
+  }
+
+  reviewInbox(): ReturnType<RecordStore["reviewInbox"]> {
+    this.#assertOpen();
+    return this.#store.reviewInbox();
+  }
+
+  review(
+    command: Parameters<RecordStore["review"]>[0]
+  ): ReturnType<RecordStore["review"]> {
+    this.#assertOpen();
+    return this.#store.review(command);
   }
 
   async list(): Promise<LabsWire["labs"]> {

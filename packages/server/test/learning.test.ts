@@ -132,6 +132,7 @@ for (const mechanics of ["choice", "recall"] as const) {
           "find",
           "grep",
           "pdf",
+          "visual",
         ]
       );
       return fauxAssistantMessage("Here is how I would plan this.");

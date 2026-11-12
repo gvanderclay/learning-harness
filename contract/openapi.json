@@ -438,6 +438,344 @@
           }
         ]
       },
+      "ReviewItem": {
+        "type": "object",
+        "required": [
+          "dueAt",
+          "id",
+          "isMistake",
+          "questionId",
+          "reviewCount",
+          "savedAt",
+          "sessionId",
+          "sourceAnsweredAt",
+          "text",
+          "version"
+        ],
+        "properties": {
+          "dueAt": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "isMistake": {
+            "type": "boolean"
+          },
+          "questionId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "reviewCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "savedAt": {
+            "type": "number"
+          },
+          "sessionId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "sourceAnsweredAt": {
+            "type": "number"
+          },
+          "suspension": {
+            "type": "object",
+            "required": [
+              "at",
+              "reason"
+            ],
+            "properties": {
+              "at": {
+                "type": "number"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          },
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ReviewPending": {
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "question",
+          "startedAt",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "itemId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "question": {
+            "$ref": "#/components/schemas/ProbeQuestion"
+          },
+          "startedAt": {
+            "type": "number"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ReviewInbox": {
+        "type": "object",
+        "required": [
+          "items",
+          "pending"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewItem"
+            }
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewPending"
+            }
+          }
+        }
+      },
+      "ReviewCommand": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "questionId",
+              "sessionId"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "enroll"
+                ]
+              },
+              "questionId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "itemId",
+              "kind",
+              "version"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "itemId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "answer",
+              "attemptId",
+              "id",
+              "kind",
+              "version"
+            ],
+            "properties": {
+              "answer": {
+                "$ref": "#/components/schemas/AnswerInput"
+              },
+              "attemptId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "answer"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "itemId",
+              "kind",
+              "reason",
+              "version"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "itemId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "suspend"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ReviewOutcome": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "item",
+              "kind"
+            ],
+            "properties": {
+              "item": {
+                "$ref": "#/components/schemas/ReviewItem"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "item"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "attempt",
+              "kind"
+            ],
+            "properties": {
+              "attempt": {
+                "$ref": "#/components/schemas/ReviewPending"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "answer",
+              "attemptId",
+              "item",
+              "kind",
+              "reveal"
+            ],
+            "properties": {
+              "answer": {
+                "$ref": "#/components/schemas/Answer"
+              },
+              "attemptId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "item": {
+                "$ref": "#/components/schemas/ReviewItem"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "result"
+                ]
+              },
+              "reveal": {
+                "$ref": "#/components/schemas/Reveal"
+              }
+            }
+          }
+        ]
+      },
       "Assessment": {
         "type": "object",
         "required": [
@@ -783,6 +1121,34 @@
           },
           {
             "$ref": "#/components/schemas/SourceRead"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "notes",
+              "svg"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "figure"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              },
+              "svg": {
+                "type": "string"
+              }
+            }
           }
         ]
       },
@@ -1997,6 +2363,190 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review": {
+      "get": {
+        "operationId": "listReview",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewInbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/commands": {
+      "post": {
+        "operationId": "reviewCommand",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

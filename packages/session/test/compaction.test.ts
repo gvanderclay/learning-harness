@@ -1,0 +1,695 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Context, ToolCall } from "@earendil-works/pi-ai";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
+import {
+  currentPreparation,
+  openStore,
+  planFromMermaid,
+  savedReceipts,
+} from "@learning-harness/record";
+import { debugSession } from "../src/debug-timeline.ts";
+import { history } from "../src/history.ts";
+import { groundedProbeResponse } from "./helpers/grounded-probe.ts";
+import { probeSession, sourceFolder } from "./helpers/probe.ts";
+import {
+  answer,
+  askArgs,
+  assessment,
+  createHistorical,
+  id,
+  labsDirectory,
+  only,
+  pending,
+  probeArgs,
+  send,
+  settled,
+  start,
+} from "./support.ts";
+
+const COMPACTION = /Compaction/u;
+const AUXILIARY = /separate from foreground/u;
+
+const oldText = `Earlier explanation: ${"a".repeat(90_000)}`;
+const recentText = `Recent explanation: ${"b".repeat(80_000)}`;
+const summary =
+  "## The learner's understanding\nUnderstands independent cache misses; still confuses coalescing.\n## The teaching arc\nTraced expiry.\n## The plan dependency tree\nNone.\n## The current moment\nContinue with a prediction.";
+const card = () =>
+  fauxAssistantMessage(
+    fauxToolCall("ask_user_question", askArgs, { id: "question" }),
+    { stopReason: "toolUse" }
+  );
+
+async function seed(labs: string) {
+  const store = await openStore(labs);
+  const record = await createHistorical(store, labs, {
+    createId: "compaction",
+    mechanics: "choice",
+  });
+  for (const [index, text] of [oldText, recentText].entries()) {
+    // biome-ignore lint/performance/noAwaitInLoops: fixture turns share one durable record.
+    const result = await record.commit({
+      command: id(`seed${index}`),
+      input: {
+        kind: "message",
+        text: index === 0 ? "Learn cache expiry." : "Continue.",
+      },
+      kind: "input",
+      now: 1,
+    });
+    assert.ok(result.kind === "accepted" && result.startTurn);
+    const message = fauxAssistantMessage(text);
+    await record.commit({
+      kind: "message-end",
+      message: {
+        ...message,
+        usage: { ...message.usage, input: 115_000, totalTokens: 115_000 },
+      },
+      messageId: `reply${index}`,
+      turn: result.startTurn,
+    });
+    await record.commit({
+      kind: "settle",
+      now: 2,
+      outcome: "complete",
+      turn: result.startTurn,
+    });
+  }
+  const view = record.view();
+  await store.close();
+  return view;
+}
+
+function textOf(context: Context): string {
+  return context.messages
+    .map((message) =>
+      typeof message.content === "string"
+        ? message.content
+        : message.content
+            .flatMap((block) => (block.type === "text" ? [block.text] : []))
+            .join("\n")
+    )
+    .join("\n");
+}
+
+test("usage crossing the threshold compacts durably before the next request, keeps the tail and leaves public history intact across restart", async (t) => {
+  const labs = await labsDirectory(t);
+  const before = await seed(labs);
+  let summaryInput: Context | undefined;
+  let foreground: Context | undefined;
+  const first = await start(
+    t,
+    [
+      (context) => {
+        summaryInput = context;
+        return fauxAssistantMessage(summary);
+      },
+      (context) => {
+        foreground = context;
+        return card();
+      },
+    ],
+    labs
+  );
+  const session = await first.sessions.open(before.id);
+  await send(session, "next", { kind: "message", text: "Next step." });
+  const after = session.view().record;
+  assert.equal(after.compactions?.length, 1, "a checkpoint is saved");
+  const checkpoint = after.compactions?.[0];
+  assert.ok(checkpoint && checkpoint.result.kind === "complete");
+  assert.equal(checkpoint.result.summary, summary);
+  assert.equal(checkpoint.calls.length, 1);
+  const [usage] = checkpoint.calls;
+  assert.ok(usage && usage.input > 0);
+  assert.equal(
+    checkpoint.tokensBefore > 111_616,
+    true,
+    "uses provider usage, not only chars/4"
+  );
+  assert.ok(summaryInput && foreground);
+  assert.equal(
+    summaryInput.messages.flatMap((message) =>
+      message.role === "system" ? (message.toolsAdded ?? []) : []
+    ).length,
+    0
+  );
+  assert.ok(textOf(summaryInput).includes(oldText));
+  assert.ok(
+    !textOf(summaryInput).includes(recentText),
+    "kept transcript is not summarized"
+  );
+  assert.ok(textOf(foreground).includes(summary));
+  assert.ok(textOf(foreground).includes(recentText));
+  assert.ok(!textOf(foreground).includes(oldText));
+  const [system] = foreground.messages;
+  assert.ok(system?.role === "system" && system.content.length > 0);
+  assert.ok(system.toolsAdded?.some((tool) => tool.name === "probe"));
+  assert.deepEqual(
+    after.entries.slice(0, before.entries.length),
+    before.entries
+  );
+  assert.deepEqual(
+    history(after).slice(0, history(before).length),
+    history(before)
+  );
+  assert.equal(first.scripted.remainingResponses(), 0);
+  const question = only(pending(after));
+  const timeline = await debugSession({
+    capturesDirectory: labs,
+    labsDirectory: labs,
+    target: before.id,
+  });
+  assert.match(timeline, COMPACTION);
+  assert.match(timeline, AUXILIARY);
+  assert.ok(
+    timeline.indexOf("## Turn turn:seed0") <
+      timeline.indexOf("## Turn turn:next"),
+    "compaction must not move its turn ahead of earlier transcript turns"
+  );
+  await first.sessions.close();
+
+  let restarted: Context | undefined;
+  const second = await start(
+    t,
+    [
+      (context) => {
+        restarted = context;
+        return card();
+      },
+    ],
+    labs
+  );
+  const resumed = await second.sessions.open(before.id);
+  assert.deepEqual(history(resumed.view().record), history(after));
+  assert.equal(only(pending(resumed.view().record)), question);
+  await send(resumed, "answer", answer(question, ["Sketch it"]));
+  assert.ok(restarted);
+  assert.ok(textOf(restarted).includes(summary));
+  assert.ok(!textOf(restarted).includes(oldText));
+  assert.equal(
+    resumed.view().record.compactions?.length,
+    1,
+    "old usage and summarizer usage do not trigger another cut"
+  );
+  assert.equal(second.scripted.remainingResponses(), 0);
+});
+
+test("source-grounded preparation, exact unused receipt and evidence handles survive a cut before a new diagnostic", async (t) => {
+  const source = await sourceFolder(t);
+  const goal =
+    "A shared in-flight read lets later readers wait for one result.";
+  const script = groundedProbeResponse({
+    ability: "Explain shared work",
+    assessment: { strands: [] },
+    expectation: "Names waiting",
+    goal,
+    guidance: { kind: "learner" },
+    questions: [{ ...probeArgs, stem: probeArgs.question }],
+  });
+  let approved: ToolCall["arguments"] | undefined;
+  const divert = (context: Context) => {
+    const reply = script(context);
+    const call = reply.content.find(
+      (block) => block.type === "toolCall" && block.name === "probe"
+    );
+    if (call?.type === "toolCall") {
+      approved = call.arguments;
+      return card();
+    }
+    return reply;
+  };
+  const first = await probeSession(t, {
+    responses: Array.from({ length: 10 }, () => divert),
+    sources: source,
+  });
+  await send(first.session, "goal", { kind: "message", text: goal });
+  assert.ok(approved);
+  const saved = first.session.view().record;
+  const preparation = currentPreparation(saved.entries);
+  assert.ok(preparation);
+  const receipt = only(savedReceipts(saved.entries));
+  await first.sessions.close();
+
+  const store = await openStore(first.labs);
+  const opened = await store.open(saved.id);
+  assert.ok(opened);
+  const { record } = opened;
+  const answered = await record.commit({
+    command: id("clarification"),
+    input: answer(only(pending(saved)), ["Sketch it"]),
+    kind: "input",
+    now: 1,
+  });
+  assert.ok(answered.kind === "accepted" && answered.startTurn);
+  for (const [index, text] of [oldText, recentText].entries()) {
+    // biome-ignore lint/performance/noAwaitInLoops: saved transcript order is the fixture.
+    await record.commit({
+      kind: "message-end",
+      message: {
+        ...fauxAssistantMessage(text),
+        usage: {
+          ...fauxAssistantMessage("").usage,
+          input: 115_000,
+          totalTokens: 115_000,
+        },
+      },
+      messageId: `filler${index}`,
+      turn: answered.startTurn,
+    });
+  }
+  await record.commit({
+    kind: "settle",
+    now: 2,
+    outcome: "complete",
+    turn: answered.startTurn,
+  });
+  await store.close();
+
+  let request: Context | undefined;
+  const second = await start(
+    t,
+    [
+      fauxAssistantMessage(summary),
+      (context) => {
+        request = context;
+        return fauxAssistantMessage(
+          fauxToolCall("probe", approved ?? {}, { id: "diagnostic" }),
+          { stopReason: "toolUse" }
+        );
+      },
+    ],
+    first.labs
+  );
+  const resumed = await second.sessions.open(saved.id);
+  await send(resumed, "continue", { kind: "message", text: "Go on." });
+  assert.ok(request);
+  const text = textOf(request);
+  assert.ok(!text.includes(oldText));
+  assert.ok(text.includes(JSON.stringify(preparation)));
+  assert.ok(text.includes(receipt.id));
+  assert.ok(text.includes("checkedCandidates"));
+  assert.ok(
+    text.includes("l1 [learner]"),
+    "the original evidence handle stays active"
+  );
+  const question = only(
+    resumed.view().record.questions.filter((state) => state.kind === "pending")
+  );
+  assert.equal(
+    question.entry.face.kind,
+    "probe",
+    "the durable receipt still authorizes the exact card"
+  );
+  assert.deepEqual(
+    currentPreparation(resumed.view().record.entries),
+    preparation
+  );
+  assert.equal(second.scripted.remainingResponses(), 0);
+});
+
+test("the teacher gets the exact saved assessment and map after their tool traffic falls before the cut", async (t) => {
+  const labs = await labsDirectory(t);
+  const store = await openStore(labs);
+  const record = await createHistorical(store, labs, {
+    createId: "teacher-compaction",
+    mechanics: "choice",
+  });
+  const startTurn = await record.commit({
+    command: id("goal"),
+    input: { kind: "message", text: "Learn cache expiry." },
+    kind: "input",
+    now: 1,
+  });
+  assert.ok(startTurn.kind === "accepted" && startTurn.startTurn);
+  const turn = startTurn.startTurn;
+  const done = fauxToolCall("probe_done", { assessment }, { id: "done" });
+  await record.commit({
+    kind: "message-end",
+    message: fauxAssistantMessage(done, { stopReason: "toolUse" }),
+    messageId: "done-call",
+    turn,
+  });
+  await record.commit({
+    kind: "message-end",
+    message: {
+      content: [{ text: "Saved.", type: "text" }],
+      details: {
+        event: {
+          assessment,
+          id: "assessment",
+          source: { assistantId: "done-call", ordinal: 0 },
+          type: "probe-concluded",
+        },
+        ok: true,
+      },
+      isError: false,
+      role: "toolResult",
+      timestamp: 2,
+      toolCallId: "done",
+      toolName: "probe_done",
+    },
+    messageId: "done-result",
+    turn,
+  });
+  await record.commit({ kind: "settle", now: 3, outcome: "complete", turn });
+  await record.commit({ kind: "teacher-handoff", now: 4 });
+  const teacher = record.view().turn;
+  assert.ok(teacher.kind === "unfinished");
+  const mermaid =
+    "graph TD\nmisses[Cache misses] --> expiry[Concurrent expiry]";
+  const map = fauxToolCall("plan_init", { mermaid }, { id: "map" });
+  await record.commit({
+    kind: "message-end",
+    message: fauxAssistantMessage(map, { stopReason: "toolUse" }),
+    messageId: "map-call",
+    turn: teacher.id,
+  });
+  await record.commit({
+    kind: "message-end",
+    message: {
+      content: [{ text: "Saved.", type: "text" }],
+      details: planFromMermaid(mermaid),
+      isError: false,
+      role: "toolResult",
+      timestamp: 5,
+      toolCallId: "map",
+      toolName: "plan_init",
+    },
+    messageId: "map-result",
+    turn: teacher.id,
+  });
+  for (const [index, text] of [oldText, recentText].entries()) {
+    // biome-ignore lint/performance/noAwaitInLoops: saved transcript order is the fixture.
+    await record.commit({
+      kind: "message-end",
+      message: {
+        ...fauxAssistantMessage(text),
+        usage: {
+          ...fauxAssistantMessage("").usage,
+          input: 115_000,
+          totalTokens: 115_000,
+        },
+      },
+      messageId: `filler${index}`,
+      turn: teacher.id,
+    });
+  }
+  await record.commit({
+    kind: "settle",
+    now: 6,
+    outcome: "complete",
+    turn: teacher.id,
+  });
+  const before = record.view();
+  await store.close();
+  let request: Context | undefined;
+  let summaryInput: Context | undefined;
+  const { sessions, scripted } = await start(
+    t,
+    [
+      (context) => {
+        summaryInput = context;
+        return fauxAssistantMessage(summary);
+      },
+      (context) => {
+        request = context;
+        return fauxAssistantMessage(
+          fauxToolCall(
+            "quiz",
+            { ...probeArgs, nodeId: "expiry", type: "predict" },
+            { id: "prediction" }
+          ),
+          { stopReason: "toolUse" }
+        );
+      },
+    ],
+    labs
+  );
+  const session = await sessions.open(before.id);
+  await send(session, "continue", { kind: "message", text: "Go on." });
+  assert.ok(request && summaryInput);
+  assert.ok(
+    textOf(summaryInput).includes("- [upcoming] Cache misses (misses)")
+  );
+  assert.ok(textOf(summaryInput).includes("misses → expiry"));
+  assert.ok(textOf(request).includes(JSON.stringify(assessment)));
+  assert.ok(textOf(request).includes(JSON.stringify(before.currentPlan)));
+  assert.ok(!textOf(request).includes(oldText));
+  assert.equal(
+    only(session.view().record.questions).entry.face.nodeId,
+    "expiry"
+  );
+  assert.deepEqual(session.view().record.currentPlan, before.currentPlan);
+  assert.deepEqual(session.view().record.phaseEvents, before.phaseEvents);
+  assert.deepEqual(
+    history(session.view().record).slice(0, history(before).length),
+    history(before)
+  );
+  assert.equal(scripted.remainingResponses(), 0);
+});
+
+test("chained compaction summarizes the previous summary once plus newly dropped material, never the original prefix again", async (t) => {
+  const labs = await labsDirectory(t);
+  const before = await seed(labs);
+  const first = await start(t, [fauxAssistantMessage(summary), card()], labs);
+  const session = await first.sessions.open(before.id);
+  await send(session, "next", { kind: "message", text: "Next." });
+  const checkpoint = only(session.view().record.compactions ?? []);
+  const question = only(pending(session.view().record));
+  await first.sessions.close();
+
+  const store = await openStore(labs);
+  const opened = await store.open(before.id);
+  assert.ok(opened);
+  const { record } = opened;
+  const accepted = await record.commit({
+    command: id("answer"),
+    input: answer(question, ["Sketch it"]),
+    kind: "input",
+    now: 1,
+  });
+  assert.ok(accepted.kind === "accepted" && accepted.startTurn);
+  await record.commit({
+    kind: "message-end",
+    message: {
+      ...fauxAssistantMessage(`${recentText} New moment.`),
+      usage: {
+        ...fauxAssistantMessage("").usage,
+        input: 115_000,
+        totalTokens: 115_000,
+      },
+    },
+    messageId: "new-tail",
+    turn: accepted.startTurn,
+  });
+  await record.commit({
+    kind: "settle",
+    now: 2,
+    outcome: "complete",
+    turn: accepted.startTurn,
+  });
+  await store.close();
+  const newSummary =
+    "Updated understanding and teaching arc. Continue the new moment.";
+  let summarizing: Context | undefined;
+  let foreground: Context | undefined;
+  const second = await start(
+    t,
+    [
+      (context) => {
+        summarizing = context;
+        return fauxAssistantMessage(newSummary);
+      },
+      (context) => {
+        foreground = context;
+        return card();
+      },
+    ],
+    labs
+  );
+  const resumed = await second.sessions.open(before.id);
+  await send(resumed, "again", { kind: "message", text: "Go on." });
+  assert.ok(summarizing && foreground);
+  assert.equal(textOf(summarizing).split(summary).length - 1, 1);
+  assert.ok(textOf(summarizing).includes(recentText));
+  assert.ok(!textOf(summarizing).includes(oldText));
+  assert.ok(textOf(foreground).includes(newSummary));
+  assert.ok(!textOf(foreground).includes(summary));
+  assert.equal(resumed.view().record.compactions?.length, 2);
+  assert.deepEqual(
+    resumed.view().record.compactions?.[0],
+    checkpoint,
+    "older checkpoints are immutable"
+  );
+  assert.equal(second.scripted.remainingResponses(), 0);
+});
+
+test("Abort during summarization keeps the input, accounts only completed replies, and never starts the foreground request", async (t) => {
+  const labs = await labsDirectory(t);
+  const before = await seed(labs);
+  let started: (() => void) | undefined;
+  const running = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const first = await start(
+    t,
+    [
+      (_context, options) =>
+        new Promise((resolve) => {
+          assert.ok(options?.signal);
+          options.signal.addEventListener(
+            "abort",
+            () => resolve(fauxAssistantMessage("Not a completed checkpoint.")),
+            { once: true }
+          );
+          started?.();
+        }),
+      card(),
+    ],
+    labs
+  );
+  const session = await first.sessions.open(before.id);
+  assert.equal(
+    (
+      await session.submit({
+        action: { kind: "message", text: "Next step." },
+        id: id("next"),
+      })
+    ).kind,
+    "accepted"
+  );
+  await running;
+  // A message during the run is queued rather than refused (queued steering, decisions.md §35).
+  const queued = await session.submit({
+    action: { kind: "message", text: "Another input." },
+    id: id("concurrent"),
+  });
+  assert.ok(queued.kind === "accepted" && queued.receipt.turn === null);
+  await session.abort();
+  const after = session.view().record;
+  const attempt = only(after.compactions ?? []);
+  assert.equal(attempt.result.kind, "failed");
+  assert.equal(attempt.calls.length, 0);
+  assert.deepEqual(after.turn, {
+    id: "turn:next",
+    kind: "settled",
+    outcome: "aborted",
+  });
+  assert.deepEqual(
+    after.entries.slice(0, before.entries.length),
+    before.entries
+  );
+  const last = after.entries.at(-1);
+  assert.ok(
+    last?.kind === "assistant" && last.message.stopReason === "aborted",
+    "Agent saves its aborted request result, without a provider foreground dispatch"
+  );
+  assert.ok(
+    after.entries.some(
+      (entry) => entry.kind === "user" && entry.message.content === "Next step."
+    )
+  );
+  assert.equal(first.scripted.remainingResponses(), 1);
+});
+
+test("a steer queued while the summary is written does not make the checkpoint stale, and stays queued behind the card", async (t) => {
+  const labs = await labsDirectory(t);
+  const before = await seed(labs);
+  let summarizing: (() => void) | undefined;
+  const running = new Promise<void>((resolve) => {
+    summarizing = resolve;
+  });
+  let release: (() => void) | undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const first = await start(
+    t,
+    [
+      async () => {
+        summarizing?.();
+        await released;
+        return fauxAssistantMessage(summary);
+      },
+      card(),
+    ],
+    labs
+  );
+  const session = await first.sessions.open(before.id);
+  assert.equal(
+    (
+      await session.submit({
+        action: { kind: "message", text: "Next step." },
+        id: id("next"),
+      })
+    ).kind,
+    "accepted"
+  );
+  await running;
+  const queued = await session.submit({
+    action: { kind: "message", text: "Focus on coalescing." },
+    id: id("steer"),
+  });
+  assert.ok(queued.kind === "accepted" && queued.receipt.turn === null);
+  const done = settled(session);
+  release?.();
+  await done;
+  const after = session.view().record;
+  const checkpoint = only(after.compactions ?? []);
+  assert.equal(checkpoint.result.kind, "complete");
+  assert.deepEqual(after.turn, {
+    id: "turn:next",
+    kind: "settled",
+    outcome: "complete",
+  });
+  assert.equal(only(pending(after)).length > 0, true);
+  assert.deepEqual(
+    after.queuedSteers.map((steer) => steer.text),
+    ["Focus on coalescing."]
+  );
+  assert.equal(first.scripted.remainingResponses(), 0);
+});
+
+test("an incomplete summary is accounted but never replaces the transcript, and Retry can compact", async (t) => {
+  const labs = await labsDirectory(t);
+  const before = await seed(labs);
+  const first = await start(
+    t,
+    [fauxAssistantMessage("Partial summary", { stopReason: "length" })],
+    labs
+  );
+  const session = await first.sessions.open(before.id);
+  await send(session, "next", { kind: "message", text: "Next step." });
+  assert.equal(session.view().record.turn.kind, "settled");
+  assert.deepEqual(session.view().recovery.kind, "reply-failed");
+  const failed = session.view().record.compactions?.[0];
+  assert.ok(failed && failed.result.kind === "failed");
+  assert.equal(failed.calls.length, 1);
+  assert.deepEqual(
+    session.view().record.entries.slice(0, before.entries.length),
+    before.entries
+  );
+  await first.sessions.close();
+
+  let foreground: Context | undefined;
+  const second = await start(
+    t,
+    [
+      fauxAssistantMessage(summary),
+      (context) => {
+        foreground = context;
+        return card();
+      },
+    ],
+    labs
+  );
+  const resumed = await second.sessions.open(before.id);
+  await send(resumed, "retry", { kind: "continue" });
+  assert.ok(foreground && textOf(foreground).includes(summary));
+  assert.ok(!textOf(foreground).includes(oldText));
+  assert.equal(resumed.view().record.compactions?.length, 2);
+  assert.equal(second.scripted.remainingResponses(), 0);
+});

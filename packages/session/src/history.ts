@@ -26,6 +26,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { SessionView } from "./index.ts";
 import { savedPdf } from "./pdf.ts";
+import { savedVisual } from "./visual.ts";
 
 type QuestionItem = Extract<HistoryItemWire, { kind: "question" }>;
 type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
@@ -334,6 +335,10 @@ function toolItems(entry: ToolEntry, view: RecordView): HistoryItemWire[] {
         tool: source.tool,
       },
     ];
+  }
+  const visual = savedVisual(message);
+  if (visual) {
+    return [{ id: entry.id, kind: "figure", ...visual }];
   }
   const pdf = savedPdf(message);
   if (pdf) {

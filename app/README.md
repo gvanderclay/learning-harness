@@ -681,6 +681,28 @@ downloads weights or initializes inference. Generated-client/offscreen tests are
 offline evidence, not real-book/provider quality or native appearance acceptance.
 Full schema/lifecycle and verification limits: `docs/design/pdf-reading-step4.md`.
 
+## Review later and the Review inbox
+
+Answered choice diagnostics and teacher checks offer **Review later** beneath their saved result. Predictions, asks, skips, recall, pending and rejected questions cannot enroll. The **Review** toolbar destination is available from entry or a session; it does not start a tutor run. It lists due items first, upcoming items next and suspended items separately, with **All saved** / **Mistakes** and **Open source session**.
+
+A miss/don’t-know starts due next day; an explicitly retained correct answer starts in three days. Only due items offer an enabled **Review question**. The backend saves a fresh pending card before it is shown; closing/reopening can **Resume attempt** without another identity. No old selected answer, private key or explanation is returned with that card. Submit uses backend choice/set grading; only the saved result reveals Why and the next due date. Skip keeps the deadline/strength unchanged. Confidence does not select the interval.
+
+If a response is uncertain, **Reload and retry the same action** first reopens saved state, then replays the exact command ID/payload. It never substitutes a new attempt or answer. An accepted result remains accepted if the summary refresh fails. **Suspend…** requires a reason and keeps the original evidence; it is not a correction/regrade tool. Frozen wording/keys are not reverified against current sources, and intentionally opening the source session can show the old completed answer: this is known-item retrieval, not independent blind transfer.
+
+Storage and scheduler provenance are in `packages/review/README.md`, spec §8 and decision §33. Offscreen tests cover eligible controls, 480/980 pt inbox/source/attempt actions, private pending mapping and lost-response recovery. Running-window, physical input and appearance-switch acceptance were not performed; the parent reserved those for the owner after merge.
+
+## Checked static figures
+
+The teacher can request `visual {brief}` for precise spatial figures that Mermaid cannot express.
+The awaited maker uses the session model to write, render and inspect its final SVG before the
+figure appears in the lesson. Text-only models report the missing capability and produce no figure.
+Figures are bounded static SVG, independently checked before rasterization and WebKit display;
+no scripts, CSS, animation, image/file/network loads or interactive demos are admitted.
+The saved result includes the delivered figure and notes, so reopening never regenerates it.
+The maker’s separate usage/model identity is private saved data, not foreground usage.
+This is a model inspection gate, not a correctness guarantee; offline coverage and adaptations
+are recorded in `docs/decisions.md` §34. Learner-image annotations and artifact controls are not included.
+
 ## Private model diagnostics
 
 Capture is off by default. Enable it explicitly for a launch:

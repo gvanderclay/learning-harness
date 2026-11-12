@@ -156,6 +156,115 @@ export const RevealSchema = named(
     { $id: "Reveal" }
   )
 );
+const ReviewItemSchema = named(
+  Type.Object(
+    {
+      dueAt: Type.Number(),
+      id: Id,
+      isMistake: Type.Boolean(),
+      questionId: Id,
+      reviewCount: Type.Integer({ minimum: 0 }),
+      savedAt: Type.Number(),
+      sessionId: Id,
+      sourceAnsweredAt: Type.Number(),
+      suspension: Type.Optional(
+        Type.Object({ at: Type.Number(), reason: Type.String() })
+      ),
+      text: Type.String(),
+      version: Type.Integer({ minimum: 0 }),
+    },
+    { $id: "ReviewItem" }
+  )
+);
+const ReviewPendingSchema = named(
+  Type.Object(
+    {
+      id: Id,
+      itemId: Id,
+      question: ref(ProbeQuestion),
+      startedAt: Type.Number(),
+      version: Type.Integer({ minimum: 1 }),
+    },
+    { $id: "ReviewPending" }
+  )
+);
+export const ReviewInboxSchema = named(
+  Type.Object(
+    {
+      items: Type.Array(ref(ReviewItemSchema)),
+      pending: Type.Array(ref(ReviewPendingSchema)),
+    },
+    { $id: "ReviewInbox" }
+  )
+);
+export const ReviewCommandSchema = named(
+  Type.Union(
+    [
+      Type.Object(
+        {
+          id: CommandId,
+          kind: Type.Literal("enroll"),
+          questionId: Id,
+          sessionId: Id,
+        },
+        { additionalProperties: false }
+      ),
+      Type.Object(
+        {
+          id: CommandId,
+          itemId: Id,
+          kind: Type.Literal("start"),
+          version: Type.Integer({ minimum: 0 }),
+        },
+        { additionalProperties: false }
+      ),
+      Type.Object(
+        {
+          answer: ref(AnswerInputSchema),
+          attemptId: Id,
+          id: CommandId,
+          kind: Type.Literal("answer"),
+          version: Type.Integer({ minimum: 1 }),
+        },
+        { additionalProperties: false }
+      ),
+      Type.Object(
+        {
+          id: CommandId,
+          itemId: Id,
+          kind: Type.Literal("suspend"),
+          reason: Type.String({ maxLength: 2000, minLength: 1 }),
+          version: Type.Integer({ minimum: 0 }),
+        },
+        { additionalProperties: false }
+      ),
+    ],
+    { $id: "ReviewCommand" }
+  )
+);
+export const ReviewOutcomeSchema = named(
+  Type.Union(
+    [
+      Type.Object({ item: ref(ReviewItemSchema), kind: Type.Literal("item") }),
+      Type.Object({
+        attempt: ref(ReviewPendingSchema),
+        kind: Type.Literal("pending"),
+      }),
+      Type.Object({
+        answer: ref(AnswerSchema),
+        attemptId: Id,
+        item: ref(ReviewItemSchema),
+        kind: Type.Literal("result"),
+        reveal: ref(RevealSchema),
+      }),
+    ],
+    { $id: "ReviewOutcome" }
+  )
+);
+export type ReviewInboxWire = Static<typeof ReviewInboxSchema>;
+export type ReviewCommandWire = Static<typeof ReviewCommandSchema>;
+export type ReviewOutcomeWire = Static<typeof ReviewOutcomeSchema>;
+
 export const AssessmentSchema = named(
   Type.Object(
     {
@@ -257,6 +366,12 @@ export const HistoryItemSchema = named(
       ref(PlanMapSchema),
       ref(LabMaterialSchema),
       ref(SourceReadSchema),
+      Type.Object({
+        id: Id,
+        kind: Type.Literal("figure"),
+        notes: Type.String(),
+        svg: Type.String(),
+      }),
     ],
     { $id: "HistoryItem" }
   )

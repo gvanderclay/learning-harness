@@ -15,6 +15,7 @@ public final class SessionModel {
       case plan(LearningMap)
       case labMaterial(LabMaterial)
       case sourceRead(SourceRead)
+      case figure(svg: String, notes: String)
       case interruptedTool(String)
     }
   }
@@ -461,6 +462,7 @@ public final class SessionModel {
       case .plan(_, let map): content = .plan(map)
       case .labMaterial(_, let material): content = .labMaterial(material)
       case .sourceRead(_, let source): content = .sourceRead(source)
+      case .figure(_, let svg, let notes): content = .figure(svg: svg, notes: notes)
       case .interruptedTool(_, let name, let text): content = .interruptedTool("\(name): \(text)")
       }
       return Entry(id: item.id, content: content)

@@ -5,6 +5,7 @@ import {
   questionFromCall,
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
+import { compactionProblems } from "./compaction.ts";
 import type { SessionFile } from "./file.ts";
 import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
@@ -333,6 +334,7 @@ export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
     ...steerProblems(file),
+    ...compactionProblems(entries, file.compactions),
     ...(file.id !== learningSessionIdFor(file.createId) ||
     associationProblems(file).length > 0
       ? ["learning identity or material does not match its neutral record"]

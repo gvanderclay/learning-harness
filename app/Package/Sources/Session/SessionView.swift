@@ -10,17 +10,19 @@ public struct SessionView: View {
   /// Set once an open has taken longer than `connectingDelay`, so a quick open shows no flash.
   @State private var connectingShown = false
   private static let connectingDelay = Duration.milliseconds(500)
+  private let review: ReviewBankModel?
   private let labs: [LabCatalog.Lab]
 
   /// `labs` are the course catalog entries the learner may explicitly choose from.
-  public init(model: SessionModel, labs: [LabCatalog.Lab] = []) {
+  public init(model: SessionModel, labs: [LabCatalog.Lab] = [], review: ReviewBankModel? = nil) {
     self.model = model
+    self.review = review
     self.labs = labs
   }
 
   public var body: some View {
     VStack(spacing: 0) {
-      SessionReadingView(model: model)
+      SessionReadingView(model: model, review: review)
         .id(model.sessionID)
       composer
         .frame(maxWidth: 980, alignment: .leading)
@@ -78,6 +80,14 @@ public struct SessionView: View {
 
   private var composer: some View {
     VStack(alignment: .leading, spacing: 10) {
+      if let review {
+        if let notice = review.notice { Text(notice).foregroundStyle(.secondary) }
+        if let error = review.error { Text(error).foregroundStyle(.red) }
+        if review.pendingCommand != nil {
+          Button("Reload Review and retry the same action") { run { await review.retry() } }
+            .disabled(review.busy)
+        }
+      }
       if let error = model.error {
         Label(error, systemImage: "exclamationmark.triangle")
           .foregroundStyle(.red)
