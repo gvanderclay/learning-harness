@@ -11,7 +11,7 @@ struct SessionReadingContent {
   init(
     entries: [SessionModel.Entry], progress: String, progressMessage: String? = nil,
     position: LearningPosition = .none,
-    expandedDisclosures: Set<String> = []
+    expandedDisclosures: Set<String> = [], allowReview: Bool = false
   ) {
     var sections: [LessonSection] = []
     var practicing = false
@@ -66,7 +66,14 @@ struct SessionReadingContent {
           expanded: expandedDisclosures.contains(entry.id)))
       case .question(let card):
         if let section = card.documentSection(id: entry.id) {
-          sections.append(section)
+          if allowReview, card.role != .predict, case .probe = card.content,
+             case .probe? = card.result {
+            sections.append(.init(id: section.id,
+                                  blocks: section.blocks + [.init(.reviewLater, card.id.value)],
+                                  expanded: section.expanded))
+          } else {
+            sections.append(section)
+          }
         }
       case .handoff(let assessment):
         sections.append(Self.assessmentSection(
@@ -78,6 +85,10 @@ struct SessionReadingContent {
       case .labMaterial(let material):
         sections.append(Self.materialSection(
           id: entry.id, material, expanded: expandedDisclosures.contains(entry.id)))
+      case .figure(let svg, let notes):
+        sections.append(.init(id: entry.id, blocks: svg.isEmpty
+            ? [.init(.label, "Figure could not be created"), .init(.plain, notes)]
+            : [.init(.figure, svg), .init(.label, "Figure"), .init(.plain, notes)]))
       case .interruptedTool(let text):
         sections.append(.init(id: entry.id, blocks: [.init(.label, text)]))
       case .sourceRead:

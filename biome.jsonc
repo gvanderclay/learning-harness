@@ -16,6 +16,16 @@
   },
   "overrides": [
     {
+      // The copied LearnHarness visual-maker loop owns sequential write/render/image ordering.
+      "includes": ["packages/visual-maker/src/index.ts"],
+      "linter": {
+        "rules": {
+          "performance": { "noAwaitInLoops": "off" },
+          "complexity": { "noExcessiveCognitiveComplexity": "off" }
+        }
+      }
+    },
+    {
       // Preserve copied internal tool declaration/parameter order (pdf-reader.ts:83-135).
       "includes": ["packages/pdf-reader/src/tools.ts"],
       "assist": { "actions": { "source": { "useSortedKeys": "off" } } }

@@ -1,0 +1,19 @@
+{
+  "name": "@learning-harness/visual-maker",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.4.0",
+    "@learning-harness/models": "workspace:*",
+    "@learning-harness/pdf-reader": "workspace:*",
+    "@learning-harness/sources": "workspace:*",
+    "@resvg/resvg-js": "2.6.2",
+    "typebox": "1.3.27"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "1.1.0"
+  }
+}

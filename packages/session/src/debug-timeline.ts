@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { debugCaptureDirectory } from "@learning-harness/models";
-import { decodeFile, type TranscriptEntry } from "@learning-harness/record";
+import {
+  type Compaction,
+  decodeFile,
+  type TranscriptEntry,
+} from "@learning-harness/record";
 
 // Diagnostic data is adapter-owned. Inspect shapes without assuming one provider.
 type Row = Record<string, unknown>;
@@ -360,12 +364,25 @@ function foregroundAssociations(
   return [];
 }
 
+function compactionSummary(item: Compaction): string {
+  return [
+    `### Compaction ${item.id} · ${item.timestamp}`,
+    `Model: ${item.model.provider}/${item.model.id}; thinking: ${item.model.thinking}; estimated tokens before: ${item.tokensBefore}; observed through: ${item.afterEntryId}.`,
+    "Compaction usage (completed done replies only; separate from foreground):",
+    block(item.calls),
+    item.result.kind === "complete"
+      ? `Retained from: ${item.result.firstKeptEntryId}.\n\n${block(item.result.summary)}`
+      : `Failed: ${item.result.reason}. Prior checkpoint and full history kept.`,
+  ].join("\n\n");
+}
+
 function turnSection(
   turn: string,
   entries: readonly TranscriptEntry[],
   requests: Row[],
   events: Row[],
-  fullSystem: boolean
+  fullSystem: boolean,
+  compactions: readonly Compaction[]
 ): string[] {
   const output = [`## Turn ${turn}`];
   const turnRequests = requests.filter((row) => row.turn === turn);
@@ -374,7 +391,13 @@ function turnSection(
       "Request payload unavailable: capture disabled, missing, capped, or adapter did not invoke onPayload."
     );
   }
-  const items: { t: number; order: number; text: string }[] = [];
+  const items: { t: number; order: number; text: string }[] = compactions
+    .filter((item) => item.turn === turn)
+    .map((item) => ({
+      order: 1,
+      t: item.timestamp,
+      text: compactionSummary(item),
+    }));
   for (const row of turnRequests) {
     items.push({
       order: 0,
@@ -484,6 +507,9 @@ export async function debugSession(input: {
       turns.add(entry.turn);
     }
   }
+  for (const item of record.compactions ?? []) {
+    turns.add(item.turn);
+  }
   for (const row of [...requests.rows, ...events.rows]) {
     if (typeof row.turn === "string") {
       turns.add(row.turn);
@@ -496,7 +522,8 @@ export async function debugSession(input: {
         record.entries,
         requests.rows,
         events.rows,
-        input.fullSystem ?? false
+        input.fullSystem ?? false,
+        record.compactions ?? []
       )
     );
   }

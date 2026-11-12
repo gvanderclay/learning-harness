@@ -6,6 +6,7 @@ struct ConversationWebView: NSViewRepresentable {
   @Binding var height: CGFloat
   @Binding var failure: String?
   let retry: Int
+  var reviewLater: (String) -> Void = { _ in }
   let disclosureChanged: (String, Bool) -> Void
   let layoutChanged: (ConversationLayout) -> Void
 
@@ -17,6 +18,7 @@ struct ConversationWebView: NSViewRepresentable {
     configuration.userContentController.add(context.coordinator, name: "conversationHeight")
     configuration.userContentController.add(context.coordinator, name: "conversationDisclosure")
     configuration.userContentController.add(context.coordinator, name: "diagramFocus")
+    configuration.userContentController.add(context.coordinator, name: "reviewLater")
     let view = ScrollForwardingWebView(frame: .zero, configuration: configuration)
     view.underPageBackgroundColor = .textBackgroundColor
     view.navigationDelegate = context.coordinator
@@ -28,12 +30,14 @@ struct ConversationWebView: NSViewRepresentable {
   func updateNSView(_ view: WKWebView, context: Context) {
     context.coordinator.update(
       sections: sections, height: $height, failure: $failure, retry: retry,
-      disclosureChanged: disclosureChanged, layoutChanged: layoutChanged, view: view
+      disclosureChanged: disclosureChanged, layoutChanged: layoutChanged, reviewLater: reviewLater,
+      view: view
     )
   }
 
   static func dismantleNSView(_ view: WKWebView, coordinator: ConversationCoordinator) {
     coordinator.cancel()
+    view.configuration.userContentController.removeScriptMessageHandler(forName: "reviewLater")
     view.configuration.userContentController.removeScriptMessageHandler(forName: "diagramFocus")
     view.stopLoading()
     view.navigationDelegate = nil

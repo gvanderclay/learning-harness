@@ -420,6 +420,7 @@ export function learningPhase(
 
 export function toView(file: SessionFile): RecordView {
   return {
+    ...(file.compactions ? { compactions: file.compactions } : {}),
     ...(file.practice ? { practice: file.practice } : {}),
     currentPlan: savedPlans(file.entries).at(-1) ?? null,
     entries: file.entries,
@@ -435,6 +436,7 @@ export function toView(file: SessionFile): RecordView {
     phaseEvents: conclusions(file.entries),
     probePolicy: file.probePolicy ? "source-grounded" : "historical",
     questions: questionStates(file.entries),
+    queuedSteers: file.queuedSteers ?? [],
     revision: file.revision,
     turn: file.turn,
   };

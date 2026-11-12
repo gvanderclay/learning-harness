@@ -472,6 +472,27 @@ client also exercises failure/retry against the actual faux server. Native visua
 inspection and real-provider recovery remain unverified; no GUI or live credentials
 are used by these checks.
 
+## Queued messages while the tutor works
+
+The message field remains available while the tutor is working. Send saves a
+message into the session queue; a quiet right-aligned line waits above the field
+until the next tutor step receives it. The line's dismiss button removes only
+undelivered input, with the same saved command-receipt/recovery rules as Send.
+Delivery moves the exact message into history. A dismissal that loses the race
+with delivery cannot remove history.
+
+A pending question still owns input: answer or skip it through its card. A
+message accepted while the turn is live, just before the card appears, waits
+behind it rather than being rejected or treated as an answer.
+Messages already waiting remain visible and dismissible behind that card and
+ride the next answer run. Waiting messages survive backend restart, Abort and
+provider failure. Reconnect never runs them; Continue/Retry reply or the next
+explicit learner run delivers them. A message that missed the final delivery
+poll offers explicit Continue rather than silently starting another reply.
+
+Offline tests cover these rules; real-provider responsiveness, native appearance
+and hands-on accessibility acceptance remain unverified.
+
 ## Checks
 
 - `just app-test` prepares local web assets and runs Swift Testing.
@@ -671,6 +692,28 @@ throwaway roots and fake acquisition/embeddings plus synthetic files; it never
 downloads weights or initializes inference. Generated-client/offscreen tests are
 offline evidence, not real-book/provider quality or native appearance acceptance.
 Full schema/lifecycle and verification limits: `docs/design/pdf-reading-step4.md`.
+
+## Review later and the Review inbox
+
+Answered choice diagnostics and teacher checks offer **Review later** beneath their saved result. Predictions, asks, skips, recall, pending and rejected questions cannot enroll. The **Review** toolbar destination is available from entry or a session; it does not start a tutor run. It lists due items first, upcoming items next and suspended items separately, with **All saved** / **Mistakes** and **Open source session**.
+
+A miss/don’t-know starts due next day; an explicitly retained correct answer starts in three days. Only due items offer an enabled **Review question**. The backend saves a fresh pending card before it is shown; closing/reopening can **Resume attempt** without another identity. No old selected answer, private key or explanation is returned with that card. Submit uses backend choice/set grading; only the saved result reveals Why and the next due date. Skip keeps the deadline/strength unchanged. Confidence does not select the interval.
+
+If a response is uncertain, **Reload and retry the same action** first reopens saved state, then replays the exact command ID/payload. It never substitutes a new attempt or answer. An accepted result remains accepted if the summary refresh fails. **Suspend…** requires a reason and keeps the original evidence; it is not a correction/regrade tool. Frozen wording/keys are not reverified against current sources, and intentionally opening the source session can show the old completed answer: this is known-item retrieval, not independent blind transfer.
+
+Storage and scheduler provenance are in `packages/review/README.md`, spec §8 and decision §33. Offscreen tests cover eligible controls, 480/980 pt inbox/source/attempt actions, private pending mapping and lost-response recovery. Running-window, physical input and appearance-switch acceptance were not performed; the parent reserved those for the owner after merge.
+
+## Checked static figures
+
+The teacher can request `visual {brief}` for precise spatial figures that Mermaid cannot express.
+The awaited maker uses the session model to write, render and inspect its final SVG before the
+figure appears in the lesson. Text-only models report the missing capability and produce no figure.
+Figures are bounded static SVG, independently checked before rasterization and WebKit display;
+no scripts, CSS, animation, image/file/network loads or interactive demos are admitted.
+The saved result includes the delivered figure and notes, so reopening never regenerates it.
+The maker’s separate usage/model identity is private saved data, not foreground usage.
+This is a model inspection gate, not a correctness guarantee; offline coverage and adaptations
+are recorded in `docs/decisions.md` §34. Learner-image annotations and artifact controls are not included.
 
 ## Private model diagnostics
 

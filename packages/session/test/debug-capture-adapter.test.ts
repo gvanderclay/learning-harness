@@ -42,6 +42,7 @@ const TEACHER_TOOLS = [
   "find",
   "grep",
   "pdf",
+  "visual",
 ];
 const SYNTHETIC_ACCESS = "offline-access-sentinel";
 

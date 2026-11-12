@@ -17,6 +17,7 @@ public final class SessionModel {
       case plan(LearningMap)
       case labMaterial(LabMaterial)
       case sourceRead(SourceRead)
+      case figure(svg: String, notes: String)
       case interruptedTool(String)
     }
   }
@@ -77,7 +78,9 @@ public final class SessionModel {
     }?.id
   }
   public var canStartPractice: Bool {
-    phase != .practice && hasMap && canSend && recovery == .none
+    // canSend stays true while running so messages can queue (decisions.md §35); starting
+    // practice still needs a settled session.
+    phase != .practice && hasMap && canSend && !isRunning && recovery == .none
   }
   public var hasMap: Bool { state.currentMap != nil }
   var learningPosition: LearningPosition { state.position }
@@ -124,9 +127,11 @@ public final class SessionModel {
   public var isSubmitting: Bool { sessionID.map { sending.contains($0) } ?? false }
   /// Learning sessions keep the composer after the probe (planning and teaching).
   public var canSend: Bool {
-    isConnected && !isRunning && !hasPendingCommand && !isSubmitting
+    isConnected && !hasPendingCommand && !isSubmitting
       && !state.recovery.allowsContinue && !replyFailed && !hasOpenQuestion
   }
+  public var queuedSteers: [QueuedSteer] { state.queuedSteers }
+  public var canDismissSteer: Bool { isConnected && !hasPendingCommand && !isSubmitting }
   public var canContinue: Bool {
     isConnected && !isRunning && state.recovery.allowsContinue
       && !hasPendingCommand && !isSubmitting && !hasOpenQuestion
@@ -216,6 +221,13 @@ public final class SessionModel {
       throw ConnectionFailure.invalid("Wait for the session to be ready before sending.")
     }
     try await begin(.message(text))
+  }
+
+  public func dismissSteer(_ id: String) async throws {
+    guard canDismissSteer, queuedSteers.contains(where: { $0.id == id }) else {
+      throw ConnectionFailure.conflict("This queued message is no longer waiting.")
+    }
+    try await begin(.dismissSteer(id))
   }
 
   public func answer(_ question: CardID, draft: CardSubmission) async throws {
@@ -370,6 +382,8 @@ public final class SessionModel {
   /// A definite refusal leaves the saved conversation untouched, including any lab choice.
   private func rejectionText(_ action: SessionAction) -> String {
     if case .useLab = action { return "The lab was not chosen. Nothing was changed." }
+    if case .dismissSteer = action {
+      return "The message could not be dismissed. Reconnect to check saved state." }
     return "Command rejected. Your input is kept."
   }
 
@@ -427,7 +441,7 @@ public final class SessionModel {
     // These updates change only transient presentation state, never saved history or card
     // roles/results. Avoid rebuilding every entry (and restoring every card) on each delta.
     switch update {
-    case .progress, .writingQuestion: return
+    case .progress, .writingQuestion, .queuedSteers: return
     default: break
     }
     guard let sessionID else { return }
@@ -468,6 +482,7 @@ public final class SessionModel {
       case .plan(_, let map): content = .plan(map)
       case .labMaterial(_, let material): content = .labMaterial(material)
       case .sourceRead(_, let source): content = .sourceRead(source)
+      case .figure(_, let svg, let notes): content = .figure(svg: svg, notes: notes)
       case .interruptedTool(_, let name, let text): content = .interruptedTool("\(name): \(text)")
       }
       return Entry(id: item.id, content: content)

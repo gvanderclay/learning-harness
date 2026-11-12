@@ -1,7 +1,9 @@
 import type { Mechanics } from "@learning-harness/questions";
 import { Value } from "typebox/value";
+import type { Compaction } from "./compaction.ts";
 import {
   type CommandReceipt,
+  type QueuedSteer,
   RecordFileError,
   type SessionId,
   type TeacherHandoff,
@@ -21,6 +23,7 @@ export interface SessionFile {
     readonly receipt: CommandReceipt;
     readonly fingerprint: string;
   }[];
+  readonly compactions?: readonly Compaction[];
   readonly createdAt: number;
   readonly createId: string;
   readonly entries: readonly TranscriptEntry[];
@@ -32,6 +35,7 @@ export interface SessionFile {
     readonly kind: "source-grounded";
     readonly version: 1;
   };
+  readonly queuedSteers?: readonly QueuedSteer[];
   readonly revision: number;
   readonly teacherHandoff?: TeacherHandoff;
   readonly turn: TurnState;

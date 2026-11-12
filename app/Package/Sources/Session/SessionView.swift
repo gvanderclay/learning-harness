@@ -10,25 +10,27 @@ public struct SessionView: View {
   /// Set once an open has taken longer than `connectingDelay`, so a quick open shows no flash.
   @State private var connectingShown = false
   private static let connectingDelay = Duration.milliseconds(500)
+  private let review: ReviewBankModel?
   private let labs: [LabCatalog.Lab]
   private let startPractice: (@MainActor () async throws -> Void)?
   private let practiceStartPending: Bool
   private let practiceStartBusy: Bool
 
   /// `labs` are the course catalog entries the learner may explicitly choose from.
-  public init(model: SessionModel, labs: [LabCatalog.Lab] = [],
+  public init(model: SessionModel, labs: [LabCatalog.Lab] = [], review: ReviewBankModel? = nil,
               startPractice: (@MainActor () async throws -> Void)? = nil,
               practiceStartPending: Bool = false, practiceStartBusy: Bool = false) {
     self.startPractice = startPractice
     self.practiceStartPending = practiceStartPending
     self.practiceStartBusy = practiceStartBusy
     self.model = model
+    self.review = review
     self.labs = labs
   }
 
   public var body: some View {
     VStack(spacing: 0) {
-      SessionReadingView(model: model)
+      SessionReadingView(model: model, review: review)
         .id(model.sessionID)
       composer
         .frame(maxWidth: 980, alignment: .leading)
@@ -94,6 +96,14 @@ public struct SessionView: View {
 
   private var composer: some View {
     VStack(alignment: .leading, spacing: 10) {
+      if let review {
+        if let notice = review.notice { Text(notice).foregroundStyle(.secondary) }
+        if let error = review.error { Text(error).foregroundStyle(.red) }
+        if review.pendingCommand != nil {
+          Button("Reload Review and retry the same action") { run { await review.retry() } }
+            .disabled(review.busy)
+        }
+      }
       if let error = model.error {
         Label(error, systemImage: "exclamationmark.triangle")
           .foregroundStyle(.red)
@@ -124,6 +134,11 @@ public struct SessionView: View {
           .id(status)
           .quietArrival()
       }
+      if !model.queuedSteers.isEmpty {
+        QueuedSteersView(steers: model.queuedSteers, canDismiss: model.canDismissSteer) { id in
+          run { try await model.dismissSteer(id) }
+        }
+      }
       // Like upstream's dock, a pending question is the only input: the message field
       // returns after an authoritative answer or skip. Status, errors and recovery stay.
       if !model.hasOpenQuestion {
@@ -133,8 +148,10 @@ public struct SessionView: View {
             "Ask about the last problem, or move on when you’re ready." : "Your thinking")
             .font(.system(size: 14)).foregroundStyle(.secondary)
           if model.activePracticeProblem == nil {
+            // Not while running: canSend now queues (decisions.md §35), and a queued second
+            // "Next problem" would ask for a problem the learner did not choose.
             Button("Next problem") { run { try await model.send("Next problem") } }
-              .disabled(!model.canSend)
+              .disabled(!model.canSend || model.isRunning)
           }
         }
         HStack(alignment: .bottom, spacing: 12) {
@@ -157,7 +174,9 @@ public struct SessionView: View {
           } else {
             Button("Send", systemImage: "arrow.up", action: sendMessage)
               .labelStyle(.iconOnly)
-              .help("Send message (Return). Shift-Return inserts a new line.")
+              .help(model
+                .isRunning ? "Queue message for the tutor’s next step (Return)." :
+                "Send message (Return). Shift-Return inserts a new line.")
               .disabled(!canSendMessage)
           }
         }
@@ -212,6 +231,7 @@ public struct SessionView: View {
       return "Reconnect to continue"
     }
     if model.replyAborted { return "Continue the stopped reply first" }
+    if model.isRunning { return "Message the tutor’s next step" }
     if model.phase == .plan && model.hasMap {
       return "Approve the route or ask for changes"
     }

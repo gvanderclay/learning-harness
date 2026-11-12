@@ -235,6 +235,7 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
       "find",
       "grep",
       "pdf",
+      "visual",
     ]);
   }
   assert.match(requests[3]?.last ?? "", patterns.handoff);

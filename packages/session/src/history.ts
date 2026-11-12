@@ -27,6 +27,7 @@ import { Value } from "typebox/value";
 import type { SessionView } from "./index.ts";
 import { savedPdf } from "./pdf.ts";
 import { practiceItems } from "./practice.ts";
+import { savedVisual } from "./visual.ts";
 
 type QuestionItem = Extract<HistoryItemWire, { kind: "question" }>;
 type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
@@ -340,6 +341,10 @@ function toolItems(entry: ToolEntry, view: RecordView): HistoryItemWire[] {
       },
     ];
   }
+  const visual = savedVisual(message);
+  if (visual) {
+    return [{ id: entry.id, kind: "figure", ...visual }];
+  }
   const pdf = savedPdf(message);
   if (pdf) {
     return [
@@ -440,6 +445,10 @@ export function snapshot(view: SessionView): SnapshotWire {
     ...(view.record.lab === undefined ? {} : { lab: view.record.lab }),
     phase: view.record.practice ? "practice" : phase(view.record).kind,
     ...(plan ? { plan } : {}),
+    queuedSteers: view.record.queuedSteers.map(({ id, text }) => ({
+      id,
+      text,
+    })),
     recovery: recoveryWire(view),
     revision: view.record.revision,
   };

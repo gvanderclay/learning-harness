@@ -5,6 +5,7 @@ import {
   questionFromCall,
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
+import { compactionProblems } from "./compaction.ts";
 import type { SessionFile } from "./file.ts";
 import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
@@ -310,9 +311,30 @@ function associationProblems(file: SessionFile): string[] {
   return [];
 }
 
+function steerProblems(file: SessionFile): string[] {
+  const queued = file.queuedSteers ?? [];
+  const problems = duplicates(queued.map((steer) => steer.id)).map(
+    (id) => `two queued steers have id ${id}`
+  );
+  for (const steer of queued) {
+    const accepted = file.commands.some(
+      (command) =>
+        steer.id === `input:${command.receipt.id}` &&
+        command.fingerprint ===
+          JSON.stringify({ kind: "message", text: steer.text })
+    );
+    if (!accepted || file.entries.some((entry) => entry.id === steer.id)) {
+      problems.push(`queued steer ${steer.id} has no exclusive accepted input`);
+    }
+  }
+  return problems;
+}
+
 export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
+    ...steerProblems(file),
+    ...compactionProblems(entries, file.compactions),
     ...((file.kind === "practice") !== (file.practice !== undefined) ||
     (file.practice &&
       (file.probePolicy ||

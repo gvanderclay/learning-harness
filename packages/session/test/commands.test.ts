@@ -56,24 +56,45 @@ test("a retried command id returns its receipt without acting twice; a changed p
   assert.equal(idle.remainingResponses(), 1);
 });
 
-test("while a run is active a new command is busy, but its own retry still replays", async (t) => {
+test("while a run is active a message queues, other commands are busy, and its own retry still replays", async (t) => {
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
+  t.after(release);
   const { sessions } = await start(t, [
     async () => {
       await held;
       return fauxAssistantMessage("Done.");
     },
+    fauxAssistantMessage("Reply to the queued message."),
   ]);
   const session = await create(sessions);
   const accepted = await session.submit({ action: message, id: id("m1") });
   assert.equal(accepted.kind, "accepted");
+  const queued = await session.submit({ action: message, id: id("m2") });
+  assert.equal(queued.kind, "accepted");
   assert.deepEqual(await session.submit({ action: message, id: id("m2") }), {
-    kind: "refused",
-    reason: "busy",
+    ...queued,
+    replay: true,
   });
+  const actions = [
+    { kind: "continue" },
+    { kind: "use-lab", lab: "cache-stampede" },
+    {
+      answer: { kind: "skip" },
+      kind: "answer",
+      question: "unknown" as import("@learning-harness/questions").QuestionId,
+    },
+  ] as const;
+  const refused = await Promise.all(
+    actions.map((action) => session.submit({ action, id: id("busy") }))
+  );
+  assert.ok(
+    refused.every(
+      (outcome) => outcome.kind === "refused" && outcome.reason === "busy"
+    )
+  );
   assert.deepEqual(await session.submit({ action: message, id: id("m1") }), {
     ...accepted,
     replay: true,

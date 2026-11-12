@@ -4,7 +4,7 @@ import OpenAPIRuntime
 import OpenAPIURLSession
 
 public actor BackendConnection {
-  private let client: any APIProtocol
+  let client: any APIProtocol
 
   public init(address: BackendAddress) {
     let configuration = URLSessionConfiguration.ephemeral

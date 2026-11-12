@@ -6,6 +6,7 @@ public enum SessionUpdate: Sendable {
   case progress(turn: TurnID, message: String, text: String, replace: Bool)
   case writingQuestion(occurrence: String, name: String)
   case saved(revision: Int, item: ConversationItem)
+  case queuedSteers(revision: Int, steers: [QueuedSteer])
   case question(QuestionPresentation, tag: TeachingTag? = nil)
   case failed(message: String)
   case connectionInterrupted(message: String)

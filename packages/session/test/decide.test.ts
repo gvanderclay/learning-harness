@@ -114,6 +114,7 @@ function view(input: {
     plans: [],
     probePolicy: "historical",
     questions: input.questions ?? [],
+    queuedSteers: [],
     revision: 3,
     teacherHandoff: { kind: "none" },
     turn: input.turn ?? { id: turn, kind: "settled", outcome: "complete" },
@@ -150,14 +151,24 @@ describe("decide", () => {
     });
   });
 
-  it("refuses a new command while a turn runs", () => {
-    assert.deepEqual(
-      decide(view({ concluded: true }), true, command(message), null),
-      {
-        kind: "refuse",
-        reason: "busy",
-      }
-    );
+  it("queues a message but refuses other commands while a turn runs", () => {
+    assert.deepEqual(decide(view({}), true, command(message), null), {
+      kind: "accept",
+      startsRun: false,
+    });
+    for (const action of [
+      continueInput,
+      answerTo(first.id),
+      { kind: "use-lab", lab: "cache-stampede" } as const,
+    ]) {
+      assert.deepEqual(
+        decide(view({ concluded: true }), true, command(action), null),
+        {
+          kind: "refuse",
+          reason: "busy",
+        }
+      );
+    }
   });
 
   it("refuses a message while a question is pending", () => {

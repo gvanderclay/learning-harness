@@ -27,8 +27,9 @@ import {
 } from "@learning-harness/record";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { keptEntries } from "./compaction-core.ts";
+import { compactionHead } from "./compaction-state.ts";
 import { catalogText } from "./probe-evidence.ts";
-import { wireEntries } from "./stall.ts";
 
 type AssistantEntry = Extract<TranscriptEntry, { kind: "assistant" }>;
 
@@ -135,7 +136,7 @@ export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
     plan.systemPrompt,
     plan.tools.map(toToolDeclaration)
   );
-  const entries = wireEntries(view.entries).map((entry) => {
+  const entries = keptEntries(view).map((entry) => {
     if (!view.practice || entry.kind !== "user" || entry.origin !== "learner") {
       return entry;
     }
@@ -160,7 +161,11 @@ export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
     };
   });
   const saved = projectHistory({ entries }).filter(continuableHistory);
-  return [...(system ? [system] : []), ...structuredClone(saved)];
+  return [
+    ...(system ? [system] : []),
+    ...compactionHead(view),
+    ...structuredClone(saved),
+  ];
 }
 
 interface Result {

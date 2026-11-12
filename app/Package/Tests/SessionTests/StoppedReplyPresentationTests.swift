@@ -62,13 +62,21 @@ struct StoppedReplyPresentationTests {
     if state == "disconnected" {
       fixture.model.apply(.connectionInterrupted(message: "Connection lost"))
     }
-    let expected = state == "disconnected" ? "Reconnect to continue" : "Message the tutor"
+    let expected = switch state {
+    case "disconnected": "Reconnect to continue"
+    case "running": "Message the tutor’s next step"
+    default: "Message the tutor"
+    }
     try await fixture.wait("Composer reflects \(state)") {
       fixture.descendants(of: NSTextField.self).contains {
-        $0.placeholderString == expected && !$0.isEnabled
+        $0.placeholderString == expected && $0.isEnabled == (state == "running")
       }
     }
-    #expect(fixture.model.canSend == false)
+    if state == "running" {
+      #expect(fixture.model.canSend)
+    } else {
+      #expect(fixture.model.canSend == false)
+    }
     if state == "disconnected" {
       #expect(fixture.model.replyAborted)
       #expect(fixture.model.canContinue == false)

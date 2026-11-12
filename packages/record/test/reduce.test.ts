@@ -87,11 +87,14 @@ describe("commands", () => {
     assert.equal(record.receipt(command("m2"), hello), null);
   });
 
-  it("a command while the turn is unfinished is a caller bug and is refused without a save", async () => {
+  it("non-steering commands while the turn is unfinished remain a caller bug and do not save", async () => {
     const { record } = await fresh();
     await send(record, "m1", "first");
     const before = record.view();
-    await assert.rejects(submit(record, "m2", hello), unfinished);
+    await assert.rejects(
+      submit(record, "m2", { kind: "continue" }),
+      unfinished
+    );
     assert.equal(record.view(), before);
   });
 });

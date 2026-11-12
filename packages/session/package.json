@@ -17,6 +17,7 @@
     "@learning-harness/record": "workspace:*",
     "@learning-harness/sources": "workspace:*",
     "@learning-harness/storage": "workspace:*",
+    "@learning-harness/visual-maker": "workspace:*",
     "typebox": "1.3.27"
   }
 }

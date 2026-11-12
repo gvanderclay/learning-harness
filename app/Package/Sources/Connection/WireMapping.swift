@@ -97,11 +97,12 @@ enum WireMapping {
         missClass: conclusion.missClass, retest: conclusion.retest
       ))
     }
+    // Contract union order: value8/value9 are the practice items handled above; value10 is a figure.
     switch (
       value.value1, value.value2, value.value3, value.value4, value.value5, value.value6,
-      value.value7
+      value.value7, value.value10
     ) {
-    case (.some(let t), nil, nil, nil, nil, nil, nil):
+    case (.some(let t), nil, nil, nil, nil, nil, nil, nil):
       let author: ConversationItem.Author
       switch (t.author.value1, t.author.value2) {
       case (.some, nil): author = .learner
@@ -109,7 +110,7 @@ enum WireMapping {
       default: throw ConnectionFailure.invalidResponse
       }
       return .text(id: t.id, author: author, text: t.text, failed: t.failed)
-    case (nil, .some(let q), nil, nil, nil, nil, nil):
+    case (nil, .some(let q), nil, nil, nil, nil, nil, nil):
       let content = try question(q.question)
       let tag = try Self.tag(q.question)
       guard content.id.value == q.id else { throw ConnectionFailure.invalidResponse }
@@ -125,17 +126,17 @@ enum WireMapping {
       return .question(
         id: QuestionID(q.id), content: content, answer: answer, reveal: reveal, tag: tag
       )
-    case (nil, nil, .some(let h), nil, nil, nil, nil):
+    case (nil, nil, .some(let h), nil, nil, nil, nil, nil):
       return .handoff(id: h.id, assessment: assessment(h.assessment))
-    case (nil, nil, nil, .some(let t), nil, nil, nil):
+    case (nil, nil, nil, .some(let t), nil, nil, nil, nil):
       return .interruptedTool(id: t.id, name: t.name, text: t.text)
-    case (nil, nil, nil, nil, .some(let p), nil, nil):
+    case (nil, nil, nil, nil, .some(let p), nil, nil, nil):
       return .plan(id: p.id, map: LearningMap(
         version: p.version,
         nodes: p.nodes.map { .init(id: $0.id, title: $0.title) },
         edges: p.edges.map { .init(from: $0.from, to: $0.to) }
       ))
-    case (nil, nil, nil, nil, nil, .some(let m), nil):
+    case (nil, nil, nil, nil, nil, .some(let m), nil, nil):
       let source: LabMaterial.Source
       switch (m.source.value1, m.source.value2) {
       case (.some, nil): source = .read
@@ -145,7 +146,7 @@ enum WireMapping {
       return .labMaterial(
         id: m.id, material: LabMaterial(lab: m.lab, source: source, text: m.text)
       )
-    case (nil, nil, nil, nil, nil, nil, .some(let r)):
+    case (nil, nil, nil, nil, nil, nil, .some(let r), nil):
       let tool: SourceRead.Tool
       switch (r.tool.value1, r.tool.value2, r.tool.value3, r.tool.value4, r.tool.value5) {
       case (.some, nil, nil, nil, nil): tool = .read
@@ -156,6 +157,8 @@ enum WireMapping {
       default: throw ConnectionFailure.invalidResponse
       }
       return .sourceRead(id: r.id, source: SourceRead(tool: tool, target: r.target, text: r.text))
+    case (nil, nil, nil, nil, nil, nil, nil, .some(let figure)):
+      return .figure(id: figure.id, svg: figure.svg, notes: figure.notes)
     default: throw ConnectionFailure.invalidResponse
     }
   }
@@ -234,7 +237,8 @@ enum WireMapping {
       id: SessionID(value.id), lab: value.lab, revision: value.revision,
       history: try value.history.map(item), phase: phase, continuation: nil,
       recovery: try recovery(value.recovery), title: value.title,
-      standing: try value.plan.map { try standing($0) }
+      standing: try value.plan.map { try standing($0) },
+      queuedSteers: (value.queuedSteers ?? []).map { QueuedSteer(id: $0.id, text: $0.text) }
     )
   }
 
@@ -257,6 +261,10 @@ enum WireMapping {
       )
     case .error(let e): return .failed(message: e.message)
     case .message_end(let e): return .saved(revision: e.revision, item: try item(e.item))
+    case .queued_steers(let e): return .queuedSteers(
+        revision: e.revision,
+        steers: e.steers.map { QueuedSteer(id: $0.id, text: $0.text) }
+      )
     case .question(let e): return .question(try question(e.question), tag: try tag(e.question))
     case .text_delta(let e):
       return .progress(
@@ -287,6 +295,7 @@ enum WireMapping {
       return .init(value2: .init(answer: answer, kind: .answer, question: question.value))
     case .continueInterrupted: return .init(value3: .init(kind: ._continue))
     case .useLab(let lab): return .init(value4: .init(kind: .use_hyphen_lab, lab: lab))
+    case .dismissSteer(let id): return .init(value5: .init(kind: .dismiss_hyphen_steer, steer: id))
     }
   }
 }

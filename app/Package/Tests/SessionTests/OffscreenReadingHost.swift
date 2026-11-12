@@ -153,16 +153,22 @@ extension OffscreenReadingHost {
     )
   }
 
-  /// Presses a SwiftUI accessibility element by label, the way an AX client does. The hidden
-  /// window's nodes are reachable in navigation order, not as AX children.
-  /// Finds a SwiftUI accessibility element by label. Resolve it before the moment under test:
+  /// Finds a SwiftUI accessibility element by label. The hidden window's nodes are reachable
+  /// in navigation order, not just as AX children. Resolve it before the moment under test:
   /// SwiftUI rebuilds the tree lazily, and mid-update it can be empty.
   func accessibilityElement(_ label: String) throws -> NSObject {
+    func value(_ element: NSObject?, _ accessor: String) -> Any? {
+      let selector = NSSelectorFromString(accessor)
+      // WebKit's remote nodes need not expose AppKit's NSAccessibility getters. KVC on
+      // those nodes raises an Objective-C exception; ask only for supported object getters.
+      guard let element, element.responds(to: selector) else { return nil }
+      return element.perform(selector)?.takeUnretainedValue()
+    }
     func find(_ element: NSObject, depth: Int) -> NSObject? {
-      if element.value(forKey: "accessibilityLabel") as? String == label { return element }
+      if value(element, "accessibilityLabel") as? String == label { return element }
       guard depth < 12 else { return nil }
       let children = ["accessibilityChildrenInNavigationOrder", "accessibilityChildren"]
-        .flatMap { element.value(forKey: $0) as? [Any] ?? [] }.compactMap { $0 as? NSObject }
+        .flatMap { value(element, $0) as? [Any] ?? [] }.compactMap { $0 as? NSObject }
       return children.lazy.compactMap { find($0, depth: depth + 1) }.first
     }
     let node = find(host, depth: 0)
@@ -170,7 +176,7 @@ extension OffscreenReadingHost {
       throw NSError(domain: "OffscreenReadingHost", code: 3, userInfo: [
         NSLocalizedDescriptionKey: "No accessibility element labelled \(label); top level: "
           + (host.accessibilityChildrenInNavigationOrder() ?? []).map {
-            "\(type(of: $0)):\(($0 as? NSObject)?.value(forKey: "accessibilityLabel") ?? "")"
+            "\(type(of: $0)):\(value($0 as? NSObject, "accessibilityLabel") ?? "")"
           }.joined(separator: ", "),
       ])
     }

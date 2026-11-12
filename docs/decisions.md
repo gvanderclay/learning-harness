@@ -1685,7 +1685,159 @@ the nudge reply) and the compact debug timeline's line bound (three responses
 and a nudge) changed. Offline faux tests establish the mechanics, not that the
 live model answers a nudge with a good next question.
 
-## 32. Separate live practice from saved learning (owner, 2026-11-12)
+## 32. Teaching-aware context compaction (2026-11-12)
+
+**Authority.** The owner asked to pull LearnHarness’s compaction into the app so
+long learning sessions can continue inside the model context. Backend first;
+no UI is needed for this slice. Spec §6.6 already chose Pi’s cut-point mechanics
+with LearnHarness’s teaching summary.
+
+**Copied basis.** LearnHarness `a636647` `src/core/compaction.ts` and
+`src/server/compaction.ts` were read in full, along with the request projection
+and trigger call sites cited in `compaction-accounting.md`. Keep its local
+MIT-attributed Pi 1.4.0 estimator/cut port, 20k recent tail, 16,384 reserve, 150k
+default threshold, usage-anchor invalidation, prior-summary chaining, no-tools
+session-model summarizer and four-section teaching prompt. There is no new
+`pi-coding-agent` dependency. This checkout does not install that package;
+the harness’s installed 1.5.2 exports were inspected, not assumed to be the
+app’s 1.4.0 API.
+
+**Architecture adaptation.** The existing run synchronously checks before each
+foreground request, including within a tool loop. Its busy/abort/shutdown
+ownership and the record’s serialized atomic writer replace LearnHarness’s
+turn-start/background-kick registry. A private append-only `compactions`
+array holds successful checkpoints and failed attempts with completed
+auxiliary usage. A summary and its usage publish in one rename. Transcript
+entries, command receipts and policy stamps stay unchanged; phase, map,
+evidence/receipt admission, public history and crash repair still read all
+entries.
+
+Requests carry their leading phase prompt/tools, latest summary with exact
+saved operational state, and the retained tail. The exact state includes the
+assessment/map and source-grounded brief, consent and unused checked
+candidates, so summary loss cannot change authorization or node IDs. This is
+an addition to upstream’s requested verbatim plan tree, not a change to the
+teaching method. Invalid checkpoint identities are corrupt records, not a
+reason to silently discard the summary. An unusable summary pauses through
+the existing recoverable failure path instead of sending an over-threshold
+request. No live model or learning-quality validation is claimed.
+
+**Verification.** Record and faux tests cover threshold crossing, unchanged
+public history, restart, exact teacher/prober state, unused receipt admission,
+chaining, cut/estimator golden cases, aborted/incomplete summaries and the
+pre-foreground crash window. `compaction-accounting.md` describes limits and
+attribution. A model-billed response lost before its accounting rename, exact
+tokenizer/context sizing, summary quality and owner acceptance remain separate
+from the offline mechanics.
+
+## 33. Review later bank and scheduled choice replay (owner, 2026-11-12)
+
+**Authority.** The owner asked to “pull in features from LearnHarness and DeepTutor” (2026-11-12). The researched durable-progress plan §5 selects the bounded learner promise: save a completed choice diagnostic/check, find it across sessions after restart, and save a new review attempt and next due date without changing the original answer. This is an explicit feature/method deviation under spec §2/§11, not claimed LearnHarness native parity.
+
+**Decision.** Store one versioned `.learning-harness/progress.json` aggregate under the existing exclusive course-store lease and serialized lane. Sessions remain authoritative and enrollment/review never rewrite them. The pure review domain owns strict eligibility, frozen cards/private keys, namespaced origins, fresh pending attempt identity, backend choice/set grading and one scheduling authority. Initial miss/don’t-know is due +1 day; explicitly retained correct +3 days. Only due items start. Backend wrong/don’t-know maps to Again; correct maps to Good. Skip closes the attempt without advancing strength or counting failure. Suspended items retain their reason and audit, not a claim that the learner was right.
+
+DeepTutor `60fb3bd` sources read in full: `deeptutor/services/practice/scheduler.py:1–60` (ported policy at 31–60), `storage.py:1–405` (initial deadlines at 13–96; receipt/version transaction and backend verdict check at 219–322). The 3-decimal-day rounding is preserved: Again's ten-minute prior becomes 0.007 days (604.8 seconds); Good starts at three days and later multiplies by ease, capped at 365 days. This is an SM-2-style cold-start policy, not calibrated FSRS or evidence of interview readiness. Hard/Easy/self-report, SQL triggers/backfill/imports and mastery percentages are not copied.
+
+**Privacy and recovery.** Persist the pending card snapshot before presenting it. Pending/inbox projections contain no key, explanation or prior selected answer. Only a successful attempt/schedule/receipt commit returns the reveal and next due date. Source-session links intentionally expose the old completed answer; replay is known-item retention, not independent blind transfer. Reads/list/open do not infer. A failed write refuses later mutations until explicit inbox reopen reads/validates disk state, then an exact receipt retry reconciles success or non-acceptance. Corrupt/unavailable data fails honestly. Frozen bank snapshots survive later source unavailability; the link then reports failure, and no latest-source verification is claimed.
+
+**Native boundary and non-goals.** Review later sits on eligible answered cards; Review is a window-local destination with due-first All saved/Mistakes, source links, resume/fresh attempt, saved result/next due and suspension with a reason. Reuse the existing native choice card and result renderer. Exclude predictions, asks, skips, recall, pending/rejected cards, automatic backfill, generated questions, curriculum/path editing, qualitative gates, tutor context injection, live practice, compaction, analytics, notifications and strategy settings. Existing paused external drills are not resumed.
+
+**Verification limits.** Domain/store/API and offscreen Swift tests establish the mechanics, including receipt replay, source preservation, recovery, privacy and narrow/native controls. They are not model-quality, physical-input, live-window, light/dark switching or owner acceptance evidence; the parent reserved running-app inspection for the owner.
+
+
+## 34. Awaited checked static figures (owner-directed pull-in, 2026-11-12)
+
+**Decision.** The teacher gets `visual {brief}`: one precise spatial figure where Mermaid auto-layout is inadequate. LearnHarness `a636647` is the copied starting point: `src/agent/subagents/visual-maker.ts` (full file, doctrine 71–111, tools 133–163, loop 226–394), `src/agent/tools/jobs.ts` (visual schema 54–68, description 120–126, dispatch 160–172), `src/agent/prompts/teacher/50-demos.md` (full file, visual/usage 9–23), `components/artifacts/visual-card.tsx`, `svg-image.tsx` and `lib/svg-image-source.ts` (full files). The maker sees only the brief, writes/edits an SVG, renders it to PNG, receives that image, and corrects it before finishing. Teach with its named elements, not decorative figures.
+
+**Adaptations and reasons.**
+- Follow the existing PDF step-4 lifecycle (§20): await the tool in the active turn; use the configured session model, auth/options wrapper, thinking level and Abort signal, with separate auxiliary usage. No jobs, polling, async wake, independent vision slot or new permissions.
+- Check `runtime.model.input.includes("image")` exactly as the PDF reader does. A text-only model cannot perform the required look, so no maker request occurs and no SVG is delivered; report the gap and use prose/Mermaid. The PDF reader can still extract text; a spatial author has no equivalent honest nonvisual fallback.
+- Copy upstream’s native resvg rasterization (`headless.ts` 489–501), with the already copied `providerSafePng` and provider-specific image preprocessing. An initial attempt to reuse installed `@napi-rs/canvas` 1.1.0 SVG decoding omitted marker arrowheads in an inspected scratch image; the maintained pixel regression failed before the switch. The parent approved adding exact `@resvg/resvg-js` 2.6.2 in the rendering package, matching upstream’s supported version; its darwin-arm64 prebuilt installs and renders without a build step. Canvas remains only a PNG decoder in this package’s tests (and unchanged PDF runtime elsewhere). Inspect and display the same admitted SVG source. resvg’s inspection raster and WebKit’s display are different engines; identical fonts/pixels are not claimed.
+- Reject unsupported source before any rasterization, rather than removing content after the model inspects it. Static allowlisted tags/attributes only, no scripts/event handlers/CSS/animation/foreignObject/image/link/resource loading/entity-bearing attributes; only local paint references. Bound source to 128 KiB, 2048 elements, nesting and 1–1600 pixel sides; bound the teacher brief to 12000 characters. Unsupported source returns a repairable tool error. Exact-match editing remains; errors are concise rather than upstream’s fuzzy context snippets. Failed final notes begin `FAILED:` for deterministic non-delivery. The WebKit page independently checks parsed XML, then uses an SVG image document/data URL, never inline model markup. CSP permits data images only; network/file image loads remain denied.
+- Upstream’s iteration ceiling can deliver the last *rendered* SVG even when its PNG was only appended after the final model call (`visual-maker.ts` 390–394). Here delivery requires a completed final response that consumed the final source’s render. Failed/aborted/length-stopped responses and the ceiling never publish an unconsumed final image. This is a bounded safety correction to fulfill the owner’s explicit “rendered and inspected before delivery” requirement, not a claim that the model’s visual judgment proves geometry or teaching quality.
+- Save only delivered SVG/notes and effective model/usage in the ordinary durable tool result. Maker transcript and PNGs are not saved in session records (explicit opt-in private captures may contain requests/images). Typed `figure` history restores that snapshot on reconnect/reopen without regeneration or filesystem reads. Ordinary tutor markdown cannot publish figure markup; failures have plain visible notes, no image.
+- This request is static authored figures only. Learner-image annotation/snapshot access, downloads, inversion/fullscreen UI and interactive demos remain outside this slice. Preserve the Notes-grounded lesson layout and natural width shrinking to the reading column; keep the white figure backing in either appearance instead of changing the owner’s appearance.
+
+**Evidence and limits.** Maintained tests cover final-source look/re-render, mixed render/write batches, unsafe source, raster output including marker arrowhead pixels, text-only no-request behavior, cancellation and invalid stops/ceiling; session tests exercise teacher-only arming, isolated brief, saved result/model/usage, snapshot and inert reopen; Swift tests cover generated wire mapping, presentation and offscreen WebKit image isolation/safety/natural sizing at 420/980 pt in both appearances. Exact command results are in `.scratch/reports/checked-visuals.md`. Offline faux checks are not live-provider vision support, generated geometry quality, owner acceptance, running-window appearance, artifact controls or native-addon shipping/signing validation.
+
+## 35. Durable queued learner steering (owner, 2026-11-12)
+
+**Decision.** Supersede §6.6's busy-message refusal: while a turn runs, a learner
+message saves into the record's optional `queuedSteers` array with its exact
+command receipt. The next safe assistant/tool-batch boundary delivers every waiting
+message FIFO through Pi 1.4.0 `Agent.steer` with `steeringMode: "all"`.
+Delivery first atomically moves the messages into the transcript with learner
+origin and their existing input IDs. Requests, prompts and question tools do not
+change. A prose reply to a delivered steer is learner-directed, not the tool-result
+stall from §31; empty-reply nudges still apply.
+
+**Pending cards and recovery.** A question stopper wins before delivery. A queued
+message cannot answer, skip or replace a pending card. While a run is live,
+messages are accepted even after a card saves but before it is visible, then park
+behind that card (parent-approved save-to-visible-card refinement). Once idle with
+a pending card, ordinary messages remain refused and the composer is hidden.
+Already queued messages wait for the final sibling answer and join that answer
+run's first request. An abort, failure or missed final
+poll leaves waiting input intact. Open/watch is inert. Continue (or a later explicit
+message) delivers it once, preserving input order, command replay and handoff
+ownership. A queue-only settled tail offers Continue even if the last saved reply
+was complete prose. Session liveness can outlast the record's settlement ticket;
+the internal queue flag keeps input arriving in that seam from starting a second run.
+
+**Dismissal and presentation.** A receipt-protected `dismiss-steer` command removes
+only an undelivered queue entry, even while running or a card is pending; it never
+starts a turn. Reusing its ID/payload replays its saved receipt. Delivery/dismissal
+share the acceptance lane: a late dismissal returns `steer-not-queued`, restores
+saved state and never edits history. Snapshot plus revisioned queue events expose
+durable waiting lines; delivery's stable-ID history entry replaces its line.
+The native composer stays enabled while working, apart from existing connection,
+uncertain-command and pending-card gates. Waiting lines are quiet, single-line,
+right-aligned, truncated at 240 pt, with full text in help/accessibility and a
+labelled native dismiss button. System secondary caption text replaces upstream's
+low-opacity web styling.
+
+**Copied and adapted.** Read in full at LearnHarness `a636647`:
+`components/queued-steers.tsx` 1–36; `src/server/jobs.ts` 1–801
+(learner queue/admission/delivery/reconciliation 251–364);
+`app/api/chats/[id]/steer/route.ts` 1–36;
+`src/agent/teacher-agent.ts` 1–412 (stopper before poll and all-at-once mode
+256–280); `src/server/chat-handler.ts` 1–1008
+(registration 801–810 and settlement 893–915);
+and `src/server/dismissal-park.ts` 1–87.
+Upstream user steering is memory-only, loses waiting messages on server restart,
+and uses a separate route with a 409-to-send client fallback. This app's one
+command lane instead decides send versus queue at acceptance and saves before
+the model sees input (§8). The requested queue-removal control is an addition:
+upstream's parked dismissal is about question/problem cards, not queued messages.
+No upstream question-discard semantics are adopted. Installed pi-agent-core 1.4.0
+`dist/agent.js`, `agent.d.ts`, `agent-loop.js` and `agent-loop.d.ts`
+were read: steer drains before a request/after the completed tool batch; followUp
+would wait until the run otherwise stopped and is not the right vehicle.
+
+**Compaction interaction (found at merge).** §32's checkpoint save requires the
+record revision the summary was built from. Before queued steering no learner write
+could land during a run; now a queue or dismissal during summarization advanced the
+revision, the save was rejected as stale and the turn failed. The session commits the
+checkpoint in the acceptance lane and takes the current revision only when the
+transcript (append-only: same length and tail ID) and checkpoint count are unchanged;
+any other change keeps the stale guard. The record's guard and its tests are
+unchanged. A regression test failed before this fix (successful summary with a
+queued steer); §32's abort test now expects the concurrent message to queue instead
+of the old busy refusal.
+
+**Verification boundary.** Offline faux, real-file crash/failure injection, HTTP/SSE,
+generated-client mapping and offscreen native composer tests cover acceptance,
+FIFO, dismissal/replay, failed saves, pending/sibling cards, Abort/Continue,
+settlement races and nudge interaction. Full gate and exact command results are
+in the worker report. The parent approved updating only the old running-composer
+expectation (non-running recovery assertions stay unchanged) and repairing the
+shared offscreen accessibility walk after a WebKit remote node raised a KVC
+exception. The walk now checks supported getters; its existing bounded readiness
+helper and dismiss-enabled assertion remain. Every offscreen-host client passes
+in the full SessionTests run. No live provider, real learner record, native-window
+visual acceptance or physical keyboard/VoiceOver trial was run for this change.
+
+## 36. Separate live practice from saved learning (owner, 2026-11-12)
 
 **Authority and copy basis.** The owner asked to pull LearnHarness's live practice in end to end, not propose it. Copy `a636647`'s method, prompts and mechanics: hidden worked commitment before posing, one active problem, single thinking/answer channel, one-rung hints, live verdict, structured conclusion/reveal, every miss retested on a fresh surface, and the learner's explicit go-ahead after a conclusion. The exact sources and adaptations are in spec §11. `00-base.md` and `10-doctrine.md` are copied verbatim, with a separate local-capability/material appendix.
 

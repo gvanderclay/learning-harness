@@ -26,14 +26,17 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
   private var retry = 0
   private var height: Binding<CGFloat>?
   private var failure: Binding<String?>?
+  private var reviewLater: ((String) -> Void)?
   private var disclosureChanged: ((String, Bool) -> Void)?
   private var renderTask: Task<Void, Never>?
 
   func update(
     sections: [LessonSection], height: Binding<CGFloat>, failure: Binding<String?>,
     retry: Int, disclosureChanged: @escaping (String, Bool) -> Void,
-    layoutChanged: @escaping (ConversationLayout) -> Void = { _ in }, view: WKWebView
+    layoutChanged: @escaping (ConversationLayout) -> Void = { _ in },
+    reviewLater: @escaping (String) -> Void = { _ in }, view: WKWebView
   ) {
+    self.reviewLater = reviewLater
     self.layoutChanged = layoutChanged
     self.height = height
     self.failure = failure
@@ -103,6 +106,7 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
     height = nil
     failure = nil
     disclosureChanged = nil
+    reviewLater = nil
     layoutChanged = nil
   }
 
@@ -145,10 +149,14 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
     _ userContentController: WKUserContentController,
     didReceive message: WKScriptMessage
   ) {
-    if message.name == "diagramFocus", !cancelled,
-       message.frameInfo.isMainFrame, let view = message.webView,
-       let parent = view.window, parent.attachedSheet == nil,
-       let value = message.body as? [String: Any], let svg = value["svg"] as? String {
+    if message.name == "reviewLater", !cancelled, message.frameInfo.isMainFrame,
+       let value = current(message.body), let id = value["id"] as? String,
+       sections.contains(where: { Self.hasReviewLater($0.blocks, id: id) }) {
+      reviewLater?(id)
+    } else if message.name == "diagramFocus", !cancelled,
+              message.frameInfo.isMainFrame, let view = message.webView,
+              let parent = view.window, parent.attachedSheet == nil,
+              let value = message.body as? [String: Any], let svg = value["svg"] as? String {
       let available = parent.contentLayoutRect.size
       let size = NSSize(width: max(360, available.width - 32),
                         height: max(240, available.height - 32))
@@ -172,6 +180,13 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
                 .contains(where: { $0.id == id && Self.hasDisclosure($0.blocks) }) {
       disclosureChanged?(id, expanded)
     }
+  }
+
+  private static func hasReviewLater(_ blocks: [LessonBlock], id: String) -> Bool {
+    blocks.contains { ($0.kind == .reviewLater && $0.text == id) || hasReviewLater(
+      $0.children,
+      id: id
+    ) }
   }
 
   private static func hasDisclosure(_ blocks: [LessonBlock]) -> Bool {

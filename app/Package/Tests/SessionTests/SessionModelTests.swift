@@ -68,7 +68,7 @@ private actor TestBackend {
           return $0
         }
       case .continueInterrupted: continuation = nil
-      case .useLab: break
+      case .useLab, .dismissSteer: break
       }
       for sink in feeds.values {
         for item in history { sink.yield(.saved(revision: revision, item: item)) }

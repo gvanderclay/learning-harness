@@ -742,8 +742,134 @@ const outputShell = (block) => {
   node.append(head, pre, toggle);
   return { after: null, host: head, node };
 };
+// Generated figures stay in an SVG image document, never the app DOM (LearnHarness
+// a636647 components/artifacts/svg-image.tsx). Independently reject active/resource
+// markup here even if a malformed saved record bypassed backend admission.
+const staticSvgTags = new Set(
+  "svg g defs title desc path rect circle ellipse line polyline polygon text tspan marker clipPath linearGradient radialGradient stop".split(
+    " "
+  )
+);
+const staticSvgAttrs = new Set(
+  "xmlns width height viewBox id x y x1 x2 y1 y2 cx cy r rx ry d points fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity transform font-family font-size font-weight font-style text-anchor dominant-baseline alignment-baseline dx dy rotate textLength lengthAdjust marker-start marker-mid marker-end markerWidth markerHeight refX refY orient markerUnits clip-path clipPathUnits gradientUnits gradientTransform offset stop-color stop-opacity spreadMethod fx fy fr vector-effect paint-order".split(
+    " "
+  )
+);
+const staticSvgPaint = new Set([
+  "fill",
+  "stroke",
+  "marker-start",
+  "marker-mid",
+  "marker-end",
+  "clip-path",
+]);
+const figureAttributeEntity = /<[^<>]*&/u;
+const figureAttributeValue = /[<>&\\]/u;
+const figureUrl = /url\s*\(/iu;
+const figureLocalUrl = /^url\(#[A-Za-z][\w.-]*\)$/u;
+const figureNumber = /^\d+(?:\.\d+)?$/u;
+const figureSeparators = /[\s,]+/u;
+const checkFigureElement = (element, root) => {
+  if (
+    !staticSvgTags.has(element.tagName) ||
+    element.namespaceURI !== "http://www.w3.org/2000/svg" ||
+    (element !== root && element.localName === "svg")
+  ) {
+    throw new Error("Unsupported figure element");
+  }
+  for (const child of element.childNodes) {
+    if (child.nodeType !== 1 && child.nodeType !== 3) {
+      throw new Error("Unsupported figure content");
+    }
+  }
+  for (const attribute of element.attributes) {
+    const { name, value } = attribute;
+    if (
+      !staticSvgAttrs.has(name) ||
+      figureAttributeValue.test(value) ||
+      (name === "xmlns" &&
+        (element !== root || value !== "http://www.w3.org/2000/svg")) ||
+      (figureUrl.test(value) &&
+        !(staticSvgPaint.has(name) && figureLocalUrl.test(value)))
+    ) {
+      throw new Error("Unsupported figure attribute");
+    }
+  }
+};
+const checkFigureDimensions = (root) => {
+  const dimension = (name) =>
+    figureNumber.test(root.getAttribute(name) ?? "")
+      ? Number(root.getAttribute(name))
+      : Number.NaN;
+  const width = dimension("width"),
+    height = dimension("height");
+  const box = (root.getAttribute("viewBox") ?? "")
+    .trim()
+    .split(figureSeparators)
+    .map(Number);
+  if (!(width >= 1 && width <= 1600 && height >= 1 && height <= 1600)) {
+    throw new Error("Unsupported figure dimensions");
+  }
+  if (
+    !(
+      box.length === 4 &&
+      box.every(Number.isFinite) &&
+      box[2] === width &&
+      box[3] === height
+    )
+  ) {
+    throw new Error("Unsupported figure viewBox");
+  }
+};
+const figureSource = (source) => {
+  if (
+    new TextEncoder().encode(source).length > 131_072 ||
+    figureAttributeEntity.test(source)
+  ) {
+    throw new Error("Unsupported figure source");
+  }
+  const doc = new DOMParser().parseFromString(source, "image/svg+xml");
+  if (
+    doc.querySelector("parsererror") ||
+    doc.doctype ||
+    [...doc.childNodes].some(
+      (node) => node.nodeType !== 1 && node.nodeType !== 3
+    )
+  ) {
+    throw new Error("Malformed figure");
+  }
+  const root = doc.documentElement;
+  const elements = [root, ...root.querySelectorAll("*")];
+  if (root.localName !== "svg" || elements.length > 2048) {
+    throw new Error("Unsupported figure");
+  }
+  for (const element of elements) {
+    checkFigureElement(element, root);
+  }
+  checkFigureDimensions(root);
+  return new XMLSerializer().serializeToString(root);
+};
+const figureShell = (block) => {
+  const node = document.createElement("div");
+  node.className = "lesson-figure";
+  try {
+    const source = figureSource(block.text);
+    const image = document.createElement("img");
+    image.alt = "Figure";
+    image.draggable = false;
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
+    image.addEventListener("error", () => {
+      node.textContent = "Figure could not be displayed.";
+    });
+    node.append(image);
+  } catch {
+    node.textContent = "Figure could not be displayed.";
+  }
+  return { after: null, host: null, node };
+};
 const shells = {
   disclosure: disclosureShell,
+  figure: figureShell,
   markdown: () => {
     const node = document.createElement("div");
     node.className = "lesson-markdown";
@@ -754,6 +880,18 @@ const shells = {
   plain: plainShell,
   response: responseShell,
   review: labelledShell("lesson-review", "review-kind"),
+  reviewLater: (block) => {
+    const node = textElement("button", "output-toggle", "Review later");
+    node.type = "button";
+    node.addEventListener("click", () => {
+      window.webkit?.messageHandlers?.reviewLater?.postMessage({
+        generation: conversation.generation,
+        id: block.text,
+        revision: conversation.revision,
+      });
+    });
+    return { after: null, host: null, node };
+  },
   thinking: labelledShell("lesson-thinking", "thinking-label"),
 };
 

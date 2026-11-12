@@ -9,12 +9,14 @@ public struct SessionSnapshot: Sendable {
   public let phase: Phase
   public let recovery: SessionRecovery
   public let standing: PlanStanding?
+  public let queuedSteers: [QueuedSteer]
   public var continuation: TurnID? { recovery.continuation }
   public init(
     id: SessionID, lab: String? = nil, revision: Int, history: [ConversationItem], phase: Phase,
     continuation: TurnID?, recovery: SessionRecovery? = nil, title: String? = nil,
-    standing: PlanStanding? = nil
+    standing: PlanStanding? = nil, queuedSteers: [QueuedSteer] = []
   ) {
+    self.queuedSteers = queuedSteers
     self.standing = standing
     self.id = id
     self.lab = lab

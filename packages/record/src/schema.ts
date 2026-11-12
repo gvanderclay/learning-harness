@@ -1,6 +1,7 @@
 import type {
   AssistantMessage,
   ToolResultMessage,
+  Usage,
   UserMessage,
 } from "@earendil-works/pi-ai";
 import type {
@@ -298,6 +299,35 @@ export const fileSchema = Type.Object(
         spec: Type.String(),
       })
     ),
+    compactions: Type.Optional(
+      Type.Array(
+        Type.Object({
+          afterEntryId: Type.String(),
+          calls: Type.Array(Type.Unsafe<Usage>(usage)),
+          id: Type.String({ minLength: 1 }),
+          model: Type.Object({
+            api: Type.String(),
+            id: Type.String(),
+            provider: Type.String(),
+            thinking: Type.String(),
+          }),
+          result: Type.Union([
+            Type.Object({
+              firstKeptEntryId: Type.String(),
+              kind: Type.Literal("complete"),
+              summary: Type.String({ minLength: 1 }),
+            }),
+            Type.Object({
+              kind: Type.Literal("failed"),
+              reason: Type.String(),
+            }),
+          ]),
+          timestamp: Type.Number(),
+          tokensBefore: Type.Number({ minimum: 0 }),
+          turn: turnId,
+        })
+      )
+    ),
     kind: literals(["learning", "practice"]),
     practice: Type.Optional(practiceMaterialSchema),
     probePolicy: Type.Optional(
@@ -305,6 +335,15 @@ export const fileSchema = Type.Object(
         kind: Type.Literal("source-grounded"),
         version: Type.Literal(1),
       })
+    ),
+    queuedSteers: Type.Optional(
+      Type.Array(
+        Type.Object({
+          id: Type.String({ minLength: 1 }),
+          text: Type.String({ minLength: 1 }),
+          timestamp: Type.Number(),
+        })
+      )
     ),
     teacherHandoff: Type.Optional(
       Type.Union([
