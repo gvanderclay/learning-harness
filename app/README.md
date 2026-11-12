@@ -660,6 +660,18 @@ downloads weights or initializes inference. Generated-client/offscreen tests are
 offline evidence, not real-book/provider quality or native appearance acceptance.
 Full schema/lifecycle and verification limits: `docs/design/pdf-reading-step4.md`.
 
+## Checked static figures
+
+The teacher can request `visual {brief}` for precise spatial figures that Mermaid cannot express.
+The awaited maker uses the session model to write, render and inspect its final SVG before the
+figure appears in the lesson. Text-only models report the missing capability and produce no figure.
+Figures are bounded static SVG, independently checked before rasterization and WebKit display;
+no scripts, CSS, animation, image/file/network loads or interactive demos are admitted.
+The saved result includes the delivered figure and notes, so reopening never regenerates it.
+The maker’s separate usage/model identity is private saved data, not foreground usage.
+This is a model inspection gate, not a correctness guarantee; offline coverage and adaptations
+are recorded in `docs/decisions.md` §32. Learner-image annotations and artifact controls are not included.
+
 ## Private model diagnostics
 
 Capture is off by default. Enable it explicitly for a launch:

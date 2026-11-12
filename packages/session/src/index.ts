@@ -77,8 +77,8 @@ import {
   unsavedCardError,
 } from "./request.ts";
 import { NUDGES_PER_RUN, stallOf } from "./stall.ts";
-
 import { type SessionStorageOptions, sessionStorage } from "./storage.ts";
+import { visualTool } from "./visual.ts";
 
 // biome-ignore lint/performance/noBarrelFile: session exposes diagnostics through its public boundary.
 export { debugSession } from "./debug-timeline.ts";
@@ -540,7 +540,16 @@ export class Session {
       );
       return {
         ...turn,
-        tools: [...turn.tools, ...courseTools(course), ...files],
+        tools: [
+          ...turn.tools,
+          ...courseTools(course),
+          ...files,
+          visualTool({
+            runtime: this.#models,
+            turn: run.turn,
+            ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
+          }),
+        ],
       };
     }
     const gate = (rawToolCallId: string) =>

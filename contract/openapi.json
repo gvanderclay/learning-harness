@@ -783,6 +783,34 @@
           },
           {
             "$ref": "#/components/schemas/SourceRead"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "notes",
+              "svg"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "figure"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              },
+              "svg": {
+                "type": "string"
+              }
+            }
           }
         ]
       },
