@@ -115,8 +115,12 @@ point → proposed dependency map → conversational confirmation → prediction
 teaching and checks. The fresh teacher starts only after the prober is durably
 settled. A restart never silently consumes a pending handoff; Continue/Retry
 restores it explicitly. Confirmation is ordinary conversation, not a separate
-approval transaction. The toolbar distinguishes Probe, Plan and Teach; plan-node
-position is not a mastery score.
+approval transaction. The toolbar shows the saved goal as title and phase · current position as
+subtitle (Probe, Plan, Teach or Practice); plan-node position is not a mastery
+score. Review, available Practice and Use a lab / Lab: name keep visible names.
+More (… menu) holds Reconnect and Development controls. The reader clips at a
+hard top edge with an opaque canvas toolbar, rather than showing lesson text
+behind the title.
 
 The current map and earlier versions remain readable in the existing learning
 column. Predictions arrive open; checks wait behind **Check your understanding**,
@@ -169,13 +173,13 @@ LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 ```
 
 Use learning entry and **Send** to try a goal-first faux session. The faux response is scripted around cache misses regardless of the
-opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, open **Development controls** (the sliders button in the toolbar), choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. It creates a goal-first learning session. The window title uses the saved goal rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. The learning session then continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so Abort can be exercised. It does not evaluate the teaching method.
+opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, choose **More (… menu) → Development controls** in the toolbar, choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. It creates a goal-first learning session. The window title uses the saved goal rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. The learning session then continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so composer **Stop** (or ⌘.) can be exercised. It does not evaluate the teaching method.
 
 ### Native menus and windows
 
 **File → New Learning** (⌘N) opens a fresh learning window with an empty goal,
 matching the existing multiwindow scene. The current window keeps its session.
-**Learning → Stop** (⌘.) calls the same Abort method as the toolbar button and
+**Learning → Stop** (⌘.) calls the same Abort method as composer **Stop** and
 is enabled only while the focused session runs. **Continue Stopped Reply** uses
 the button's Continue method and gates, and is offered only for an aborted reply.
 Settings retains ⌘,. These commands do not bind Return, Shift-Return, Tab or the
@@ -312,7 +316,8 @@ generations. Invalid/unsupported neutral files are counted and omitted from
 listing without repair; unsafe metadata directories are refused, not followed.
 No ordinary-draft/history duplication or course-content editing is added.
 Use **Learning** in the session toolbar to return to entry; it disconnects the view,
-not the tutor run. Development create/open-by-ID/copy-ID, Reconnect/Abort,
+not the tutor run. **More (… menu)** holds Reconnect and Development controls
+(create/open-by-ID/copy-ID); composer **Stop** or ⌘. calls Abort. These actions,
 uncertain-command controls and faux previews remain available.
 
 ## Live practice
@@ -323,7 +328,7 @@ The Problem card shows only the statement. **Your thinking → Submit thinking**
 
 Between problems, ask about the last one or choose **Next problem** when ready. No automatic next problem is posted by conclusion. Ask to stop an active problem through the same thinking field; there is no separate dismissal keyboard shortcut. Retests, interleaving and one-rung hints follow the copied doctrine, not a deterministic scheduler or mastery score. The blind fairness checker, spaced review and a knowledge graph are not part of this slice.
 
-Practice creation reuses the durable Start protocol, persisting its exact source id before the create request. Lost replies/restarts reuse the same creation and command ids. Ordinary practice submissions use the existing uncertainty, Reconnect, Continue, Retry and Abort behavior. Practice rows appear alongside learning in the saved sidebar and indicate when a problem is waiting for the learner.
+Practice creation reuses the durable Start protocol, persisting its exact source id before the create request. Lost replies/restarts reuse the same creation and command ids. Ordinary practice submissions use the existing uncertainty, Reconnect (in More), Continue, Retry and composer Stop / ⌘. behavior. Practice rows appear alongside learning in the saved sidebar and indicate when a problem is waiting for the learner.
 
 `just app-preview practice` prepares a synthetic learning plan and separate active practice problem through normal backend APIs. Its preview test checks the real source-grounded probe/plan/create path without launching a window. Swift model/wire/durable tests and the production offscreen reader cover the thinking/hint/conclusion/reveal/pause; the generated-client faux journey exercises both HTTP and SSE. None is a real-provider or live-window acceptance check.
 
@@ -435,7 +440,7 @@ Questions and saved content:
 Session and recovery:
 
 - Keep the existing enablement gates for Send, Answer, Continue and submission locking. Only lifecycle events establish running or idle, never HTTP acceptance or a question's arrival.
-- Keep creation and open errors, Retry creation, open by ID, the copyable session ID, Reconnect, Abort while running, explicit Continue and uncertain-command recovery reachable.
+- Keep creation and open errors, Retry creation, open by ID, the copyable session ID, More → Reconnect, composer Stop / ⌘. while running, explicit Continue and uncertain-command recovery reachable.
 - Retries resend the original command ID and exact payload after reloading saved state; there is no discard or new-ID substitute and no automatic retry layer. Known acceptance followed by a failed reconnect stays accepted; a definite rejection keeps the input and adds no history.
 - Opening or reconnecting never continues an interrupted turn. Abort does not delete an idle pending question.
 - Goal-first learning continues through the durable teacher handoff described above. Opening history never starts a tutor request.
@@ -476,7 +481,10 @@ are used by these checks.
 
 The message field remains available while the tutor is working. Send saves a
 message into the session queue; a quiet right-aligned line waits above the field
-until the next tutor step receives it. The line's dismiss button removes only
+until the next tutor step receives it. The composer card has 14 pt corners and contains
+a neutral circular Send; with an empty field during work it becomes **Stop**
+(same Abort action as ⌘.). Typing restores Send for queued input. Return with
+an empty field never stops the turn. The line's dismiss button removes only
 undelivered input, with the same saved command-receipt/recovery rules as Send.
 Delivery moves the exact message into history. A dismissal that loses the race
 with delivery cannot remove history.
@@ -492,6 +500,18 @@ poll offers explicit Continue rather than silently starting another reply.
 
 Offline tests cover these rules; real-provider responsiveness, native appearance
 and hands-on accessibility acceptance remain unverified.
+
+When work is live, the single 14 pt status line prefers **Writing a question…**
+when known, otherwise **Working…**. Its 6 pt dot has a finite 400 ms beat every
+5 s and its text a restrained 1.8 s shimmer. Reduce Motion makes both static;
+Connecting/Disconnected retain their existing half-second connection rule.
+
+**Jump to latest** floats above the composer stack only when the existing
+scroll-follow policy is suspended and newer content arrived or the tutor is
+running. Pressing it moves immediately to the bottom and resumes following.
+The capsule alone has a short entrance/exit transition; the scroll never
+animates. Disclosure expansion/closing holds the clicked row even from the
+bottom, suspending follow unless the held position is still at bottom.
 
 ## Checks
 
@@ -604,7 +624,7 @@ Builds, package tests and WebKit DOM tests are not visual evidence. After a UI c
 2. Light and dark appearance, including switching appearance while the window is open.
 3. Normal and narrow windows: long prose and options, inline and display math, code, tables and diagrams.
 4. Native/web seams, secondary, error and disabled text.
-5. Saved history after reopening the same session; Reconnect, Abort, uncertain-command and Continue controls when their states occur. Do not report a recovery scenario as exercised if it was only checked statically.
+5. Saved history after reopening the same session; More → Reconnect, composer Stop / ⌘., uncertain-command and Continue controls when their states occur. Do not report a recovery scenario as exercised if it was only checked statically.
 
 This UI repair performs no sign-in, live inference or bundled-backend startup trial.
 Earlier owner-run goal-first probe/planning evidence is recorded in

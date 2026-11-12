@@ -81,7 +81,9 @@ struct SessionWindow: View {
           try await entry.startPractice(from: source)
           showingDevelopmentSession = false
         }, practiceStartPending: entry?.hasPendingStart == true,
-        practiceStartBusy: entry?.busy == true)
+        practiceStartBusy: entry?.busy == true) {
+          developmentControls
+        }
       } else if let entry {
         LabEntryView(model: entry).disabled(createRequest != nil)
       } else {
@@ -95,6 +97,8 @@ struct SessionWindow: View {
     }
     .frame(minWidth: 480, minHeight: 420)
     .background(Color(nsColor: .textBackgroundColor))
+    .toolbarBackground(Color(nsColor: .textBackgroundColor), for: .windowToolbar)
+    .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
     .navigationTitle(
       showingReview ? "Review" : showingSession ? (model?.windowTitle ?? "Learning") :
         "Learning Harness"
@@ -107,6 +111,7 @@ struct SessionWindow: View {
         ) {
           if showingReview { closeReview() } else { showingReview = true }
         }
+        .labelStyle(.titleAndIcon)
         .disabled(review == nil || !canSwitchDevelopmentSession)
       }
       if !showingReview && (showingDevelopmentSession || entry?.showingSession == true) {
@@ -115,13 +120,16 @@ struct SessionWindow: View {
             .disabled(!canSwitchDevelopmentSession)
         }
       }
-      ToolbarItem(placement: .automatic) {
-        Button("Development controls", systemImage: "slider.horizontal.3") {
-          showingDevelopmentControls.toggle()
-        }
-        .help("Create or open a session for development")
-        .popover(isPresented: $showingDevelopmentControls) {
-          developmentControls
+      if showingReview || !showingSession {
+        ToolbarItem(placement: .automatic) {
+          Menu("More", systemImage: "ellipsis") {
+            Button("Development controls", systemImage: "slider.horizontal.3") {
+              showingDevelopmentControls.toggle()
+            }
+          }
+          .labelStyle(.iconOnly)
+          .help("Development controls")
+          .popover(isPresented: $showingDevelopmentControls) { developmentControls }
         }
       }
     }

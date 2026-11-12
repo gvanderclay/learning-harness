@@ -2,14 +2,17 @@ import Connection
 import Questions
 import SwiftUI
 
-public struct SessionView: View {
+public struct SessionView<DevelopmentControls: View>: View {
   @Bindable private var model: SessionModel
   @State private var actions = SessionActions()
   @State private var showingLabs = false
+  @State private var showingDevelopmentControls = false
+  private let developmentControls: DevelopmentControls
   @State private var composerSelection: TextSelection?
+  @FocusState private var composerFocused: Bool
   /// Set once an open has taken longer than `connectingDelay`, so a quick open shows no flash.
   @State private var connectingShown = false
-  private static let connectingDelay = Duration.milliseconds(500)
+  private static var connectingDelay: Duration { .milliseconds(500) }
   private let review: ReviewBankModel?
   private let labs: [LabCatalog.Lab]
   private let startPractice: (@MainActor () async throws -> Void)?
@@ -19,7 +22,9 @@ public struct SessionView: View {
   /// `labs` are the course catalog entries the learner may explicitly choose from.
   public init(model: SessionModel, labs: [LabCatalog.Lab] = [], review: ReviewBankModel? = nil,
               startPractice: (@MainActor () async throws -> Void)? = nil,
-              practiceStartPending: Bool = false, practiceStartBusy: Bool = false) {
+              practiceStartPending: Bool = false, practiceStartBusy: Bool = false,
+              @ViewBuilder developmentControls: () -> DevelopmentControls = { EmptyView() }) {
+    self.developmentControls = developmentControls()
     self.startPractice = startPractice
     self.practiceStartPending = practiceStartPending
     self.practiceStartBusy = practiceStartBusy
@@ -42,12 +47,8 @@ public struct SessionView: View {
     .background(Color(nsColor: .textBackgroundColor))
     .focusedSceneValue(\.learningSessionCommands,
                        SessionCommandActions(model: model, actions: actions))
+    .navigationSubtitle(model.positionTitle.map { "\(phaseLabel) · \($0)" } ?? phaseLabel)
     .toolbar {
-      ToolbarItem(placement: .automatic) {
-        Text(phaseLabel)
-          .foregroundStyle(.secondary)
-          .help(model.positionTitle.map { "You are here: \($0)" } ?? phaseLabel)
-      }
       ToolbarItem(placement: .automatic) {
         if model.phase == .practice {
           Text("Live practice").foregroundStyle(.secondary)
@@ -56,6 +57,7 @@ public struct SessionView: View {
             .help("This session uses the \(lab) lab")
         } else {
           Button("Use a lab", systemImage: "books.vertical") { showingLabs.toggle() }
+            .labelStyle(.titleAndIcon)
             .help("Choose a lab for this session")
             .popover(isPresented: $showingLabs) {
               LabChooserView(labs: labs, block: model.labChoiceBlock) { lab in
@@ -65,21 +67,28 @@ public struct SessionView: View {
             }
         }
       }
+      ToolbarItem(placement: .automatic) {
+        Menu("More", systemImage: "ellipsis") {
+          Button("Reconnect", systemImage: "arrow.clockwise") { actions.reconnect(model: model) }
+            .disabled(model.sessionID == nil)
+          if DevelopmentControls.self != EmptyView.self {
+            Button("Development controls", systemImage: "slider.horizontal.3") {
+              showingDevelopmentControls.toggle()
+            }
+          }
+        }
+        .labelStyle(.iconOnly)
+        .help("Reconnect and Development controls")
+        .popover(isPresented: $showingDevelopmentControls) { developmentControls }
+      }
       ToolbarItemGroup(placement: .primaryAction) {
         if let startPractice, practiceStartPending || (model.hasMap && model.phase != .practice) {
           Button(practiceStartPending ? "Retry practice start" : "Practice",
                  systemImage: "pencil.and.outline") { run(startPractice) }
+            .labelStyle(.titleAndIcon)
             .disabled(practiceStartBusy || (!practiceStartPending && !model.canStartPractice))
             .help("Start a separate practice session from this saved learning plan")
         }
-        Button("Reconnect", systemImage: "arrow.clockwise") {
-          run { if let id = model.sessionID { try await model.open(id) } }
-        }
-        .disabled(model.sessionID == nil)
-        .help("Reconnect and restore saved history")
-        Button("Abort", systemImage: "stop") { run { try await model.abort() } }
-          .disabled(!model.isRunning)
-          .help("Stop the current tutor turn")
       }
     }
     .task(id: model.isConnecting) {
@@ -128,9 +137,9 @@ public struct SessionView: View {
         Button(continueTitle) { run { try await model.continueInterrupted() } }
           .disabled(!model.canContinue)
       }
-      if let status = Self.status(model, connectingShown: connectingShown) {
+      if let status = SessionView<EmptyView>.status(model, connectingShown: connectingShown) {
         // One view per status, so a new status ("Writing a question…") arrives quietly.
-        Text(status).foregroundStyle(.secondary)
+        WorkingStatusView(status: status, working: model.isRunning || model.writingQuestion)
           .id(status)
           .quietArrival()
       }
@@ -154,7 +163,7 @@ public struct SessionView: View {
               .disabled(!model.canSend || model.isRunning)
           }
         }
-        HStack(alignment: .bottom, spacing: 12) {
+        HStack(alignment: .bottom, spacing: 10) {
           TextField(composerPrompt, text: $model.draft, selection: $composerSelection,
                     axis: .vertical)
             .lineLimit(1...6)
@@ -165,21 +174,29 @@ public struct SessionView: View {
               return .handled
             }
             .textFieldStyle(.plain)
-            .padding(10)
-            .background(.quaternary, in: .rect(cornerRadius: 6))
+            .font(.system(size: 16))
+            .focused($composerFocused)
+            .padding(.vertical, 3)
+            .frame(minHeight: 28)
             .disabled(!model.canSend)
-          if model.activePracticeProblem != nil {
+          if SessionView<EmptyView>.offersStop(model) {
+            ComposerActionButton(stop: true, enabled: model.isRunning) {
+              run { try await model.abort() }
+            }
+          } else if model.activePracticeProblem != nil {
             Button("Submit thinking", action: sendMessage)
               .disabled(!canSendMessage)
           } else {
-            Button("Send", systemImage: "arrow.up", action: sendMessage)
-              .labelStyle(.iconOnly)
+            ComposerActionButton(stop: false, enabled: canSendMessage, action: sendMessage)
               .help(model
                 .isRunning ? "Queue message for the tutor’s next step (Return)." :
                 "Send message (Return). Shift-Return inserts a new line.")
-              .disabled(!canSendMessage)
           }
         }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .modifier(ComposerSurface(focused: composerFocused))
         .quietArrival()
       }
     }
@@ -209,13 +226,25 @@ public struct SessionView: View {
     return model.replyAborted ? "Continue stopped reply" : "Continue interrupted turn"
   }
 
-  private var composerPrompt: String { Self.prompt(model, connectingShown: connectingShown) }
+  private var composerPrompt: String {
+    SessionView<EmptyView>.prompt(model, connectingShown: connectingShown)
+  }
+
+  private func run(_ action: @escaping @MainActor () async throws -> Void) {
+    actions.run(model: model, action)
+  }
+}
+
+extension SessionView where DevelopmentControls == EmptyView {
+  static func offersStop(_ model: SessionModel) -> Bool {
+    model.isRunning && model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
 
   /// The one quiet status line above the field. A normal open reads as connecting, and only
   /// after `connectingDelay`; a dropped connection or a failed open reads as disconnected.
   static func status(_ model: SessionModel, connectingShown: Bool) -> String? {
     if model.writingQuestion { return "Writing a question…" }
-    if model.isRunning { return "Tutor is working…" }
+    if model.isRunning { return "Working…" }
     if model.isConnecting { return connectingShown ? "Connecting…" : nil }
     if model.sessionID != nil && !model.isConnected {
       return "Disconnected — reconnect to continue."
@@ -241,7 +270,4 @@ public struct SessionView: View {
     return "Message the tutor"
   }
 
-  private func run(_ action: @escaping @MainActor () async throws -> Void) {
-    actions.run(model: model, action)
-  }
 }

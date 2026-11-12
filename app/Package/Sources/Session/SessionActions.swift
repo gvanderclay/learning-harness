@@ -12,6 +12,12 @@ final class SessionActions {
     task = nil
   }
 
+  func reconnect(model: SessionModel) {
+    run(model: model) {
+      if let id = model.sessionID { try await model.open(id) }
+    }
+  }
+
   func run(model: SessionModel, _ action: @escaping @MainActor () async throws -> Void) {
     cancel()
     let session = model.sessionID

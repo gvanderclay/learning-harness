@@ -5,6 +5,43 @@ import Testing
 
 @MainActor
 struct ReadingScrollStateTests {
+  @Test(arguments: [true, false])
+  func explicitDisclosureKeepHoldsTheClickedRowWhileFollowing(opening: Bool) throws {
+    let state = ReadingScrollState()
+    let initialHeight = opening ? 1200.0 : 1600.0
+    let nextHeight = opening ? 1600.0 : 1200.0
+    _ = state.observe(.init(offset: initialHeight - 500, content: initialHeight, viewport: 500))
+    _ = state.documentChanged(.init(height: initialHeight, anchors: [
+      .init(id: "toggle", top: initialHeight - 350, height: 20),
+    ]))
+    let nextTop = opening ? initialHeight - 350 : nextHeight - 350
+    let target = opening ? initialHeight - 500 : nextHeight - 500
+    #expect(state.documentChanged(.init(height: nextHeight, anchors: [
+      .init(id: "toggle", top: nextTop, height: 20),
+    ], keep: "toggle")) == .offset(target))
+    #expect(state.following == false)
+    _ = state.observe(.init(offset: target, content: nextHeight, viewport: 500))
+    #expect(state.following == !opening)
+  }
+
+  @Test func explicitJumpClearsAnchorsAndResumesOneShotFollow() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 700, content: 1200, viewport: 500))
+    state.contentArrived()
+    #expect(!state.offersJump(isRunning: false))
+    _ = state.observe(.init(offset: 200, content: 1200, viewport: 500))
+    #expect(!state.offersJump(isRunning: false))
+    #expect(state.offersJump(isRunning: true))
+    state.contentArrived()
+    #expect(state.offersJump(isRunning: false))
+    #expect(state.jumpToLatest() == .bottom)
+    #expect(!state.offersJump(isRunning: true))
+    _ = state.observe(.init(offset: 700, content: 1200, viewport: 500))
+    #expect(state.following)
+    #expect(!state.hasPendingDestination)
+    #expect(state.observe(.init(offset: 700, content: 1500, viewport: 500)) == .bottom)
+  }
+
   // Scenarios adapted from Textual IRC's TVCLogScrollerTests, not its DOM harness.
   // Reference: blendbyte/Textual at 5e45d0dff48b2248d86580fec3e2a74fa54a6ca8,
   // App/Tests/TVCLogScrollerTests.m. These test our native policy, not WebKit scrolling.

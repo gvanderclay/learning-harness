@@ -42,6 +42,7 @@ typography:
     fontWeight: 400
 rounded:
   field: "6px"
+  composer: "14px"
   review: "6px"
   answer-row: "4px"
 spacing:
@@ -55,8 +56,8 @@ spacing:
   reading-edge: "32px"
 components:
   composer-field:
-    rounded: "{rounded.field}"
-    padding: "{spacing.field-inset}"
+    rounded: "{rounded.composer}"
+    padding: "8px 8px 8px 16px"
   code-block:
     backgroundColor: "{colors.code-surface}"
     padding: "8px"
@@ -93,7 +94,8 @@ purple and sage palettes. Completed exchanges have an approved exception below.
 - Flat lesson prose: no shadows or overflow fades. Completed exchanges may use
   the explicit grouping/boundary exception below.
 - Quiet arrival motion only, and none under Reduce Motion (see Motion).
-- Native AppKit/SwiftUI controls, unrestyled.
+- Native AppKit/SwiftUI controls, with the owner-approved rounded session
+  composer and neutral circular Send/Stop described below.
 
 ## Completed-answer repair (2026-11-06)
 
@@ -152,8 +154,8 @@ controls.
 - **Code surface**: background of code blocks; the dark value applies under
   `prefers-color-scheme: dark`.
 - **Rule**: table borders and the blockquote marker; dark value likewise.
-- **Quiet fill** (SwiftUI `.quaternary`): the composer field and the collapsed
-  check's hover fill.
+- **Quiet fill** (SwiftUI `.quaternary`): the collapsed check's hover fill.
+  The session composer instead uses canvas / a 5% ink dark mix, as specified below.
 - **Error** (system red): native error labels with a warning symbol. Saved
   incorrect answers use the separate answer-status tokens above.
 
@@ -219,8 +221,10 @@ and the 28 pt side gutter. There is no second, narrower width for prose.
 - Sections in the page are 28 pt apart; blocks inside a section are 12 pt
   apart; disclosure content sits 8 pt below its summary.
 - The open question is 28 pt below the page, with 16 pt between its parts.
-- The composer is pinned below the scroll view: 12 pt above, 20 pt below,
-  12 pt between field and Send.
+- The composer is pinned below the scroll view: 12 pt above, 20 pt below.
+  Its card contains the field and action with a 10 pt gap, 16 pt leading inset,
+  8 pt trailing/vertical insets. Jump to latest floats 4 pt above the reader's
+  bottom edge, above the status/queue/composer stack, without changing layout.
 - Wide tables, code, display maths and diagrams scroll sideways inside
   their own block; the page never scrolls sideways.
 
@@ -229,6 +233,10 @@ and the 28 pt side gutter. There is no second, narrower width for prose.
 Ordinary lesson prose stays flat: no shadows, materials or overflow fades.
 Completed exchanges have the approved grouping/boundary exception above.
 Elsewhere, separation comes from spacing, the quiet label colour and the toolbar.
+The owner-approved composer and Jump to latest capsule are the only new shell
+elevation exception: a 1 pt border with two soft black shadows (light: 6%,
+radius 1/y 1 and 7%, radius 10/y 6; dark: 30%, radius 1/y 1 and 35%,
+radius 12/y 8). Lesson prose still has no shadow.
 
 **The Flat Page Rule.** For ordinary lesson prose, add space or a quiet label
 before any border or fill. Completed exchanges use the approved grouping
@@ -262,23 +270,37 @@ in the premium pass (decisions §14).
   marked to fade only while motion is allowed and the page is visible. A
   preference or visibility change, or a fallback just past the fade, ends every
   pending mark, so text already read never fades in later.
-- No scroll animation: follow corrections stay immediate and unanimated.
+- **Working line:** a 6 pt secondary dot beats opacity 1 → .35 → 1 over
+  400 ms once every 5 s (ease-in-out), beside the most specific known status.
+  Its 14 pt text has a restrained 1.8 s linear shimmer; no invented progress.
+  Reduce Motion uses plain static text and dot, with no animation timeline.
+- **Jump to latest:** insertion is opacity + 5 pt rise + scale 1.06 → 1,
+  200 ms cubic-bezier(.22,1,.36,1); removal is opacity only, 180 ms ease-in.
+  Both are identity under Reduce Motion. The overlay never changes scroll geometry.
+- **Composer focus:** only the border darkens, over 200 ms ease-in-out;
+  instantaneous under Reduce Motion.
+- No scroll animation: follow corrections and explicit Jump stay immediate and unanimated.
 
 ## Shapes
 
-Square lesson blocks by default. The composer and completed review groups use
-6 pt corners; static option rows and verdict chips use 4 pt. Native controls
-keep their system shapes. Blockquotes use a 3 pt left rule with 12 pt indent;
-tables use 1 pt rules. No shadows or full-window tint.
+Square lesson blocks by default. Completed review groups and ordinary fields
+use 6 pt corners; the session composer uses 14 pt and Jump to latest a capsule.
+Static option rows and verdict chips use 4 pt. Other native controls keep their
+system shapes. Blockquotes use a 3 pt left rule with 12 pt indent; tables use
+1 pt rules. No full-window tint; shadows are limited to the shell exception above.
 
 ## Components
 
 ### Toolbar
-- One compact unified toolbar (`.unifiedCompact`) showing the saved goal as
-  the title (one line, at most 80 characters), the phase ("Probe", "Plan",
-  "Teach") in the quiet colour, and
-  Reconnect and Abort as icon buttons with help text. Development controls
-  are a popover. No inert controls.
+- One compact unified native toolbar (`.unifiedCompact`) shows the saved goal
+  as title (one line, at most 80 characters) and a quiet phase · current-position
+  subtitle, omitting the position when unknown. The reader has a hard top edge
+  and clips to its bounds; the toolbar has an opaque system-canvas background.
+- Review and available Practice actions show names and symbols. Lab keeps its
+  existing Use a lab chooser / Lab: name display (Live practice in practice).
+  The named More ("…") menu contains Reconnect and Development controls, which
+  opens the existing popover. Abort is not a toolbar item: Stop lives in the
+  composer and retains the existing ⌘. command and running gate.
 - The start-screen window title is **Learning Harness**. New windows default
   to 1036 × 800 pt, fitting the 980 pt column and 28 pt gutters; the existing
   480 × 420 pt minimum preserves narrow-window reading. The WindowGroup keeps
@@ -395,13 +417,30 @@ An active problem labels the existing composer **Your thinking**, with **Submit 
 This is a bounded implementation of the owner-assigned copied card behavior (decisions §36), checked through the production offscreen reader. Live-window, light/dark and keyboard/trackpad acceptance remain owner-assisted; it is not a new visually accepted redesign.
 
 ### Composer
-- A plain text field on the quaternary fill (6 pt, 10 pt inset) with an
-  icon-only Send. Return sends; Shift-Return inserts a newline.
+- One rounded session-composer card (14 pt) holds the growing, plain 16 pt
+  system text field and a 28 pt circular neutral Send. The card is canvas in
+  light appearance and a 5% ink mix in dark, with a 1 pt 16%/18% ink border
+  (32% on focus) and the two-layer shadow above. The send disc is ink with a
+  canvas arrow; disabled opacity is 25%.
+- While running with an empty/whitespace-only draft, the circle becomes Stop
+  (10 pt filled rounded square, 2.5 pt radius) and calls the existing Abort.
+  Typing restores Send and queues through the existing steering path. Active
+  practice keeps the named Submit thinking action for text and Stop when empty;
+  the paused Next problem action and its gate are unchanged.
+  Return sends only text; it never stops. Shift-Return inserts a newline.
 - While any question is unresolved, the field and Send are hidden: the open
   question is the only input. They return after an authoritative answer or skip.
-- Status ("Writing a question…", "Tutor is working…", "Connecting…",
-  "Disconnected — reconnect to continue.") appears once, in the quiet colour,
-  above the field. The placeholder says why sending is unavailable.
+- Status ("Writing a question…", otherwise "Working…", "Connecting…",
+  "Disconnected — reconnect to continue.") appears once above the field, at
+  the 14 pt quiet label rung. Only live work receives the dot/shimmer described
+  above. The placeholder says why sending is unavailable.
+- Jump to latest appears only when the existing reading policy has suspended
+  following and newer content arrived or the tutor is running. It is a centred
+  28 pt capsule with a down arrow and 13 pt name, composer fill/border/shadow.
+  Pressing it issues a single immediate bottom correction and resumes normal
+  following; no new scroll model or persistent bottom binding is introduced.
+  Disclosure holds can suspend following even from the bottom, keeping the
+  clicked row in place; a held position still at bottom continues following.
 - While a session opens (first open, Reconnect, or the reopen after a
   command), the status and placeholder say “Connecting…”, but only after
   half a second, so a quick open shows nothing. “Disconnected” is only for a
@@ -463,11 +502,12 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   so its appearance never pushes the page down. A fresh Send says “Starting
   your session…”; an existing unfinished start says “Restoring your start…”.
   The existing session “Connecting…” delay stays
-  unchanged. “Tutor is working…” and “Writing a question…” remain immediate
+  unchanged. “Working…” and “Writing a question…” remain immediate
   feedback after Send or Answer (coordinator clarification, premium pass).
 - An idle session with no messages invites the learner to send the first
   message. Connecting, tutor work and recovery keep their existing composer
-  feedback; the reading area adds no duplicate status or scroll behavior.
+  feedback; the reading area adds no duplicate status. Its Jump to latest
+  overlay reuses the existing follow policy.
 
 ### Sidebar
 - Saved learning (owner, 2026-11-08; decisions §14). Each window is a native

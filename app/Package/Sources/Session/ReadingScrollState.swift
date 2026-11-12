@@ -26,6 +26,8 @@ final class ReadingScrollState {
   private var layout: ConversationLayout?
   private var pendingOffset: Double?
   private var pendingBottom = false
+  private var pendingKeep = false
+  private(set) var newerContent = false
   private var pendingShrinkClamp: Double?
   /// The shrink clamp can also land just after our own bottom correction; it is exempt for the
   /// one geometry that follows the acknowledgment within the same layout turn, then it is a
@@ -58,13 +60,16 @@ final class ReadingScrollState {
       pendingBottom = false
       pendingShrinkClamp = nil
       following = next.atBottom
+      pendingKeep = false
     }
     if acknowledged {
+      if pendingKeep { following = next.atBottom; pendingKeep = false }
       if pendingBottom { lateShrinkClamp = pendingShrinkClamp }
       pendingOffset = nil
       pendingBottom = false
       pendingShrinkClamp = nil
     }
+    if following { newerContent = false }
     if shrinkClamped, !acknowledged {
       // AppKit can clamp against the pre-removal viewport before our request
       // lands. Only this exact layout offset is exempt from navigation detection.
@@ -102,6 +107,7 @@ final class ReadingScrollState {
     pendingShrinkClamp = nil
     lateShrinkClamp = nil
     following = current.atBottom
+    pendingKeep = false
   }
 
   /// True while the one-geometry late-clamp exemption is armed.
@@ -121,6 +127,7 @@ final class ReadingScrollState {
       pendingBottom = false
       pendingShrinkClamp = nil
       geometry = next
+      pendingKeep = false
       return nil
     }
     if wasInteracting {
@@ -130,11 +137,48 @@ final class ReadingScrollState {
     return nil
   }
 
+  func contentArrived() {
+    if !following { newerContent = true }
+  }
+
+  func offersJump(isRunning: Bool) -> Bool {
+    !following && (newerContent || isRunning)
+  }
+
+  /// Explicit navigation through the same policy and one-shot bridge as normal follow.
+  func jumpToLatest() -> Destination? {
+    guard geometry != nil else { return nil }
+    interacting = false
+    following = true
+    newerContent = false
+    pendingKeep = false
+    pendingOffset = nil
+    pendingShrinkClamp = nil
+    lateShrinkClamp = nil
+    pendingBottom = true
+    return .bottom
+  }
+
   func documentChanged(_ next: ConversationLayout) -> Destination? {
     let previous = layout
     layout = next
-    guard let previous, previous != next, let geometry, !following, !interacting else { return nil }
+    guard let previous, previous != next, let geometry, !interacting else { return nil }
     let offset = pendingOffset ?? geometry.offset
+    // An explicit disclosure hold is reader navigation, including at the bottom. It must
+    // take precedence over a pending follow correction, even when the row did not move.
+    if let keep = next.keep,
+       let before = previous.anchors.first(where: { $0.id == keep }),
+       let after = next.anchors.first(where: { $0.id == keep }) {
+      following = false
+      pendingBottom = false
+      pendingShrinkClamp = nil
+      lateShrinkClamp = nil
+      pendingKeep = true
+      let target = max(geometry.minimum, offset + after.top - before.top)
+      pendingOffset = target
+      return .offset(target)
+    }
+    guard !following else { return nil }
     let delta = previous.displacement(to: next, at: offset - Self.readingPadding)
     guard abs(delta) >= 0.5 else { return nil }
     let target = max(geometry.minimum, offset + delta)
