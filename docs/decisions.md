@@ -1685,7 +1685,52 @@ the nudge reply) and the compact debug timeline's line bound (three responses
 and a nudge) changed. Offline faux tests establish the mechanics, not that the
 live model answers a nudge with a good next question.
 
-## 32. Review later bank and scheduled choice replay (owner, 2026-11-12)
+## 32. Teaching-aware context compaction (2026-11-12)
+
+**Authority.** The owner asked to pull LearnHarness’s compaction into the app so
+long learning sessions can continue inside the model context. Backend first;
+no UI is needed for this slice. Spec §6.6 already chose Pi’s cut-point mechanics
+with LearnHarness’s teaching summary.
+
+**Copied basis.** LearnHarness `a636647` `src/core/compaction.ts` and
+`src/server/compaction.ts` were read in full, along with the request projection
+and trigger call sites cited in `compaction-accounting.md`. Keep its local
+MIT-attributed Pi 1.4.0 estimator/cut port, 20k recent tail, 16,384 reserve, 150k
+default threshold, usage-anchor invalidation, prior-summary chaining, no-tools
+session-model summarizer and four-section teaching prompt. There is no new
+`pi-coding-agent` dependency. This checkout does not install that package;
+the harness’s installed 1.5.2 exports were inspected, not assumed to be the
+app’s 1.4.0 API.
+
+**Architecture adaptation.** The existing run synchronously checks before each
+foreground request, including within a tool loop. Its busy/abort/shutdown
+ownership and the record’s serialized atomic writer replace LearnHarness’s
+turn-start/background-kick registry. A private append-only `compactions`
+array holds successful checkpoints and failed attempts with completed
+auxiliary usage. A summary and its usage publish in one rename. Transcript
+entries, command receipts and policy stamps stay unchanged; phase, map,
+evidence/receipt admission, public history and crash repair still read all
+entries.
+
+Requests carry their leading phase prompt/tools, latest summary with exact
+saved operational state, and the retained tail. The exact state includes the
+assessment/map and source-grounded brief, consent and unused checked
+candidates, so summary loss cannot change authorization or node IDs. This is
+an addition to upstream’s requested verbatim plan tree, not a change to the
+teaching method. Invalid checkpoint identities are corrupt records, not a
+reason to silently discard the summary. An unusable summary pauses through
+the existing recoverable failure path instead of sending an over-threshold
+request. No live model or learning-quality validation is claimed.
+
+**Verification.** Record and faux tests cover threshold crossing, unchanged
+public history, restart, exact teacher/prober state, unused receipt admission,
+chaining, cut/estimator golden cases, aborted/incomplete summaries and the
+pre-foreground crash window. `compaction-accounting.md` describes limits and
+attribution. A model-billed response lost before its accounting rename, exact
+tokenizer/context sizing, summary quality and owner acceptance remain separate
+from the offline mechanics.
+
+## 33. Review later bank and scheduled choice replay (owner, 2026-11-12)
 
 **Authority.** The owner asked to “pull in features from LearnHarness and DeepTutor” (2026-11-12). The researched durable-progress plan §5 selects the bounded learner promise: save a completed choice diagnostic/check, find it across sessions after restart, and save a new review attempt and next due date without changing the original answer. This is an explicit feature/method deviation under spec §2/§11, not claimed LearnHarness native parity.
 

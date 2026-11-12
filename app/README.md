@@ -668,7 +668,7 @@ A miss/don’t-know starts due next day; an explicitly retained correct answer s
 
 If a response is uncertain, **Reload and retry the same action** first reopens saved state, then replays the exact command ID/payload. It never substitutes a new attempt or answer. An accepted result remains accepted if the summary refresh fails. **Suspend…** requires a reason and keeps the original evidence; it is not a correction/regrade tool. Frozen wording/keys are not reverified against current sources, and intentionally opening the source session can show the old completed answer: this is known-item retrieval, not independent blind transfer.
 
-Storage and scheduler provenance are in `packages/review/README.md`, spec §8 and decision §32. Offscreen tests cover eligible controls, 480/980 pt inbox/source/attempt actions, private pending mapping and lost-response recovery. Running-window, physical input and appearance-switch acceptance were not performed; the parent reserved those for the owner after merge.
+Storage and scheduler provenance are in `packages/review/README.md`, spec §8 and decision §33. Offscreen tests cover eligible controls, 480/980 pt inbox/source/attempt actions, private pending mapping and lost-response recovery. Running-window, physical input and appearance-switch acceptance were not performed; the parent reserved those for the owner after merge.
 
 ## Private model diagnostics
 
