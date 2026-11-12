@@ -131,3 +131,9 @@ Provenance fixtures remain untouched; tests check the exact doctrine addition an
 all other upstream schema bytes after removing the property and its required-list
 entry, not live model compliance. The `probe_done` schema's field description
 says “what to work on first”; the doctrine says “what we'll work on first”.
+
+## Separate practice sessions
+
+`practice/00-base.md` and `practice/10-doctrine.md` copy LearnHarness `a636647`'s corresponding files verbatim (AGPL-3.0). Composition has no teaching system base: sorted practice fragments, then the existing shared voice, accuracy, mental-model and formatting fragments, matching upstream `src/agent/prompt-segments.ts` 37–43/73–97 except for the unavailable side-helper fragment. Question/confidence mechanics do not compose.
+
+`practice/20-local-material.md` is the explicit local adaptation: saved-plan entry and its on-demand source-material reader rather than graph/free-form entry; existing always-restricted files and synchronous PDF rather than research/jobs; no graph, helper conversations or Esc/dismiss synthesis. It overrides the copied base's unavailable capabilities without editing the doctrine. The material reader and plan-node target normalization, original-solution reveal, hint/retest outcome metadata and learner-paced pause are described in spec §11 and decisions §36. Prompt/lifecycle tests establish composition/mechanics, not live model compliance.

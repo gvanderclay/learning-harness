@@ -41,10 +41,12 @@ struct LabEntryMemory: Codable {
     let text: String
     let createID: UUID
     let commandID: UUID
+    let practiceFrom: String?
     var session: String?
 
     init(mechanics: LabCatalog.Mechanics, text: String, createID: UUID, commandID: UUID,
-         session: String? = nil) {
+         session: String? = nil, practiceFrom: String? = nil) {
+      self.practiceFrom = practiceFrom
       version = 2
       kind = .learning
       self.mechanics = mechanics
@@ -55,7 +57,7 @@ struct LabEntryMemory: Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-      case version, kind, lab, mechanics, text, createID, commandID, session
+      case version, kind, lab, mechanics, text, createID, commandID, session, practiceFrom
     }
 
     init(from decoder: any Decoder) throws {
@@ -70,6 +72,7 @@ struct LabEntryMemory: Codable {
       text = try values.decode(String.self, forKey: .text)
       createID = try values.decode(UUID.self, forKey: .createID)
       commandID = try values.decode(UUID.self, forKey: .commandID)
+      practiceFrom = try values.decodeIfPresent(String.self, forKey: .practiceFrom)
       session = try values.decodeIfPresent(String.self, forKey: .session)
       try validate()
     }
@@ -83,9 +86,12 @@ struct LabEntryMemory: Codable {
       try values.encode(createID, forKey: .createID)
       try values.encode(commandID, forKey: .commandID)
       try values.encodeIfPresent(session, forKey: .session)
+      try values.encodeIfPresent(practiceFrom, forKey: .practiceFrom)
     }
 
     func validate() throws {
+      if let practiceFrom,
+         !SessionID(practiceFrom).isValid { throw ConnectionFailure.invalidResponse }
       guard text.count <= 4000, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       else { throw ConnectionFailure.invalidResponse }
     }

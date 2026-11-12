@@ -984,6 +984,97 @@
           }
         }
       },
+      "PracticeProblem": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "statement"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "practice-problem"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          }
+        }
+      },
+      "PracticeConclusion": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "missClass",
+          "mode",
+          "outcome",
+          "problemId",
+          "retest",
+          "rung",
+          "solution",
+          "targets",
+          "verdict"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "practice-conclusion"
+            ]
+          },
+          "missClass": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "problemId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "retest": {
+            "type": "boolean"
+          },
+          "rung": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "solution": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verdict": {
+            "type": "string"
+          }
+        }
+      },
       "HistoryItem": {
         "anyOf": [
           {
@@ -1121,6 +1212,12 @@
           },
           {
             "$ref": "#/components/schemas/SourceRead"
+          },
+          {
+            "$ref": "#/components/schemas/PracticeProblem"
+          },
+          {
+            "$ref": "#/components/schemas/PracticeConclusion"
           },
           {
             "type": "object",
@@ -1344,6 +1441,12 @@
                 "enum": [
                   "teach"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "practice"
+                ]
               }
             ]
           },
@@ -1422,6 +1525,12 @@
                 "type": "string",
                 "enum": [
                   "teach"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "practice"
                 ]
               }
             ]
@@ -1559,6 +1668,10 @@
                 ]
               }
             ]
+          },
+          "practiceFrom": {
+            "type": "string",
+            "pattern": "^learning_[0-9a-f]{32}$"
           }
         },
         "additionalProperties": false
@@ -1783,6 +1896,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "practice-material-fixed"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "steer-not-queued"
                 ]
               },
@@ -1910,6 +2029,12 @@
                 "type": "string",
                 "enum": [
                   "teach"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "practice"
                 ]
               }
             ]

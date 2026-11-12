@@ -14,6 +14,7 @@ struct SessionReadingContent {
     expandedDisclosures: Set<String> = [], allowReview: Bool = false
   ) {
     var sections: [LessonSection] = []
+    var practicing = false
     /// Reads with no tutor prose between them, gathered into the section that ends `sections`.
     var reads: (first: String, sources: [SourceRead])?
     let latestMap = entries.last { if case .plan = $0.content { true } else { false } }?.id
@@ -37,10 +38,32 @@ struct SessionReadingContent {
         }
         // The learner's own words render as typed (LearnHarness `components/chat.tsx`).
         var blocks = author == .learner
-          ? [LessonBlock(.label, "You"), .init(.plain, markdown)]
+          ?
+          (practicing ? [.init(.thinking, "Your thinking", children: [.init(.plain, markdown)])] :
+            [
+              LessonBlock(.label, "You"),
+              .init(.plain, markdown)
+            ])
           : [LessonBlock(.label, "Tutor"), .init(.markdown, markdown)]
         if failed { blocks.append(.init(.label, "Incomplete reply")) }
         sections.append(.init(id: entry.id, blocks: blocks))
+      case .practiceProblem(let statement):
+        practicing = true
+        sections.append(.init(id: entry.id, blocks: [.init(.review, "Problem", children: [
+          .init(.markdown, statement)
+        ])]))
+      case .practiceConclusion(let conclusion):
+        practicing = false
+        let metadata = "Mode: \(conclusion.mode)\nTargets: \(conclusion.targets.joined(separator: ", "))\nHint rung: \(conclusion.rung ?? "none")\nMiss: \(conclusion.missClass ?? "none")\nRetest: \(conclusion.retest ? "yes" : "no")"
+        sections.append(.init(
+          id: entry.id,
+          blocks: [.init(.review, "Concluded · " + conclusion.outcomeLabel, children: [
+            .init(.markdown, conclusion.verdict),
+            .init(.subheading, "Model solution"),
+            .init(.markdown, conclusion.solution),
+            .init(.disclosure, "Metadata", children: [.init(.plain, metadata)])
+          ])],
+          expanded: expandedDisclosures.contains(entry.id)))
       case .question(let card):
         if let section = card.documentSection(id: entry.id) {
           if allowReview, card.role != .predict, case .probe = card.content,
@@ -196,7 +219,7 @@ struct SessionReadingContent {
       return nil
     }
     switch entry.content {
-    case .handoff, .plan, .labMaterial, .sourceRead:
+    case .handoff, .plan, .labMaterial, .sourceRead, .practiceConclusion:
       return .sessionEntry(entry.id)
     case .question(let card) where card.result != nil:
       return .question(card)

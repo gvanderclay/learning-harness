@@ -86,9 +86,21 @@ enum WireMapping {
   }
 
   static func item(_ value: Components.Schemas.HistoryItem) throws -> ConversationItem {
+    if let problem = value.value8 {
+      return .practiceProblem(id: problem.id, statement: problem.statement)
+    }
+    if let conclusion = value.value9 {
+      return .practiceConclusion(id: conclusion.id, conclusion: .init(
+        problemID: conclusion.problemId, outcome: conclusion.outcome,
+        verdict: conclusion.verdict, solution: conclusion.solution,
+        mode: conclusion.mode, targets: conclusion.targets, rung: conclusion.rung,
+        missClass: conclusion.missClass, retest: conclusion.retest
+      ))
+    }
+    // Contract union order: value8/value9 are the practice items handled above; value10 is a figure.
     switch (
       value.value1, value.value2, value.value3, value.value4, value.value5, value.value6,
-      value.value7, value.value8
+      value.value7, value.value10
     ) {
     case (.some(let t), nil, nil, nil, nil, nil, nil, nil):
       let author: ConversationItem.Author
@@ -214,10 +226,11 @@ enum WireMapping {
 
   static func snapshot(_ value: Components.Schemas.Snapshot) throws -> SessionSnapshot {
     let phase: SessionSnapshot.Phase
-    switch (value.phase.value1, value.phase.value2, value.phase.value3) {
-    case (.some, nil, nil): phase = .probe
-    case (nil, .some, nil): phase = .plan
-    case (nil, nil, .some): phase = .teach
+    switch (value.phase.value1, value.phase.value2, value.phase.value3, value.phase.value4) {
+    case (.some, nil, nil, nil): phase = .probe
+    case (nil, .some, nil, nil): phase = .plan
+    case (nil, nil, .some, nil): phase = .teach
+    case (nil, nil, nil, .some): phase = .practice
     default: throw ConnectionFailure.invalidResponse
     }
     return SessionSnapshot(
@@ -235,10 +248,11 @@ enum WireMapping {
     case .agent_start(let e): return .started(TurnID(e.turnId))
     case .agent_end(let e):
       let phase: SessionSnapshot.Phase
-      switch (e.phase.value1, e.phase.value2, e.phase.value3) {
-      case (.some, nil, nil): phase = .probe
-      case (nil, .some, nil): phase = .plan
-      case (nil, nil, .some): phase = .teach
+      switch (e.phase.value1, e.phase.value2, e.phase.value3, e.phase.value4) {
+      case (.some, nil, nil, nil): phase = .probe
+      case (nil, .some, nil, nil): phase = .plan
+      case (nil, nil, .some, nil): phase = .teach
+      case (nil, nil, nil, .some): phase = .practice
       default: throw ConnectionFailure.invalidResponse
       }
       return .ended(

@@ -76,7 +76,12 @@ struct SessionWindow: View {
       if showingReview, let review {
         ReviewBankView(model: review, openSource: openReviewSource)
       } else if let model, showingDevelopmentSession || entry?.showingSession == true {
-        SessionView(model: model, labs: entry?.catalog?.labs ?? [], review: review)
+        SessionView(model: model, labs: entry?.catalog?.labs ?? [], review: review, startPractice: {
+          guard let source = model.sessionID, let entry else { return }
+          try await entry.startPractice(from: source)
+          showingDevelopmentSession = false
+        }, practiceStartPending: entry?.hasPendingStart == true,
+        practiceStartBusy: entry?.busy == true)
       } else if let entry {
         LabEntryView(model: entry).disabled(createRequest != nil)
       } else {

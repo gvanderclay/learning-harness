@@ -335,6 +335,15 @@ export function fileProblems(file: SessionFile): string[] {
   return [
     ...steerProblems(file),
     ...compactionProblems(entries, file.compactions),
+    ...((file.kind === "practice") !== (file.practice !== undefined) ||
+    (file.practice &&
+      (file.probePolicy ||
+        file.association ||
+        file.practice.source === file.id))
+      ? [
+          "practice requires its own material and no learning policy or lab association",
+        ]
+      : []),
     ...(file.id !== learningSessionIdFor(file.createId) ||
     associationProblems(file).length > 0
       ? ["learning identity or material does not match its neutral record"]

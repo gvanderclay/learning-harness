@@ -98,7 +98,8 @@ struct SessionState {
       if replace || progressMessage != message { progress = text } else { progress += text }
       progressMessage = message
     case .writingQuestion(_, let name):
-      writingQuestion = ["probe", "recall", "quiz", "explain", "ask_user_question"].contains(name)
+      writingQuestion = ["probe", "recall", "quiz", "explain", "ask_user_question", "problem"]
+        .contains(name)
     case .saved(let revision, let item):
       guard revision >= self.revision else { return }
       self.revision = revision

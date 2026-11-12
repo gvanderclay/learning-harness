@@ -414,7 +414,16 @@ function registerRoutes(
       },
     },
     async (request, reply) => {
-      const session = await readySessions().createLearning(request.body);
+      const { practiceFrom, ...input } = request.body;
+      if (practiceFrom !== undefined && !isSessionId(practiceFrom)) {
+        return reply
+          .code(400)
+          .send({ code: "invalid", message: "Invalid source session." });
+      }
+      const session = await readySessions().createLearning({
+        ...input,
+        ...(practiceFrom ? { practiceFrom } : {}),
+      });
       return reply.code(201).send({ id: session.id });
     }
   );

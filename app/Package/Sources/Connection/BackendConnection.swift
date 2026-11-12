@@ -98,11 +98,17 @@ public actor BackendConnection {
     }
   }
 
-  public func createLearning(recall: Bool, createID: UUID) async throws -> SessionID {
+  public func createLearning(recall: Bool, createID: UUID,
+                             practiceFrom: SessionID? = nil) async throws -> SessionID {
+    if let practiceFrom { try validate(practiceFrom) }
     let mechanics: Components.Schemas.CreateLearningSession.mechanicsPayload =
       recall ? .init(value2: .recall) : .init(value1: .choice)
     switch try await client.createLearningSession(
-      .init(body: .json(.init(createId: createID.uuidString, mechanics: mechanics)))
+      .init(body: .json(.init(
+        createId: createID.uuidString,
+        mechanics: mechanics,
+        practiceFrom: practiceFrom?.value
+      )))
     ) {
     case .created(let response): return SessionID(try response.body.json.id)
     case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)

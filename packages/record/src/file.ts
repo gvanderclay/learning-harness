@@ -28,8 +28,9 @@ export interface SessionFile {
   readonly createId: string;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
-  readonly kind: "learning";
+  readonly kind: "learning" | "practice";
   readonly mechanics: Mechanics;
+  readonly practice?: import("./practice.ts").PracticeMaterial;
   readonly probePolicy?: {
     readonly kind: "source-grounded";
     readonly version: 1;

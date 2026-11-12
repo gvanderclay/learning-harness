@@ -21,6 +21,7 @@ import {
 import { questionFromCall } from "@learning-harness/questions";
 import {
   currentPreparation,
+  practiceExchanges,
   type RecordView,
   type TranscriptEntry,
 } from "@learning-harness/record";
@@ -135,9 +136,31 @@ export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
     plan.systemPrompt,
     plan.tools.map(toToolDeclaration)
   );
-  const saved = projectHistory({ entries: keptEntries(view) }).filter(
-    continuableHistory
-  );
+  const entries = keptEntries(view).map((entry) => {
+    if (!view.practice || entry.kind !== "user" || entry.origin !== "learner") {
+      return entry;
+    }
+    const at = view.entries.indexOf(entry);
+    const active = practiceExchanges(
+      view.entries.slice(0, at),
+      view.practice
+    ).at(-1);
+    if (!active || active.conclusion) {
+      return entry;
+    }
+    const text =
+      typeof entry.message.content === "string"
+        ? entry.message.content
+        : entry.message.content
+            .filter((block) => block.type === "text")
+            .map((block) => block.text)
+            .join("");
+    return {
+      ...entry,
+      message: { ...entry.message, content: `Your thinking:\n${text}` },
+    };
+  });
+  const saved = projectHistory({ entries }).filter(continuableHistory);
   return [
     ...(system ? [system] : []),
     ...compactionHead(view),

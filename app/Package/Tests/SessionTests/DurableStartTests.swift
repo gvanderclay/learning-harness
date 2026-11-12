@@ -6,6 +6,37 @@ import Testing
 
 @MainActor
 struct DurableStartTests {
+  @Test func practiceStartPersistsItsSourceAndReusesTheExactIntentAfterALostReceipt() async throws {
+    let fixture = DurableFixture()
+    let source = SessionID("learning_" + String(repeating: "b", count: 32))
+    var transport = fixture.transport
+    transport.createPractice = { @MainActor mechanics, create, parent in
+      #expect(parent == source)
+      #expect(fixture.memory.pending?.practiceFrom == source.value)
+      fixture.creates.append((mechanics, create))
+      return try .forLearningCreation(createID: create)
+    }
+    let core = DurableStart(transport: transport, persistence: fixture.persistence,
+                            ownership: fixture.ownership)
+    try core.load(scope: fixture.scope)
+    try core.persistIntent(scope: fixture.scope, mechanics: .choice, text: "Start practice",
+                           practiceFrom: source)
+    let saved = try JSONDecoder().decode(
+      LabEntryMemory.self,
+      from: JSONEncoder().encode(fixture.memory)
+    )
+    #expect(saved.pending?.practiceFrom == source.value)
+    fixture.failStage = "submit"
+    #expect(await fixture.run(core) == .failed)
+    #expect(core.memory?.pending?.practiceFrom == source.value)
+    fixture.failStage = nil
+    #expect(await fixture.run(core) == .opened)
+    #expect(fixture.creates.count == 1)
+    #expect(fixture.sends.count == 1)
+    #expect(fixture.checks.count == 2)
+    #expect(core.memory?.pending == nil)
+  }
+
   @Test func exactRequestAndOpenCheckClearPublishOrderWithoutEntry() async throws {
     let fixture = DurableFixture()
     let core = fixture.core()

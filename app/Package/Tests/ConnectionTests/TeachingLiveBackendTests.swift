@@ -311,6 +311,61 @@ struct TeachingLiveBackendTests {
 
   /// Starts goal-first learning, answers the probe, and returns once the teacher has
   /// proposed the map (the automatic handoff runs inside one live turn).
+  @Test(
+    .enabled(if: ProcessInfo.processInfo.environment["LH_SWIFT_INTEGRATION"] == "1"),
+    .timeLimit(.minutes(2))
+  )
+  func savedLearningStartsSeparatePracticeWithPrivateCommitmentHintsRevealAndFreshRetest(
+  ) async throws {
+    let backend = try await connect()
+    let source = try await probeToPlan(backend, recall: false)
+    let createID = UUID()
+    let practice = try await backend.createLearning(recall: false, createID: createID,
+                                                    practiceFrom: source)
+    #expect(practice != source)
+    #expect(try await backend.createLearning(recall: false, createID: createID,
+                                             practiceFrom: source) == practice)
+    #expect(try await backend.open(practice).phase == .practice)
+    let command = CommandID(UUID())
+    _ = try await backend.submit(practice, id: command, action: .message("Start practice"))
+    _ = try await backend.submit(practice, id: command, action: .message("Start practice"))
+    let posed = try await settled(backend, practice)
+    let problems = posed.history.compactMap { item -> String? in
+      if case .practiceProblem(_, let statement) = item { return statement }
+      return nil
+    }
+    #expect(problems.count == 1)
+    #expect(!posed.history.contains { if case .practiceConclusion = $0 { true } else { false } })
+    #expect(!String(describing: posed.history).contains("SYNTHETIC PRIVATE PRACTICE SOLUTION"))
+    _ = try await backend.submit(practice, id: .init(UUID()), action: .message("A hint please"))
+    let hinted = try await settled(backend, practice)
+    #expect(!hinted.history.contains { if case .practiceConclusion = $0 { true } else { false } })
+    _ = try await backend.submit(
+      practice,
+      id: .init(UUID()),
+      action: .message("Share the in-flight promise"))
+    let paused = try await settled(backend, practice)
+    let result = try #require(paused.history.compactMap { item -> PracticeConclusion? in
+      if case .practiceConclusion(_, let conclusion) = item { return conclusion }
+      return nil
+    }.first)
+    #expect(result.solution.contains("SYNTHETIC PRIVATE PRACTICE SOLUTION"))
+    #expect(result.rung == "R1")
+    #expect(result.retest)
+    #expect(paused.history.filter { if case .practiceProblem = $0 { true } else { false } }
+      .count == 1)
+    #expect(try await backend.open(practice).history == paused.history)
+    _ = try await backend.submit(practice, id: .init(UUID()), action: .message("Next problem"))
+    let retested = try await settled(backend, practice)
+    let fresh = retested.history.compactMap { item -> String? in
+      if case .practiceProblem(_, let statement) = item { return statement }
+      return nil
+    }
+    #expect(fresh.count == 2)
+    #expect(fresh[0] != fresh[1])
+    #expect(try await backend.open(source).phase == .plan)
+  }
+
   private func probeToPlan(
     _ backend: BackendConnection, recall: Bool,
     goal: String = "I want to understand cache stampedes."

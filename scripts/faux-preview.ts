@@ -3,7 +3,7 @@ import type { Command, Session, Sessions } from "@learning-harness/session";
 
 export function fauxLaunchMode(
   args: readonly string[]
-): "app" | "test" | "question" | "scroll" {
+): "app" | "test" | "question" | "scroll" | "practice" {
   if (args.length === 0) {
     return "app";
   }
@@ -13,12 +13,12 @@ export function fauxLaunchMode(
   if (
     args.length === 2 &&
     args[0] === "--preview" &&
-    (args[1] === "question" || args[1] === "scroll")
+    (args[1] === "question" || args[1] === "scroll" || args[1] === "practice")
   ) {
     return args[1];
   }
   throw new Error(
-    "Usage: faux-app.ts [--test | --preview question | --preview scroll]"
+    "Usage: faux-app.ts [--test | --preview question | --preview scroll | --preview practice]"
   );
 }
 
@@ -63,6 +63,55 @@ export async function settlePreviewCommand(
     clearTimeout(timer);
     feed.close();
   }
+}
+
+/** Uses ordinary creation, answers and handoff; no fixture record writes. */
+export async function preparePracticePreview(
+  sessions: Sessions
+): Promise<Session["id"]> {
+  const source = await sessions.createLearning({
+    createId: randomUUID(),
+    mechanics: "choice",
+  });
+  await settlePreviewCommand(source, {
+    kind: "message",
+    text: "Understand concurrent cache misses.",
+  });
+  for (let step = 0; step < 8 && !source.view().record.currentPlan; step += 1) {
+    const pending = source
+      .view()
+      .record.questions.find((question) => question.kind === "pending");
+    if (!pending) {
+      throw new Error("Practice preview source stopped before its plan.");
+    }
+    const { face } = pending.entry;
+    // biome-ignore lint/performance/noAwaitInLoops: each answer depends on the previous saved card.
+    await settlePreviewCommand(source, {
+      answer: {
+        kind: "submit",
+        text: "Callers share the outstanding work.",
+        values:
+          face.kind === "recall"
+            ? []
+            : face.options.slice(0, 1).map((option) => option.value),
+      },
+      kind: "answer",
+      question: pending.entry.id,
+    });
+  }
+  if (!source.view().record.currentPlan) {
+    throw new Error("Practice preview source has no plan.");
+  }
+  const practice = await sessions.createLearning({
+    createId: randomUUID(),
+    mechanics: "choice",
+    practiceFrom: source.id,
+  });
+  await settlePreviewCommand(practice, {
+    kind: "message",
+    text: "Start practice.",
+  });
+  return practice.id;
 }
 
 export async function prepareQuestionPreview(

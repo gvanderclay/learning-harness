@@ -12,9 +12,17 @@ public struct SessionView: View {
   private static let connectingDelay = Duration.milliseconds(500)
   private let review: ReviewBankModel?
   private let labs: [LabCatalog.Lab]
+  private let startPractice: (@MainActor () async throws -> Void)?
+  private let practiceStartPending: Bool
+  private let practiceStartBusy: Bool
 
   /// `labs` are the course catalog entries the learner may explicitly choose from.
-  public init(model: SessionModel, labs: [LabCatalog.Lab] = [], review: ReviewBankModel? = nil) {
+  public init(model: SessionModel, labs: [LabCatalog.Lab] = [], review: ReviewBankModel? = nil,
+              startPractice: (@MainActor () async throws -> Void)? = nil,
+              practiceStartPending: Bool = false, practiceStartBusy: Bool = false) {
+    self.startPractice = startPractice
+    self.practiceStartPending = practiceStartPending
+    self.practiceStartBusy = practiceStartBusy
     self.model = model
     self.review = review
     self.labs = labs
@@ -41,7 +49,9 @@ public struct SessionView: View {
           .help(model.positionTitle.map { "You are here: \($0)" } ?? phaseLabel)
       }
       ToolbarItem(placement: .automatic) {
-        if let lab = model.associatedLab {
+        if model.phase == .practice {
+          Text("Live practice").foregroundStyle(.secondary)
+        } else if let lab = model.associatedLab {
           Text("Lab: \(lab)").foregroundStyle(.secondary)
             .help("This session uses the \(lab) lab")
         } else {
@@ -56,6 +66,12 @@ public struct SessionView: View {
         }
       }
       ToolbarItemGroup(placement: .primaryAction) {
+        if let startPractice, practiceStartPending || (model.hasMap && model.phase != .practice) {
+          Button(practiceStartPending ? "Retry practice start" : "Practice",
+                 systemImage: "pencil.and.outline") { run(startPractice) }
+            .disabled(practiceStartBusy || (!practiceStartPending && !model.canStartPractice))
+            .help("Start a separate practice session from this saved learning plan")
+        }
         Button("Reconnect", systemImage: "arrow.clockwise") {
           run { if let id = model.sessionID { try await model.open(id) } }
         }
@@ -126,6 +142,18 @@ public struct SessionView: View {
       // Like upstream's dock, a pending question is the only input: the message field
       // returns after an authoritative answer or skip. Status, errors and recovery stay.
       if !model.hasOpenQuestion {
+        if model.phase == .practice {
+          Text(model
+            .activePracticeProblem == nil ?
+            "Ask about the last problem, or move on when you’re ready." : "Your thinking")
+            .font(.system(size: 14)).foregroundStyle(.secondary)
+          if model.activePracticeProblem == nil {
+            // Not while running: canSend now queues (decisions.md §35), and a queued second
+            // "Next problem" would ask for a problem the learner did not choose.
+            Button("Next problem") { run { try await model.send("Next problem") } }
+              .disabled(!model.canSend || model.isRunning)
+          }
+        }
         HStack(alignment: .bottom, spacing: 12) {
           TextField(composerPrompt, text: $model.draft, selection: $composerSelection,
                     axis: .vertical)
@@ -140,12 +168,17 @@ public struct SessionView: View {
             .padding(10)
             .background(.quaternary, in: .rect(cornerRadius: 6))
             .disabled(!model.canSend)
-          Button("Send", systemImage: "arrow.up", action: sendMessage)
-            .labelStyle(.iconOnly)
-            .help(model
-              .isRunning ? "Queue message for the tutor’s next step (Return)." :
-              "Send message (Return). Shift-Return inserts a new line.")
-            .disabled(!canSendMessage)
+          if model.activePracticeProblem != nil {
+            Button("Submit thinking", action: sendMessage)
+              .disabled(!canSendMessage)
+          } else {
+            Button("Send", systemImage: "arrow.up", action: sendMessage)
+              .labelStyle(.iconOnly)
+              .help(model
+                .isRunning ? "Queue message for the tutor’s next step (Return)." :
+                "Send message (Return). Shift-Return inserts a new line.")
+              .disabled(!canSendMessage)
+          }
         }
         .quietArrival()
       }
@@ -167,6 +200,7 @@ public struct SessionView: View {
     case .probe: return "Probe"
     case .plan: return "Plan"
     case .teach: return "Teach"
+    case .practice: return "Practice"
     }
   }
 
@@ -201,6 +235,9 @@ public struct SessionView: View {
     if model.phase == .plan && model.hasMap {
       return "Approve the route or ask for changes"
     }
+    if model.phase == .practice && model
+      .activePracticeProblem !=
+      nil { return "Work here, think out loud. Ask for a hint when you need one." }
     return "Message the tutor"
   }
 

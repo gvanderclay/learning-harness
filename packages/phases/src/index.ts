@@ -189,6 +189,30 @@ export async function loadSourceGroundedProbePrompt(
   });
 }
 
+export async function loadPracticePrompt(directory: string): Promise<string> {
+  const fragments = await readFragments(join(directory, "practice"), [
+    "00-base.md",
+    "10-doctrine.md",
+    "20-local-material.md",
+  ]);
+  const shared = await readFragments(
+    join(directory, "shared"),
+    REQUIRED_SHARED
+  );
+  return compose({
+    base: "",
+    numberedPhase: fragments,
+    numberedShared: shared.filter(({ name }) =>
+      [
+        "10-voice.md",
+        "15-accuracy.md",
+        "16-mental-model.md",
+        "40-formatting.md",
+      ].includes(name)
+    ),
+  });
+}
+
 export async function loadTeacherPrompt(directory: string): Promise<string> {
   const [base, numberedPhase, numberedShared] = await Promise.all([
     readFile(join(directory, "system-prompt.md"), "utf8"),
@@ -344,7 +368,7 @@ export function probeDoneTool(
 
 export interface PhaseTurn {
   readonly finishTurn: FinishTurn;
-  readonly kind: "probe" | "teacher";
+  readonly kind: "probe" | "teacher" | "practice";
   readonly systemPrompt: string;
   readonly tools: readonly AgentTool<TSchema>[];
 }
