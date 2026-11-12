@@ -435,6 +435,10 @@ export function snapshot(view: SessionView): SnapshotWire {
     ...(view.record.lab === undefined ? {} : { lab: view.record.lab }),
     phase: phase(view.record).kind,
     ...(plan ? { plan } : {}),
+    queuedSteers: view.record.queuedSteers.map(({ id, text }) => ({
+      id,
+      text,
+    })),
     recovery: recoveryWire(view),
     revision: view.record.revision,
   };

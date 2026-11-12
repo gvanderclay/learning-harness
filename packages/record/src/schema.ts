@@ -303,6 +303,15 @@ export const fileSchema = Type.Object(
         version: Type.Literal(1),
       })
     ),
+    queuedSteers: Type.Optional(
+      Type.Array(
+        Type.Object({
+          id: Type.String({ minLength: 1 }),
+          text: Type.String({ minLength: 1 }),
+          timestamp: Type.Number(),
+        })
+      )
+    ),
     teacherHandoff: Type.Optional(
       Type.Union([
         Type.Object({ kind: Type.Literal("none") }),

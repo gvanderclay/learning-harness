@@ -2,6 +2,7 @@ import type { Mechanics } from "@learning-harness/questions";
 import { Value } from "typebox/value";
 import {
   type CommandReceipt,
+  type QueuedSteer,
   RecordFileError,
   type SessionId,
   type TeacherHandoff,
@@ -31,6 +32,7 @@ export interface SessionFile {
     readonly kind: "source-grounded";
     readonly version: 1;
   };
+  readonly queuedSteers?: readonly QueuedSteer[];
   readonly revision: number;
   readonly teacherHandoff?: TeacherHandoff;
   readonly turn: TurnState;

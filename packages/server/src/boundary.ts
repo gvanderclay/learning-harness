@@ -42,6 +42,7 @@ export function commandFromWire(value: CommandWire): Command | undefined {
       return isQuestionId(action.question)
         ? { action: { ...action, question: action.question }, id: value.id }
         : undefined;
+    case "dismiss-steer":
     case "message":
     case "continue":
     case "use-lab":

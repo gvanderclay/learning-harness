@@ -117,7 +117,8 @@ export type CommandOutcome =
         | "unknown-question"
         | "cannot-continue"
         | "id-reused"
-        | "lab-already-associated";
+        | "lab-already-associated"
+        | "steer-not-queued";
     };
 export interface SessionView {
   readonly record: RecordView;
@@ -254,6 +255,7 @@ export class Session {
   readonly #subscribers = new Set<Subscriber>();
   readonly #published = new Map<string, string>();
   #activity: Activity = { kind: "idle" };
+  #publishedSteers: string;
 
   constructor(input: {
     readonly record: RecordHandle;
@@ -270,6 +272,9 @@ export class Session {
     this.#shutdown = input.shutdown;
     this.#onClosed = input.onClosed;
     this.id = input.record.view().id;
+    this.#publishedSteers = JSON.stringify(
+      input.record.view().queuedSteers.map(({ id, text }) => ({ id, text }))
+    );
     for (const item of history(input.record.view())) {
       this.#published.set(item.id, JSON.stringify(item));
     }
@@ -375,6 +380,8 @@ export class Session {
       input: command.action,
       kind: "input",
       now: Date.now(),
+      queue:
+        this.#activity.kind === "running" && command.action.kind === "message",
     });
     if (result.kind === "committed") {
       throw new Error("An input change always accepts or refuses.");
@@ -383,8 +390,11 @@ export class Session {
       return refusalOf(result);
     }
     this.#publishHistory();
+    this.#publishSteers();
     if (result.startTurn && this.#activity.kind !== "closed") {
       this.#start(result.startTurn);
+    } else if (this.#activity.kind === "idle") {
+      this.#publish(agentEnd(this.view()));
     }
     return { kind: "accepted", receipt: result.receipt, replay: false };
   }
@@ -450,6 +460,17 @@ export class Session {
         this.#publish({ item, revision: view.revision, type: "message_end" });
       }
     }
+  }
+
+  #publishSteers(): void {
+    const view = this.#record.view();
+    const steers = view.queuedSteers.map(({ id, text }) => ({ id, text }));
+    const json = JSON.stringify(steers);
+    if (json === this.#publishedSteers) {
+      return;
+    }
+    this.#publishedSteers = json;
+    this.#publish({ revision: view.revision, steers, type: "queued_steers" });
   }
 
   #subscribe(): SessionFeed {
@@ -585,7 +606,12 @@ export class Session {
     });
     agent.subscribe((event) => this.#onAgentEvent(run, event));
     try {
-      await agent.continue();
+      await this.#deliverSteers(run, agent);
+      if (
+        !(run.stop.signal.aborted || this.#shutdown.aborted || this.#isClosed())
+      ) {
+        await agent.continue();
+      }
     } catch (error) {
       if (!run.stop.signal.aborted) {
         run.failure ??= { error };
@@ -600,11 +626,20 @@ export class Session {
     plan: PhaseTurn,
     capture?: ReturnType<DebugCapture["run"]>
   ): Agent {
-    return new Agent({
+    const agent = new Agent({
       beforeToolCall: (context) =>
         Promise.resolve(this.#refuseQuestion(run, context)),
-      finishTurn: async (turn, signal) => {
+      finishTurn: async (
+        turn,
+        signal
+      ): Promise<AgentTurnDecision | undefined> => {
         const decision = await plan.finishTurn(turn, signal);
+        if (decision?.action === "end" || run.outcome !== "complete") {
+          return decision ?? undefined;
+        }
+        if (await this.#deliverSteers(run, agent)) {
+          return;
+        }
         return decision ?? (await this.#nudge(run, turn.message, capture));
       },
       initialState: {
@@ -621,8 +656,47 @@ export class Session {
           savedIds: run.savedIds,
         }),
       sessionId: this.id,
+      steeringMode: "all",
       streamFn: capture?.stream(this.#models.stream) ?? this.#models.stream,
       toolExecution: "sequential",
+    });
+    return agent;
+  }
+
+  /** The question stopper wins. A durable queue, not Pi's disposable vehicle, owns undelivered input. */
+  #deliverSteers(run: Run, agent: Agent): Promise<boolean> {
+    return this.#lane.run(async () => {
+      if (
+        run.stop.signal.aborted ||
+        this.#shutdown.aborted ||
+        this.#isClosed()
+      ) {
+        return false;
+      }
+      const queued = this.#record.view().queuedSteers;
+      if (
+        !queued.length ||
+        this.#record.view().questions.some((state) => state.kind === "pending")
+      ) {
+        return false;
+      }
+      await this.#commit({
+        kind: "deliver-steers",
+        now: Date.now(),
+        turn: run.turn,
+      });
+      for (const steer of queued) {
+        const message: AgentMessage = {
+          content: steer.text,
+          role: "user",
+          timestamp: steer.timestamp,
+        };
+        run.savedIds.set(message, steer.id);
+        agent.steer(message);
+      }
+      this.#publishHistory();
+      this.#publishSteers();
+      return true;
     });
   }
 
@@ -768,7 +842,7 @@ export class Session {
 
   /** Throwing stops Pi's loop before the next tool runs or the next request starts. */
   async #save(run: Run, message: AgentMessage): Promise<void> {
-    if (message.role === "system") {
+    if (message.role === "system" || run.savedIds.has(message)) {
       return;
     }
     const messageId =

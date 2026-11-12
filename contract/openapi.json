@@ -911,6 +911,23 @@
           }
         }
       },
+      "QueuedSteer": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "Snapshot": {
         "type": "object",
         "required": [
@@ -966,6 +983,12 @@
           },
           "plan": {
             "$ref": "#/components/schemas/PlanPosition"
+          },
+          "queuedSteers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueuedSteer"
+            }
           },
           "recovery": {
             "$ref": "#/components/schemas/Recovery"
@@ -1276,6 +1299,27 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "steer"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "dismiss-steer"
+                    ]
+                  },
+                  "steer": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
               }
             ]
           },
@@ -1368,6 +1412,12 @@
                 "type": "string",
                 "enum": [
                   "lab-already-associated"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "steer-not-queued"
                 ]
               },
               {
@@ -1632,6 +1682,31 @@
           }
         }
       },
+      "QueuedSteersEvent": {
+        "type": "object",
+        "required": [
+          "revision",
+          "steers",
+          "type"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "steers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueuedSteer"
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "queued_steers"
+            ]
+          }
+        }
+      },
       "StreamEvent": {
         "discriminator": {
           "mapping": {
@@ -1640,6 +1715,7 @@
             "error": "#/components/schemas/ErrorEvent",
             "message_end": "#/components/schemas/MessageEndEvent",
             "question": "#/components/schemas/QuestionEvent",
+            "queued_steers": "#/components/schemas/QueuedSteersEvent",
             "snapshot": "#/components/schemas/SnapshotEvent",
             "text_delta": "#/components/schemas/TextEvent",
             "tool_call_start": "#/components/schemas/ToolStartEvent"
@@ -1661,6 +1737,9 @@
           },
           {
             "$ref": "#/components/schemas/QuestionEvent"
+          },
+          {
+            "$ref": "#/components/schemas/QueuedSteersEvent"
           },
           {
             "$ref": "#/components/schemas/SnapshotEvent"

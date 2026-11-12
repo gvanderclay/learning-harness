@@ -77,7 +77,7 @@ actor RecoveryBackend {
         return $0
       }
     case .continueInterrupted: recovery = .none
-    case .useLab: break
+    case .useLab, .dismissSteer: break
     }
   }
   func landOriginal() throws {

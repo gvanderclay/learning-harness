@@ -310,9 +310,29 @@ function associationProblems(file: SessionFile): string[] {
   return [];
 }
 
+function steerProblems(file: SessionFile): string[] {
+  const queued = file.queuedSteers ?? [];
+  const problems = duplicates(queued.map((steer) => steer.id)).map(
+    (id) => `two queued steers have id ${id}`
+  );
+  for (const steer of queued) {
+    const accepted = file.commands.some(
+      (command) =>
+        steer.id === `input:${command.receipt.id}` &&
+        command.fingerprint ===
+          JSON.stringify({ kind: "message", text: steer.text })
+    );
+    if (!accepted || file.entries.some((entry) => entry.id === steer.id)) {
+      problems.push(`queued steer ${steer.id} has no exclusive accepted input`);
+    }
+  }
+  return problems;
+}
+
 export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
+    ...steerProblems(file),
     ...(file.id !== learningSessionIdFor(file.createId) ||
     associationProblems(file).length > 0
       ? ["learning identity or material does not match its neutral record"]

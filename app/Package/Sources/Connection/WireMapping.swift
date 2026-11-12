@@ -222,7 +222,8 @@ enum WireMapping {
       id: SessionID(value.id), lab: value.lab, revision: value.revision,
       history: try value.history.map(item), phase: phase, continuation: nil,
       recovery: try recovery(value.recovery), title: value.title,
-      standing: try value.plan.map { try standing($0) }
+      standing: try value.plan.map { try standing($0) },
+      queuedSteers: (value.queuedSteers ?? []).map { QueuedSteer(id: $0.id, text: $0.text) }
     )
   }
 
@@ -244,6 +245,10 @@ enum WireMapping {
       )
     case .error(let e): return .failed(message: e.message)
     case .message_end(let e): return .saved(revision: e.revision, item: try item(e.item))
+    case .queued_steers(let e): return .queuedSteers(
+        revision: e.revision,
+        steers: e.steers.map { QueuedSteer(id: $0.id, text: $0.text) }
+      )
     case .question(let e): return .question(try question(e.question), tag: try tag(e.question))
     case .text_delta(let e):
       return .progress(
@@ -274,6 +279,7 @@ enum WireMapping {
       return .init(value2: .init(answer: answer, kind: .answer, question: question.value))
     case .continueInterrupted: return .init(value3: .init(kind: ._continue))
     case .useLab(let lab): return .init(value4: .init(kind: .use_hyphen_lab, lab: lab))
+    case .dismissSteer(let id): return .init(value5: .init(kind: .dismiss_hyphen_steer, steer: id))
     }
   }
 }

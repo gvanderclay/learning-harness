@@ -4,6 +4,7 @@ struct SessionState {
   var lab: String?
   var title: String?
   var history: [ConversationItem] = []
+  var queuedSteers: [QueuedSteer] = []
   var revision = 0
   var isRunning = false
   var recovery: SessionRecovery = .none
@@ -60,6 +61,7 @@ struct SessionState {
       title = snapshot.title
       snapshotPhase = snapshot.phase
       concluded = false
+      queuedSteers = snapshot.queuedSteers
       history = []
       for item in snapshot.history { upsert(item) }
       standing = snapshot.standing.map { ($0, history.compactMap(\.tag).count) }
@@ -105,6 +107,10 @@ struct SessionState {
         progress = ""
         progressMessage = nil
       }
+    case .queuedSteers(let revision, let steers):
+      guard revision >= self.revision else { return }
+      self.revision = revision
+      queuedSteers = steers.filter { steer in !history.contains { $0.id == steer.id } }
     case .question(let question, let tag):
       if !history.contains(where: { $0.id == question.id.value }) {
         upsert(.question(id: question.id, content: question, answer: nil, reveal: nil, tag: tag))
@@ -117,6 +123,7 @@ struct SessionState {
   }
 
   private mutating func upsert(_ item: ConversationItem) {
+    queuedSteers.removeAll { $0.id == item.id }
     if case .handoff = item { concluded = true }
     if let index = history.firstIndex(where: { $0.id == item.id }) {
       history[index] = item

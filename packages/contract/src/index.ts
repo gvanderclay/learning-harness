@@ -292,6 +292,9 @@ const PlanPositionSchema = named(
     { $id: "PlanPosition" }
   )
 );
+const QueuedSteerSchema = named(
+  Type.Object({ id: Id, text: Type.String() }, { $id: "QueuedSteer" })
+);
 export const SnapshotSchema = named(
   Type.Object(
     {
@@ -302,6 +305,7 @@ export const SnapshotSchema = named(
       lab: Type.Optional(Type.String()),
       phase: PhaseSchema,
       plan: Type.Optional(ref(PlanPositionSchema)),
+      queuedSteers: Type.Optional(Type.Array(ref(QueuedSteerSchema))),
       recovery: ref(RecoverySchema),
       revision: Type.Integer({ minimum: 0 }),
       title: Type.Optional(Type.String()),
@@ -406,6 +410,10 @@ export const CommandSchema = named(
           },
           { additionalProperties: false }
         ),
+        Type.Object(
+          { kind: Type.Literal("dismiss-steer"), steer: Id },
+          { additionalProperties: false }
+        ),
       ]),
       id: CommandId,
     },
@@ -434,6 +442,7 @@ export const ProblemSchema = named(
         Type.Literal("cannot-continue"),
         Type.Literal("id-reused"),
         Type.Literal("lab-already-associated"),
+        Type.Literal("steer-not-queued"),
         Type.Literal("store-unavailable"),
         Type.Literal("unsupported-record"),
         Type.Literal("corrupt-record"),
@@ -519,12 +528,23 @@ const QuestionEvent = named(
     { $id: "QuestionEvent" }
   )
 );
+const QueuedSteersEvent = named(
+  Type.Object(
+    {
+      revision: Type.Integer(),
+      steers: Type.Array(ref(QueuedSteerSchema)),
+      type: Type.Literal("queued_steers"),
+    },
+    { $id: "QueuedSteersEvent" }
+  )
+);
 const eventSchemas = {
   agent_end: AgentEndEvent,
   agent_start: AgentStartEvent,
   error: ErrorEvent,
   message_end: MessageEndEvent,
   question: QuestionEvent,
+  queued_steers: QueuedSteersEvent,
   snapshot: SnapshotEvent,
   text_delta: TextEvent,
   tool_call_start: ToolStartEvent,
