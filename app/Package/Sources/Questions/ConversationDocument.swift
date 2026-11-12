@@ -4,6 +4,7 @@ import SwiftUI
 public struct ConversationDocument: View {
   private let sections: [LessonSection]
   private let disclosureChanged: (String, Bool) -> Void
+  private let reviewLater: (String) -> Void
   private let layoutChanged: (ConversationLayout) -> Void
   @State private var height: CGFloat = 0
   @State private var failure: String?
@@ -11,9 +12,11 @@ public struct ConversationDocument: View {
 
   public init(
     sections: [LessonSection],
+    reviewLater: @escaping (String) -> Void = { _ in },
     layoutChanged: @escaping (ConversationLayout) -> Void = { _ in },
     disclosureChanged: @escaping (String, Bool) -> Void
   ) {
+    self.reviewLater = reviewLater
     self.layoutChanged = layoutChanged
     self.sections = sections
     self.disclosureChanged = disclosureChanged
@@ -23,7 +26,8 @@ public struct ConversationDocument: View {
     VStack(alignment: .leading, spacing: 8) {
       ConversationWebView(
         sections: sections, height: $height, failure: $failure,
-        retry: retry, disclosureChanged: disclosureChanged, layoutChanged: layoutChanged
+        retry: retry, reviewLater: reviewLater, disclosureChanged: disclosureChanged,
+        layoutChanged: layoutChanged
       )
       .frame(height: sections.isEmpty ? 0 : height)
       if let failure {

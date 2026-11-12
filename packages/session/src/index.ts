@@ -1025,6 +1025,18 @@ export class Sessions {
     });
   }
 
+  reviewInbox(): ReturnType<RecordStore["reviewInbox"]> {
+    this.#assertOpen();
+    return this.#store.reviewInbox();
+  }
+
+  review(
+    command: Parameters<RecordStore["review"]>[0]
+  ): ReturnType<RecordStore["review"]> {
+    this.#assertOpen();
+    return this.#store.review(command);
+  }
+
   async list(): Promise<LabsWire["labs"]> {
     this.#assertOpen();
     try {
