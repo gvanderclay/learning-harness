@@ -147,7 +147,7 @@ In addition to Section 10:
 2. **Every measured run has a written prediction first**: outcome, confidence, because (Section 13). The agent's own expectation stays hidden until it is written.
 3. **The probe's result is kept on disk** with the lab, so later labs can skip what is already held instead of re-probing it (Section 7b).
 4. **The goal check runs at the start of each lab and at each debrief** (Section 14); research for proposing new labs is deferred beyond the first probe milestone.
-5. **Every change to this method traces to evidence**: a note from a lab's `notes.md` tagged `works`, `friction`, `missing` or `too much`. Deviations from LearnHarness are listed, with reasons, in `spec.md` §11.
+5. **Every change to this method traces to evidence**: a note from a lab's `notes.md` tagged `works`, `friction`, `missing` or `too much`, a saved session record or debug capture, or the owner's request (`spec.md` §2). Deviations from LearnHarness are listed, with reasons, in `spec.md` §11.
 
 ## 16. Source-grounded preparation — Adaptation
 

@@ -29,7 +29,7 @@ import {
   probeRefusalSchema,
   probeSuccessSchema,
 } from "./schema.ts";
-import { RESUME_TEXT } from "./texts.ts";
+import { NUDGE_TEXT, RESUME_TEXT } from "./texts.ts";
 import {
   batches,
   type Call,
@@ -690,6 +690,46 @@ function reduceTeacherHandoff(
   return committed(next);
 }
 
+/** The session's hidden note after this turn's completed reply that called no tool (spec §6.6). */
+function reduceNudge(file: SessionFile, change: Change<"nudge">): Reduced {
+  requireTurn(file, change.turn);
+  const last = file.entries.at(-1);
+  if (
+    last?.kind !== "assistant" ||
+    last.turn !== change.turn ||
+    last.message.stopReason !== "stop" ||
+    toolCalls(last.message).length > 0
+  ) {
+    throw new Error(
+      "A nudge follows only this turn's completed reply that called no tool."
+    );
+  }
+  if (hasPendingQuestion(file.entries)) {
+    throw new Error("A nudge cannot follow while a question is open.");
+  }
+  return committed(
+    saved(
+      file,
+      {
+        entries: [
+          ...file.entries,
+          {
+            id: change.messageId,
+            kind: "user",
+            message: {
+              content: NUDGE_TEXT[change.reason],
+              role: "user",
+              timestamp: change.now,
+            },
+            origin: "nudge",
+          },
+        ],
+      },
+      change.now
+    )
+  );
+}
+
 export function reduce(
   file: SessionFile,
   change: RecordChange,
@@ -700,6 +740,8 @@ export function reduce(
       return reduceInput(file, change, labContext);
     case "message-end":
       return reduceMessage(file, change);
+    case "nudge":
+      return reduceNudge(file, change);
     case "settle":
       return reduceSettle(file, change);
     case "teacher-handoff":

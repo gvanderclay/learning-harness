@@ -27,6 +27,7 @@ import {
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { catalogText } from "./probe-evidence.ts";
+import { wireEntries } from "./stall.ts";
 
 type AssistantEntry = Extract<TranscriptEntry, { kind: "assistant" }>;
 
@@ -133,7 +134,9 @@ export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
     plan.systemPrompt,
     plan.tools.map(toToolDeclaration)
   );
-  const saved = projectHistory(view).filter(continuableHistory);
+  const saved = projectHistory({ entries: wireEntries(view.entries) }).filter(
+    continuableHistory
+  );
   return [...(system ? [system] : []), ...structuredClone(saved)];
 }
 

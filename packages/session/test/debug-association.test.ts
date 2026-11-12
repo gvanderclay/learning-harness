@@ -10,6 +10,7 @@ import { faux } from "@learning-harness/models";
 import { debugSession } from "../src/debug-timeline.ts";
 import { Sessions } from "../src/index.ts";
 import {
+  askArgs,
   historical,
   labsDirectory,
   promptsDirectory,
@@ -26,7 +27,11 @@ test("foreground associations require a complete consistent capture sequence, ne
     models: faux([
       fauxAssistantMessage(fauxToolCall("ls", {}), { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxToolCall("ls", {}), { stopReason: "toolUse" }),
-      fauxAssistantMessage("done"),
+      // A card ends the run: a tool-less reply right after a tool result would be nudged
+      // (stall.ts).
+      fauxAssistantMessage(fauxToolCall("ask_user_question", askArgs), {
+        stopReason: "toolUse",
+      }),
     ]).runtime,
     pdf: {
       modelDirectory: join(root, "models"),

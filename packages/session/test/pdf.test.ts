@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { getCurrentTools } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
+  fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
@@ -13,6 +14,7 @@ import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
 import { tinyPdf } from "./helpers/tiny-pdf.ts";
 import {
+  askArgs,
   historical,
   labsDirectory,
   promptsDirectory,
@@ -56,7 +58,15 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
       const result = context.messages.findLast((m) => m.role === "toolResult");
       assert.equal(result?.role, "toolResult");
       assert.match(JSON.stringify(result), complete);
-      return fauxAssistantMessage("The source is synthetic.");
+      // A card ends the run: a tool-less reply right after a tool result would be nudged
+      // (stall.ts).
+      return fauxAssistantMessage(
+        [
+          fauxText("The source is synthetic."),
+          fauxToolCall("ask_user_question", askArgs),
+        ],
+        { stopReason: "toolUse" }
+      );
     },
   ]);
   const seen: string[] = [];

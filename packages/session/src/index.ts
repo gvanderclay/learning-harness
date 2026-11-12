@@ -5,10 +5,14 @@ import {
   Agent,
   type AgentEvent,
   type AgentMessage,
+  type AgentTurnDecision,
   type BeforeToolCallContext,
   type BeforeToolCallResult,
 } from "@earendil-works/pi-agent-core";
-import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
+import type {
+  AssistantMessage,
+  AssistantMessageEvent,
+} from "@earendil-works/pi-ai";
 import type { LabsWire, StreamEvent } from "@learning-harness/contract";
 import {
   type DebugCapture,
@@ -72,6 +76,7 @@ import {
   readGate,
   unsavedCardError,
 } from "./request.ts";
+import { NUDGES_PER_RUN, stallOf } from "./stall.ts";
 
 import { type SessionStorageOptions, sessionStorage } from "./storage.ts";
 
@@ -155,7 +160,10 @@ interface Run {
   /** Which agent this run built; set when the run starts. */
   agent: PhaseTurn["kind"] | undefined;
   failure: { readonly error: unknown } | undefined;
+  /** Hidden nudges this run has saved, and whether one answered a reply with text (stall.ts). */
+  nudges: number;
   outcome: Outcome;
+  proseNudged: boolean;
   readonly savedIds: WeakMap<AgentMessage, string>;
   saves: number;
   readonly stop: AbortController;
@@ -477,7 +485,9 @@ export class Session {
     const run: Run = {
       agent: undefined,
       failure: undefined,
+      nudges: 0,
       outcome: "complete",
+      proseNudged: false,
       savedIds: new WeakMap(),
       saves: 0,
       stop: new AbortController(),
@@ -593,7 +603,10 @@ export class Session {
     return new Agent({
       beforeToolCall: (context) =>
         Promise.resolve(this.#refuseQuestion(run, context)),
-      finishTurn: plan.finishTurn,
+      finishTurn: async (turn, signal) => {
+        const decision = await plan.finishTurn(turn, signal);
+        return decision ?? (await this.#nudge(run, turn.message, capture));
+      },
       initialState: {
         messages: agentMessages(plan, this.#record.view()),
         model: this.#models.model,
@@ -611,6 +624,57 @@ export class Session {
       streamFn: capture?.stream(this.#models.stream) ?? this.#models.stream,
       toolExecution: "sequential",
     });
+  }
+
+  /**
+   * A completed reply that stalls its turn (stall.ts) gets a hidden nudge saved after it, and the
+   * same run asks again; the request rebuilt from the record ends at the nudge. The budget keeps a
+   * model that keeps stalling from looping; the run then ends as before.
+   */
+  async #nudge(
+    run: Run,
+    message: AssistantMessage,
+    capture?: ReturnType<DebugCapture["run"]>
+  ): Promise<AgentTurnDecision | undefined> {
+    if (
+      run.failure ||
+      run.stop.signal.aborted ||
+      this.#shutdown.aborted ||
+      this.#isClosed() ||
+      run.agent === undefined
+    ) {
+      return;
+    }
+    const view = this.#record.view();
+    const reply = view.entries.at(-1);
+    if (reply?.kind !== "assistant" || run.savedIds.get(message) !== reply.id) {
+      return;
+    }
+    const stall = stallOf(run.agent, view);
+    if (
+      !stall ||
+      run.nudges >= NUDGES_PER_RUN ||
+      (!stall.silent && run.proseNudged)
+    ) {
+      return;
+    }
+    run.nudges += 1;
+    run.proseNudged ||= !stall.silent;
+    capture?.note(`nudge (${stall.reason})`);
+    try {
+      await this.#commit({
+        kind: "nudge",
+        messageId: nextId(run),
+        now: Date.now(),
+        reason: stall.reason,
+        turn: run.turn,
+      });
+    } catch (error) {
+      run.failure = { error };
+      run.stop.abort();
+      throw error;
+    }
+    return { action: "continue" };
   }
 
   #refuseQuestion(

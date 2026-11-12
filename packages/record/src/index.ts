@@ -14,6 +14,7 @@ import type {
 } from "@learning-harness/questions";
 import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
+import type { NudgeReason } from "./texts.ts";
 
 // biome-ignore lint/performance/noBarrelFile: record is a root-only public package boundary.
 export { decodeFile } from "./file.ts";
@@ -57,6 +58,7 @@ export {
 } from "./probe-preparation.ts";
 export { canContinue, recordRecovery } from "./recovery.ts";
 export { repair } from "./repair.ts";
+export { NUDGE_TEXT, type NudgeReason } from "./texts.ts";
 export { learningPhase, questionRefusal } from "./transcript.ts";
 
 export class RecordAccessError extends Error {
@@ -132,7 +134,8 @@ export type TranscriptEntry =
   | {
       readonly kind: "user";
       readonly id: string;
-      readonly origin: "learner" | "lab-material" | "resume";
+      /** "resume" and "nudge" are app-authored and hidden from the learner. */
+      readonly origin: "learner" | "lab-material" | "resume" | "nudge";
       readonly message: UserMessage;
     }
   | {
@@ -243,6 +246,14 @@ export type RecordChange =
       readonly kind: "settle";
       readonly turn: TurnId;
       readonly outcome: "complete" | "aborted" | "failed";
+      readonly now: number;
+    }
+  | {
+      /** A hidden note after this turn's completed reply that called no tool (spec §6.6). */
+      readonly kind: "nudge";
+      readonly turn: TurnId;
+      readonly messageId: string;
+      readonly reason: NudgeReason;
       readonly now: number;
     };
 export type CommitResult =
