@@ -27,6 +27,7 @@ import {
 import { shuffleOptions } from "./shuffle.ts";
 
 // biome-ignore lint/performance/noBarrelFile: questions is a root-only public package boundary.
+export { healEncodedArguments } from "./heal.ts";
 export {
   GAP_OPTIONS,
   GAP_VALUES,

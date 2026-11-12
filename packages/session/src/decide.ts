@@ -37,6 +37,9 @@ function decideAction(view: RecordView, action: DurableInput): Decision {
         ? { kind: "accept", startsRun: true }
         : { kind: "refuse", reason: "cannot-continue" };
     case "use-lab":
+      if (view.practice) {
+        return { kind: "refuse", reason: "practice-material-fixed" };
+      }
       // Same gates as the record's own, checked again there before it reads the spec.
       if (pending.length > 0) {
         return { kind: "refuse", reason: "pending-question" };

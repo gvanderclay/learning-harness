@@ -420,13 +420,16 @@ export function learningPhase(
 
 export function toView(file: SessionFile): RecordView {
   return {
+    ...(file.practice ? { practice: file.practice } : {}),
     currentPlan: savedPlans(file.entries).at(-1) ?? null,
     entries: file.entries,
     id: file.id,
-    kind: "learning",
+    kind: file.kind,
     plans: savedPlans(file.entries),
     teacherHandoff: file.teacherHandoff ?? { kind: "none" },
-    title: learningTitle(file.entries),
+    title: file.practice
+      ? `Practice: ${file.practice.title}`
+      : learningTitle(file.entries),
     ...(file.association ? { lab: file.association.lab } : {}),
     mechanics: file.mechanics,
     phaseEvents: conclusions(file.entries),

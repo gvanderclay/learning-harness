@@ -313,6 +313,15 @@ function associationProblems(file: SessionFile): string[] {
 export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
+    ...((file.kind === "practice") !== (file.practice !== undefined) ||
+    (file.practice &&
+      (file.probePolicy ||
+        file.association ||
+        file.practice.source === file.id))
+      ? [
+          "practice requires its own material and no learning policy or lab association",
+        ]
+      : []),
     ...(file.id !== learningSessionIdFor(file.createId) ||
     associationProblems(file).length > 0
       ? ["learning identity or material does not match its neutral record"]

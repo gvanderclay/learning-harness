@@ -35,10 +35,11 @@ final class DurableStart {
     entryStateKnown = true
   }
 
-  func persistIntent(scope: String, mechanics: LabCatalog.Mechanics, text: String) throws {
+  func persistIntent(scope: String, mechanics: LabCatalog.Mechanics, text: String,
+                     practiceFrom: SessionID? = nil) throws {
     guard var memory, memory.pending == nil else { return }
     memory.pending = .init(mechanics: mechanics, text: text,
-                           createID: UUID(), commandID: UUID())
+                           createID: UUID(), commandID: UUID(), practiceFrom: practiceFrom?.value)
     // Persist both IDs and the exact payload BEFORE either network mutation.
     try save(memory, scope: scope)
   }
@@ -67,7 +68,7 @@ final class DurableStart {
   /// Publication is synchronous under the ownership lifetime, after open/check/save succeeds.
   /// The caller keeps catalog/screen integration; this core never owns a UI task.
   func finish(scope: String, open: @MainActor (SessionID) async throws -> Void,
-              publish: (Completion) -> Void) async throws {
+              openCompletedStart: Bool = false, publish: (Completion) -> Void) async throws {
     guard var memory, var intent = memory.pending else { return }
     let recoveryKey = scope + ":" + intent.createID.uuidString
     let ownsStart = try await acquireStart(recoveryKey)
@@ -78,14 +79,22 @@ final class DurableStart {
     }
     try intent.validate()
     let latest = try persistence.read(scope)
-    if latest.pending == nil, latest.current == (try intent.expectedSessionID()).value {
+    let expectedID = try intent.expectedSessionID()
+    if latest.pending == nil, latest.current == expectedID.value {
       // Another window completed this exact Start while this one was on entry. Retire
       // its stale recovery UI without sending again or offering the saved goal as new.
       let refreshed = try await transport.catalog()
       try Task.checkCancellation()
       guard refreshed.storeID == scope else { throw ConnectionFailure.invalidResponse }
+      // In-place practice retries must keep the created session visible even when an
+      // earlier clear replaced the file before reporting failure.
+      if openCompletedStart {
+        try await open(expectedID)
+        try Task.checkCancellation()
+      }
       self.memory = latest
-      publish(.completedElsewhere(refreshed))
+      entryStateKnown = true
+      publish(openCompletedStart ? .opened(expectedID) : .completedElsewhere(refreshed))
       return
     }
     guard let latestIntent = latest.pending, latestIntent.createID == intent.createID else {
@@ -108,7 +117,15 @@ final class DurableStart {
     if let saved = intent.session {
       id = SessionID(saved)
     } else {
-      id = try await transport.createLearning(intent.mechanics, intent.createID)
+      if let source = intent.practiceFrom {
+        id = try await transport.createPractice(
+          intent.mechanics,
+          intent.createID,
+          SessionID(source)
+        )
+      } else {
+        id = try await transport.createLearning(intent.mechanics, intent.createID)
+      }
     }
     try Task.checkCancellation()
     guard id == (try intent.expectedSessionID()) else {
@@ -155,6 +172,7 @@ final class DurableStart {
       }
       try persistence.write(scope, next)
       memory = next
+      entryStateKnown = true
     } catch {
       // A write may have replaced the file before reporting failure. Until a
       // successful reload, even apparently empty local memory is not authority.

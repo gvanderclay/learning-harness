@@ -30,6 +30,7 @@ import {
   type StoredLab,
   type StoredLearningSessions,
 } from "./index.ts";
+import { practiceExchanges } from "./practice.ts";
 import { recordRecovery } from "./recovery.ts";
 import {
   internalTurnCollision,
@@ -188,9 +189,15 @@ class Handle implements RecordHandle {
     this.#view = deepFreeze(toView(this.#file));
   }
 
-  sameCreation(createId: string, mechanics: SessionFile["mechanics"]): boolean {
+  sameCreation(
+    createId: string,
+    mechanics: SessionFile["mechanics"],
+    practiceFrom?: SessionId
+  ): boolean {
     return (
-      this.#file.createId === createId && this.#file.mechanics === mechanics
+      this.#file.createId === createId &&
+      this.#file.mechanics === mechanics &&
+      this.#file.practice?.source === practiceFrom
     );
   }
 
@@ -272,8 +279,12 @@ function summaryWaiting(
       return "reply";
     case "reply-failed":
       return "retry";
-    case "none":
-      return;
+    case "none": {
+      const last = view.practice
+        ? practiceExchanges(view.entries, view.practice).at(-1)
+        : undefined;
+      return last && !last.conclusion ? "answer" : undefined;
+    }
     default: {
       const exhaustive: never = recovery;
       return exhaustive;
@@ -463,7 +474,9 @@ class Store implements RecordStore {
     const path = await Store.#learningPath(directory, id);
     const live = this.#live(id);
     if (live) {
-      if (!live.sameCreation(input.createId, input.mechanics)) {
+      if (
+        !live.sameCreation(input.createId, input.mechanics, input.practiceFrom)
+      ) {
         throw new RecordAccessError(
           "id-reused",
           "The learning createId names a different creation request."
@@ -477,7 +490,8 @@ class Store implements RecordStore {
       Store.#learningIdentity(existing, id);
       if (
         existing.createId !== input.createId ||
-        existing.mechanics !== input.mechanics
+        existing.mechanics !== input.mechanics ||
+        existing.practice?.source !== input.practiceFrom
       ) {
         throw new RecordAccessError(
           "id-reused",
@@ -486,6 +500,38 @@ class Store implements RecordStore {
       }
       return (await this.#adopt(id, path, existing)).handle;
     }
+    let practice: SessionFile["practice"];
+    if (input.practiceFrom) {
+      const parent = await this.#open(input.practiceFrom);
+      const source = parent?.record.view();
+      if (!source || source.practice || !source.currentPlan) {
+        throw new RecordAccessError(
+          "invalid-lab",
+          "Practice needs an existing learning session with a saved plan."
+        );
+      }
+      const { tree } = source.currentPlan;
+      practice = {
+        assessment: JSON.stringify(source.phaseEvents.at(-1)?.assessment ?? {}),
+        edges: tree.edges.map(({ from, to }) => ({ from, to })),
+        nodes: tree.nodes.map(({ id: nodeId, title }) => ({
+          id: nodeId,
+          title,
+        })),
+        source: source.id,
+        taught: source.entries
+          .filter((entry) => entry.kind === "assistant")
+          .flatMap((entry) =>
+            entry.kind === "assistant"
+              ? entry.message.content
+                  .filter((block) => block.type === "text")
+                  .map((block) => block.text)
+              : []
+          )
+          .join("\n\n"),
+        title: source.title ?? "Learning",
+      };
+    }
     const now = Date.now();
     const file: SessionFile = {
       commands: [],
@@ -493,9 +539,16 @@ class Store implements RecordStore {
       createId: input.createId,
       entries: [],
       id,
-      kind: "learning",
+      kind: practice ? "practice" : "learning",
       mechanics: input.mechanics,
-      probePolicy: { kind: "source-grounded", version: 1 },
+      ...(practice
+        ? { practice }
+        : {
+            probePolicy: {
+              kind: "source-grounded" as const,
+              version: 1 as const,
+            },
+          }),
       revision: 1,
       turn: { kind: "none" },
       updatedAt: now,
@@ -557,9 +610,11 @@ class Store implements RecordStore {
             createdAt: file.createdAt,
             id,
             mechanics: file.mechanics,
-            phase: learningPhase(file.entries),
+            phase: view.practice
+              ? ("practice" as const)
+              : learningPhase(file.entries),
             revision: file.revision,
-            title: learningTitle(file.entries),
+            title: view.title ?? learningTitle(file.entries),
             updatedAt: file.updatedAt,
           };
         } catch (error) {

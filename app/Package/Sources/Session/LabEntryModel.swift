@@ -197,9 +197,28 @@ public final class LabEntryModel {
     }
   }
 
-  private func finishStart() async throws {
+  public func startPractice(from source: SessionID) async throws {
+    guard !busy, let catalog else { return }
+    // Keep an uncertain existing intent so finish reconciles a possibly completed clear
+    // against that original identity, rather than creating practice from the new session.
+    if !entryStateKnown, !hasPendingStart { try durableStart.load(scope: catalog.storeID) }
+    guard memory != nil else { return }
+    if let pending = memory?.pending, pending.practiceFrom == nil {
+      throw ConnectionFailure.conflict("Restore the pending start before starting practice.")
+    }
+    transactionMessage = "Starting practice…"
+    busy = true
+    defer { busy = false }
+    try durableStart.persistIntent(scope: catalog.storeID, mechanics: catalog.mechanics,
+                                   text: "Start practice from my saved learning material.",
+                                   practiceFrom: source)
+    try await finishStart(openCompletedStart: true)
+  }
+
+  private func finishStart(openCompletedStart: Bool = false) async throws {
     guard let catalog else { return }
-    try await durableStart.finish(scope: catalog.storeID, open: openSession) { completion in
+    try await durableStart.finish(scope: catalog.storeID, open: openSession,
+                                  openCompletedStart: openCompletedStart) { completion in
       switch completion {
       case .completedElsewhere(let refreshed):
         // Refetch/same-store validation succeeded before replacing stale entry presentation.

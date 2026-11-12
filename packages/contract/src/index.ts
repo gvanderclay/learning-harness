@@ -226,6 +226,35 @@ export const SourceReadSchema = named(
     { $id: "SourceRead" }
   )
 );
+export const PracticeProblemSchema = named(
+  Type.Object(
+    {
+      id: Id,
+      kind: Type.Literal("practice-problem"),
+      statement: Type.String(),
+    },
+    { $id: "PracticeProblem" }
+  )
+);
+export const PracticeConclusionSchema = named(
+  Type.Object(
+    {
+      id: Id,
+      kind: Type.Literal("practice-conclusion"),
+      missClass: Type.Unsafe<string | null>({ type: ["null", "string"] }),
+      mode: Type.String(),
+      outcome: Type.String(),
+      problemId: Id,
+      retest: Type.Boolean(),
+      rung: Type.Unsafe<string | null>({ type: ["null", "string"] }),
+      solution: Type.String(),
+      targets: Type.Array(Type.String()),
+      verdict: Type.String(),
+    },
+    { $id: "PracticeConclusion" }
+  )
+);
+
 export const HistoryItemSchema = named(
   Type.Union(
     [
@@ -257,6 +286,8 @@ export const HistoryItemSchema = named(
       ref(PlanMapSchema),
       ref(LabMaterialSchema),
       ref(SourceReadSchema),
+      ref(PracticeProblemSchema),
+      ref(PracticeConclusionSchema),
     ],
     { $id: "HistoryItem" }
   )
@@ -279,6 +310,7 @@ const PhaseSchema = Type.Union([
   Type.Literal("probe"),
   Type.Literal("plan"),
   Type.Literal("teach"),
+  Type.Literal("practice"),
 ]);
 /** Present once a map is saved. position is the latest tagged teacher call's node in the current
  * map (any outcome, as LearnHarness derives it); it marks where the lesson stands, never mastery. */
@@ -363,6 +395,9 @@ export const CreateLearningSchema = named(
     {
       createId: CommandId,
       mechanics: MechanicsSchema,
+      practiceFrom: Type.Optional(
+        Type.String({ pattern: "^learning_[0-9a-f]{32}$" })
+      ),
     },
     { $id: "CreateLearningSession", additionalProperties: false }
   )
@@ -434,6 +469,7 @@ export const ProblemSchema = named(
         Type.Literal("cannot-continue"),
         Type.Literal("id-reused"),
         Type.Literal("lab-already-associated"),
+        Type.Literal("practice-material-fixed"),
         Type.Literal("store-unavailable"),
         Type.Literal("unsupported-record"),
         Type.Literal("corrupt-record"),

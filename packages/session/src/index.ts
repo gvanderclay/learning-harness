@@ -22,6 +22,7 @@ import {
 import { PdfModelStore, PdfSemanticSearch } from "@learning-harness/pdf-search";
 import {
   loadLearningProbePrompt,
+  loadPracticePrompt,
   loadSourceGroundedProbePrompt,
   loadTeacherPrompt,
   nodeIdsBefore,
@@ -65,6 +66,7 @@ import { agentEnd, history, questionWire, snapshot } from "./history.ts";
 import { labIntroduction } from "./material.ts";
 import { pdfTool } from "./pdf.ts";
 import { PdfModelAcquisition } from "./pdf-model.ts";
+import { practiceTurn } from "./practice.ts";
 import {
   probeCheckTool,
   probeGapTool,
@@ -117,7 +119,8 @@ export type CommandOutcome =
         | "unknown-question"
         | "cannot-continue"
         | "id-reused"
-        | "lab-already-associated";
+        | "lab-already-associated"
+        | "practice-material-fixed";
     };
 export interface SessionView {
   readonly record: RecordView;
@@ -132,6 +135,7 @@ export interface SessionPrompts {
     readonly library: PdfLibrary;
     readonly semantic: PdfSemanticSearch;
   };
+  readonly practice?: string;
   readonly probe: string;
   /** New-policy prober prompt with the approved source-preparation and check additions. */
   readonly probeSourceGrounded: string;
@@ -534,6 +538,16 @@ export class Session {
         ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
       }),
     ];
+    if (view.practice) {
+      if (!this.#prompts.practice) {
+        throw new Error("Practice prompt is unavailable.");
+      }
+      return practiceTurn(
+        this.#prompts.practice,
+        () => this.#record.view(),
+        files
+      );
+    }
     if (agent === "teacher") {
       const turn = teacherTurn(teacher, view.mechanics, () =>
         executingNodeIds(this.#record.view())
@@ -641,7 +655,8 @@ export class Session {
       run.stop.signal.aborted ||
       this.#shutdown.aborted ||
       this.#isClosed() ||
-      run.agent === undefined
+      run.agent === undefined ||
+      run.agent === "practice"
     ) {
       return;
     }
@@ -681,10 +696,10 @@ export class Session {
     run: Run,
     { assistantMessage, toolCall }: BeforeToolCallContext
   ): BeforeToolCallResult | undefined {
+    const view = this.#record.view();
     if (!isQuestionTool(toolCall.name)) {
       return;
     }
-    const view = this.#record.view();
     // The running prober asks nothing after its own conclusion; only a fresh teacher run asks
     // again, against its own registry.
     if (phase(view).kind !== "probe" && run.agent !== "teacher") {
@@ -911,6 +926,7 @@ export class Sessions {
   readonly #learningPrompt: string;
   readonly #probeSourceGrounded: string;
   readonly #teacherPrompt: string;
+  readonly #practicePrompt: string;
   readonly #course: CourseReader;
   readonly #models: ModelRuntime;
   readonly #debugCaptureDirectory: string | undefined;
@@ -932,6 +948,7 @@ export class Sessions {
     readonly learningPrompt: string;
     readonly probeSourceGrounded: string;
     readonly teacherPrompt: string;
+    readonly practicePrompt: string;
     readonly models: ModelRuntime;
     readonly debugCaptureDirectory?: string;
     readonly sources: SourceAccess;
@@ -946,6 +963,7 @@ export class Sessions {
     this.#learningPrompt = input.learningPrompt;
     this.#probeSourceGrounded = input.probeSourceGrounded;
     this.#teacherPrompt = input.teacherPrompt;
+    this.#practicePrompt = input.practicePrompt;
     this.#models = input.models;
     this.#debugCaptureDirectory = input.debugCaptureDirectory;
     this.sources = input.sources;
@@ -966,11 +984,12 @@ export class Sessions {
       readonly models: ModelRuntime;
     }
   ): Promise<Sessions> {
-    const [learningPrompt, probeSourceGrounded, teacherPrompt] =
+    const [learningPrompt, probeSourceGrounded, teacherPrompt, practicePrompt] =
       await Promise.all([
         loadLearningProbePrompt(options.promptsDirectory),
         loadSourceGroundedProbePrompt(options.promptsDirectory),
         loadTeacherPrompt(options.promptsDirectory),
+        loadPracticePrompt(options.promptsDirectory),
       ]);
     const labs = await realpath(options.labsDirectory);
     const { captureDirectory, storeDirectory, modelDirectory, sources } =
@@ -1002,6 +1021,7 @@ export class Sessions {
       models: options.models,
       pdf,
       pdfModel,
+      practicePrompt,
       probeSourceGrounded,
       sources,
       store,
@@ -1035,6 +1055,7 @@ export class Sessions {
   }
 
   async createLearning(input: {
+    readonly practiceFrom?: SessionId;
     readonly mechanics: Mechanics;
     readonly createId: string;
   }): Promise<Session> {
@@ -1116,6 +1137,7 @@ export class Sessions {
       prompts: {
         course: this.#course,
         pdf: this.#pdf,
+        practice: this.#practicePrompt,
         probe: this.#learningPrompt,
         probeSourceGrounded: this.#probeSourceGrounded,
         sources: this.sources,

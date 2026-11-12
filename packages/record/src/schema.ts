@@ -11,6 +11,8 @@ import type {
 import { type TSchema, Type } from "typebox";
 import type { CommandId, SessionId, TurnId } from "./index.ts";
 
+import { practiceMaterialSchema } from "./practice.ts";
+
 const literals = <const T extends string>(values: readonly T[]) =>
   Type.Union(values.map((value) => Type.Literal(value)));
 
@@ -296,7 +298,8 @@ export const fileSchema = Type.Object(
         spec: Type.String(),
       })
     ),
-    kind: Type.Literal("learning"),
+    kind: literals(["learning", "practice"]),
+    practice: Type.Optional(practiceMaterialSchema),
     probePolicy: Type.Optional(
       Type.Object({
         kind: Type.Literal("source-grounded"),

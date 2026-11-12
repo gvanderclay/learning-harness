@@ -11,6 +11,8 @@ public final class SessionModel {
     public enum Content {
       case text(author: ConversationItem.Author, markdown: String, failed: Bool)
       case question(QuestionCard)
+      case practiceProblem(String)
+      case practiceConclusion(PracticeConclusion)
       case handoff(Assessment)
       case plan(LearningMap)
       case labMaterial(LabMaterial)
@@ -64,6 +66,19 @@ public final class SessionModel {
     guard let map = state.currentMap, let id = state.position.current else { return nil }
     return map.nodes.first { $0.id == id }?.title
   }
+  public var activePracticeProblem: String? {
+    let concluded = Set(entries.compactMap { entry -> String? in
+      if case .practiceConclusion(let conclusion) = entry.content { return conclusion.problemID }
+      return nil
+    })
+    return entries.last { entry in
+      if case .practiceProblem = entry.content { return !concluded.contains(entry.id) }
+      return false
+    }?.id
+  }
+  public var canStartPractice: Bool {
+    phase != .practice && hasMap && canSend && recovery == .none
+  }
   public var hasMap: Bool { state.currentMap != nil }
   var learningPosition: LearningPosition { state.position }
   var expandedDisclosures: Set<String> { sessionID.flatMap { openedDisclosures[$0] } ?? [] }
@@ -79,6 +94,7 @@ public final class SessionModel {
   /// Why a lab cannot be chosen right now, or nil. Choosing sends one explicit command through
   /// the same acceptance lane as every other command, so every refusal here also blocks it.
   public var labChoiceBlock: String? {
+    if phase == .practice { return "Practice keeps its source material fixed." }
     if associatedLab != nil { return "This session already uses a lab." }
     if !isConnected {
       return isConnecting ? "Wait for the session to connect." : "Reconnect to continue."
@@ -446,6 +462,8 @@ public final class SessionModel {
           existing[cardID] = card
         }
         content = .question(card)
+      case .practiceProblem(_, let statement): content = .practiceProblem(statement)
+      case .practiceConclusion(_, let conclusion): content = .practiceConclusion(conclusion)
       case .handoff(_, let assessment): content = .handoff(assessment)
       case .plan(_, let map): content = .plan(map)
       case .labMaterial(_, let material): content = .labMaterial(material)

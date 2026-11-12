@@ -6,6 +6,8 @@ public enum ConversationItem: Sendable, Equatable {
     id: QuestionID, content: QuestionPresentation, answer: AnswerPresentation?,
     reveal: RevealPresentation?, tag: TeachingTag? = nil
   )
+  case practiceProblem(id: String, statement: String)
+  case practiceConclusion(id: String, conclusion: PracticeConclusion)
   case handoff(id: String, assessment: Assessment)
   case plan(id: String, map: LearningMap)
   case labMaterial(id: String, material: LabMaterial)

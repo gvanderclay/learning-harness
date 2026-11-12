@@ -315,6 +315,18 @@ Use **Learning** in the session toolbar to return to entry; it disconnects the v
 not the tutor run. Development create/open-by-ID/copy-ID, Reconnect/Abort,
 uncertain-command controls and faux previews remain available.
 
+## Live practice
+
+From a saved learning session with a plan, choose **Practice** in its toolbar. The action is disabled during tutor work, an open question or unresolved recovery. It creates a separate saved practice session from a fixed snapshot of that learning session's plan, assessment and tutor prose; it does not change the original learning session or claim every plan node was taught.
+
+The Problem card shows only the statement. **Your thinking → Submit thinking** is one channel for working traces, claimed answers, questions and requests for hints; Return sends and Shift-Return adds a line. Hints arrive as tutor prose and leave the problem active. The committed model solution remains backend-private until a successful **Concluded** result shows the original solution, verdict and outcome. **Metadata** exposes the saved mode, targets, hint rung, miss class and retest flag only after conclusion.
+
+Between problems, ask about the last one or choose **Next problem** when ready. No automatic next problem is posted by conclusion. Ask to stop an active problem through the same thinking field; there is no separate dismissal keyboard shortcut. Retests, interleaving and one-rung hints follow the copied doctrine, not a deterministic scheduler or mastery score. The blind fairness checker, spaced review and a knowledge graph are not part of this slice.
+
+Practice creation reuses the durable Start protocol, persisting its exact source id before the create request. Lost replies/restarts reuse the same creation and command ids. Ordinary practice submissions use the existing uncertainty, Reconnect, Continue, Retry and Abort behavior. Practice rows appear alongside learning in the saved sidebar and indicate when a problem is waiting for the learner.
+
+`just app-preview practice` prepares a synthetic learning plan and separate active practice problem through normal backend APIs. Its preview test checks the real source-grounded probe/plan/create path without launching a window. Swift model/wire/durable tests and the production offscreen reader cover the thinking/hint/conclusion/reveal/pause; the generated-client faux journey exercises both HTTP and SSE. None is a real-provider or live-window acceptance check.
+
 ## Prepared question preview
 
 `just app-preview question` builds the Debug app and opens a throwaway choice session

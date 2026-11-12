@@ -386,6 +386,14 @@ tables use 1 pt rules. No shadows or full-window tint.
   `app/globals.css` 36–41, 74–79), under the owner's polish pass (decisions §14).
   Return in the reading field opens it; Shift-Return adds a line.
 
+### Live practice
+
+The toolbar's **Practice** action is available from ready learning sessions with a saved plan. Practice is a separate saved session, using the same central column and native composer. Its statement-only **Problem** and **Concluded · outcome** groups reuse the reader's modest review boundary; the latter shows the verdict and original **Model solution** openly, with subordinate Metadata disclosure. Mode/target labels stay absent until conclusion.
+
+An active problem labels the existing composer **Your thinking**, with **Submit thinking**; hints remain tutor prose and do not remove the problem. In the pause, ordinary questions stay possible and a native **Next problem** button is the explicit move-on signal. No floating web dock, second renderer, modal, extra hint/answer lanes or new keyboard dismissal. Status, command uncertainty and stopped-reply controls keep their existing positions and gates. Native controls/system appearance and the 980 pt column stay unchanged.
+
+This is a bounded implementation of the owner-assigned copied card behavior (decisions §32), checked through the production offscreen reader. Live-window, light/dark and keyboard/trackpad acceptance remain owner-assisted; it is not a new visually accepted redesign.
+
 ### Composer
 - A plain text field on the quaternary fill (6 pt, 10 pt inset) with an
   icon-only Send. Return sends; Shift-Return inserts a newline.

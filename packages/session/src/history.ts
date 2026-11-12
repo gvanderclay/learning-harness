@@ -26,6 +26,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { SessionView } from "./index.ts";
 import { savedPdf } from "./pdf.ts";
+import { practiceItems } from "./practice.ts";
 
 type QuestionItem = Extract<HistoryItemWire, { kind: "question" }>;
 type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
@@ -302,6 +303,10 @@ function toolItems(entry: ToolEntry, view: RecordView): HistoryItemWire[] {
       },
     ];
   }
+  const practice = practiceItems(entry, view);
+  if (practice.length) {
+    return practice;
+  }
   const { message } = entry;
   if (
     !message.isError &&
@@ -433,7 +438,7 @@ export function snapshot(view: SessionView): SnapshotWire {
     id: view.record.id,
     title: view.record.title ?? "New learning",
     ...(view.record.lab === undefined ? {} : { lab: view.record.lab }),
-    phase: phase(view.record).kind,
+    phase: view.record.practice ? "practice" : phase(view.record).kind,
     ...(plan ? { plan } : {}),
     recovery: recoveryWire(view),
     revision: view.record.revision,
@@ -443,7 +448,7 @@ export function snapshot(view: SessionView): SnapshotWire {
 export function agentEnd(view: SessionView): StreamEvent {
   const plan = planWire(view.record);
   return {
-    phase: phase(view.record).kind,
+    phase: view.record.practice ? "practice" : phase(view.record).kind,
     ...(plan ? { plan } : {}),
     recovery: recoveryWire(view),
     revision: view.record.revision,

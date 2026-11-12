@@ -249,6 +249,9 @@ export function labUseRefusal(
   if (file.turn.kind === "unfinished") {
     return { kind: "conflict", reason: "busy" };
   }
+  if (file.practice) {
+    return { kind: "conflict", reason: "practice-material-fixed" };
+  }
   if (hasPendingQuestion(file.entries)) {
     return { kind: "conflict", reason: "pending-question" };
   }

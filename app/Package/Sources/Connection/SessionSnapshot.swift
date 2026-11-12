@@ -26,5 +26,5 @@ public struct SessionSnapshot: Sendable {
   }
   /// `plan`: the probe has concluded and no teacher question has been asked yet.
   /// `teach`: the first tagged teacher question has been saved.
-  public enum Phase: Sendable, Comparable { case probe, plan, teach }
+  public enum Phase: Sendable, Comparable { case probe, plan, teach, practice }
 }

@@ -8,7 +8,11 @@ import { decodeFile, type TranscriptEntry } from "@learning-harness/record";
 type Row = Record<string, unknown>;
 /** Producer labels for genuine foreground requests. Auxiliary provider calls (the PDF
  * reader and the no-tools checker) are captured on purpose but are not foreground turns. */
-const FOREGROUND_CONTEXT: ReadonlySet<string> = new Set(["prober", "teacher"]);
+const FOREGROUND_CONTEXT: ReadonlySet<string> = new Set([
+  "prober",
+  "teacher",
+  "practice",
+]);
 const ID = /^[a-zA-Z0-9_-]+$/u;
 const NOTABLE =
   /reasoning|response\.(?:done|completed|incomplete|failed)|error/iu;

@@ -72,7 +72,12 @@ struct SessionWindow: View {
           .padding()
       }
       if let model, showingDevelopmentSession || entry?.showingSession == true {
-        SessionView(model: model, labs: entry?.catalog?.labs ?? [])
+        SessionView(model: model, labs: entry?.catalog?.labs ?? [], startPractice: {
+          guard let source = model.sessionID, let entry else { return }
+          try await entry.startPractice(from: source)
+          showingDevelopmentSession = false
+        }, practiceStartPending: entry?.hasPendingStart == true,
+        practiceStartBusy: entry?.busy == true)
       } else if let entry {
         LabEntryView(model: entry).disabled(createRequest != nil)
       } else {

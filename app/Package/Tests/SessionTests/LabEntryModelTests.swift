@@ -10,6 +10,7 @@ private final class EntryMemoryFixture {
   var failWrite = false
   var failRead = false
   var failOpen = true
+  var failClearAfterOpen = false
   var failAfterReplacement = false
   var persistence: LabEntryPersistence {
     .init(read: {
@@ -95,6 +96,39 @@ struct LabEntryModelTests {
   private func model(open: @escaping @MainActor (SessionID) async throws -> Void = { _ in
   }) -> LabEntryModel {
     .init(transport: backend.transport, persistence: storage.persistence, open: open)
+  }
+
+  @Test(arguments: [false, true])
+  func practiceRetryAfterOpenAndFailedClearKeepsTheOriginalSourceAndCommand(afterReplacement: Bool) async throws {
+    let source = SessionID("learning_" + String(repeating: "b", count: 32))
+    var transport = backend.transport
+    transport.createPractice = { [backend] mechanic, create, parent in
+      #expect(parent == source)
+      return try await backend.createLearning(mechanic, create)
+    }
+    var opened: SessionID?
+    storage.failClearAfterOpen = true
+    let entry = LabEntryModel(transport: transport, persistence: storage.persistence, open: { id in
+      opened = id
+      self.storage.failWrite = self.storage.failClearAfterOpen && !afterReplacement
+      self.storage.failAfterReplacement = self.storage.failClearAfterOpen && afterReplacement
+    })
+    await entry.load()
+    await #expect(throws: URLError.self) { try await entry.startPractice(from: source) }
+    let created = try #require(opened)
+    #expect(entry.hasPendingStart)
+    storage.failWrite = false
+    storage.failAfterReplacement = false
+    storage.failClearAfterOpen = false
+    // The visible model may already point to the created practice session. Retry recovers
+    // the saved source request rather than trying to seed practice from that practice.
+    try await entry.startPractice(from: created)
+    #expect(entry.showingSession)
+    #expect(entry.openSessionID == created)
+    #expect(entry.canUseDevelopmentControls)
+    #expect(!entry.hasPendingStart)
+    #expect(await backend.learningCreates.count == 1)
+    #expect(await backend.sends.count == 1)
   }
 
   @Test func browseIsInertAndStartSendsExactWordsAndLauncherMechanic() async throws {

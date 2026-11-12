@@ -10,6 +10,50 @@ import WebKit
 @Suite(.serialized)
 @MainActor
 struct OffscreenReadingTests {
+  @Test(.timeLimit(.minutes(1)))
+  func practiceRendersTheProblemThinkingAndAuthoritativeRevealInTheExistingReader() async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    try await fixture.open(history: [
+      .practiceProblem(id: "practice-problem", statement: "Ten callers miss the same key."),
+      .text(id: "thinking", author: .learner, text: "Share the pending promise.", failed: false)
+    ], phase: .practice)
+    try await fixture.wait("Practice reader must lay out") {
+      fixture.geometries.last.map { $0.contentSize.height > 100 } ?? false
+    }
+    let web = try #require(fixture.descendants(of: WKWebView.self).first)
+    let deadline = ContinuousClock.now + .seconds(8)
+    var text = ""
+    while !text.contains("Ten callers") {
+      text = try await web.boundedEvaluateJavaScript("document.body.innerText") as? String ?? ""
+      guard ContinuousClock.now < deadline else { throw ConnectionFailure.invalidResponse }
+      await Task.yield()
+    }
+    #expect(text.contains("Your thinking"))
+    #expect(!text.contains("ORIGINAL COMMITMENT"))
+    fixture.sink.yield(.saved(revision: 1, item: .practiceConclusion(id: "conclusion",
+                                                                     conclusion: .init(
+                                                                       problemID: "practice-problem",
+                                                                       outcome: "solvedWithHints",
+                                                                       verdict: "Shared the outstanding fetch.",
+                                                                       solution: "ORIGINAL COMMITMENT",
+                                                                       mode: "recall",
+                                                                       targets: [],
+                                                                       rung: "R1",
+                                                                       missClass: "cue",
+                                                                       retest: true
+                                                                     ))))
+    while !text.contains("ORIGINAL COMMITMENT") {
+      text = try await web.boundedEvaluateJavaScript("document.body.innerText") as? String ?? ""
+      guard ContinuousClock.now < deadline else { throw ConnectionFailure.invalidResponse }
+      await Task.yield()
+    }
+    #expect(text.contains("Solved with hints"))
+    #expect(text.contains("Model solution"))
+    #expect(fixture.model.activePracticeProblem == nil)
+    #expect(!fixture.window.isVisible)
+  }
+
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func appendFollowsOnlyAtBottom(scrollAway: Bool) async throws {
     let fixture = OffscreenReadingHost()

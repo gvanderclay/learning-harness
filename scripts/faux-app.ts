@@ -22,13 +22,18 @@ import {
 } from "../packages/session/test/helpers/grounded-probe.ts";
 
 import { scrollPreviewDispatch } from "./faux-dispatch.ts";
-import { fauxLaunchMode, prepareQuestionPreview } from "./faux-preview.ts";
+import { conversationResponse } from "./faux-practice.ts";
+import {
+  fauxLaunchMode,
+  preparePracticePreview,
+  prepareQuestionPreview,
+} from "./faux-preview.ts";
 import {
   prepareScrollPreview,
   scrollJourneyResponse,
   scrollResponse,
 } from "./faux-scroll.ts";
-import { measuredLabSpec, teachingResponse } from "./faux-teaching.ts";
+import { measuredLabSpec } from "./faux-teaching.ts";
 import { previewControlPath, writePreviewControl } from "./preview-append.ts";
 
 const execute = promisify(execFile);
@@ -467,7 +472,7 @@ async function fauxResponse(
     return grounded(context);
   }
   // The teacher inherits the probe_done result, so select by the registry it was given.
-  const teaching = teachingResponse(context);
+  const teaching = conversationResponse(context);
   if (teaching) {
     return teaching;
   }
@@ -652,7 +657,9 @@ async function runFauxCommand(): Promise<void> {
   let previewSession = "";
   let removePreviewControl: (() => Promise<void>) | undefined;
   try {
-    if (mode === "question") {
+    if (mode === "practice") {
+      previewSession = await preparePracticePreview(sessions);
+    } else if (mode === "question") {
       previewSession = await prepareQuestionPreview(sessions);
     } else if (mode === "scroll") {
       previewSession = await prepareScrollPreview(sessions);

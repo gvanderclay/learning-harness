@@ -33,6 +33,15 @@ export {
   savedPlans,
 } from "./plan.ts";
 export {
+  normalizedProblem,
+  type PracticeConclusion,
+  type PracticeMaterial,
+  type PracticeProblem,
+  practiceConclusionSchema,
+  practiceExchanges,
+  practiceProblemSchema,
+} from "./practice.ts";
+export {
   admitSourceGrounded,
   type CheckReceipt,
   type Criterion,
@@ -194,11 +203,12 @@ export interface RecordView {
   readonly currentPlan: SavedPlan | null;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
-  readonly kind: "learning";
+  readonly kind: "learning" | "practice";
   readonly lab?: string;
   readonly mechanics: Mechanics;
   readonly phaseEvents: readonly ProbeConcluded[];
   readonly plans: readonly SavedPlan[];
+  readonly practice?: import("./practice.ts").PracticeMaterial;
   /** Stamped at creation; absent means the historical baseline prober policy. */
   readonly probePolicy: "source-grounded" | "historical";
   readonly questions: readonly QuestionState[];
@@ -272,7 +282,8 @@ export type CommitResult =
         | "already-answered"
         | "cannot-continue"
         | "busy"
-        | "lab-already-associated";
+        | "lab-already-associated"
+        | "practice-material-fixed";
     }
   | { readonly kind: "unknown-question" };
 export interface RepairReport {
@@ -316,7 +327,7 @@ export interface SavedLearningSessionSummary {
   readonly createdAt: number;
   readonly id: SessionId;
   readonly mechanics: Mechanics;
-  readonly phase: "probe" | "plan" | "teach";
+  readonly phase: "probe" | "plan" | "teach" | "practice";
   readonly revision: number;
   readonly title: string;
   readonly updatedAt: number;
@@ -333,6 +344,7 @@ export interface StoredLab {
 export interface RecordStore {
   close: () => Promise<void>;
   createLearning: (input: {
+    readonly practiceFrom?: SessionId;
     readonly mechanics: Mechanics;
     readonly createId: string;
   }) => Promise<RecordHandle>;

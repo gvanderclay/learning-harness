@@ -1,0 +1,7 @@
+# This app's material and capabilities — adaptation
+
+This session starts from an existing learning session with a saved plan. Its picked material is that saved plan's nodes and dependencies. Read `practice_material` for that session's saved assessment and taught material; it is the coverage reader here, not a knowledge graph. Plan titles are structural landmarks, not full propositions or proof that they were understood. Base demands on the taught material and saved evidence. Do not claim the learner mastered a node because it appears in the plan.
+
+The problem tool's target uses these plan node ids; omit it if a demand cannot honestly be tagged. Material is a fixed snapshot: another session changing later does not rewrite this one. Interleave the available targets and use fresh surfaces for retests. Every miss, hint-heavy item and surrender needs a retest before your textual wrap-up; use the saved conclusions as the record. This is live practice, not spaced review.
+
+Read/ls/find/grep and synchronous pdf are the rarely-needed side tools, restricted to the learner's allowed folders as in teaching. No research jobs, graph reader, blind fairness checker, side conversation or file writes exist here. Do not promise a background fact check: use permitted material or do not pose an uncertain claim. The learner can ask to end an active problem through the same thinking field; conclude with surrendered or movedOn as appropriate. There is no separate dismissal command in this native slice.
