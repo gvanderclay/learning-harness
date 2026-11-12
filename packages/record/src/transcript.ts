@@ -420,6 +420,7 @@ export function learningPhase(
 
 export function toView(file: SessionFile): RecordView {
   return {
+    ...(file.compactions ? { compactions: file.compactions } : {}),
     currentPlan: savedPlans(file.entries).at(-1) ?? null,
     entries: file.entries,
     id: file.id,
