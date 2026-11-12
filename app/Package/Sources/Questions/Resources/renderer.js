@@ -880,6 +880,18 @@ const shells = {
   plain: plainShell,
   response: responseShell,
   review: labelledShell("lesson-review", "review-kind"),
+  reviewLater: (block) => {
+    const node = textElement("button", "output-toggle", "Review later");
+    node.type = "button";
+    node.addEventListener("click", () => {
+      window.webkit?.messageHandlers?.reviewLater?.postMessage({
+        generation: conversation.generation,
+        id: block.text,
+        revision: conversation.revision,
+      });
+    });
+    return { after: null, host: null, node };
+  },
   thinking: labelledShell("lesson-thinking", "thinking-label"),
 };
 

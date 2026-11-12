@@ -57,6 +57,7 @@ import {
   type SourceAccess,
   sourceTools,
 } from "@learning-harness/sources";
+import { ensureCompacted } from "./compaction.ts";
 import { type CourseReader, courseTools } from "./course.ts";
 import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
@@ -622,13 +623,27 @@ export class Session {
         thinkingLevel: this.#models.thinking,
         tools: [...plan.tools],
       },
-      prepareRequest: (current) =>
-        preparePersistedRequest({
-          committed: this.#record.view(),
-          current,
-          plan: (view) => this.#planFor(view, run),
-          savedIds: run.savedIds,
-        }),
+      prepareRequest: async (current) => {
+        const prepare = () =>
+          preparePersistedRequest({
+            committed: this.#record.view(),
+            current,
+            plan: (view) => this.#planFor(view, run),
+            savedIds: run.savedIds,
+          });
+        const prepared = prepare();
+        await ensureCompacted({
+          commit: (change) => this.#commit(change),
+          messages: prepared.context.messages,
+          runtime: this.#models,
+          signal: run.stop.signal,
+          turn: run.turn,
+          view: this.#record.view(),
+          ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
+        });
+        run.stop.signal.throwIfAborted();
+        return prepare();
+      },
       sessionId: this.id,
       streamFn: capture?.stream(this.#models.stream) ?? this.#models.stream,
       toolExecution: "sequential",
@@ -1017,6 +1032,18 @@ export class Sessions {
       storeId,
       teacherPrompt,
     });
+  }
+
+  reviewInbox(): ReturnType<RecordStore["reviewInbox"]> {
+    this.#assertOpen();
+    return this.#store.reviewInbox();
+  }
+
+  review(
+    command: Parameters<RecordStore["review"]>[0]
+  ): ReturnType<RecordStore["review"]> {
+    this.#assertOpen();
+    return this.#store.review(command);
   }
 
   async list(): Promise<LabsWire["labs"]> {

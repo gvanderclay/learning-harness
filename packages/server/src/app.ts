@@ -16,11 +16,15 @@ import {
   PdfModelStartSchema,
   ProblemSchema,
   ReceiptSchema,
+  ReviewCommandSchema,
+  ReviewInboxSchema,
+  ReviewOutcomeSchema,
   SessionParamsSchema,
   SnapshotSchema,
   StreamEventSchema,
   schemas,
 } from "@learning-harness/contract";
+import { ReviewError } from "@learning-harness/review";
 import {
   SessionAccessError,
   SessionNotFoundError,
@@ -152,6 +156,32 @@ export async function createServer(input: {
     }
   });
   app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ReviewError) {
+      const status = {
+        conflict: 409,
+        invalid: 400,
+        missing: 404,
+        unavailable: 503,
+      } as const;
+      const message = {
+        conflict:
+          "This review changed, is not due, or this command id was used differently. Reload Review before continuing.",
+        invalid:
+          "Only a completed choice diagnostic or check can be saved, with a valid choice answer.",
+        missing: "The saved question or review attempt does not exist.",
+        unavailable:
+          "Review or its source is unavailable. Reload Review to reopen saved state before retrying.",
+      };
+      return reply.code(status[error.reason]).send({
+        code: {
+          conflict: "busy",
+          invalid: "invalid",
+          missing: "missing",
+          unavailable: "store-unavailable",
+        }[error.reason],
+        message: message[error.reason],
+      });
+    }
     if (error instanceof SessionNotFoundError) {
       return reply
         .code(404)
@@ -231,6 +261,41 @@ function registerRoutes(
     }
     return await readySessions().open(id);
   }
+  routes.get(
+    "/v1/review",
+    {
+      schema: {
+        operationId: "listReview",
+        response: { ...failureResponses, 200: ref(ReviewInboxSchema) },
+      },
+    },
+    () => readySessions().reviewInbox()
+  );
+  routes.post(
+    "/v1/review/commands",
+    {
+      schema: {
+        body: ref(ReviewCommandSchema),
+        operationId: "reviewCommand",
+        response: { ...failureResponses, 200: ref(ReviewOutcomeSchema) },
+      },
+    },
+    async (request, reply) => {
+      // Only public projections leave the domain. Failed/uncertain commits never reveal.
+      try {
+        return await readySessions().review(request.body);
+      } catch (error) {
+        if (error instanceof ReviewError) {
+          throw error;
+        }
+        return reply.code(503).send({
+          code: "store-unavailable",
+          message:
+            "Saving Review failed. Reload Review to reopen saved state, then retry the same action.",
+        });
+      }
+    }
+  );
   routes.get(
     "/v1/labs",
     {

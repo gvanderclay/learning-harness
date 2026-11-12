@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { closeSync, constants, openSync } from "node:fs";
 import {
   lstat,
@@ -11,6 +12,17 @@ import {
   stat,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import {
+  applyReview,
+  decodeProgress,
+  emptyProgress,
+  type ProgressFile,
+  type ReviewCommand,
+  ReviewError,
+  type ReviewOutcome,
+  reviewInbox,
+  type SourceQuestion,
+} from "@learning-harness/review";
 import { decodeFile, type SessionFile } from "./file.ts";
 import { isSessionId, learningSessionIdFor } from "./ids.ts";
 import {
@@ -92,7 +104,11 @@ function withView(result: CommitResult, view: RecordView): CommitResult {
   return "view" in result ? { ...result, view } : result;
 }
 
-async function atomicReplace(path: string, text: string): Promise<void> {
+async function atomicReplace(
+  path: string,
+  text: string,
+  mode?: number
+): Promise<void> {
   try {
     const temp = `${path}.${process.pid}.tmp`;
     const flags =
@@ -101,7 +117,7 @@ async function atomicReplace(path: string, text: string): Promise<void> {
       constants.O_CREAT |
       constants.O_TRUNC |
       constants.O_NOFOLLOW;
-    const file = await open(temp, flags);
+    const file = await open(temp, flags, mode);
     try {
       await file.writeFile(text);
       await file.sync();
@@ -287,6 +303,8 @@ class Store implements RecordStore {
   readonly #handles = new Map<SessionId, Handle>();
   #lane: Promise<unknown> = Promise.resolve();
   #closed: Promise<void> | undefined;
+  #progress: ProgressFile | undefined;
+  #progressFailure: unknown;
 
   constructor(root: string, lease: number) {
     this.#root = root;
@@ -297,6 +315,127 @@ class Store implements RecordStore {
     input: Parameters<RecordStore["createLearning"]>[0]
   ): Promise<RecordHandle> {
     return this.#serial(() => this.#createLearning(input));
+  }
+
+  reviewInbox(): Promise<ReturnType<typeof reviewInbox>> {
+    return this.#serial(async () => {
+      try {
+        this.#progress = await this.#readProgress();
+        this.#progressFailure = undefined;
+        return reviewInbox(this.#progress);
+      } catch (error) {
+        this.#progressFailure = error;
+        throw error;
+      }
+    });
+  }
+
+  review(command: ReviewCommand, now = Date.now()): Promise<ReviewOutcome> {
+    const own = structuredClone(command);
+    return this.#serial(async () => {
+      if (this.#progressFailure !== undefined) {
+        throw new ReviewError("unavailable", { cause: this.#progressFailure });
+      }
+      this.#progress ??= await this.#readProgress();
+      const source = await this.#reviewSource(own, this.#progress);
+      const next = applyReview(this.#progress, own, now, randomUUID(), source);
+      if (next.file !== this.#progress) {
+        try {
+          const path = await this.#progressPath(true);
+          const text = JSON.stringify(next.file);
+          decodeProgress(JSON.parse(text));
+          await atomicReplace(path, `${text}\n`, 0o600);
+        } catch (error) {
+          this.#progressFailure = error;
+          throw error;
+        }
+        this.#progress = next.file;
+      }
+      return next.outcome;
+    });
+  }
+
+  async #reviewSource(
+    command: ReviewCommand,
+    file: ProgressFile
+  ): Promise<SourceQuestion | undefined> {
+    if (
+      command.kind !== "enroll" ||
+      file.receipts.some((r) => r.id === command.id) ||
+      file.items.some(
+        (i) =>
+          i.sessionId === command.sessionId &&
+          i.questionId === command.questionId
+      )
+    ) {
+      return undefined;
+    }
+    if (!isSessionId(command.sessionId)) {
+      throw new ReviewError("invalid");
+    }
+    try {
+      const saved = await this.#findLearning(command.sessionId);
+      if (!saved) {
+        throw new ReviewError("missing");
+      }
+      const source = toView(saved.file).questions.find(
+        (q) => q.entry.id === command.questionId
+      );
+      if (!source) {
+        throw new ReviewError("missing");
+      }
+      return source;
+    } catch (error) {
+      if (error instanceof ReviewError) {
+        throw error;
+      }
+      throw new ReviewError("unavailable", { cause: error });
+    }
+  }
+
+  async #progressPath(create: boolean): Promise<string> {
+    const directory = await this.#learningChild(
+      this.#root,
+      ".learning-harness",
+      create
+    );
+    if (!directory) {
+      return join(this.#root, ".learning-harness", "progress.json");
+    }
+    const path = join(directory, "progress.json");
+    const entry = await lstat(path).catch((error: unknown) => {
+      if (isErrno(error, "ENOENT")) {
+        return;
+      }
+      throw error;
+    });
+    if (
+      entry &&
+      (!entry.isFile() ||
+        entry.isSymbolicLink() ||
+        (await realpath(path)) !== path)
+    ) {
+      throw new ReviewError("unavailable");
+    }
+    return path;
+  }
+
+  async #readProgress(): Promise<ProgressFile> {
+    try {
+      const path = await this.#progressPath(false);
+      let text: string;
+      try {
+        text = await readFile(path, "utf8");
+      } catch (error) {
+        if (isErrno(error, "ENOENT")) {
+          return emptyProgress();
+        }
+        throw error;
+      }
+      return decodeProgress(JSON.parse(text));
+    } catch (error) {
+      throw new ReviewError("unavailable", { cause: error });
+    }
   }
 
   listLearning(): Promise<StoredLearningSessions> {
