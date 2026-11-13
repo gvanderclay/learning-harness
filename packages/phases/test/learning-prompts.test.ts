@@ -189,6 +189,19 @@ test("the new-policy prompt omits quota, budget and exhaustion instructions and 
   assert.ok(historical.includes("## 5."));
 });
 
+test("the new-policy prompt explains the brief gate and the next action when tools are absent", async () => {
+  const grounded = await loadSourceGroundedProbePrompt(directory);
+  const historical = await loadLearningProbePrompt(directory);
+  const gate =
+    "`probe_question_check`, `probe`, `recall` and `probe_done` are offered only after a `probe_prepare` commit is accepted.";
+  const next =
+    "Their absence means commit the brief next, not that diagnostics are unavailable; never tell the learner that tools are missing.";
+  for (const line of [gate, next]) {
+    assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
+    assert.equal(historical.includes(line), false);
+  }
+});
+
 test("learning prompt startup refuses either missing adapted fragment", async (t) => {
   const scratch = join(import.meta.dirname, "../../../.scratch/tmp");
   await mkdir(scratch, { recursive: true });

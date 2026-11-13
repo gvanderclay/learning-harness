@@ -29,6 +29,8 @@ import {
 
 const toolUse = { stopReason: "toolUse" } as const;
 const opening = { kind: "message", text: "Start this lab." } as const;
+const commitBrief = /commit the diagnostic brief with probe_prepare/u;
+const concludeProbe = /probe_done/u;
 
 function card(name: "probe" | "ask_user_question", callId: string) {
   return fauxAssistantMessage(
@@ -72,6 +74,41 @@ function nudges(view: RecordView) {
     (entry) => entry.kind === "user" && entry.origin === "nudge"
   );
 }
+
+test("an unprepared source-grounded stall points to committing the brief, and its answered nudge leaves the wire", async (t) => {
+  let nudged: Context | undefined;
+  let later: Context | undefined;
+  const { scripted, sessions } = await start(t, [
+    fauxAssistantMessage(""),
+    (context: Context) => {
+      nudged = context;
+      return card("ask_user_question", "q1");
+    },
+    (context: Context) => {
+      later = context;
+      return card("ask_user_question", "q2");
+    },
+  ]);
+  const session = await sessions.createLearning({
+    createId: "unprepared-stall",
+    mechanics: "choice",
+  });
+  await send(session, "m1", opening);
+  const view = session.view().record;
+  const [nudge] = nudges(view);
+  assert.ok(nudge?.kind === "user");
+  assert.ok(nudged);
+  const text = textOf(nudged.messages.at(-1)?.content ?? "");
+  assert.equal(nudge.message.content, text);
+  assert.match(text, commitBrief);
+  assert.doesNotMatch(text, concludeProbe);
+  assert.ok(!history(view).some((item) => item.id === nudge.id));
+  assert.ok(!catalogOf(view).some((item) => item.entryId === nudge.id));
+  await send(session, "a1", answer(only(pending(view)), ["Sketch it"]));
+  assert.ok(later);
+  assert.ok(!carriesNudge(later));
+  assert.equal(scripted.remainingResponses(), 0);
+});
 
 test("an empty prober reply after an answer gets one hidden nudge, and the same run asks the next question", async (t) => {
   let nudged: Context | undefined;

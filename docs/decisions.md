@@ -1939,3 +1939,36 @@ need the owner's eyes.
 **Fragment placeholder height (2026-11-12).** A sibling question settled 48 pt after its handoff because each rich-text fragment started at a 40 pt placeholder, while one line of 16 pt text at the page's 1.5 line height is 24 pt (stem plus two options = 3 × 16 pt). The placeholder is now 24 pt (`LessonContent`). `answerHandoffTimeline` asserts that the column never overshoots either settled endpoint; it fails at 40 pt and passes at 24 pt. A fragment that wraps to more lines still grows once after WebKit measures it; removing that would need pre-measurement and is not done.
 
 **Live check (owner, 2026-11-12).** In the faux question preview the owner found Return in Your thinking didn't submit, the next question flashed in and the view didn't follow; the first two were fixed above. The no-follow report wasn't reproduced: a scroll trace showed the content never exceeded the window. After the arrival gate the owner said "much better", and after the answer handoff "LGTM". The owner did not separately report full-row pointer clicks, sidebar selection and material, keyboard selection or ⌘R; they remain owner-observed only through general use.
+
+## 39. Explain the source-grounded probe's brief gate (owner, 2026-11-13)
+
+**Evidence and authority.** The owner approved the repair ("Ok") after
+`.scratch/reports/calculus-session-review.md` diagnosed session
+`learning_83f323807145fee166bb69a2a285f9f7`: entry 17 claimed diagnostic
+tools were unavailable; entry 23 accepted the brief and unlocked them, but
+entries 25, 33 and 37 repeated the claim and entry 35 asked the learner to
+pause. Five stall nudges (18, 26, 30, 34, 38) led to tool calls, but the
+21-minute session asked no graded question. This is session evidence under
+§31/spec §2, not a claim about an upstream failure.
+
+**Changed.** Two sentences in the source-grounded preparation prompt explain
+that `probe_question_check`, `probe`, `recall` and `probe_done` are offered
+only after an accepted `probe_prepare` commit: absence means commit next,
+not unavailable diagnostics or a learner-facing missing-tools claim. The
+acceptance result announces the unlock and directs the first check, then
+`probe` (or `recall`). When saved state has this policy but no current
+accepted brief, the stall uses `NUDGE_TEXT["probe-unprepared"]` to point to
+committing after any needed discovery, reading or scope consent. Prepared
+probes, unstamped historical records and empty teacher replies retain their
+existing nudge variants and limits.
+
+**Compatibility and limits.** Saved notes are identified by `origin: "nudge"`,
+not exact text; the existing reducer saves the selected text, and decoding
+and wire filtering need no new persisted marker or migration. Old note
+bytes and the historical prompt stay unchanged. Red→green regressions cover
+gate instructions, the acceptance result and next-request tools, both
+source-grounded nudge states, baseline historical/teacher nudges, filtering,
+and crash/Continue round trips. No prompt fingerprint or snapshot expectation
+changes are needed. Only a live run can show whether the model now commits,
+checks and asks promptly rather than repeating its earlier claim; question
+quality, learner outcomes and acceptable latency/cost remain unproven.

@@ -714,7 +714,7 @@ async function commitPreparation(input: {
   }
   return {
     details,
-    text: `Preparation ${preparation.id} accepted for target revision ${target.revision}: ${resolved.criteria.length} criteria, ${handles.size} distinct evidence references. It is a basis for questions, not a validated curriculum.`,
+    text: `Preparation ${preparation.id} accepted for target revision ${target.revision}: ${resolved.criteria.length} criteria, ${handles.size} distinct evidence references. It is a basis for questions, not a validated curriculum. Graded tools are now available: check your first question with probe_question_check, then ask it with probe (or recall).`,
   };
 }
 

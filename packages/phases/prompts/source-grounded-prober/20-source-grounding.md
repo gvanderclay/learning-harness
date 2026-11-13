@@ -13,6 +13,8 @@ Before your first graded diagnostic, establish what you can actually support fro
 
 ## Commit a diagnostic brief
 
+`probe_question_check`, `probe`, `recall` and `probe_done` are offered only after a `probe_prepare` commit is accepted. Their absence means commit the brief next, not that diagnostics are unavailable; never tell the learner that tools are missing.
+
 Call `probe_prepare` with `action: "commit"` after the evidence you cite is already saved in earlier turns. The brief holds:
 
 - the current target revision and the learner-origin anchors for the goal;

@@ -24,6 +24,8 @@ import {
 
 const toolCalled = /reply that called no tool/u;
 const unfinished = /unfinished/u;
+const commitBrief = /commit the diagnostic brief with probe_prepare/u;
+const concludeProbe = /probe_done/u;
 
 const stores: RecordStore[] = [];
 const labsDirectories: string[] = [];
@@ -71,6 +73,32 @@ describe("nudges", () => {
       id: turn,
       kind: "unfinished",
     });
+  });
+
+  it("the preparation nudge survives a crash and Continue without changing its saved text", async () => {
+    const { labs, record, store } = await fresh();
+    const turn = await send(record, "m1", "Start this lab.");
+    await end(record, turn, "a1", assistant(""));
+    await record.commit({
+      kind: "nudge",
+      messageId: "n1",
+      now: 30,
+      reason: "probe-unprepared",
+      turn,
+    });
+    const saved = record.view().entries.at(-1);
+    assert.ok(
+      saved?.kind === "user" && typeof saved.message.content === "string"
+    );
+    assert.match(saved.message.content, commitBrief);
+    assert.doesNotMatch(saved.message.content, concludeProbe);
+    const reopened = await crashAndReopen(store, labs, record.view().id);
+    stores.push(reopened.store);
+    assert.deepEqual(reopened.record.view().entries.at(-1), saved);
+    assert.ok(canContinue(reopened.record.view()));
+    const resumed = await submit(reopened.record, "c1", { kind: "continue" });
+    assert.ok(resumed.kind === "accepted" && resumed.startTurn);
+    assert.deepEqual(reopened.record.view().entries.at(-1), saved);
   });
 
   it("a nudge is refused after a reply that called a tool, before any reply, and outside the unfinished turn", async () => {

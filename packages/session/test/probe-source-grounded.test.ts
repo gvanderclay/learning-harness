@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { type FauxRuntime, faux } from "@learning-harness/models";
 import { phase } from "@learning-harness/phases";
-import { decodeFile, repair } from "@learning-harness/record";
+import { decodeFile, NUDGE_TEXT, repair } from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
 import { history } from "../src/history.ts";
 import type { Session, Sessions } from "../src/index.ts";
@@ -162,6 +162,8 @@ async function newSession(
 }
 
 test("new-policy text: read, accepted brief, accepted check, published card, conclusion", async (t) => {
+  let unlocked: Context | undefined;
+  let nudged: Context | undefined;
   const source = await sourceFolder(t);
   const sourcePath = join(source, "guide.md");
   const end = guide.indexOf(";");
@@ -198,8 +200,13 @@ test("new-policy text: read, accepted brief, accepted check, published card, con
         ),
         toolUse
       ),
-    (context: Context) =>
-      fauxAssistantMessage(
+    (context: Context) => {
+      unlocked = context;
+      return fauxAssistantMessage("");
+    },
+    (context: Context) => {
+      nudged = context;
+      return fauxAssistantMessage(
         fauxToolCall(
           "probe_question_check",
           {
@@ -220,7 +227,8 @@ test("new-policy text: read, accepted brief, accepted check, published card, con
           { id: "c1" }
         ),
         toolUse
-      ),
+      );
+    },
     fauxAssistantMessage(
       '{"support":[1],"reason":"The quoted sentence entails that concurrent misses collapse into one read.","verdict":"accept"}'
     ),
@@ -285,6 +293,35 @@ test("new-policy text: read, accepted brief, accepted check, published card, con
     preparation?: { criteria?: readonly { id?: string }[] };
   };
   assert.equal(details.preparation?.criteria?.[0]?.id, "c1");
+  assert.ok(unlocked, "the next request follows the accepted commit");
+  assert.ok(
+    lastText(unlocked).includes(
+      "Graded tools are now available: check your first question with probe_question_check, then ask it with probe (or recall)."
+    ),
+    "the accepted commit announces the unlock and first diagnostic"
+  );
+  const tools = new Set<string>();
+  for (const message of unlocked.messages) {
+    if (message.role === "system") {
+      for (const removed of message.toolsRemoved ?? []) {
+        tools.delete(removed.name);
+      }
+      for (const added of message.toolsAdded ?? []) {
+        tools.add(added.name);
+      }
+    }
+  }
+  for (const name of ["probe", "probe_question_check", "probe_done"]) {
+    assert.ok(tools.has(name), `accepted brief unlocks ${name}`);
+  }
+  assert.ok(nudged);
+  const nudge = nudged.messages.at(-1);
+  assert.equal(nudge?.role, "user");
+  assert.equal(
+    nudge && typeof nudge.content === "string" ? nudge.content : "",
+    NUDGE_TEXT["probe-stalled"],
+    "after acceptance, the nudge points to questions or conclusion"
+  );
   const [open] = pending(view);
   assert.ok(open);
   assert.equal(view.questions.length, 1);

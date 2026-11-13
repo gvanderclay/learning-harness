@@ -1,9 +1,10 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { phase } from "@learning-harness/phases";
-import type {
-  NudgeReason,
-  RecordView,
-  TranscriptEntry,
+import {
+  type NudgeReason,
+  preparedTarget,
+  type RecordView,
+  type TranscriptEntry,
 } from "@learning-harness/record";
 
 /**
@@ -70,7 +71,15 @@ export function stallOf(
   const working =
     before?.kind === "tool" ||
     (before?.kind === "user" && before.origin === "nudge");
-  return silent || working ? { reason: "probe-stalled", silent } : undefined;
+  if (!(silent || working)) {
+    return;
+  }
+  const unprepared =
+    view.probePolicy === "source-grounded" && !preparedTarget(view.entries);
+  return {
+    reason: unprepared ? "probe-unprepared" : "probe-stalled",
+    silent,
+  };
 }
 
 /**
