@@ -2196,3 +2196,54 @@ final gate. Existing native offscreen
 accessibility activation of Try again. Only a live run can show whether the
 teacher now asks a useful check promptly, closes goals appropriately, and
 avoids repeated stalls; no live provider or visible app run is claimed.
+
+## 42. Web reading through Ketch (owner, 2026-11-13)
+
+**Authority and evidence.** The owner chose Ketch, asked for the latest npm
+package (0.21.1), said “do not prematurely put in limits” and “let's build a
+local service guard that's fine.” After “Update the plan with what you
+recommend”, the five recommendations in `web-reading-plan.md` §10 were settled.
+“Use workers to execute the plan” approved the build.
+
+The plan records the failure: in `learning_04a990f1…` the tutor could not open
+the owner's GitHub roadmap and asked him to paste it; the owner did not trust
+the invented routes (“I wasn't convinced either of those plans were good or
+based on an actual track that would help me prepare for system design
+interviews.”). Finding sources is system logistics, not learner work
+(`teaching-methodology.md` §7a).
+
+Three read-only reports in the coordinating checkout's `.scratch/reports/`
+supply the technical evidence: `ketch-spike.md` (installation, CLI shapes,
+cache, redirects and guard gaps), `web-reading-backend-unknowns.md` (environment,
+prompt composition and all-session arming) and
+`web-reading-evidence-unknowns.md` (assessment support and native projection).
+These reports and the built code were read for this entry; the documentation
+pass did not repeat their external-source audit or live experiments.
+
+| Decision | Alternative not chosen | Evidence that would reopen it |
+|---|---|---|
+| Pin `ketch-cli@0.21.1`, resolve its optional platform dependency from the package and call the native binary directly. Keep owner config/keys/cache; no app credentials or environment additions. | LearnHarness's in-process web/search settings, Homebrew, or the Node wrapper/shim. The spike found no JS SDK, viable no-script installation and lower direct-launch overhead; HOME already passes. | A saved failure of resolution/execution or signed-bundle packaging, or a required Ketch capability unavailable through the CLI. Signed/notarized bundling remains unsolved, not presumed viable. |
+| Two direct awaited tools, `web_search` and `web_fetch`, on the shared source list in every phase and practice. | A background researcher returning a brief; its job store/delivery/wake machinery is unbuilt. | A saved session where page text crowds teaching, or fetches cause compaction at the spec §6.6 threshold, would justify a cap or researcher. |
+| Best-effort public-address/redirect pre-check, then Ketch fetches. DNS failure refuses; HTTP errors and post-address transport errors still reach Ketch unless aborted. | Backend fetch with a connection-level check piped to `ketch extract`; that loses JS rendering, PDF extraction and browser retry. | A saved local fetch getting through. DNS/redirect races (also during the pre-check), config rewrites, llms.txt, browser navigation/subresources and the missing verified landing URL are accepted gaps, not SSRF guarantees. |
+| Fetched markdown can support a new-policy diagnostic now as private `web` evidence, with no folder grant. Searches are discovery only. Keep the snapshot in the transcript and use separate `wN` handles. | Defer assessment support, pretend URLs are local paths, write a second page file, or use search snippets as support. The evidence report showed fetch-only would still fall through the local-path/grant gate. | A saved unsupported citation, identity/replay or privacy failure, or a demonstrated need for source revalidation. Local text/PDF grant rules stay unchanged. |
+| Use Ketch's cache; fetch time means tool-return time, not origin freshness/cache age. | Force `--no-cache` on each fetch. | A saved stale cached page causing a wrong question or lesson. |
+| Use the existing folder-icon/plain-text source row with web-only/mixed summaries, page titles and web working lines. | A new icon vocabulary or rendered Markdown page viewer. | The owner's native-window review showing the labels/output hard to use. Offline checks are not visual acceptance. |
+| Arm all sessions whenever the binary resolves/runs, with availability-specific request-time instructions. | A creation stamp or new-policy-only arming; an unconditional prompt claiming unavailable tools. PDF and §41 already changed historical sessions' next request. | A saved historical-session regression or a prompt/tool mismatch. Saved history, baseline probe admission and pending cards are not rewritten. |
+
+**No premature limits.** No app character/result cap, call quota, domain list,
+fixed timeout, phase restriction or non-text refusal. Ketch's silent 20 MiB read
+and configured search default (five in the owner's spike config) still apply.
+Add a cap/researcher after crowding or fetch-driven compaction; a quota after
+search loops replace teaching; a timeout after a hung Ketch turn; domain rules
+after a poor source shapes a lesson; non-text refusal after binary garbage
+reaches a lesson. The spike already demonstrated binary garbage can return
+success; it did not demonstrate it harming a lesson.
+
+**Delivered boundary.** Commits `2466977`, `3f111dd` and `fc45434` add the
+backend tools, native mapping/rows/working lines and web assessment evidence.
+Search results are leads; fetched pages are reference material, never evidence
+of what the learner understands. Source-gap general-practice consent grants no
+web or other permission; web availability is independent. No background
+research, signed-in pages, crawl, course route, record-version change or saved
+history migration is included. Spec §11 records the copy-rule deviations;
+`web-reading-plan.md` §12 records verification and remaining acceptance work.

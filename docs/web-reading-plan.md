@@ -1,6 +1,6 @@
 # Web reading through Ketch: slice plan
 
-Status: **owner approved the build on 2026-11-13: “Use workers to execute the plan”. Stage 1 backend is built and checked on branch `web-reading`; evidence and app stages remain.** Three workers checked the unknowns on 2026-11-13; their reports are in `.scratch/reports/` (`ketch-spike.md`, `web-reading-backend-unknowns.md`, `web-reading-evidence-unknowns.md`). The five design questions those reports raised are settled in §10 with the author's recommendations, on the owner's instruction.
+Status: **built on branch `web-reading` (2026-11-13): backend tools, native presentation, web assessment evidence, docs and synthetic scroll-preview rows. Combined verification is recorded in §12; native-window visual acceptance and the owner learning trial remain pending.** Owner approved the build: “Use workers to execute the plan”. Three workers checked the unknowns on 2026-11-13; their reports are in `.scratch/reports/` (`ketch-spike.md`, `web-reading-backend-unknowns.md`, `web-reading-evidence-unknowns.md`). The five design questions those reports raised are settled in §10 with the author's recommendations, on the owner's instruction.
 
 This slice gives the tutor two tools, `web_search` and `web_fetch`, by calling the Ketch CLI. It is the first step towards routes built from published curricula. It adds no caps, filters or quotas (§5). Its one guard refuses local and private addresses on a best-effort basis (§6).
 
@@ -243,68 +243,99 @@ Owner, 2026-11-13: "Update the plan with what you recommend." Each can be change
 - Whether the address list covers every special-use range; it is LearnHarness's list, not an audit.
 - How well the tutor uses the tools, and whether a route built from a fetched page is one the owner finds credible. Only a live session shows these.
 
-## 12. Stage 1 backend implementation record (2026-11-13)
+## 12. Implementation record (2026-11-13)
 
-Built on `web-reading`; assessment evidence and native presentation remain later
-stages of this approved slice. `packages/web/README.md` records the public library
-API, exact saved tool-result shapes, fetch-time meaning and guard limitations.
-Search history uses `target` for the query; fetch history uses `target` for the
-URL and a new optional `title` for the page title/host fallback. The full markdown
-and fetch time are retained in private tool details for stage 2, without a
-second saved page file or a new record version.
+Built on `web-reading`, in these commits:
 
-**Verification.**
+- `2466977`: `packages/web` pins Ketch 0.21.1, resolves/probes its native binary
+  once per process, streams awaited calls without an output cap, decodes the used
+  fields and checks public addresses/redirect hops before fetching. The session
+  declares both tools only when available, saves their exact deliveries and
+  appends availability-specific instructions to every armed request, including
+  historical sessions. Search targets are queries; fetch targets are URLs with
+  optional titles. Public delivery text includes the full markdown, also retained
+  with fetch time in private tool details.
+- `3f111dd`: Swift decodes both web tool values and optional titles. Consecutive
+  reads keep one disclosure: files-only, web-only or mixed wording, with the title
+  for a single page. Labels and output remain plain text with the existing folder
+  icon and Show all/Show less. Live status prefers fetch > search > files and
+  clears/falls back through the existing delivery/lifecycle gates.
+- `fc45434`: private `web` evidence uses `wN` handles and
+  `web:<handle>:<start>-<end>:<snapshotHash>`. Hash the full saved markdown;
+  spans use half-open UTF-16 offsets excluding the wrapper. URL/fetch time are
+  metadata. Text/PDF `sN` numbering stays unchanged; search joins discovery-only
+  `dN`. Preparation and exact-question checking need no web folder grant,
+  settings read, re-fetch or repeated DNS check; mixed support keeps every local
+  grant. Same-batch reads remain unusable. No record-version change or separate
+  page file.
+- The docs/preview stage records these decisions in spec §11 and decision §42,
+  updates methodology and composer status, and adds synthetic web-only, mixed
+  folder/web and single-page rows at the end of `just app-preview scroll`.
+  Only the scroll preview injects a synthetic WebClient; it makes no public web
+  call. Ordinary preview commands, real preparation/receipt gating and append
+  behavior remain covered.
 
-- `pnpm install` passed before work and again after adding pinned
-  `ketch-cli@0.21.1`; no build-script allowances or environment keys changed.
-- Red-first commands were
-  `node --test packages/web/test/web.test.ts packages/web/test/guard.test.ts`
-  (two missing-module failures before the implementation) and
-  `node --test packages/session/test/web.test.ts packages/phases/test/learning-prompts.test.ts packages/phases/test/teacher.test.ts`
-  (missing tool adapter plus the two reworded prompt assertions failed).
-  The three original exact-list tests were also updated before tool integration.
-- The focused/sibling run across web, session web/teaching/conclusion,
-  source-grounded gates, PDF, practice, and the two prompt tests passed 71/71.
-  A later focused run across session web/sources/debug-capture adapter and
-  server learning passed 16/16, including session Abort reaching the stub as
-  SIGTERM and saving an aborted turn. Final package-only tests passed 8/8.
-- `pnpm exec tsc -p tsconfig.json`, `just contract`,
-  `node packages/server/scripts/contract.ts check`, `just fmt` and
-  `git diff --check` passed on the final code.
-- Final isolated `just check` passed (exit 0): Node 1,024 passed, one existing
-  skip, zero failures; Swift 281 + 123 + 44 tests passed; SwiftFormat lint,
-  app build and faux/generated-client integration (2 + 7 tests) passed.
+`packages/web/README.md` records library/result/guard contracts;
+`packages/record/README.md` records evidence identity.
 
-**Additional test inventory, not a behavior deviation.** The first full gate
-found exact tool registries beyond the three listed in §2: session source reads,
-debug-capture adapter prober/teacher lists, and server loopback learning for both
-mechanics. Their old lists made the faux providers fail, not the feature itself.
-They now name the added tools without weakening their exact assertions. The
-server journey injects a non-network web capability so its exact registry does
-not depend on the optional platform binary.
+**Differences and clarifications.** The design above calls the existing output
+box “scrolling”; the built app actually keeps its existing 16 rem cap with a fade
+and per-step Show all/Show less, not an inner vertical scroller. The native
+ancestor owns vertical gestures (DESIGN.md). No new Markdown viewer or icon was
+built. The implementation adds deterministic fetch > search > files status
+precedence, which §3 did not specify. §3's 110–150-line evidence estimate was
+not a code limit; the delivered implementation includes additional grant/gap
+handling and a dedicated regression suite. The first gate also exposed exact
+tool registries beyond §2's three examples (session sources, debug adapter and
+server learning); their assertions now include the tools, and the server journey
+injects non-network web support. No behavior was changed to satisfy those lists.
 
-**Only live Ketch smoke checks.** One call of each actual session tool through
-`node .scratch/tmp/web-smoke.ts` passed (exit 0), using the normal owner Ketch
-config/cache. Search query:
-`https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery`.
-It returned five leads: “Delivery Framework - System Design” first (the queried
-URL), then CAP theorem pages from Wikipedia, IBM, GeeksforGeeks and BMC.
-Fetch of the same URL returned title “System Design Delivery Framework”,
-17,212 markdown characters, and fetch time `2026-11-13T20:19:24.988Z`. Its text
-began with the site's Premium promotion and “System Design in a Hurry” /
-“Delivery Framework”, matching the existing spike observation. Complete tool
-results are disposable captures at
-`.scratch/tmp/web_search-smoke.json` and
-`.scratch/tmp/web_fetch-smoke.json`. Normal Ketch cache bookkeeping may write
-outside this worktree; no owner configuration was changed.
+**Verification.** Stage 1's final isolated `just check` passed (as recorded at
+`2466977`): Node 1,024 passed / one existing skip, Swift 281 + 123 + 44,
+app build and faux/generated-client integration 2 + 7 passed.
+The docs/preview regression was red for its missing synthetic client before
+implementation. Its first implementation run exposed a wrong test history-kind
+assertion (`message` instead of the contract's `text`); correcting that assertion
+preserved the exact three group/tool sequences, page titles and ending text.
+The preview and its HTTP append regression explicitly inject the synthetic
+client, independent of the installed binary. The focused/sibling command
+`node --test scripts/faux-scroll.test.ts scripts/faux-preview.test.ts scripts/preview-append.test.ts scripts/faux-app.test.ts`
+passed: 22 passed, one existing skip, zero failures.
 
-**Still not acceptance.** The native mapping still switches only over the five
-local tool cases and throws for the new web values; the green existing Swift
-tests do not establish web decoding. Stage 3 must add both values, title mapping
-and presentation. Stage 2 must make fetched snapshots citable and searches
-discovery-only; this stage does not create assessment support. The spec,
-decisions, teaching-methodology and DESIGN rewrites are intentionally left to
-the coordinator/later stages. No owner learning trial, browser cancellation
-trial, signed-app bundling check or other-platform run was made. DNS lookup
-itself is not cancellable; the guard observes abort when lookup returns.
+Final whole-tree `just fmt` passed (exit 0): Biome checked 331 files;
+SwiftFormat formatted 0/208, with two skipped. The first attempt caught an
+undeclared root-package type import; using the session's public capability type
+and explicit union narrowing fixed that and the standalone typecheck. No
+new dependency or allowance was added.
+
+Combined `just check` passed (exit 0, 3m 24s), recorded at
+`.scratch/tmp/web-reading-combined-check.log`: format/lint/type/import checks,
+Node 1,033 passed / one existing skip / zero failures, contract drift,
+Swift 286 + 123 + 45 tests, SwiftFormat lint (0/208 require formatting, two
+skipped), app build and faux/generated-client integration (2 + 7) all passed.
+No other checks ran alongside this gate. The focused/sibling command above was
+rerun after it with the final synthetic injection: 22 passed, one existing skip,
+zero failures (`.scratch/tmp/web-reading-preview-tests.log`).
+
+One earlier sibling run still used the default client in the HTTP append test,
+so it could invoke installed Ketch for the synthetic query/example.com URL.
+That regression now injects the fixture client too. No owner configuration was
+edited; possible incidental Ketch cache writes from that earlier run were not
+audited.
+
+**Prior live Ketch smoke, not learning acceptance.** Stage 1 recorded one call
+of each actual session tool (`node .scratch/tmp/web-smoke.ts`, exit 0) with the
+normal owner config/cache. Search for the Hello Interview delivery URL returned
+five leads; fetch returned “System Design Delivery Framework”, 17,212 markdown
+characters and fetch time `2026-11-13T20:19:24.988Z`. Captures were disposable
+`.scratch/tmp/web_search-smoke.json` and `.scratch/tmp/web_fetch-smoke.json`.
+This docs stage did not rerun them or inspect owner configuration.
+
+**Still not acceptance.** No manual preview/window or live provider run was made
+in the docs stage. Native-window appearance/input, the owner's broad-goal/Hello
+Interview learning trial (§7), cancellation while Chromium renders, signed-app
+bundling and non-darwin-arm64 execution remain unverified. DNS lookup itself is
+not cancellable; abort is observed when it returns. A real public-to-private
+redirect and address-list completeness remain unchecked (§11). Upstream/Ketch
+observations are attributed to the three reports, not a new independent audit.
 

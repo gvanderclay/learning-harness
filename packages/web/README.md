@@ -29,10 +29,10 @@ and browser navigation/subresources can bypass it. The output URL is not a
 verified Ketch landing URL. Ketch's own cache and silent 20 MiB response read
 limit remain in effect. See plan §6 for the accepted limitations.
 
-## Saved session results (stage 1)
+## Saved session results
 
 Successful tools return one text block, `isError: false`, and these `details`.
-These snapshots, not later network reads, are the input for stage 2 evidence.
+These snapshots, not later network reads, are the input for assessment evidence.
 
 ```ts
 // web_search: source.text and the text block are JSON.stringify(results, null, 2).
@@ -69,12 +69,15 @@ propagates instead of becoming an ordinary error result.
 
 Public source-read history retains `tool`, `target`, `text` and (fetch only)
 `title`. Search target is the query; fetch target is the URL. This supplies
-stage 3 step labels without parsing the delivered text.
+native step labels without parsing the delivered text.
 
-**Not completed here:** web assessment-evidence handles, Swift mapping and
-presentation, design/spec/decision/methodology updates, bundled signed-app
-execution, and the owner learning trial. Current Swift mapping rejects the new
-tool values until stage 3; do not ship this stage alone as an app release.
+Fetched markdown is citable as private `web` evidence with `wN` handles; searches
+join discovery-only `dN` handles. No folder grant applies to a web snapshot;
+mixed support retains local text/PDF grants. See
+[`packages/record/README.md`](../record/README.md) for identity and span rules.
+The app maps both tool kinds to grouped plain-text deliveries and specific web
+working lines. Native-window visual acceptance, signed-app execution and the
+owner learning trial remain pending.
 
 ## Offline tests
 

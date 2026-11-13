@@ -3,10 +3,21 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { chmod, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { faux } from "@learning-harness/models";
 import { serve } from "@learning-harness/server";
+import { Sessions } from "@learning-harness/session";
+import { memoryFolders } from "@learning-harness/sources";
 import { sourceFolder } from "../packages/session/test/helpers/probe.ts";
-import { settled, start } from "../packages/session/test/support.ts";
-import { prepareScrollPreview, scrollJourneyResponse } from "./faux-scroll.ts";
+import {
+  labsDirectory,
+  promptsDirectory,
+  settled,
+} from "../packages/session/test/support.ts";
+import {
+  prepareScrollPreview,
+  scrollJourneyResponse,
+  scrollWebClient,
+} from "./faux-scroll.ts";
 import { appendPreview, writePreviewControl } from "./preview-append.ts";
 
 test("private preview control appends through HTTP and retries the same command only once", async (t) => {
@@ -15,12 +26,18 @@ test("private preview control appends through HTTP and retries the same command 
     path: join(source, "guide.md"),
     quote: "Single-flight collapses concurrent misses into one database read",
   });
-  const { labs, sessions, scripted } = await start(
-    t,
-    Array.from({ length: 40 }, () => journey),
-    undefined,
-    source
-  );
+  const labs = await labsDirectory(t);
+  const scripted = faux(Array.from({ length: 40 }, () => journey));
+  const folders = memoryFolders();
+  await folders.write({ folders: [source] });
+  const sessions = await Sessions.start({
+    labsDirectory: labs,
+    models: scripted.runtime,
+    promptsDirectory,
+    sources: { folders, protectedRoots: [] },
+    web: scrollWebClient,
+  });
+  t.after(() => sessions.close());
   const session = await prepareScrollPreview(sessions);
   const remaining = scripted.remainingResponses();
   const token = randomBytes(32).toString("hex");

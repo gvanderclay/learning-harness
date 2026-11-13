@@ -527,8 +527,10 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 - While any question is unresolved, the field and Send are hidden: the open
   question is the only input. They return after an authoritative answer or skip.
 - Status appears once above the field: **Writing a question…** for a known
-  question call; **Reading your files…** while a live `read` or `pdf` call is
-  awaiting a delivery; **Writing the next step…** while nonblank assistant text
+  question call; **Reading a web page…** while a live `web_fetch` awaits delivery;
+  **Searching the web…** for `web_search`; **Reading your files…** for `read` or
+  `pdf`. Mixed active reads use fetch > search > files precedence, falling back
+  as deliveries finish. **Writing the next step…** while nonblank assistant text
   streams; otherwise **Working…** during a run. `SessionState` tracks the
   existing tool-start occurrences and saved source deliveries by tool kind,
   deduplicating repeated starts/deliveries. Saved history never starts a status.
@@ -537,7 +539,8 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   status, even if that message still has partial prose. Connecting and
   Disconnected keep their existing rules. The line stays at
   the 14 pt quiet label rung. Only live work receives the dot/shimmer described
-  above. The placeholder says why sending is unavailable.
+  above. The placeholder says why sending is unavailable. Native-window visual
+  acceptance of the web working lines remains pending.
 - Jump to latest appears only when the existing reading policy has suspended
   following and newer content arrived or the tutor is running. It is a centred
   28 pt capsule with a down arrow and 13 pt name, composer fill/border/shadow.
