@@ -2309,6 +2309,59 @@ after a poor source shapes a lesson; non-text refusal after binary garbage
 reaches a lesson. The spike already demonstrated binary garbage can return
 success; it did not demonstrate it harming a lesson.
 
+**Second live trial: call repair and accepted support (2026-11-13).** Saved
+session `learning_22d847191535dfde47e5ca1031124013` repeated preparation
+revision/anchor errors, then checked newly copied page passages outside its
+criterion's accepted evidence and ended after one graded question. The owner
+authorized correcting these mechanics and the request instructions, not a quota
+or a new stopping rule.
+
+Preparation exposes each action's required fields, the current revision,
+predecessor and learner handles. Either revision name is accepted by prepare
+and check; missing, conflicting or stale values remain refusals,
+never an implicit current-revision default. A learner handle followed by
+punctuation/space and prose is resolved as that handle; invalid entries are
+named and source/discovery handles still cannot anchor learner intent.
+Replacing an accepted brief keeps the explicit predecessor guard: target
+revision alone does not identify a same-goal brief revision. Refusals supply
+the exact current value to repeat rather than silently overwriting it.
+The separate source-gap card tool keeps targetRevision only: its admission
+replays raw assistant arguments, so accepting a formerly refused alias could
+retroactively admit an old card. Preparation/check folds instead consume saved
+canonical success details; a regression verifies their old refused calls still
+decode, repair and reopen with identical state, questions and file bytes.
+
+A check may omit evidence to reuse the criterion's canonical accepted support,
+or select its 1-based positions. Acceptance and catalogs list those choices.
+Full references remain supported and a passage that resolves on a source but
+is outside the accepted criterion still refuses, now with choices and a precise
+replacement call. There is no new stored evidence form, migration, wider
+support, higher bound or inherited local-file permission.
+
+The latency quote also used `<` where the page saved `&lt;`, so matching now
+decodes the six named references and numeric references once and maps back to
+raw markdown offsets/quote/hash. No case, space or punctuation folding is added.
+The original quote **also** lowercased the page's `The`; it remains a refusal.
+Inspection disproved the suspected first-occurrence diagnostic bug: the existing
+longest-prefix scan correctly reports 19 characters (32 with the preceding
+`For example, `). The coordinator confirmed leaving that algorithm unchanged;
+tests preserve the original refusals and accept a case-corrected, entity-only
+variant. Delivered tool text stays raw: this trial supports citation equivalence,
+not changing delivery rendering.
+
+The adapted prompt says to repair refused citations/checks/commits in the same
+turn and conclude only on the existing stopping doctrine; genuine interrupt,
+failure and stall handling are unchanged. Even a same-batch mutation refusal
+now asks for the next assistant tool-call batch in that turn, not its end.
+The record admission refusal for a preparation-plus-card batch makes the same
+copy correction. It changes neither the admission predicate nor saved error text;
+the replay regression preserves the old end-turn refusal verbatim.
+The short request-time web appendix asks to read a learner-named track/page's
+outline, plan from its units and name its source link when presenting the plan
+and teaching from it. The pinned upstream teacher planning fragment is unchanged.
+Offline checks establish mechanics and text contracts, not successful live
+bracketing or an actually track-based route; the owner retry remains pending.
+
 **Delivered boundary.** Commits `2466977`, `3f111dd` and `fc45434` add the
 backend tools, native mapping/rows/working lines and web assessment evidence.
 Search results are leads; fetched pages are reference material, never evidence

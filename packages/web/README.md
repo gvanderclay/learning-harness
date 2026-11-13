@@ -79,9 +79,14 @@ native step labels without parsing the delivered text.
 Fetched markdown is citable as private `web` evidence with `wN` handles. Cite
 only `handle` and a short exact `quote` (a sentence or a few, well under the
 existing 2,000-code-point evidence bound), not counted offsets or a whole section.
-The server finds the first verbatim occurrence in `details.web.markdown`, never
-the title/URL wrapper, and derives markdown-relative spans. Optional supplied
-numbers do not override the quote. The full markdown remains the hash input;
+The server finds the first character-equivalent occurrence in
+`details.web.markdown`, never the title/URL wrapper, and derives raw
+markdown-relative spans. Only HTML references (`&lt;`, `&gt;`, `&amp;`, `&quot;`,
+`&apos;`, `&nbsp;` and semicolon-terminated numeric references) are decoded, once,
+for matching; case, whitespace and punctuation remain exact. The stored quote
+is the raw page substring and the raw span bound still applies. Delivered tool
+text is not decoded. Optional supplied numbers do not override the quote.
+The full raw markdown remains the hash input;
 body metadata above is not needed for citation resolution or legacy snapshots.
 Absent quotes are refused with actionable prefix/divergence diagnostics, never
 fuzzy matching; over-length quotes must be shortened. Searches join

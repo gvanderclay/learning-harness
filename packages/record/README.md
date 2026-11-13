@@ -75,9 +75,15 @@ a record-version or probe-policy change. It stores the URL, fetch time, exact
 quoted span and SHA-256 of the full delivered `details.web.markdown` (UTF-8
 encoding). A web citation supplies only `handle` and a short exact `quote`:
 a sentence or a few, well under the existing 2,000-code-point span bound, not a
-whole section. The server finds the first verbatim occurrence in the saved
-markdown body, as for learner evidence, and derives half-open UTF-16
-markdown-relative `start`/`end` itself. Optional supplied numbers are ignored:
+whole section. The server finds the first character-equivalent occurrence in
+saved markdown and derives half-open UTF-16 markdown-relative `start`/`end`.
+Only HTML character references are equivalent: `&lt;`, `&gt;`, `&amp;`, `&quot;`,
+`&apos;`, `&nbsp;` and semicolon-terminated decimal/hex numeric references.
+Decoding is one pass; unknown/malformed or unusable numeric references stay
+literal. Case, whitespace and punctuation are not folded. Matching maps back
+to the raw markdown: the saved quote is the raw page substring, and the raw
+span still obeys the existing bound. The delivered text and full hash input
+are not decoded or rewritten. Optional supplied numbers are ignored:
 the quote wins even when they name a different passage. The title/URL wrapper
 cannot supply support. Missing, blank, absent and over-length quotes are refused;
 an absent quote gets correction instructions, the longest matching prefix count
@@ -103,6 +109,23 @@ This is saved-content identity, not a guarantee of the page's correctness or
 freshness; the checker sees the URL, span and selected quote, not the full page. See
 `docs/spec.md` §§4.2/6.3/11 and `docs/decisions.md` §28 for the approved
 limits.
+
+Preparation calls accept either `targetRevision` or `expectedRevision`;
+missing, conflicting or stale revisions are refused with the current value.
+The catalog and refusal give action-specific fields and the current predecessor.
+A replacement still requires that exact predecessor, independently of the target
+revision. Learner anchors accept a catalog `lN` followed by punctuation or space
+and an annotation; only the resolved learner identity is saved, not the prose.
+Source/discovery handles are not learner anchors.
+
+A question check may omit `evidence` to reuse its criterion's canonical accepted
+support, or select its 1-based positions, e.g. `evidence: [1, 2]`. These are
+call conveniences, not new stored evidence identities or a new record shape.
+Full references still work only when they resolve within that criterion's
+accepted support. Both the accepted-brief result and later catalogs list the
+positions; support refusals list choices and the exact predecessor for replacing
+the brief. Selection never bypasses the six-span checker ceiling or current
+local text/PDF folder authorization. Existing per-criterion bounds are unchanged.
 
 ## Bounded lab use
 

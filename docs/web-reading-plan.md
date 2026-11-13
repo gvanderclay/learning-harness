@@ -505,3 +505,66 @@ after the last edit; exact results and commit are in the delegate report. Other
 worker-owned in-progress probe files are not formatted or staged by this worker.
 No live model/Ketch calls or manually launched windows were used. Native-window
 appearance and a fresh owner learning trial remain unverified.
+
+### Second live trial: preparation, support and route repair (2026-11-13)
+
+Evidence: saved session `learning_22d847191535dfde47e5ca1031124013` and its
+provider captures under `.scratch/tmp/live-test/debug/`. This follow-up addresses
+the owner's analysis after the first quote-only correction; it does not claim
+a successful live retry or alter the separately recorded F7 completion work.
+
+- **A — call shape:** prepare declarations/catalogs name each action's fields,
+  current revision, exact predecessor and valid learner handles. Prepare,
+  and check accept either revision key; missing/conflicting/stale
+  values refuse with a correction, never default to current. Learner-handle
+  annotations after punctuation/space are ignored; bad entries are named and
+  sources remain distinct from learner intent. Replacement still explicitly
+  names the predecessor because target revision alone cannot guard a same-goal
+  brief replacement. Its refusal now says exactly what to repeat. The separate
+  source-gap card keeps targetRevision only: its admission replays raw old calls,
+  so broadening that tool could retroactively admit a formerly refused card.
+  Preparation/check instead fold canonical success details. A saved-refusal
+  regression checks unchanged decode/repair/reopen state, questions and bytes.
+- **B — accepted support:** checks may omit evidence or select 1-based positions
+  in their criterion's canonical accepted support, for every evidence kind.
+  Acceptance/catalogs list the choices; outside-criterion passages still refuse
+  with choices and the exact replacement predecessor. Existing full references,
+  stored identities/shapes, per-criterion bounds, six-span checker ceiling and
+  current local grants remain. Reuse does not reread or re-fetch snapshots.
+- **C — entities and the corrected diagnosis:** the saved latency paragraph has
+  `"The system should have low latency search, &lt; 500ms,"`; the model used
+  `"the system should have low latency search, < 500ms,"`. This is **both** an
+  entity and a capitalization difference, not an entity-only error. Six named
+  references plus numeric references now compare as characters, in one pass,
+  mapped back to raw markdown quote/spans and the unchanged full hash. Case,
+  whitespace and punctuation remain exact. The original quote must still refuse;
+  a case-corrected variant succeeds. The alleged first-occurrence diagnostic bug
+  was not present: an exhaustive prefix comparison confirmed the existing
+  longest-prefix scan's 19 characters (32 with `For example, `). The coordinator
+  confirmed preserving that algorithm and these refusals. Tests use the actual
+  paragraph and both variants. Delivered text remains raw: there is evidence
+  for matching equivalence, not for a delivery-rendering change.
+- **D — stopping:** the adapted source-grounding prompt makes a refused
+  citation/check/commit a same-turn correction, not evidence for concluding or
+  stopping in prose; its examples name shorter exact quotes, accepted references
+  and replacing the brief. The existing bracket-every-strand doctrine and real
+  interrupt/failure/stall handling remain. The mutation refusal now requests
+  the next assistant tool-call batch in the same turn rather than ending it.
+  The record admission refusal for a preparation/card batch gives the same
+  correction without changing admission; old saved error copy remains verbatim.
+- **E — source-based route:** the short request-time web appendix asks to read
+  a learner-named track/page's outline, plan from its units and name the source
+  link when presenting the plan and teaching from it. The upstream-pinned
+  teacher planning fragment remains unchanged. Text-contract tests are not
+  proof that a model reads the outline or gives a faithful plan.
+
+Red-first regressions failed on missing aliases, ambiguous anchors/replacement,
+missing accepted-support reuse, entity equivalence and the old end-turn refusal.
+The focused suite now covers those corrections, canonical snapshot preservation,
+local grant rechecks and the raw span/hash rules. Historical prompt composition,
+same-batch admission, receipt binding, PDF/text/learner identity and source access
+are covered by sibling tests. The final full `just fmt`, `just check` and focused
+commands run after the last edit; exact output and commit are in the delegate
+report. No live model or Ketch call was made for this follow-up. A fresh owner
+learning trial, genuine multi-question bracketing/route quality and native-window
+appearance remain unverified.

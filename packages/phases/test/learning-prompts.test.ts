@@ -146,7 +146,10 @@ test("the new-policy prompt names bounded lead-following and partial coverage (t
     "A fetched web page can support a criterion; web_search results are discovery only, never support.",
     "For web evidence, pass only `handle` and a short exact `quote`",
     "a sentence or a few, well under the 2,000-character limit",
-    "The server finds its first verbatim occurrence in the saved markdown body",
+    "The server finds its first occurrence in the saved markdown body",
+    "Keep the page’s exact capitalisation and punctuation.",
+    "A refused citation, check or commit is a correction to make in the same turn",
+    "Conclude on the stopping doctrine, not on tool refusals.",
   ]) {
     assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
   }

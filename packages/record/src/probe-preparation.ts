@@ -620,7 +620,7 @@ function gradedAdmission(input: {
   if (input.mutates) {
     return {
       refusal:
-        "A graded question cannot be posed in a batch that changes preparation. End the turn, then pose it after the accepted result is saved.",
+        "A graded question cannot be posed in a batch that changes preparation. Continue in the next assistant tool-call batch in this same turn after the accepted result is saved; check the question first, then pose it in a later batch with its receipt.",
     };
   }
   const receiptId = supportReceiptOf(input.call.arguments);
