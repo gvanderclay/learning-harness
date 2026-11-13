@@ -117,9 +117,11 @@ settled. A restart never silently consumes a pending handoff; Continue/Retry
 restores it explicitly. Confirmation is ordinary conversation, not a separate
 approval transaction. The toolbar shows the saved goal as title and phase · current position as
 subtitle (Probe, Plan, Teach or Practice); plan-node position is not a mastery
-score. Review, available Practice and Use a lab / Lab: name keep visible names.
-More (… menu) holds Reconnect and Development controls. The reader clips at a
-hard top edge with an opaque canvas toolbar, rather than showing lesson text
+score. Review, available Practice and Lab / Lab: name keep visible names.
+The Lab chooser retains “Use a lab” as its help and accessible name. More is a
+plain round … menu, without a dropdown chevron; it holds Reconnect and Development
+controls. The reader clips below an opaque canvas toolbar and a one-physical-pixel
+system-colour separator across the detail column, rather than showing lesson text
 behind the title.
 
 The current map and earlier versions remain readable in the existing learning
@@ -162,6 +164,17 @@ Its expansion uses the same session-local state as lab-spec disclosures. Saved
 assessments without the optional learner list keep their original presentation;
 the teacher still receives the full assessment unchanged (`docs/decisions.md` §19).
 The faux probe supplies both outputs.
+
+The working line uses only existing live state: question tool starts say
+“Writing a question…”, outstanding `read`/`pdf` starts say “Reading your files…”,
+and current nonblank assistant text deltas say “Writing the next step…”. Other
+work says “Working…”. Source deliveries finish one matching tool-kind start;
+repeated starts and saved deliveries are deduplicated. Text, another tool kind,
+Abort, errors, run end/recovery and closing/reopening clear read status. Saved
+history does not replay it. Beat, shimmer and Reduce Motion behavior are unchanged.
+Disabled Send composites its disc and arrow once at 25% opacity; a custom button
+style prevents native plain-style dimming from being multiplied in again.
+`WorkingStatusTests` and `ComposerActionButtonTests` pin these states and paint.
 
 ## Faux record reuse
 

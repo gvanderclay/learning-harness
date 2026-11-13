@@ -46,6 +46,40 @@ struct ShellPolishTests {
     #expect(!fixture.window.isVisible && !fixture.window.isKeyWindow)
   }
 
+  @Test(arguments: [false, true])
+  func toolbarSeparatorIsOnePixelAtTheVisibleContentInsetBoundary(dark: Bool) async throws {
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    fixture.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    try await fixture.open()
+    try await fixture.settle("Native toolbar inset") {
+      fixture.geometries.last
+        .map { $0.contentInsets.top > 0 && $0.contentSize.height > 2000 } ?? false
+    }
+    let geometry = try #require(fixture.geometries.last)
+    let native = try #require(fixture.descendants(of: NSScrollView.self).first)
+    let scrollRect = fixture.host.convert(native.bounds, from: native)
+    let boundary = scrollRect.minY + geometry.contentInsets.top
+    #expect(boundary >= 0 && boundary < fixture.host.bounds.height)
+    let bitmap = try #require(fixture.host.bitmapImageRepForCachingDisplay(in: fixture.host.bounds))
+    fixture.host.cacheDisplay(in: fixture.host.bounds, to: bitmap)
+    let scale = Double(bitmap.pixelsHigh) / fixture.host.bounds.height
+    func brightness(x: Int, y: Int) throws -> Double {
+      let color = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+      return (color.redComponent + color.greenComponent + color.blueComponent) / 3
+    }
+    let canvas = try brightness(x: 0, y: 0)
+    let rows = try (0..<bitmap.pixelsHigh / 2).filter {
+      // Ignore sub-8-bit canvas dithering, not the semantic separator's contrast.
+      try abs(brightness(x: 0, y: $0) - canvas) > 0.02
+    }
+    #expect(rows.count == 1, "A single physical row, not an extra inset or hidden titlebar line.")
+    let row = try #require(rows.first)
+    #expect(abs(Double(row) / scale - boundary) <= 1 / scale)
+    #expect(try abs(brightness(x: bitmap.pixelsWide - 1, y: row) - canvas) > 0.02)
+    #expect(!fixture.window.isVisible && !fixture.window.isKeyWindow)
+  }
+
   @Test func finiteBeatSleepsBetweenPlays() {
     #expect(WorkingStatusView.dotOpacity(at: 0) == 1)
     #expect(abs(WorkingStatusView.dotOpacity(at: 0.2) - 0.35) < 0.0001)

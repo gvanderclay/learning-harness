@@ -11,6 +11,11 @@ struct SessionState {
   var continuation: TurnID? { recovery.continuation }
   var progress = ""
   var writingQuestion = false
+  private(set) var streamingText = false
+  // tool_call_start already carries names and occurrence IDs (WireMapping.update).
+  // History deliveries have no occurrence, so match the count by tool, never by path.
+  private var sourceReads: [String: String] = [:]
+  var readingSources: Bool { !sourceReads.isEmpty }
   var initialized = false
   var lifecycle = 0
   private var snapshotPhase: SessionSnapshot.Phase = .probe
@@ -70,10 +75,12 @@ struct SessionState {
       progress = ""
       progressMessage = nil
       writingQuestion = false
+      clearWorkingActivity()
       initialized = false
     case .started(let id):
       // A new turn while busy continues the busy state (the automatic teacher handoff).
       isRunning = true
+      clearWorkingActivity()
       turn = id
       recovery = .none
       progress = ""
@@ -82,6 +89,7 @@ struct SessionState {
       lifecycle += 1
     case .ended(let revision, let continuation, let recovery, let phase, let standing):
       isRunning = false
+      clearWorkingActivity()
       if let phase { snapshotPhase = max(snapshotPhase, phase) }
       self.standing = standing.map { ($0, history.compactMap(\.tag).count) }
       turn = nil
@@ -95,16 +103,34 @@ struct SessionState {
       lifecycle += 1
     case .progress(let id, let message, let text, let replace):
       guard turn == id else { return }
+      clearWorkingActivity()
       if replace || progressMessage != message { progress = text } else { progress += text }
       progressMessage = message
-    case .writingQuestion(_, let name):
+      streamingText = progress.contains { !$0.isWhitespace }
+    case .writingQuestion(let occurrence, let name):
+      streamingText = false
+      if isRunning && ["read", "pdf"].contains(name) {
+        sourceReads[occurrence] = name
+      } else {
+        clearWorkingActivity()
+      }
       writingQuestion = ["probe", "recall", "quiz", "explain", "ask_user_question", "problem"]
         .contains(name)
     case .saved(let revision, let item):
       guard revision >= self.revision else { return }
       self.revision = revision
+      if !history.contains(where: { $0.id == item.id }) {
+        switch item {
+        case .sourceRead(_, let source):
+          if source.tool == .read { finishSourceRead("read") }
+          if source.tool == .pdf { finishSourceRead("pdf") }
+        case .interruptedTool(_, let name, _): finishSourceRead(name)
+        default: break
+        }
+      }
       upsert(item)
       if item.id == progressMessage {
+        streamingText = false
         progress = ""
         progressMessage = nil
       }
@@ -117,9 +143,21 @@ struct SessionState {
         upsert(.question(id: question.id, content: question, answer: nil, reveal: nil, tag: tag))
       }
       writingQuestion = false
-    case .failed: break
+    case .failed: clearWorkingActivity()
     case .connectionInterrupted:
+      clearWorkingActivity()
       initialized = false
+    }
+  }
+
+  mutating func clearWorkingActivity() {
+    sourceReads.removeAll()
+    streamingText = false
+  }
+
+  private mutating func finishSourceRead(_ name: String) {
+    if let occurrence = sourceReads.first(where: { $0.value == name })?.key {
+      sourceReads.removeValue(forKey: occurrence)
     }
   }
 

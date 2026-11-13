@@ -128,6 +128,7 @@ struct SessionWindow: View {
             }
           }
           .labelStyle(.iconOnly)
+          .menuIndicator(.hidden)
           .help("Development controls")
           .popover(isPresented: $showingDevelopmentControls) { developmentControls }
         }

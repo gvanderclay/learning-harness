@@ -10,6 +10,7 @@ public struct SessionView<DevelopmentControls: View>: View {
   private let developmentControls: DevelopmentControls
   @State private var composerSelection: TextSelection?
   @FocusState private var composerFocused: Bool
+  @Environment(\.displayScale) private var displayScale
   /// Set once an open has taken longer than `connectingDelay`, so a quick open shows no flash.
   @State private var connectingShown = false
   private static var connectingDelay: Duration { .milliseconds(500) }
@@ -37,6 +38,15 @@ public struct SessionView<DevelopmentControls: View>: View {
     VStack(spacing: 0) {
       SessionReadingView(model: model, review: review)
         .id(model.sessionID)
+        .overlay(alignment: .top) {
+          // The hard scroll-edge effect does not promise a hairline:
+          // developer.apple.com/documentation/swiftui/scrolledgeeffectstyle/hard
+          // Overlaying preserves the scroll view's native toolbar safe-area inset.
+          Color(nsColor: .separatorColor)
+            .frame(height: 1 / displayScale)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+        }
       composer
         .frame(maxWidth: 980, alignment: .leading)
         .padding(.horizontal, 28)
@@ -56,9 +66,10 @@ public struct SessionView<DevelopmentControls: View>: View {
           Text("Lab: \(lab)").foregroundStyle(.secondary)
             .help("This session uses the \(lab) lab")
         } else {
-          Button("Use a lab", systemImage: "books.vertical") { showingLabs.toggle() }
+          Button("Lab", systemImage: "books.vertical") { showingLabs.toggle() }
             .labelStyle(.titleAndIcon)
-            .help("Choose a lab for this session")
+            .help("Use a lab")
+            .accessibilityLabel("Use a lab")
             .popover(isPresented: $showingLabs) {
               LabChooserView(labs: labs, block: model.labChoiceBlock) { lab in
                 showingLabs = false
@@ -78,6 +89,7 @@ public struct SessionView<DevelopmentControls: View>: View {
           }
         }
         .labelStyle(.iconOnly)
+        .menuIndicator(.hidden)
         .help("Reconnect and Development controls")
         .popover(isPresented: $showingDevelopmentControls) { developmentControls }
       }
@@ -244,7 +256,13 @@ extension SessionView where DevelopmentControls == EmptyView {
   /// after `connectingDelay`; a dropped connection or a failed open reads as disconnected.
   static func status(_ model: SessionModel, connectingShown: Bool) -> String? {
     if model.writingQuestion { return "Writing a question…" }
-    if model.isRunning { return "Working…" }
+    if model.isRunning {
+      if model.isConnected {
+        if model.readingSources { return "Reading your files…" }
+        if model.streamingText { return "Writing the next step…" }
+      }
+      return "Working…"
+    }
     if model.isConnecting { return connectingShown ? "Connecting…" : nil }
     if model.sessionID != nil && !model.isConnected {
       return "Disconnected — reconnect to continue."
