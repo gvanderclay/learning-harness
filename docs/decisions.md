@@ -1887,3 +1887,32 @@ arrival transition now shares its changing identity, including sibling-card
 replacement, instead of wrapping an identity that changed inside it. It reuses
 the existing 200 ms fade / 4 pt rise with instant removal and Reduce Motion.
 Motion feel remains unverified in the live window.
+
+**Question arrival correction (owner's live report, 2026-11-12).** The owner
+tested merged `9108041` and still saw the next probe question flashing in.
+The identity-only change above did not establish the cause. Offscreen production
+layer/DOM sampling now shows the insertion transition does run without
+`withAnimation`: at nominal 0/50/100/150/250 ms the probe fragment opacity was
+0/.61/.80/.94/.99, but every fragment was still blank at the 50 ms sample and
+the stem was still blank at 100 ms. The fade was being spent on a blank WebKit
+shell, not on the question. These are measured samples, not frame-time guarantees.
+
+The question now mounts and measures at zero opacity until every stem, details,
+option label and option description completes the existing render/fonts/height
+path. The same 200 ms system curve and 4 pt render offset then reveal the whole
+question; Reduce Motion reveals it instantly. A one-second timeout releases
+native controls even if a fragment never reports ready. The animation is scoped
+to paint modifiers, not fragment height or surrounding layout; removal remains
+instant and the §2 scroll policy is unchanged. A collapsed check's native
+invitation still arrives immediately and its opened question uses the same gate.
+
+`QuestionArrivalTests` fails on the pre-fix code and passes with the gate, using
+effective opacity across all ancestor layers plus real DOM readiness for a probe
+swap and a check reveal. `ReadyQuestionArrivalTests` covers both readiness and
+failed-fragment timeout, unchanged layout, the 4 pt offset and Reduce Motion.
+The Review inbox keys its native card by attempt ID too, so switching unresolved
+attempts cannot reuse the previous readiness or field state. Existing field and
+surface tests wait for usable, fully arrived controls before sending keys or
+comparing colours; their input and pixel assertions are unchanged.
+The live perceived motion, WebKit compositing under the owner's workload and
+physical input still need the owner's eyes; no visible window was opened here.

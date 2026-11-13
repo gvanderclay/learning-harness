@@ -50,6 +50,7 @@ public struct ReviewBankView: View {
             } else {
               QuestionCardView(card: card) { await model.submit($0) }
                 .disabled(model.busy || model.pendingCommand != nil)
+                .id(card.id)
             }
           }
         }

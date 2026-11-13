@@ -11,13 +11,14 @@ final class LessonCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHa
   private var markdown = ""
   private var face = LessonFace.reading
   private var height: Binding<CGFloat>?
+  private var onReady: (@MainActor () -> Void)?
   private var renderTask: Task<Void, Never>?
   private var surfaceTask: Task<Void, Never>?
   private var surface: Color.Resolved?
 
   func update(
     markdown: String, face: LessonFace = .reading, surface: Color.Resolved? = nil,
-    height: Binding<CGFloat>, view: WKWebView
+    height: Binding<CGFloat>, view: WKWebView, onReady: (@MainActor () -> Void)? = nil
   ) {
     let changed = self.markdown != markdown || self.face != face
     let surfaceChanged = self.surface != surface
@@ -25,6 +26,7 @@ final class LessonCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHa
     self.markdown = markdown
     self.face = face
     self.height = height
+    self.onReady = onReady
     view.underPageBackgroundColor = surface.map {
       NSColor(srgbRed: CGFloat($0.red), green: CGFloat($0.green), blue: CGFloat($0.blue), alpha: 1)
     } ?? .textBackgroundColor
@@ -102,6 +104,7 @@ final class LessonCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHa
         )
         guard !Task.isCancelled, let number = value as? Double, number.isFinite else { return }
         self?.height?.wrappedValue = max(24, number)
+        self?.onReady?()
       } catch {
         guard !Task.isCancelled else { return }
         self?.height?.wrappedValue = 80

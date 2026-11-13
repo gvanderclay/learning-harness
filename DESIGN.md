@@ -258,7 +258,13 @@ in the premium pass (decisions §14).
   the revealed check, a new composer status ("Writing a question…"), an error
   and the returning message field fade in with a 4 pt rise on the system's
   `.smooth` curve, 200 ms. The animation rides the insertion alone, so no
-  surrounding layout animates.
+  surrounding layout animates. The open/revealed question stays mounted at
+  zero opacity until its stem, details and option fragments finish rendering
+  and measuring; then the whole question arrives together. A one-second fallback
+  releases it even if a fragment fails. Waiting does not change layout or scroll
+  following; Reduce Motion reveals ready content instantly. During this bounded
+  hold the card is disabled, not hit-testable and hidden from accessibility;
+  keystrokes typed before it appears are not captured.
 - **Parts leave at once.** A removal transition would keep the leaving view in
   the layout while it fades, so the column would shrink later than the scroll
   follow policy expects (decisions §2). The answered question's review fading

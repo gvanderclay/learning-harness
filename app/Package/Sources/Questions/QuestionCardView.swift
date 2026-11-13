@@ -2,6 +2,7 @@ import SwiftUI
 
 public struct QuestionCardView: View {
   @Bindable private var card: QuestionCard
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let submit: @MainActor (CardSubmission) async -> Void
   @State private var submissionTask = QuestionSubmission()
   @State private var readingSelection: TextSelection?
@@ -9,12 +10,29 @@ public struct QuestionCardView: View {
   @State private var otherSelection: TextSelection?
   @State private var thinkingSelection: TextSelection?
   @State private var checkHovered = false
+  @State private var readyFragments: Set<Fragment> = []
   @FocusState private var thinkingFocused: Bool
   @FocusState private var answerFocused: Bool
 
   /// The native answer rows' size: DESIGN.md's 16 pt body, which tutor-authored option
   /// fragments match in system sans (`lesson.css` `.answer-text`).
   static let answerTextSize: CGFloat = 16
+
+  private enum Fragment: Hashable {
+    case stem, details, option(String), description(String)
+  }
+
+  private var expectedFragments: Set<Fragment> {
+    var fragments: Set<Fragment> = [.stem]
+    if card.content.details != nil { fragments.insert(.details) }
+    if card.result == nil {
+      for option in card.content.options {
+        fragments.insert(.option(option.value))
+        if option.description != nil { fragments.insert(.description(option.value)) }
+      }
+    }
+    return fragments
+  }
 
   private enum Selection: Hashable {
     case option(String), dontKnow, other
@@ -30,8 +48,9 @@ public struct QuestionCardView: View {
       // Upstream keeps the reading-thinking field mounted above the check, collapsed or open.
       VStack(alignment: .leading, spacing: 16) {
         readingThinking
-        if card.needsReveal { checkInvitation } else { question.quietArrival() }
+        if card.needsReveal { checkInvitation } else { question }
       }
+      .quietArrival()
     } else {
       question
     }
@@ -118,8 +137,10 @@ public struct QuestionCardView: View {
   private var question: some View {
     VStack(alignment: .leading, spacing: 16) {
       if let label = card.role.label { Text(label).foregroundStyle(.secondary) }
-      LessonContent(markdown: card.content.text)
-      if let details = card.content.details { LessonContent(markdown: details) }
+      LessonContent(markdown: card.content.text) { readyFragments.insert(.stem) }
+      if let details = card.content.details {
+        LessonContent(markdown: details) { readyFragments.insert(.details) }
+      }
       // An answered card leaves this view for the conversation document
       // (`QuestionCardDocument`), so only the open question's controls are native here.
       if card.result == nil {
@@ -139,6 +160,8 @@ public struct QuestionCardView: View {
         }
       }
     }
+    .modifier(ReadyQuestionArrival(ready: readyFragments.isSuperset(of: expectedFragments),
+                                   reduceMotion: reduceMotion))
     .onDisappear { submissionTask.disappear(result: card.result) }
   }
 
@@ -331,9 +354,13 @@ public struct QuestionCardView: View {
 
   private func optionLabel(_ option: CardOption) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      LessonContent(markdown: option.markdown, face: .answer)
+      LessonContent(markdown: option.markdown, face: .answer) {
+        readyFragments.insert(.option(option.value))
+      }
       if let description = option.description {
-        LessonContent(markdown: description, face: .answer)
+        LessonContent(markdown: description, face: .answer) {
+          readyFragments.insert(.description(option.value))
+        }
       }
     }
   }

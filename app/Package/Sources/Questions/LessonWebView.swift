@@ -6,6 +6,7 @@ struct LessonWebView: NSViewRepresentable {
   let face: LessonFace
   let surface: Color.Resolved?
   @Binding var height: CGFloat
+  var onReady: (@MainActor () -> Void)? = nil
 
   func makeCoordinator() -> LessonCoordinator { LessonCoordinator() }
 
@@ -21,7 +22,8 @@ struct LessonWebView: NSViewRepresentable {
       face: face,
       surface: surface,
       height: $height,
-      view: view
+      view: view,
+      onReady: onReady
     )
     view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
     return view
@@ -33,7 +35,8 @@ struct LessonWebView: NSViewRepresentable {
       face: face,
       surface: surface,
       height: $height,
-      view: view
+      view: view,
+      onReady: onReady
     )
   }
 

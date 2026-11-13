@@ -467,7 +467,12 @@ struct ReadingFieldKeyTests {
                                            appearance: NSAppearance.Name) async throws {
     let card = QuestionCard(id: CardID("r"), content: content, restored: nil)
     let host = canvasHost(card, appearance: appearance)
-    host.frame = NSRect(x: 0, y: 0, width: 600, height: 600)
+    let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 600, height: 600),
+                          styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
 
     let field = try await textField("Type your answer…", in: host)
     card.draft.text = "The read"
@@ -503,7 +508,12 @@ struct ReadingFieldKeyTests {
           options: [.init(value: "a", markdown: "A", description: nil)], multiSelect: false),
         restored: nil, role: role)
       let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
-      host.frame = NSRect(x: 0, y: 0, width: 600, height: 800)
+      let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 600, height: 800),
+                            styleMask: [.titled], backing: .buffered, defer: true)
+      window.isReleasedWhenClosed = false
+      host.frame = window.contentRect(forFrameRect: window.frame)
+      window.contentView = host
+      defer { window.contentView = nil; window.close() }
       return try await textField("Why this answer? Whatever comes to mind.", in: host).frame.height
     }
     let probing = try await height(.none)
@@ -563,7 +573,10 @@ struct ReadingFieldKeyTests {
     let deadline = ContinuousClock.now + .seconds(5)
     while ContinuousClock.now < deadline {
       host.layoutSubtreeIfNeeded()
-      if let field = visit(host).first(where: { $0.placeholderString == placeholder }) {
+      CATransaction.flush()
+      if let field = visit(host).first(where: {
+        $0.placeholderString == placeholder && $0.isEnabled && effectiveOpacity($0) > 0.999
+      }) {
         return field
       }
       try await Task.sleep(for: .milliseconds(10))
@@ -571,6 +584,21 @@ struct ReadingFieldKeyTests {
     throw NSError(domain: "ReadingFieldKeyTests", code: 1, userInfo: [
       NSLocalizedDescriptionKey: "No \(placeholder) field; text fields: \(visit(host).map(\.placeholderString))",
     ])
+  }
+
+  /// A native field may not own a layer; SwiftUI applies arrival on a hosting ancestor.
+  private func effectiveOpacity(_ view: NSView) -> Float {
+    guard !view.isHiddenOrHasHiddenAncestor else { return 0 }
+    var ancestor: NSView? = view
+    while let current = ancestor, current.layer == nil { ancestor = current.superview }
+    guard let first = ancestor?.layer else { return 0 }
+    var value: Float = 1
+    var layer: CALayer? = first
+    while let current = layer {
+      value *= (current.presentation() ?? current).opacity
+      layer = current.superlayer
+    }
+    return value
   }
 
   private func type(_ text: String, into window: NSWindow) async throws {

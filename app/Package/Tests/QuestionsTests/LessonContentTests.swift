@@ -1471,9 +1471,11 @@ struct LessonContentTests {
       frame: .init(x: 0, y: 0, width: 600, height: 200), configuration: configuration)
     view.navigationDelegate = coordinator
     var height: CGFloat = -1
+    var readyHeight: CGFloat?
     coordinator.update(
       markdown: "# Production renderer", height: Binding(get: { height }, set: { height = $0 }),
-      view: view)
+      view: view, onReady: { readyHeight = height })
+    #expect(readyHeight == nil, "An unloaded fragment is not ready")
     defer {
       coordinator.cancel()
       view.stopLoading()
@@ -1516,7 +1518,7 @@ struct LessonContentTests {
       } catch {
         lastError = error
       }
-      if rendererReady, text == "Production renderer", height > 0 { break }
+      if rendererReady, text == "Production renderer", readyHeight != nil { break }
       try await Task.sleep(for: .milliseconds(20))
     }
     try #require(
@@ -1528,6 +1530,9 @@ struct LessonContentTests {
     let measurement = try await view.boundedEvaluateJavaScript("window.measureLesson()")
     let measuredHeight = try #require(measurement as? Double)
     #expect(abs(height - measuredHeight) < 0.5)
+    let renderedHeight = try #require(readyHeight)
+    #expect(renderedHeight == CGFloat(measuredHeight),
+            "Readiness must use the completed render's measurement, not the empty shell's height")
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])

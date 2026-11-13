@@ -648,6 +648,16 @@ convert back to SwiftUI's inset-relative position. The tests exercise both direc
 of that conversion. The app's exact compact-toolbar configuration, trackpad gestures,
 momentum, appearance and all possible asynchronous reflows remain outside this fixture.
 
+The same suite's `siblingQuestionWaitsForFragmentsBeforeArriving` samples the
+real fragment layers at 0/50/100/150/250/500/750 ms after a probe sibling swap
+and a check reveal, alongside DOM readiness. It multiplies ancestor opacities
+rather than assuming SwiftUI puts the fade on a particular backing layer.
+`swift test --package-path app/Package --filter ReadyQuestionArrivalTests` checks
+the one-second failed-fragment fallback, ready-triggered fade, 4 pt render-only
+rise and unchanged layout, including instant Reduce Motion. It passes the motion
+preference directly to the production modifier: the public SwiftUI accessibility
+preference is read-only, and tests must not change the owner's system setting.
+
 ## Scroll-follow diagnostic trace
 
 To trace reading-surface scrolling, quit the old preview and launch:

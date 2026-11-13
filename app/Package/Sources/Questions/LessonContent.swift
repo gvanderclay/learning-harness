@@ -13,11 +13,14 @@ public struct LessonContent: View {
   @Environment(\.lessonSurface) private var surface
   private let markdown: String
   private let face: LessonFace
+  private let onReady: (@MainActor () -> Void)?
   @State private var height: CGFloat = 40
 
-  public init(markdown: String, face: LessonFace = .reading) {
+  public init(markdown: String, face: LessonFace = .reading,
+              onReady: (@MainActor () -> Void)? = nil) {
     self.markdown = markdown
     self.face = face
+    self.onReady = onReady
   }
 
   private var resolvedSurface: Color.Resolved? {
@@ -31,7 +34,8 @@ public struct LessonContent: View {
   }
 
   public var body: some View {
-    LessonWebView(markdown: markdown, face: face, surface: resolvedSurface, height: $height)
+    LessonWebView(markdown: markdown, face: face, surface: resolvedSurface, height: $height,
+                  onReady: onReady)
       .frame(height: height)
       .accessibilityLabel(markdown)
   }

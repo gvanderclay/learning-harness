@@ -70,11 +70,31 @@ struct QuestionPolishTests {
       window.contentView = nil
       window.close()
     }
+    func fragments(_ view: NSView) -> [WKWebView] {
+      ((view as? WKWebView).map { [$0] } ?? []) + view.subviews.flatMap(fragments)
+    }
+    func fullyArrived(_ view: NSView) -> Bool {
+      guard let first = view.layer else { return false }
+      var opacity: Float = 1
+      var ancestor: CALayer? = first
+      while let layer = ancestor {
+        opacity *= (layer.presentation() ?? layer).opacity
+        ancestor = layer.superlayer
+      }
+      return opacity > 0.999
+    }
     let deadline = ContinuousClock.now + .seconds(20)
     var captured: NSBitmapImageRep?
     var choice: CGRect?
     while ContinuousClock.now < deadline {
       host.layoutSubtreeIfNeeded()
+      CATransaction.flush()
+      let rich = fragments(host)
+      // Surface/seam assertions compare settled colours, not an in-flight arrival composite.
+      guard rich.count == 3, rich.allSatisfy(fullyArrived) else {
+        try await Task.sleep(for: .milliseconds(10))
+        continue
+      }
       let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
       host.cacheDisplay(in: host.bounds, to: bitmap)
       let request = VNRecognizeTextRequest()
