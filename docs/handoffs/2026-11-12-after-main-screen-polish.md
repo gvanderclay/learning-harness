@@ -7,8 +7,10 @@ is retired.
 
 ## State
 
-- `main` at `1483a67` plus the docs cleanup commit that added this file. No
-  other worktrees. `just check` exit 0 on `1483a67`.
+- `main` at `8659f3b`: the polish, this handoff, and the mockup-matching fixes
+  (toolbar hairline, Lab label, plain … menu, disabled Send, reading/writing
+  status; §37 last paragraph). No other worktrees. `just check` exit 0 on the
+  merged tree `16ad861`.
 - Merged on 2026-11-12, newest first:
   - Main screen polish after Hermes Desktop and Paseo, owner-approved
     (decisions §37). Toolbar, learner strip, composer card with Stop, working
@@ -34,7 +36,6 @@ Nothing. No delegates or app instances of ours are running.
   model: the stalled-turn nudge, the polish motion (dot beat, shimmer, paced
   reveal, Jump to latest), the "…" menu, light mode, Review later, queued
   steering, Practice, checked figures and compaction.
-- Whether the faint disabled Send circle in dark mode is acceptable.
 - After that lesson shows no stalls: delete the debug captures in
   `~/Library/Application Support/dev.learningharness.app/debug/`.
 
