@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  createFauxCore,
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
@@ -80,6 +81,85 @@ function completions(events: readonly StreamEvent[]) {
     );
   }
   return events.filter((event) => event.type === "tool_call_end");
+}
+
+for (const reason of ["aborted", "error"] as const) {
+  test(`a call started during an assistant stream completes after ${reason}, without a saved tool result`, {
+    timeout: 10_000,
+  }, async (t) => {
+    const labs = await labsDirectory(t);
+    const core = createFauxCore({
+      tokenSize: { max: 1, min: 1 },
+      tokensPerSecond: 100,
+    });
+    core.setResponses([
+      fauxAssistantMessage(
+        fauxToolCall("web_search", { query: "Streaming call" }),
+        { stopReason: reason === "error" ? "error" : "toolUse" }
+      ),
+    ]);
+    const sessions = await startSessions({
+      labsDirectory: labs,
+      models: {
+        ...faux([]).runtime,
+        model: core.getModel(),
+        stream: core.stream,
+      },
+      promptsDirectory,
+    });
+    t.after(() => sessions.close());
+    const session = await historical(
+      sessions,
+      labs,
+      `stream-completion-${reason}`
+    );
+    const feed = await session.watch();
+    t.after(() => feed.close());
+    const iterator = feed.events[Symbol.asyncIterator]();
+    assert.equal((await nextEvent(iterator)).type, "snapshot");
+    assert.equal((await nextEvent(iterator)).type, "agent_end");
+    await session.submit({
+      action: { kind: "message", text: "Find a page." },
+      id: id("goal"),
+    });
+    const initial: StreamEvent[] = [];
+    for await (const next of nextEvents(iterator)) {
+      assert.equal(next.done, false);
+      assert.ok(next.value);
+      const event = next.value;
+      initial.push(event);
+      if (event.type === "tool_call_start") {
+        break;
+      }
+    }
+    if (reason === "aborted") {
+      await session.abort();
+    }
+    const events = [...initial, ...(await collect(iterator))];
+    const ends = completions(events);
+    assert.equal(ends.length, 1);
+    assert.equal(ends[0]?.failed, true);
+    const { record } = session.view();
+    const assistant = record.entries.find(
+      (entry) => entry.kind === "assistant"
+    );
+    assert.ok(assistant?.kind === "assistant");
+    assert.equal(assistant.message.stopReason, reason);
+    assert.equal(
+      ends[0]?.messageId,
+      assistant.id,
+      "without a result the saved failed assistant identifies completion"
+    );
+    assert.equal(
+      record.entries.some((entry) => entry.kind === "tool"),
+      false
+    );
+    const reconnect = await session.watch();
+    const reopened = reconnect.events[Symbol.asyncIterator]();
+    assert.equal((await nextEvent(reopened)).type, "snapshot");
+    assert.equal((await nextEvent(reopened)).type, "agent_end");
+    reconnect.close();
+  });
 }
 
 test("reconnect replays outstanding starts but not calls already completed", {

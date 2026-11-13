@@ -673,7 +673,7 @@ const ToolEndEvent = named(
   Type.Object(
     {
       failed: Type.Boolean(),
-      /** Result identity; lets clients deduplicate any later visible delivery. */
+      /** Result identity for delivery deduplication; failed unexecuted streams use their saved assistant id. */
       messageId: Id,
       occurrence: Id,
       turnId: Id,

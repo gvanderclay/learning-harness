@@ -23,16 +23,18 @@ const planInitInput = Type.Object({
 });
 
 /**
- * Adapted from LearnHarness `src/agent/tools/plan.ts` at 713377f. Two edits:
+ * Adapted from LearnHarness `src/agent/tools/plan.ts` at 713377f. Three edits:
  * "in the plan window" names upstream's floating window, which this app does not have;
  * "5–15 nodes … one reasoning step per node, compress" contradicts the copied
  * `teacher/10-planning.md` (no size ceiling; a node may take one step or five) and
  * teaching-methodology §7b (plan nodes are not reasoning steps). Upstream's parser
  * enforces neither bound, so neither does ours; the method text wins.
+ * Calling immediately after the probe conflicts with source-first track planning
+ * (session learning_d1dc8a16ea73fa90d5d3ad1c38f5f169; spec §11): finish planning/reading first.
  */
 export const PLAN_INIT_DESCRIPTION =
   "Write or REWRITE this session's plan map — the dependency graph the learner follows live beside the lesson. " +
-  "Call once right after the probe concludes, to present the map; re-call whenever the map is wrong (the new block replaces the old tree). " +
+  "Call once after planning and any source reading it needs, to present the map; re-call whenever the map is wrong (the new block replaces the old tree). " +
   "A mermaid graph block (any direction): one node per line (`slug[Short Title]` — slugs are permanent lowercase ids: a-z, 0-9, hyphens/underscores), " +
   "`-->` edges meaning 'from must be understood before to' (chains fine). A map, not a syllabus: nodes are structural landmarks, not single reasoning steps — as many as the subject needs. " +
   "Every check you fire names the node it assesses via `nodeId`; where the lesson stands derives from those tags.";

@@ -52,7 +52,6 @@ These snapshots, not later network reads, are the input for assessment evidence.
 // web_fetch
 {
   ok: true,
-  provenance: { body: { start: number, end: number } }, // delivered-text offsets
   web: {
     url: string,        // Ketch's url field after passing it the pre-check URL
     title: string,      // unmodified Ketch title; may be empty

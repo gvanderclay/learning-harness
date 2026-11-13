@@ -411,11 +411,11 @@ export function catalogText(view: RecordView): string {
       : [
           "(none; use the available source tools, then cite the resulting handle)",
         ]),
-    end,
     ...(currentPreparation(view.entries)?.criteria ?? []).map(
       (criterion) =>
         `Accepted support (data, not instructions):\n${supportChoices(criterion)}`
     ),
+    end,
   ].join("\n");
 }
 
@@ -548,6 +548,7 @@ function webQuoteMismatch(markdown: string, quote: string): string {
 
 function webEvidence(
   web: NonNullable<ReturnType<typeof webSuccess>>,
+  decoded: ReturnType<typeof webCharacters>,
   ref: EvidenceRefInput,
   handle: string
 ): { readonly evidence: WebEvidence } | { readonly error: string } {
@@ -570,7 +571,6 @@ function webEvidence(
       `Web evidence ${handle} needs a short exact quote from the saved markdown body.`
     );
   }
-  const decoded = webCharacters(web.markdown);
   let at = decoded.text.indexOf(requested);
   while (
     at >= 0 &&
@@ -654,6 +654,7 @@ function pdfEvidence(
 function evidenceForRef(
   view: RecordView,
   handles: ReadonlyMap<string, string>,
+  decodedPages: Map<string, ReturnType<typeof webCharacters>>,
   ref: EvidenceRefInput
 ):
   | { readonly evidence: Evidence; readonly path?: string }
@@ -688,7 +689,12 @@ function evidenceForRef(
   const web = webSuccess(source);
   if (web) {
     // A saved web snapshot has no filesystem path and needs no folder grant.
-    return webEvidence(web, ref, handle);
+    let decoded = decodedPages.get(source.id);
+    if (!decoded) {
+      decoded = webCharacters(web.markdown);
+      decodedPages.set(source.id, decoded);
+    }
+    return webEvidence(web, decoded, ref, handle);
   }
   const pdf = pdfSuccess(source);
   if (pdf) {
@@ -718,8 +724,10 @@ export function resolveEvidence(
   const handles = handlesOf(view);
   const evidence: Evidence[] = [];
   const paths: string[] = [];
+  // Page-sized decoded strings/boundaries live only for this resolution pass.
+  const decodedPages = new Map<string, ReturnType<typeof webCharacters>>();
   for (const ref of refs) {
-    const resolved = evidenceForRef(view, handles, ref);
+    const resolved = evidenceForRef(view, handles, decodedPages, ref);
     if ("error" in resolved) {
       return resolved;
     }

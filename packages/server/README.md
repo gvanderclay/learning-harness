@@ -46,6 +46,10 @@ Each event stream consumes `Session.watch` directly. The first event is the repl
 Every live `tool_call_start` occurrence receives one `tool_call_end` after its
 result commits (or its committed pending question returns the unsaved runtime
 placeholder). Settlement supplies completions for interrupted, unexecuted calls.
+Calls that streamed a start but whose assistant payload ended aborted/in error
+never get a tool result; after settlement they complete with `failed: true` and
+the saved assistant's `messageId` instead. This runtime cleanup changes no
+saved transcript or replay rules.
 The completion carries only `turnId`, `occurrence`, `messageId` and `failed`,
 never output, arguments or error text. It precedes any visible result delivery;
 `messageId` lets the client avoid counting that delivery twice. Reconnect sends

@@ -7,6 +7,7 @@ import {
   mkdtemp,
   readFile,
   rm,
+  writeFile,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -17,6 +18,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
 import { loadTeacherPrompt } from "@learning-harness/phases";
+import { decodeFile } from "@learning-harness/record";
 import { createWebClient } from "@learning-harness/web";
 import { history } from "../src/history.ts";
 import { WEB_PROMPT } from "../src/request.ts";
@@ -81,17 +83,18 @@ test("web tools await a stub executable, save complete snapshots and label data,
   const details = fetched.details as {
     web: { url: string; title: string; markdown: string; fetchedAt: string };
     source: { title: string; text: string };
-    provenance: { body: { start: number; end: number } };
+    provenance?: unknown;
   };
   assert.equal(details.web.markdown.length, 1_100_010);
   assert.equal(details.web.title, "A page");
   assert.equal(details.web.url, "https://public.test/page");
   assert.ok(Number.isFinite(Date.parse(details.web.fetchedAt)));
   assert.ok(details.source.text.endsWith(details.web.markdown));
-  assert.deepEqual(details.provenance.body, {
-    end: details.source.text.length,
-    start: details.source.text.length - details.web.markdown.length,
-  });
+  assert.equal(
+    details.provenance,
+    undefined,
+    "new web snapshots need no body offsets"
+  );
   const failed = await search.execute("bad", { query: "exit:4" });
   assert.equal(failed.isError, true);
   assert.match(JSON.stringify(failed), exitFailure);
@@ -252,6 +255,40 @@ for (const policy of ["historical", "source-grounded"] as const) {
         }
         const sessionId = session.id;
         await sessions.close();
+        const path = join(
+          labs,
+          ".learning-harness",
+          "sessions",
+          `${sessionId}.json`
+        );
+        let legacyBytes: string | undefined;
+        if (armed) {
+          const file = decodeFile(JSON.parse(await readFile(path, "utf8")));
+          const legacy = {
+            ...file,
+            entries: file.entries.map((entry) =>
+              entry.kind === "tool" && entry.message.toolName === "web_fetch"
+                ? {
+                    ...entry,
+                    message: {
+                      ...entry.message,
+                      details: {
+                        ...(entry.message.details as object),
+                        provenance: { body: { end: 1000, start: 999 } },
+                      },
+                    },
+                  }
+                : entry
+            ),
+          };
+          assert.deepEqual(
+            decodeFile(legacy),
+            legacy,
+            "legacy web body metadata still decodes verbatim"
+          );
+          legacyBytes = JSON.stringify(legacy);
+          await writeFile(path, legacyBytes);
+        }
         sessions = await startSessions({
           labsDirectory: labs,
           models: scripted.runtime,
@@ -266,6 +303,13 @@ for (const policy of ["historical", "source-grounded"] as const) {
           items
         );
         assert.equal(scripted.remainingResponses(), 0, "open never fetches");
+        if (legacyBytes) {
+          assert.equal(
+            await readFile(path, "utf8"),
+            legacyBytes,
+            "reopen preserves legacy metadata bytes"
+          );
+        }
       }
     );
   }
@@ -379,6 +423,7 @@ for (const armed of [false, true]) {
     const labs = await labsDirectory(t);
     const prompt = await loadTeacherPrompt(promptsDirectory);
     let observed = false;
+    let deliveredPrompt: unknown;
     const client = armed
       ? {
           fetch: async (url: string) => ({
@@ -413,8 +458,9 @@ for (const armed of [false, true]) {
             "visual",
           ]
         );
+        deliveredPrompt = context.messages[0]?.content;
         assert.equal(
-          context.messages[0]?.content,
+          deliveredPrompt,
           armed ? `${prompt}\n\n---\n\n${WEB_PROMPT}` : prompt
         );
         return fauxAssistantMessage(
@@ -436,6 +482,15 @@ for (const armed of [false, true]) {
       text: "Learn shared work.",
     });
     assert.ok(observed);
+    assert.ok(typeof deliveredPrompt === "string");
+    for (const instruction of [
+      "the plan is that track",
+      "read its outline first (and the unit pages you need)",
+      "make the plan's nodes its units in its order",
+      "If you cannot fetch it, say so plainly before planning from your own knowledge",
+    ]) {
+      assert.ok(deliveredPrompt.includes(instruction), instruction);
+    }
     assert.equal(scripted.remainingResponses(), 0);
   });
 }

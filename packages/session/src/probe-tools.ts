@@ -547,8 +547,12 @@ function resolveCriteria(input: {
 }
 
 const annotatedLearnerHandle = /^(?<handle>l\d+)(?=$|[\s\p{P}])/u;
-function learnerAnchorHandle(anchor: string): string {
-  return annotatedLearnerHandle.exec(anchor)?.groups?.handle ?? anchor;
+function learnerAnchorHandles(anchor: string): string[] {
+  if (!annotatedLearnerHandle.test(anchor)) {
+    return [anchor];
+  }
+  // An annotation may name several handles; resolve all of them or refuse the entry.
+  return anchor.match(/\b[lswd]\d+\w*\b/gu) ?? [anchor];
 }
 function briefAnchors(input: {
   readonly brief: { readonly anchors?: unknown };
@@ -560,7 +564,7 @@ function briefAnchors(input: {
   const bad = anchors.filter(
     (anchor) =>
       typeof anchor !== "string" ||
-      !savedIds([learnerAnchorHandle(anchor)], saved, handles)
+      !savedIds(learnerAnchorHandles(anchor), saved, handles)
   );
   if (anchors.length === 0 || bad.length > 0) {
     return {
@@ -568,7 +572,7 @@ function briefAnchors(input: {
     };
   }
   const resolved = savedIds(
-    anchors.map((anchor) => learnerAnchorHandle(String(anchor))),
+    anchors.flatMap((anchor) => learnerAnchorHandles(String(anchor))),
     saved,
     handles
   );
@@ -880,14 +884,14 @@ function reopen(input: {
   }
   const anchor = typeof params.anchor === "string" ? params.anchor : "";
   const resolvedAnchors = savedIds(
-    [learnerAnchorHandle(anchor)],
+    learnerAnchorHandles(anchor),
     new Set(learnerAnchors(view).keys()),
     learnerHandleIds(view)
   );
   if (resolvedAnchors?.length !== 1) {
     return {
       details: refusalDetails(
-        "anchor must name a saved learner-origin message, answered ungraded clarification or chosen lab-material snapshot by its catalog handle (l1, l2, ...) that changed the goal."
+        `anchor must name exactly one saved learner-origin message, answered ungraded clarification or chosen lab-material snapshot by its catalog handle (l1, l2, ...) that changed the goal; invalid entry: ${JSON.stringify(anchor)}.`
       ),
       text: "",
     };

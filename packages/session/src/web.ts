@@ -87,7 +87,6 @@ export function webTools(
             content: [{ text, type: "text" }],
             details: {
               ok: true,
-              provenance: { body: { end: text.length, start: wrapper.length } },
               source: { target: page.url, text, title, tool: "web_fetch" },
               web: { ...page, fetchedAt: new Date().toISOString() },
             },

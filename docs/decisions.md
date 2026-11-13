@@ -2362,6 +2362,70 @@ and teaching from it. The pinned upstream teacher planning fragment is unchanged
 Offline checks establish mechanics and text contracts, not successful live
 bracketing or an actually track-based route; the owner retry remains pending.
 
+**Live correction: put track choice in planning (2026-11-13).** Saved session
+`learning_d1dc8a16ea73fa90d5d3ad1c38f5f169` named Hello Interview's track in
+the opening goal. The prober fetched the introduction, but after assessment
+the teacher immediately called `plan_init` with its own curriculum, read no
+outline and named no source. When the learner explicitly asked for the actual
+units, order and page attribution, the teacher searched, fetched five pages
+and replanned from the track units with a Sources line. The tools work; the
+request-time appendix alone did not win against own-knowledge scoping.
+
+Under spec §2's evidence rule, the sanctioned `- Scope the field` line in
+`teacher/10-planning.md` now makes a named published track/course/page the
+plan: when fetching is possible, read the outline and needed unit pages first,
+use its units in order and link the pages each part comes from when presenting,
+skipping/compressing units already held and saying so. The minimal tree applies
+within the track; add nothing off the path to the goal.
+The probe decides emphasis and pace within that track, not another curriculum.
+When it cannot be fetched, disclose that before own-knowledge planning.
+Without a named track, existing own-knowledge scoping stands. This rule lives
+in the teacher fragment whether or not web tools are armed. The web appendix
+now retains only teaching attribution from the duplicated sentence, and restores
+“Name the page's URL when using it” for every armed phase.
+
+The plan tool's “Call once right after the probe concludes” also contradicted
+source-first planning. Its description now waits for planning and necessary
+source reading; no upstream-parity test pins that description. The saved
+handoff's “plan the full teaching arc from my current understanding to the goal
+understanding” still applies the system methodology and waits until genuinely
+reasoned out: it does not require an immediate call, and is unchanged. The
+scoping line reconciles the named-track rule with the pinned minimal-tree and
+prune/restructure doctrine: the track supplies units/order/sources, assessment
+still prunes or compresses held units, and nothing off the goal path is added.
+Methodology §7b marks the same evidence-backed adaptation; §16 and spec §6.3
+retain general URL attribution.
+
+Red-first text contracts cover fetching/unavailable/ordinary branches, unit
+order, assessment's role, per-part attribution, tool timing and armed/unarmed
+teacher composition without weakening upstream parity. Exact final checks are
+reported with the commit; no live model or Ketch retry is authorized for this
+correction. Faithful route behavior and teaching attribution remain unverified
+on a fresh live trial. Records/captures remain under
+`.scratch/tmp/live-test/labs/.learning-harness/sessions/` and
+`.scratch/tmp/live-test/debug/`; no private transcript is added to fixtures.
+
+**Second-review bounded corrections (2026-11-13).** The coordinator also
+authorized the review's L1–L6 follow-up. Accepted-support choices stay inside
+the catalog data delimiter, JSON-escaped. New fetches omit unused body-offset
+metadata; old snapshots still decode without rewriting. Each evidence-resolution
+pass decodes a page once, reusing its character/boundary map for repeated refs.
+Multi-handle brief-anchor annotations keep all valid learner handles or refuse
+the original entry; the singular reopen anchor refuses multiple handles. Review L5's omitted-support overflow premise
+is inapplicable: accepted criteria allow at most three evidence items, below
+the six-span checker ceiling. The coordinator approved testing refusal of an
+invalid over-bound saved brief instead; bounds and guards remain unchanged.
+
+Settlement now completes starts whose assistant payload ended aborted/error
+before execution, with `failed: true` and the saved assistant's ID when no
+result exists. Installed Pi 1.4.0 skips execution of these payloads; this is
+runtime event cleanup only, not a change to transcript folding, saved-record
+repair/admission or wire shape. Server/spec documentation distinguishes that
+identity from normal result IDs. Red-first regressions and final checks are
+recorded in plan §12 and the completion report. The three informational notes
+(half-surrogate literal spans, shifted first occurrence under entity equivalence,
+and sticky refused-question status) remain known and unfixed as assigned.
+
 **Delivered boundary.** Commits `2466977`, `3f111dd` and `fc45434` add the
 backend tools, native mapping/rows/working lines and web assessment evidence.
 Search results are leads; fetched pages are reference material, never evidence

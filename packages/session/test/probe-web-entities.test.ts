@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { RecordView } from "@learning-harness/record";
 import { resolveEvidence } from "../src/probe-evidence.ts";
 
-function resolve(markdown: string, quote: string) {
+function resolve(markdown: string, quote: string | readonly string[]) {
   const view = {
     entries: [
       {
@@ -29,8 +29,43 @@ function resolve(markdown: string, quote: string) {
       },
     ],
   } as unknown as RecordView;
-  return resolveEvidence(view, [{ handle: "w1", quote }]);
+  return resolveEvidence(
+    view,
+    (typeof quote === "string" ? [quote] : quote).map((value) => ({
+      handle: "w1",
+      quote: value,
+    }))
+  );
 }
+test("each page is decoded once per resolution pass, even with several references", (t) => {
+  const markdown = "Intro. A&lt;B. C&amp;D. Tail.";
+  let pageDecodes = 0;
+  const original = String.prototype.matchAll;
+  t.mock.method(
+    String.prototype,
+    "matchAll",
+    function (this: string, expression: RegExp) {
+      if (String(this) === markdown) {
+        pageDecodes += 1;
+      }
+      return original.call(this, expression);
+    }
+  );
+  const quotes = ["A<B", "C&D", "A&lt;B"];
+  const first = resolve(markdown, quotes);
+  assert.ok("evidence" in first);
+  assert.equal(first.evidence.evidence.length, 3);
+  assert.equal(pageDecodes, 1);
+  const second = resolve(markdown, quotes);
+  assert.ok("evidence" in second);
+  assert.deepEqual(second, first);
+  assert.equal(
+    pageDecodes,
+    2,
+    "decoded pages are not retained across resolution passes"
+  );
+});
+
 test("named and numeric entities match their characters and retain raw quotes, spans and full hashes", () => {
   for (const [raw, decoded] of [
     ["&lt;", "<"],

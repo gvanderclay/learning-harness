@@ -1095,6 +1095,13 @@ export class Session {
         this.#finishTool(run, entry.source, entry.id, entry.message.isError);
       }
     }
+    // Aborted/error assistant payloads never execute tools or save interrupted results.
+    // Their streamed starts still need live completion, identified by the saved assistant.
+    // This changes no saved transcript or replay/admission behavior.
+    for (const occurrence of run.tools.keys()) {
+      const [assistantId, ordinal] = JSON.parse(occurrence) as [string, number];
+      this.#finishTool(run, { assistantId, ordinal }, assistantId, true);
+    }
     // Either await may have let shutdown close the session; closed must stay closed.
     if ((await this.#handOff(run)) || this.#isClosed()) {
       return;

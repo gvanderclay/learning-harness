@@ -130,6 +130,36 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   assert.match(learning[7] ?? "", patterns.noInitialLab);
 });
 
+test("teacher planning follows a learner-named track before own-knowledge scoping", async () => {
+  const planning =
+    (await loadTeacherPrompt(directory)).split(SEPARATOR)[2] ?? "";
+  const scope =
+    planning.split("\n").find((line) => line.startsWith("- Scope the field")) ??
+    "";
+  for (const instruction of [
+    "when he has named a published track, course or page to follow, the plan is that track",
+    "If you can fetch pages, read its outline first (and the unit pages you need), rather than scoping from memory",
+    "make the plan's nodes its units in its order, skipping or compressing units the probe shows he already holds and saying so",
+    "when presenting the plan name the track and link the pages each part comes from",
+    "His starting point from the probe decides emphasis and pace within the track, not a different curriculum; the minimal tree applies within it, with nothing off the path to his goal added",
+    "If you cannot fetch it, say so plainly before planning from your own knowledge",
+    "Otherwise, scope the field from your own knowledge: its core concepts",
+  ]) {
+    assert.ok(scope.includes(instruction), instruction);
+  }
+});
+
+test("plan_init waits for planning and its source reading, not just probe completion", () => {
+  assert.ok(
+    PLAN_INIT_DESCRIPTION.includes(
+      "Call once after planning and any source reading it needs, to present the map"
+    )
+  );
+  assert.ok(
+    !PLAN_INIT_DESCRIPTION.includes("Call once right after the probe concludes")
+  );
+});
+
 test("teacher persists through the step to a question and closes the goal with a choice", async () => {
   const prompt = await loadTeacherPrompt(directory);
   for (const sentence of [
