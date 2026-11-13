@@ -76,13 +76,21 @@ Public source-read history retains `tool`, `target`, `text` and (fetch only)
 `title`. Search target is the query; fetch target is the URL. This supplies
 native step labels without parsing the delivered text.
 
-Fetched markdown is citable as private `web` evidence with `wN` handles; searches
-join discovery-only `dN` handles. No folder grant applies to a web snapshot;
+Fetched markdown is citable as private `web` evidence with `wN` handles. Cite
+only `handle` and a short exact `quote` (a sentence or a few, well under the
+existing 2,000-code-point evidence bound), not counted offsets or a whole section.
+The server finds the first verbatim occurrence in `details.web.markdown`, never
+the title/URL wrapper, and derives markdown-relative spans. Optional supplied
+numbers do not override the quote. The full markdown remains the hash input;
+body metadata above is not needed for citation resolution or legacy snapshots.
+Absent quotes are refused with actionable prefix/divergence diagnostics, never
+fuzzy matching; over-length quotes must be shortened. Searches join
+discovery-only `dN` handles. No folder grant applies to a web snapshot;
 mixed support retains local text/PDF grants. See
 [`packages/record/README.md`](../record/README.md) for identity and span rules.
 The app maps both tool kinds to grouped plain-text deliveries and specific web
 working lines. Native-window visual acceptance, signed-app execution and the
-owner learning trial remain pending.
+owner learning-trial retry remain pending (plan §12 records the failed trial).
 
 ## Offline tests
 

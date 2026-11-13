@@ -127,6 +127,8 @@ const staleQuotaInstructions = [
   /At most three checker requests/u,
 ];
 const historicalQuota = /\bquota\b|\bbudget\b/iu;
+const staleWebOffsets =
+  /bodyStart|catalog gives the body range|counting|start\/end are UTF-16/u;
 
 test("the new-policy prompt names bounded lead-following and partial coverage (text contract, not behavioral proof)", async () => {
   const grounded = await loadSourceGroundedProbePrompt(directory);
@@ -142,11 +144,13 @@ test("the new-policy prompt names bounded lead-following and partial coverage (t
     noSilentFallback,
     "For local material, start with `ls` (no path) to see the allowed folders",
     "A fetched web page can support a criterion; web_search results are discovery only, never support.",
-    "start/end are UTF-16 offsets in the entire delivered tool text",
-    "include the exact matching quote",
+    "For web evidence, pass only `handle` and a short exact `quote`",
+    "a sentence or a few, well under the 2,000-character limit",
+    "The server finds its first verbatim occurrence in the saved markdown body",
   ]) {
     assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
   }
+  assert.doesNotMatch(grounded, staleWebOffsets);
   // The historical and new-learning baseline composition keeps its own bytes.
   for (const line of [
     boundedLead,

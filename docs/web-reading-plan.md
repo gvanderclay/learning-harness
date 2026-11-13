@@ -263,7 +263,7 @@ Built on `web-reading`, in these commits:
 - `fc45434`: private `web` evidence uses `wN` handles and
   `web:<handle>:<start>-<end>:<snapshotHash>`. Hash the full saved markdown;
   stored spans use half-open UTF-16 markdown offsets excluding the wrapper.
-  Review F2 below corrects the citation input rule without changing those IDs. URL/fetch time are
+  Review F2 and its live follow-up below correct the citation input rule without changing those IDs. URL/fetch time are
   metadata. Text/PDF `sN` numbering stays unchanged; search joins discovery-only
   `dN`. Preparation and exact-question checking need no web folder grant,
   settings read, re-fetch or repeated DNS check; mixed support keeps every local
@@ -350,7 +350,7 @@ approved these bounded corrections, not new limits or a stronger security claim:
   return the repeated URL to Ketch without another HTTP request. Fixture tests
   assert one and two requests respectively. Unique redirect chains have no hop
   cap or timeout.
-- **F2:** web citation input now matches the delivered tool text: UTF-16 offsets
+- **F2 (initial correction; superseded by the live finding below):** web citation input matched the delivered tool text: UTF-16 offsets
   count the title/URL wrapper, but only body-contained spans are support, and
   the exact matching quote is required. The server converts to markdown-relative
   offsets before saving, preserving existing evidence IDs and hashes. New fetches
@@ -401,4 +401,66 @@ errors, repaired without weakening any assertions. The full gate is rerun after
 the final edit/format, covering those cases and the final committed tree; its
 result is included in the delegate's completion report rather than treating the
 earlier run as final-tree verification. No live search or provider trial was
-made. Native-window acceptance and the owner's learning trial remain pending.
+made. Native-window acceptance and the owner's learning trial remained pending
+at that correction round; the subsequent live trial below failed.
+
+### Live finding: quote-only web citations (2026-11-13)
+
+The real-model session `learning_712128c872da72f48375774954b4f9f1`
+(`.scratch/tmp/live-test/labs/.learning-harness/sessions/` in this worktree,
+with provider captures beside it under `.scratch/tmp/live-test/debug/`)
+fetched Hello Interview's introduction and delivery-framework pages but never
+committed a brief, ending reply-stalled. Its guessed citation numbers
+(w1 4348–5536, w2 1784–3450) show why requiring model-counted offsets in a long
+tool delivery is impractical. The coordinator withdrew that F2 instruction.
+
+The saved quotes themselves were checked against each full
+`details.web.markdown`, not inferred from the error:
+- **w1:** 864 characters; `indexOf(quote) === -1`. Its first 543 characters
+  match at markdown offset 6,887, then “poor impression.” replaces “poor
+  impression on your interviewer.”; the following paragraph is rephrased and
+  contains literal backslash-n pairs. Line-ending/trailing-whitespace
+  normalization, or decoding those backslash-n pairs alone, still cannot match.
+- **w2:** 2,203 characters; verbatim at markdown offset 2,036 (end 4,239).
+  It exceeds the unchanged 2,000-code-point evidence bound.
+
+Thus the trial does not show both long quotes being copied exactly within the
+bound. Trimmed public-page fixtures retain both original quotes: w1 remains a
+not-found refusal, w2 remains over-length, while shorter exact sentences resolve
+with absent or guessed numbers. No learner goal, provider capture or full private
+record is copied into the fixtures.
+
+Web evidence now resolves only `handle` plus `quote` in the saved markdown
+body, never the title/URL wrapper. As with learner evidence, the first verbatim
+occurrence wins; optional numbers cannot select another occurrence or refuse the
+quote. The server derives the same markdown-relative spans and hashes the same
+full markdown for identity. Existing records/snapshots need no migration or body
+metadata. Missing, blank, absent and oversized quotes still fail. Not-found
+errors report the longest matching prefix count and short escaped page text at
+divergence when a prefix matches, otherwise say no prefix matches; both ask for
+a shorter passage copied exactly. These are diagnostics, not fuzzy acceptance.
+The prompt/catalog ask for a sentence or a few, well under 2,000 characters,
+rather than a section. No whitespace tolerance was justified or added.
+
+**Separate pre-branch failures (reported, not fixed).** There were five
+pre-web-resolution refusals in that run, not three: missing `targetRevision`
+twice (the second call supplied `expectedRevision` instead), then invalid
+anchors three times (prose; `l1` plus non-learner `w1`; prose-annotated
+`l1/l2`). Only the final w2 call reached web evidence resolution. Inspection
+and `git blame` against main `1c0907f` show that the revision validation/error,
+optional revision schema fields and the prompt's “current target revision and
+learner-origin anchors” wording predate this branch (`d3863404`); the exact
+anchor refusal and code-issued-handle catalog instruction predate it too
+(`21e57109`). No revision/anchor validation, schema or prompt wording is
+changed here.
+
+**Verification boundary.** Tests were written first: the focused web/prompt
+command failed 13 of 22 tests before implementation, then passed all 22.
+Regressions cover quote-only and incorrect-number resolution, wrapper-only and
+not-found quotes, both diagnostic forms, first occurrence, Unicode bounds,
+verbatim whitespace, legacy snapshots, unchanged sN/dN and text/learner/PDF
+identities, same-batch refusal and URL/derived-span checker packets. The final
+`just fmt`/`just check` commands run after the last edit; their exact results
+and committed SHA are in the delegate completion report. No live model or
+Ketch call was made for this follow-up. Native-window acceptance and a new
+learning-trial retry remain unverified.

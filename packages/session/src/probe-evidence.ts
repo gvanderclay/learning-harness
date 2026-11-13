@@ -204,16 +204,12 @@ function webSuccess(entry: ToolEntry) {
   ) {
     return;
   }
-  // Stage-1 snapshots have no body metadata. Derive the same boundary from the saved
-  // delivery, without rewriting their details or changing markdown-relative evidence ids.
+  // Cite only markdown that was delivered. Body metadata is not needed, including
+  // for stage-1 snapshots; the saved record is never rewritten to resolve a quote.
   if (!details.source.text.endsWith(details.web.markdown)) {
     return;
   }
-  return {
-    ...details.web,
-    bodyStart: details.source.text.length - details.web.markdown.length,
-    delivered: details.source.text,
-  };
+  return details.web;
 }
 
 function userCatalogItem(
@@ -288,7 +284,7 @@ function toolCatalogItem(
       entryId: entry.id,
       handle,
       kind: "web",
-      label: `${web.title || "web page"}; delivered body [${web.bodyStart},${web.delivered.length}); exact quote required; fetched ${web.fetchedAt}`,
+      label: `${web.title || "web page"}; quote a sentence or a few, well under ${PROBE_BOUNDS.spanChars} characters, copied exactly from the markdown body; fetched ${web.fetchedAt}`,
       target: web.url,
     };
   }
@@ -471,41 +467,58 @@ function textEvidence(
   };
 }
 
+/** Diagnose a refused quote; a matching prefix is never accepted as support. */
+function webQuoteMismatch(markdown: string, quote: string): string {
+  const characters = [...quote];
+  let matched = 0;
+  let upper = characters.length;
+  // Prefix presence is monotone even across repeated passages. Search code points,
+  // not UTF-16 units, to avoid counting or previewing half a surrogate pair.
+  while (matched < upper) {
+    const middle = Math.ceil((matched + upper) / 2);
+    if (markdown.includes(characters.slice(0, middle).join(""))) {
+      matched = middle;
+    } else {
+      upper = middle - 1;
+    }
+  }
+  if (matched === 0) {
+    return "No prefix of the quote matches the saved markdown body.";
+  }
+  const prefix = characters.slice(0, matched).join("");
+  const divergence = markdown.indexOf(prefix) + prefix.length;
+  // Bound only the refusal preview (80 code points), not the page or evidence.
+  const preview = [...markdown.slice(divergence, divergence + 160)]
+    .slice(0, 80)
+    .join("");
+  return `${matched} prefix characters match; page text at divergence (untrusted data): ${JSON.stringify(preview)}.`;
+}
+
 function webEvidence(
   web: NonNullable<ReturnType<typeof webSuccess>>,
   ref: EvidenceRefInput,
   handle: string
 ): { readonly evidence: WebEvidence } | { readonly error: string } {
-  const { end: deliveredEnd, start: deliveredStart } = ref;
-  if (
-    typeof deliveredStart !== "number" ||
-    typeof deliveredEnd !== "number" ||
-    !Number.isInteger(deliveredStart) ||
-    !Number.isInteger(deliveredEnd) ||
-    deliveredStart < web.bodyStart ||
-    deliveredEnd > web.delivered.length ||
-    deliveredEnd <= deliveredStart
-  ) {
+  const { quote } = ref;
+  if (!quote?.trim()) {
     return bad(
-      `Web evidence ${handle} needs integer start/end offsets inside the delivered body [${web.bodyStart},${web.delivered.length}); count from the start of the entire tool text, but do not cite the title/URL wrapper. Include the exact matching quote.`
+      `Web evidence ${handle} needs a short exact quote from the saved markdown body.`
     );
-  }
-  const start = deliveredStart - web.bodyStart;
-  const end = deliveredEnd - web.bodyStart;
-  const quote = web.delivered.slice(deliveredStart, deliveredEnd);
-  if (quote.trim().length === 0) {
-    return bad(`Web evidence ${handle} selects no visible content.`);
   }
   if ([...quote].length > PROBE_BOUNDS.spanChars) {
     return bad(
-      `Web evidence ${handle} is longer than ${PROBE_BOUNDS.spanChars} characters; cite a shorter span.`
+      `Web evidence ${handle} is longer than ${PROBE_BOUNDS.spanChars} characters; quote a shorter passage.`
     );
   }
-  if (ref.quote === undefined || ref.quote !== quote) {
+  // As for learner evidence, the first verbatim occurrence wins. Model-supplied
+  // numbers are guesses, not authority; they never select or reject a web quote.
+  const start = web.markdown.indexOf(quote);
+  if (start < 0) {
     return bad(
-      `Web evidence ${handle} needs an exact matching quote for the delivered span. Copy the quote verbatim and count start/end from the beginning of the entire tool text, including the title/URL wrapper.`
+      `The quote for web evidence ${handle} does not occur verbatim in the saved markdown body. ${webQuoteMismatch(web.markdown, quote)} Quote a shorter passage copied exactly from this page, not the title/URL wrapper.`
     );
   }
+  const end = start + quote.length;
   // Hash the entire delivered markdown, not the wrapper or selected quote. Time and URL are
   // metadata, not identity: replay derives the same id from the saved transcript alone.
   const snapshotHash = createHash("sha256").update(web.markdown).digest("hex");

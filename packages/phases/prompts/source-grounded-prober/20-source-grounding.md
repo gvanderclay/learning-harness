@@ -20,10 +20,10 @@ Call `probe_prepare` with `action: "commit"` after the evidence you cite is alre
 
 - the current target revision and the learner-origin anchors for the goal;
 - one to eight candidate abilities, each with a stable local id, an observable expectation, and why it serves the goal;
-- per ability, either `mode: "sourced"` with evidence references (`handle` plus `start`/`end` for text or web markdown, or the exact verified `quote` for a PDF), or `mode: "consented-unsourced"` with the exact previously consented scope;
+- per ability, either `mode: "sourced"` with evidence references (`handle` plus `start`/`end` for text, an exact `quote` for web markdown, or the exact verified `quote` for a PDF), or `mode: "consented-unsourced"` with the exact previously consented scope;
 - coverage limits and gaps you genuinely cannot support.
 
-The server resolves handles to canonical file paths or web URLs, hashes, spans and quote status. For web evidence, start/end are UTF-16 offsets in the entire delivered tool text (including the title/URL wrapper when counting); include the exact matching quote. The catalog gives the body range: cite only spans wholly inside it, never the wrapper. The server stores markdown-relative spans with the URL and fetch time; the saved snapshot needs no allowed-folder grant. Cite only delivered text: generated continuation notices, outlines, filenames, search hits and errors are not content. A PDF needs an existing code-verified quote from a page the reader read; visual-only material is a gap.
+The server resolves handles to canonical file paths or web URLs, hashes, spans and quote status. For web evidence, pass only `handle` and a short exact `quote`: a sentence or a few, well under the 2,000-character limit, not a whole section. Copy it verbatim, including Markdown links and line breaks. The server finds its first verbatim occurrence in the saved markdown body and derives the span; the title/URL wrapper is not support. No numbers are needed. The saved span keeps the URL and fetch time and needs no allowed-folder grant. Cite only delivered text: generated continuation notices, outlines, filenames, search hits and errors are not content. A PDF needs an existing code-verified quote from a page the reader read; visual-only material is a gap.
 
 A criterion is your judgment about what to diagnose. Acceptance of the brief is structural, not a validation of a curriculum. Do not claim a level, a rubric or interview calibration the material cannot establish.
 

@@ -2238,14 +2238,36 @@ another pre-check request; this is cycle detection, not a hop cap or timeout.
 Search flags precede `--` and the one positional query; the installed 0.21.1
 binary accepted that arrangement on a local help path, without a live search.
 
-Web citations now use UTF-16 offsets into the entire delivered text and require
-the exact matching quote. Only spans inside the catalogued body are accepted;
-the server converts them to markdown-relative offsets, preserving
-`web:<handle>:<start>-<end>:<snapshotHash>` identity and all existing saved
-evidence. The full markdown remains the hash input. Title/URL-wrapper spans and
-missing/mismatched quotes are refused, not silently shifted. New fetches save
-private body bounds; old snapshots derive them from the saved text/markdown
-without migration.
+**Live correction: quote-only web citations (2026-11-13).** The first F2
+correction required delivered-text offsets plus an exact matching quote. Live
+session `learning_712128c872da72f48375774954b4f9f1` showed that asking a model
+to count into a long page does not work: its guessed numbers blocked the
+brief, and the run ended reply-stalled. The coordinator withdrew that requirement.
+
+A web citation now supplies only `handle` and a short exact `quote`: a sentence
+or a few, well under the unchanged 2,000-code-point span bound. The server uses
+the first verbatim occurrence in the saved markdown body, as learner evidence
+does, derives half-open UTF-16 markdown-relative start/end, and ignores optional
+supplied numbers. The title/URL wrapper is not support. Identity remains
+`web:<handle>:<start>-<end>:<snapshotHash>` with the full markdown as hash input;
+no saved evidence, record bytes or policy stamp is rewritten. Legacy snapshots
+need no body metadata.
+The coordinator explicitly accepted first occurrence without a later-occurrence compatibility exception: web briefs had not shipped before this branch.
+
+Checking the saved strings also corrected the initial reading of that trial:
+w1's 864-character quote is not verbatim (543 prefix characters match, then the
+model paraphrases and later uses literal backslash-n); w2's 2,203-character
+quote is verbatim at markdown offset 2,036 but exceeds the existing bound.
+Neither line-ending nor trailing-whitespace tolerance repairs w1. The original
+quotes remain refusals; shorter exact passages resolve without the guessed
+numbers. No fuzzy or whitespace-normalized matching is added. A not-found error
+now gives the longest matching prefix count and a short escaped page preview at
+divergence when available, otherwise says no prefix matches, and asks for a
+shorter passage copied exactly. A prefix is never accepted as evidence.
+Over-length errors likewise ask for a shorter quote. The prompt/catalog request
+short passages rather than sections; URL/span checker packets and local
+text/learner/PDF rules are unchanged. Plan §12 records the live evidence and
+the unrelated pre-branch revision/anchor refusals, which this fix does not change.
 
 The address list adds `::/96` (IPv4-compatible IPv6), `fec0::/10` (deprecated
 site-local) and `2001::/32` (Teredo) to LearnHarness's ranges. They are

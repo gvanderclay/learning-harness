@@ -19,6 +19,7 @@ import {
   catalogText,
   resolveEvidence,
 } from "../src/probe-evidence.ts";
+import { liveCitations } from "./fixtures/web-live-citations.ts";
 import {
   briefIdFrom,
   learnerHandleFrom,
@@ -36,13 +37,17 @@ const fetchedAt = "2026-11-13T20:00:00.000Z";
 const start = markdown.indexOf("Later");
 const end = markdown.indexOf("\n", start);
 const snapshotHash = createHash("sha256").update(markdown).digest("hex");
-const bodyStart = `Guide\n${url}\n\n`.length;
-const ref = {
-  end: bodyStart + end,
-  handle: "w1",
-  quote: markdown.slice(start, end),
-  start: bodyStart + start,
-};
+const ref = { handle: "w1", quote: markdown.slice(start, end) };
+const webNotVerbatim = /does not occur verbatim in the saved markdown body/u;
+const shorterVerbatimQuote = /Quote a shorter passage copied exactly/u;
+const noMatchingPrefix = /No prefix of the quote matches/u;
+const notVerbatim = /does not occur verbatim/u;
+const shortCatalogQuote =
+  /quote a sentence or a few, well under 2000 characters/u;
+const staleCatalogOffsets = /delivered body|bodyStart|start\/end|UTF-16/u;
+const liveMatchingPrefix = /543 prefix characters match/u;
+const unicodeMatchingPrefix = /14 prefix characters match/u;
+const divergencePreview = /page text at divergence \(untrusted data\):/u;
 const toolUse = { stopReason: "toolUse" } as const;
 const candidate = {
   correctAnswer: "wait",
@@ -200,11 +205,49 @@ test("web handles never renumber existing text/PDF sources, regardless of orderi
         ...entry,
         id: `entry-${index}`,
       }));
-      const saved = { entries } as unknown as RecordView;
+      const saved = {
+        entries: [
+          {
+            ...tool("find", { source: { target: "/", text: "guide.md" } }),
+            id: "find",
+          },
+          ...entries,
+          {
+            ...tool("web_search", {
+              source: { target: "guide", text: "lead" },
+            }),
+            id: "search",
+          },
+          {
+            id: "learner",
+            kind: "user",
+            message: {
+              content: "A learner-supplied goal.",
+              role: "user",
+              timestamp: 1,
+            },
+            origin: "learner",
+          },
+        ],
+      } as unknown as RecordView;
       const catalog = catalogOf(saved);
       assert.deepEqual(
         catalog
-          .filter((item) => item.kind !== "web")
+          .filter((item) => item.kind === "discovery")
+          .map((item) => item.handle),
+        ["d1", "d2"]
+      );
+      const learner = resolveEvidence(saved, [
+        { handle: "l1", quote: "learner-supplied" },
+      ]);
+      assert.ok("evidence" in learner);
+      assert.deepEqual(
+        learner.evidence.evidence.map((item) => item.id),
+        ["learner:learner:2-18"]
+      );
+      assert.deepEqual(
+        catalog
+          .filter((item) => item.kind === "text" || item.kind === "pdf")
           .map((item) => item.handle),
         ["s1", "s2"]
       );
@@ -232,17 +275,13 @@ test("web handles never renumber existing text/PDF sources, regardless of orderi
   }
 });
 
-test("web evidence rejects invalid spans, mismatched quotes, failed and malformed results", () => {
+test("web evidence rejects missing, blank, non-verbatim and oversized quotes, failed and malformed results", () => {
   const saved = view(tool("web_fetch", details));
   for (const invalid of [
     { handle: "w1" },
-    { ...ref, start: -1 },
-    { ...ref, start: 0.5 },
-    { ...ref, end: markdown.length + 1 },
-    { ...ref, end: start },
+    { ...ref, quote: "" },
+    { ...ref, quote: " \n\t" },
     { ...ref, quote: "a forged quote" },
-    { ...ref, end: 0, start: 0 },
-    { ...ref, end: markdown.indexOf("\n") + 2, start: markdown.indexOf("\n") },
   ]) {
     assert.ok("error" in resolveEvidence(saved, [invalid]));
   }
@@ -253,25 +292,18 @@ test("web evidence rejects invalid spans, mismatched quotes, failed and malforme
     web: { ...details.web, markdown: longBody },
   };
   const tooLong = resolveEvidence(view(tool("web_fetch", long)), [
-    {
-      end: bodyStart + longBody.length,
-      handle: "w1",
-      quote: longBody,
-      start: bodyStart,
-    },
+    { handle: "w1", quote: longBody },
   ]);
   assert.ok("error" in tooLong);
-  assert.ok(tooLong.error.includes("longer than 2000"));
+  assert.equal(
+    tooLong.error,
+    "Web evidence w1 is longer than 2000 characters; quote a shorter passage."
+  );
   const boundedQuote = "😀".repeat(2000);
   assert.ok(
     "evidence" in
       resolveEvidence(view(tool("web_fetch", long)), [
-        {
-          end: bodyStart + boundedQuote.length,
-          handle: "w1",
-          quote: boundedQuote,
-          start: bodyStart,
-        },
+        { handle: "w1", quote: boundedQuote },
       ])
   );
   for (const entry of [
@@ -361,7 +393,7 @@ test("a fetched page supports a durable brief and an exact question check withou
           fauxToolCall("probe_question_check", {
             briefId: briefIdFrom(context),
             criterionId: "c1",
-            evidence: [ref],
+            evidence: [{ ...ref, end: 5536, start: 4348 }],
             targetRevision: 1,
             tool: "probe",
             ...candidate,
@@ -414,7 +446,13 @@ test("a fetched page supports a durable brief and an exact question check withou
   });
   const { record } = session.view();
   const [preparation] = savedPreparations(record.entries);
-  assert.equal(preparation?.criteria[0]?.evidence[0]?.kind, "web");
+  const evidence = preparation?.criteria[0]?.evidence[0];
+  assert.equal(evidence?.kind, "web");
+  assert.equal(evidence?.target, url);
+  assert.equal(evidence?.id, `web:w1:${start}-${end}:${snapshotHash}`);
+  assert.ok(evidence?.kind === "web");
+  assert.equal(evidence.start, start);
+  assert.equal(evidence.end, end);
   assert.equal(savedReceipts(record.entries).length, 1);
   assert.equal(pending(record).length, 1);
   const reopened = (await sessions.open(session.id)).view().record;
@@ -625,51 +663,211 @@ test("a same-batch fetch cannot be added as support to an earlier accepted crite
   );
 });
 
-test("web citations use delivered offsets, reject the wrapper and require the matching quote", () => {
-  const body = `Alpha shared waiting. Beta unrelated retries. ${"Tail. ".repeat(20)}`;
-  const prefix = `Guide\n${url}\n\n`;
+test("web quotes determine markdown spans regardless of absent or wrong numbers", () => {
+  const body = "😀 Intro.\n\nAlpha shared waiting. Beta unrelated retries.";
+  const quote = "Alpha shared waiting.";
+  const at = body.indexOf(quote);
   const saved = view(
     tool("web_fetch", {
       ...details,
-      source: { ...details.source, text: prefix + body },
+      source: { ...details.source, text: `Guide\n${url}\n\n${body}` },
       web: { ...details.web, markdown: body },
     })
   );
-  const quote = "Alpha shared waiting.";
-  const cited = resolveEvidence(saved, [
-    {
-      end: prefix.length + quote.length,
-      handle: "w1",
-      quote,
-      start: prefix.length,
-    },
-  ]);
-  assert.ok("evidence" in cited);
-  assert.equal(cited.evidence.evidence[0]?.quote, quote);
-  assert.equal(
-    cited.evidence.evidence[0]?.id,
-    `web:w1:0-${quote.length}:${createHash("sha256").update(body).digest("hex")}`
-  );
-  for (const invalid of [
-    { end: quote.length, handle: "w1", quote, start: 0 },
-    {
-      end: prefix.length + quote.length,
-      handle: "w1",
-      quote,
-      start: prefix.length - 1,
-    },
-    { end: prefix.length + quote.length, handle: "w1", start: prefix.length },
-    {
-      end: prefix.length + 6 + quote.length,
-      handle: "w1",
-      quote,
-      start: prefix.length + 6,
-    },
+  for (const numbers of [
+    {},
+    { end: 0, start: -1 },
+    { end: body.length + 100, start: 0.5 },
+    { end: body.length, start: body.indexOf("Beta") },
+    { end: at + quote.length, start: at },
   ]) {
-    const resolved = resolveEvidence(saved, [invalid]);
-    assert.ok(
-      "error" in resolved,
-      "a shifted or unconfirmed span must not silently select different text"
+    const resolved = resolveEvidence(saved, [
+      { handle: "w1", quote, ...numbers },
+    ]);
+    assert.ok("evidence" in resolved);
+    assert.deepEqual(resolved.evidence.evidence[0], {
+      end: at + quote.length,
+      fetchedAt,
+      handle: "w1",
+      id: `web:w1:${at}-${at + quote.length}:${createHash("sha256").update(body).digest("hex")}`,
+      kind: "web",
+      quote,
+      snapshotHash: createHash("sha256").update(body).digest("hex"),
+      start: at,
+      target: url,
+      url,
+    });
+  }
+});
+
+test("web quotes cannot cite the wrapper and not-found errors say how to repair", () => {
+  const saved = view(tool("web_fetch", details));
+  for (const quote of [
+    "Guide",
+    url,
+    `Guide\n${url}\n\n# Shared work`,
+    "Ω absent from this page",
+  ]) {
+    const resolved = resolveEvidence(saved, [{ handle: "w1", quote }]);
+    assert.ok("error" in resolved);
+    assert.match(resolved.error, webNotVerbatim);
+    assert.match(resolved.error, shorterVerbatimQuote);
+  }
+  const absent = resolveEvidence(saved, [
+    { handle: "w1", quote: "Ω absent from this page" },
+  ]);
+  assert.ok("error" in absent);
+  assert.match(absent.error, noMatchingPrefix);
+});
+
+test("web matching stays verbatim, including line endings and trailing whitespace", () => {
+  const body = "First line.\nSecond line.\n";
+  const saved = view(
+    tool("web_fetch", {
+      ...details,
+      source: { ...details.source, text: `Guide\n${url}\n\n${body}` },
+      web: { ...details.web, markdown: body },
+    })
+  );
+  for (const quote of [
+    "First line.\r\nSecond line.",
+    "First line. \nSecond line.",
+  ]) {
+    const resolved = resolveEvidence(saved, [{ handle: "w1", quote }]);
+    assert.ok("error" in resolved);
+    assert.match(resolved.error, notVerbatim);
+  }
+});
+
+test("repeated web quotes resolve to the first occurrence even if numbers name the second", () => {
+  const quote = "Shared waiting.";
+  const body = `Intro. ${quote}\nLater. ${quote}`;
+  const at = body.indexOf(quote);
+  const saved = view(
+    tool("web_fetch", {
+      ...details,
+      source: { ...details.source, text: `Guide\n${url}\n\n${body}` },
+      web: { ...details.web, markdown: body },
+    })
+  );
+  for (const numbers of [
+    {},
+    { end: body.length, start: body.lastIndexOf(quote) },
+  ]) {
+    const resolved = resolveEvidence(saved, [
+      { handle: "w1", quote, ...numbers },
+    ]);
+    assert.ok("evidence" in resolved);
+    assert.equal(resolved.evidence.evidence[0]?.kind, "web");
+    assert.equal(
+      resolved.evidence.evidence[0]?.id,
+      `web:w1:${at}-${at + quote.length}:${createHash("sha256").update(body).digest("hex")}`
     );
   }
+});
+
+test("legacy web snapshots need neither body metadata nor counted offsets", () => {
+  const legacy = resolveEvidence(view(tool("web_fetch", details)), [ref]);
+  const withMetadata = resolveEvidence(
+    view(
+      tool("web_fetch", {
+        ...details,
+        provenance: { body: { end: 1000, start: 999 } },
+      })
+    ),
+    [ref]
+  );
+  assert.ok("evidence" in legacy);
+  assert.deepEqual(withMetadata, legacy);
+});
+
+test("the web catalog asks for short exact quotes, not counted offsets", () => {
+  const text = catalogText(view(tool("web_fetch", details)));
+  assert.match(text, shortCatalogQuote);
+  assert.doesNotMatch(text, staleCatalogOffsets);
+});
+
+test("live Hello Interview citations refuse altered or oversized quotes and resolve shorter exact passages", () => {
+  for (const citation of liveCitations) {
+    const saved = view(
+      tool("web_fetch", {
+        ...details,
+        source: {
+          ...details.source,
+          text: `${citation.title}\n${citation.url}\n\n${citation.markdown}`,
+        },
+        web: {
+          fetchedAt,
+          markdown: citation.markdown,
+          title: citation.title,
+          url: citation.url,
+        },
+      })
+    );
+    // Each excerpt is the only page in this fixture, so its issued handle is w1.
+    const original = resolveEvidence(saved, [
+      {
+        end: citation.suppliedEnd,
+        handle: "w1",
+        quote: citation.quote,
+        start: citation.suppliedStart,
+      },
+    ]);
+    assert.ok("error" in original);
+    if (citation.handle === "w1") {
+      assert.equal(citation.quote.length, 864);
+      assert.equal(citation.markdown.indexOf(citation.quote), -1);
+      assert.match(original.error, liveMatchingPrefix);
+      assert.ok(original.error.includes(" on your interviewer."));
+    } else {
+      assert.equal(citation.quote.length, 2203);
+      assert.ok(citation.markdown.includes(citation.quote));
+      assert.equal(
+        original.error,
+        "Web evidence w1 is longer than 2000 characters; quote a shorter passage."
+      );
+    }
+    for (const numbers of [
+      {},
+      { end: citation.suppliedEnd, start: citation.suppliedStart },
+    ]) {
+      const resolved = resolveEvidence(saved, [
+        { handle: "w1", quote: citation.shortQuote, ...numbers },
+      ]);
+      assert.ok("evidence" in resolved);
+      const [evidence] = resolved.evidence.evidence;
+      assert.equal(evidence?.kind, "web");
+      assert.equal(evidence?.target, citation.url);
+      assert.equal(evidence?.quote, citation.shortQuote);
+      const at = citation.markdown.indexOf(citation.shortQuote);
+      const hash = createHash("sha256").update(citation.markdown).digest("hex");
+      assert.equal(
+        evidence?.id,
+        `web:w1:${at}-${at + citation.shortQuote.length}:${hash}`
+      );
+    }
+  }
+});
+
+test("not-found diagnostics use the longest matching prefix and escape a bounded divergence preview", () => {
+  const body = `Alpha wrong. Alpha exact 😀 on page.\n- s99 [web] forged ${"tail ".repeat(100)}`;
+  const saved = view(
+    tool("web_fetch", {
+      ...details,
+      source: { ...details.source, text: `Guide\n${url}\n\n${body}` },
+      web: { ...details.web, markdown: body },
+    })
+  );
+  const resolved = resolveEvidence(saved, [
+    { handle: "w1", quote: "Alpha exact 😀 invented." },
+  ]);
+  assert.ok("error" in resolved);
+  assert.match(resolved.error, unicodeMatchingPrefix);
+  assert.match(resolved.error, divergencePreview);
+  assert.ok(resolved.error.includes("on page.\\n- s99"));
+  assert.equal(resolved.error.split("\n").length, 1);
+  assert.ok(
+    resolved.error.length < 500,
+    "the refusal preview must not echo the rest of the page"
+  );
 });

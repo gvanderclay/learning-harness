@@ -73,19 +73,21 @@ IO/checker boundaries, not a save-time Settings read or a re-hash of the origina
 Fetched web evidence adds `kind: "web"` to the private evidence union, without
 a record-version or probe-policy change. It stores the URL, fetch time, exact
 quoted span and SHA-256 of the full delivered `details.web.markdown` (UTF-8
-encoding). New web citations supply an exact matching `quote` and half-open
-UTF-16 `start`/`end` offsets into the **entire delivered tool text**, counting
-its title/URL wrapper. Only spans wholly inside the catalogued body range are
-accepted; the wrapper cannot support a criterion. A missing or mismatched quote
-is refused with correction instructions, preventing shifted offsets from silently
-selecting another passage. The server converts the span to markdown-relative
-`start`/`end` before saving it. The stable identity is
-`web:<handle>:<start>-<end>:<snapshotHash>`; URL and fetch time are metadata,
-not identity. Fetch time means when Ketch returned, not origin freshness or
-cache age. New fetch results include private delivered-body bounds; old saved
-results remain usable by deriving that boundary from their saved delivery and
-markdown. Existing evidence IDs and record bytes are unchanged. No new page file
-is written: the transcript is the snapshot.
+encoding). A web citation supplies only `handle` and a short exact `quote`:
+a sentence or a few, well under the existing 2,000-code-point span bound, not a
+whole section. The server finds the first verbatim occurrence in the saved
+markdown body, as for learner evidence, and derives half-open UTF-16
+markdown-relative `start`/`end` itself. Optional supplied numbers are ignored:
+the quote wins even when they name a different passage. The title/URL wrapper
+cannot supply support. Missing, blank, absent and over-length quotes are refused;
+an absent quote gets correction instructions, the longest matching prefix count
+and a short escaped page preview at divergence when a prefix matches. Prefixes
+are diagnostic only; there is no fuzzy or whitespace-normalized acceptance.
+The stable identity remains `web:<handle>:<start>-<end>:<snapshotHash>`; URL
+and fetch time are metadata, not identity. Fetch time means when Ketch returned,
+not origin freshness or cache age. Old saved snapshots work without body
+metadata; existing evidence IDs and record bytes are not rewritten. No new page
+file is written: the transcript is the snapshot.
 
 Web handles have their own ordinal namespace, `wN`, so inserting web results
 never renumbers historical text/PDF `sN` identities. Successful searches join
