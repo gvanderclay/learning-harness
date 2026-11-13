@@ -2,7 +2,7 @@ Status: approved 2026-11-08 with the five recommended defaults (`decisions.md` �
 
 # Draft: build assistance and one measured run
 
-Planning review only, 2026-11-07; no repository or course files changed. Approval is still required by `docs/handoffs/2026-11-07-next-session.md:50–67`.
+Planning review only, 2026-11-07; no repository or course files changed. Approval is still required by `docs/handoffs/2026-11-07-next-session.md:50–67` (in git history at `1483a67`).
 
 ## Recommended phone-sized decision
 
@@ -63,7 +63,7 @@ These defaults are proposals, not authorization to edit the course. Reusing the 
 
 ## Worker split after approval
 
-Every spec includes `docs/orca-worker-brief.md`. Separate worktrees, named file ownership, no live calls, no lab execution, no real course edits. Every implementation worker shows the first failing test where new behavior is introduced, then `just fmt` and `just check`; reviewer checks every diff before coordinator integration. Do not manufacture a failing runtime test for an already-working capability.
+Every spec included the owner's worker limits (`docs/orca-worker-brief.md`, retired 2026-11-12; in git history at `1483a67`). Separate worktrees, named file ownership, no live calls, no lab execution, no real course edits. Every implementation worker shows the first failing test where new behavior is introduced, then `just fmt` and `just check`; reviewer checks every diff before coordinator integration. Do not manufacture a failing runtime test for an already-working capability.
 
 **W1 — Complete the bounded lab doctrine and align the docs (independent).**
 

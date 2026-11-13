@@ -9,7 +9,7 @@ manual-state coverage and measured streaming performance remain unverified.
 Pass 2 is implemented with offline tests (decisions §13, spec §11); the running
 app and the live roadmap-folder check are not yet inspected.
 
-Latest continuation: [teaching/check-flow handoff](handoffs/2026-11-06-teaching-check-flow.md)
+Latest continuation: the teaching/check-flow handoff, `docs/handoffs/2026-11-06-teaching-check-flow.md` in git history at `1483a67`
 records the owner's next confusion, verified upstream behavior, and corrected
 proposals. The exact next flow change is not yet approved.
 

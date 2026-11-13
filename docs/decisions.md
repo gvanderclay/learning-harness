@@ -900,7 +900,7 @@ defines the no-summary case. Exclude words about the probe itself (sampled, prob
 questions asked); use the learner's own terms, not coined names. Apply both clauses
 to both probe doctrines and the shared field description, preserving the legacy
 “what to work on first” phrasing. This extends our existing deviation, based on the
-live-check evidence recorded in `handoffs/2026-11-08-paseo-next.md` T1: the broad
+live-check evidence recorded in `handoffs/2026-11-08-paseo-next.md` T1 (in git history at `1483a67`): the broad
 goal's last bullet pointed to complete designs although summary, handoff and plan
 began with capacity and guarantees; “Your sampled frontend knowledge…”, “in-flight
 registry” and “failed flights” introduced probe-speak and names absent from the

@@ -337,7 +337,7 @@ No expected production Swift, renderer, dependency, deployment, course or storag
 **Exit:** one executable worker spec with explicit acceptance/failure behavior, not another open-ended architecture investigation.
 
 ### B. Build the complete preparation/admission path on one feature branch
-Use one coordinator and a single implementation owner for the coupled record/session protocol; independent work is limited to genuinely separate fixtures/documentation. Every worker spec includes the full `docs/orca-worker-brief.md`, plus tighter source/data/live-call restrictions and an allowed .scratch report path.
+Use one coordinator and a single implementation owner for the coupled record/session protocol; independent work is limited to genuinely separate fixtures/documentation. Every worker spec included the owner's worker limits (`docs/orca-worker-brief.md`, retired 2026-11-12; in git history at `1483a67`), plus tighter source/data/live-call restrictions and an allowed .scratch report path.
 
 Suggested reviewable commits:
 1. Text-evidence/preparation/receipt contracts, bounded injected catalog, tool-time authorization and admission/repair characterization.

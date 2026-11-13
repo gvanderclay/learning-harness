@@ -43,7 +43,7 @@ Original evidence/upstream mapping:
 ## Step 0: feasibility check (no product code)
 
 Goal: find out whether the unverified pieces work in this repo before building
-on them. `docs/orca-worker-brief.md` limits apply. Put code in a new
+on them. The owner's worker limits applied (`docs/orca-worker-brief.md`, retired 2026-11-12; in git history at `1483a67`). Put code in a new
 `spike/pdf-feasibility/` folder; model downloads and outputs go outside the repo
 (for example `/tmp/pdf-feasibility/`). No changes in `packages/` or `app/`.
 
