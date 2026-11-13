@@ -79,7 +79,7 @@ import {
   readGate,
   unsavedCardError,
 } from "./request.ts";
-import { NUDGES_PER_RUN, stallOf } from "./stall.ts";
+import { NUDGES_PER_RUN, nudgeText, stallOf } from "./stall.ts";
 import { type SessionStorageOptions, sessionStorage } from "./storage.ts";
 import { visualTool } from "./visual.ts";
 
@@ -766,7 +766,7 @@ export class Session {
   /**
    * A completed reply that stalls its turn (stall.ts) gets a hidden nudge saved after it, and the
    * same run asks again; the request rebuilt from the record ends at the nudge. The budget keeps a
-   * model that keeps stalling from looping; the run then ends as before.
+   * model that keeps stalling from looping; exhaustion saves explicit Try again recovery.
    */
   async #nudge(
     run: Run,
@@ -789,11 +789,11 @@ export class Session {
       return;
     }
     const stall = stallOf(run.agent, view);
-    if (
-      !stall ||
-      run.nudges >= NUDGES_PER_RUN ||
-      (!stall.silent && run.proseNudged)
-    ) {
+    if (!stall) {
+      return;
+    }
+    if (run.nudges >= NUDGES_PER_RUN || (!stall.silent && run.proseNudged)) {
+      run.outcome = "stalled";
       return;
     }
     run.nudges += 1;
@@ -805,6 +805,7 @@ export class Session {
         messageId: nextId(run),
         now: Date.now(),
         reason: stall.reason,
+        text: nudgeText(view, stall.reason, run.nudges === NUDGES_PER_RUN),
         turn: run.turn,
       });
     } catch (error) {
@@ -1007,9 +1008,12 @@ export class Session {
         outcome,
         turn: run.turn,
       });
-      // An abort that arrived while the complete settlement was saving amends it, so the
+      // An abort that arrived while the complete/stalled settlement was saving amends it, so the
       // record (and its automatic handoff intent) matches what the learner asked for.
-      if (outcome === "complete" && outcomeAfter(run) !== "complete") {
+      if (
+        (outcome === "complete" || outcome === "stalled") &&
+        outcomeAfter(run) !== outcome
+      ) {
         await this.#commit({
           kind: "settle",
           now: Date.now(),

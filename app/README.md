@@ -132,6 +132,15 @@ their existing gates and saved IDs. The allowed-folders summary and closed nativ
 on narrow windows. **Reload learning** appears on the page only after saved-learning
 loading fails; ordinary reload is the shell's **Reload Saved Learning** (⌘R).
 
+When a learning reply still stalls after its bounded hidden retries, the saved
+recovery shows **The tutor didn't reply** for an empty final reply, or
+**The tutor stopped before asking the next question.** when prose was visible,
+with **Try again**. It reuses Continue to start a fresh run over saved input;
+reopening alone never retries. Pending questions and ordinary connection/command
+gates still take priority. Earlier
+records and saved nudge text are not rewritten. Offline offscreen tests cover
+the notice and accessibility activation, not a live provider or visible window.
+
 The current map and earlier versions remain readable in the existing learning
 column. Predictions arrive open; checks wait behind **Check your understanding**,
 with a one-line teaser of the question; Return in **Thinking while reading** opens

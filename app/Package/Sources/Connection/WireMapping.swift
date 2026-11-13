@@ -214,12 +214,22 @@ enum WireMapping {
   }
 
   static func recovery(_ value: Components.Schemas.Recovery) throws -> SessionRecovery {
-    switch (value.value1, value.value2, value.value3, value.value4, value.value5) {
-    case (.some, nil, nil, nil, nil): return .none
-    case (nil, .some(let r), nil, nil, nil): return .interrupted(TurnID(r.turnId))
-    case (nil, nil, .some(let r), nil, nil): return .failed(TurnID(r.turnId))
-    case (nil, nil, nil, .some(let r), nil): return .aborted(TurnID(r.turnId))
-    case (nil, nil, nil, nil, .some): return .teacherPending
+    switch (
+      value.value1,
+      value.value2,
+      value.value3,
+      value.value4,
+      value.value5,
+      value.value6,
+      value.value7
+    ) {
+    case (.some, nil, nil, nil, nil, nil, nil): return .none
+    case (nil, .some(let r), nil, nil, nil, nil, nil): return .interrupted(TurnID(r.turnId))
+    case (nil, nil, .some(let r), nil, nil, nil, nil): return .failed(TurnID(r.turnId))
+    case (nil, nil, nil, .some(let r), nil, nil, nil): return .aborted(TurnID(r.turnId))
+    case (nil, nil, nil, nil, .some(let r), nil, nil): return .missing(TurnID(r.turnId))
+    case (nil, nil, nil, nil, nil, .some(let r), nil): return .stalled(TurnID(r.turnId))
+    case (nil, nil, nil, nil, nil, nil, .some): return .teacherPending
     default: throw ConnectionFailure.invalidResponse
     }
   }

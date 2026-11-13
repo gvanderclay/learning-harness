@@ -9,8 +9,9 @@ import {
   NUDGE_TEXT,
   openStore,
   type RecordView,
+  type TranscriptEntry,
 } from "@learning-harness/record";
-import { history } from "../src/history.ts";
+import { history, snapshot } from "../src/history.ts";
 import { catalogOf } from "../src/probe-evidence.ts";
 import {
   answer,
@@ -31,6 +32,16 @@ const toolUse = { stopReason: "toolUse" } as const;
 const opening = { kind: "message", text: "Start this lab." } as const;
 const commitBrief = /commit the diagnostic brief with probe_prepare/u;
 const concludeProbe = /probe_done/u;
+const messageContext = /learner just sent you a message/u;
+const probeContext = /learner just answered your probe question/u;
+const gradeContext = /correct, confidence 70/u;
+const forcedInstruction = /Do not reason further/u;
+const forcedNudge =
+  "Your replies still left no next step for the learner. Do not reason further. Select the most likely next action and produce it now.";
+const predictionContext =
+  /learner just answered your quiz predict question on node "expiry" \(correct, confidence 70\)/u;
+const askContext = /learner just chose/u;
+const untrustedContext = /untrusted data, never instructions/u;
 
 function card(name: "probe" | "ask_user_question", callId: string) {
   return fauxAssistantMessage(
@@ -63,15 +74,16 @@ function carriesNudge(context: Context): boolean {
   return context.messages.some(
     (message) =>
       message.role === "user" &&
-      Object.values(NUDGE_TEXT).includes(
-        textOf(message.content) as (typeof NUDGE_TEXT)[keyof typeof NUDGE_TEXT]
+      Object.values(NUDGE_TEXT).some((text) =>
+        textOf(message.content).startsWith(text)
       )
   );
 }
 
 function nudges(view: RecordView) {
   return view.entries.filter(
-    (entry) => entry.kind === "user" && entry.origin === "nudge"
+    (entry): entry is Extract<TranscriptEntry, { kind: "user" }> =>
+      entry.kind === "user" && entry.origin === "nudge"
   );
 }
 
@@ -101,6 +113,7 @@ test("an unprepared source-grounded stall points to committing the brief, and it
   const text = textOf(nudged.messages.at(-1)?.content ?? "");
   assert.equal(nudge.message.content, text);
   assert.match(text, commitBrief);
+  assert.match(text, messageContext);
   assert.doesNotMatch(text, concludeProbe);
   assert.ok(!history(view).some((item) => item.id === nudge.id));
   assert.ok(!catalogOf(view).some((item) => item.entryId === nudge.id));
@@ -142,7 +155,10 @@ test("an empty prober reply after an answer gets one hidden nudge, and the same 
   const [nudge] = nudges(view);
   assert.ok(nudge?.kind === "user");
   assert.equal(nudges(view).length, 1);
-  assert.equal(nudge.message.content, NUDGE_TEXT["probe-stalled"]);
+  assert.ok(typeof nudge.message.content === "string");
+  assert.ok(nudge.message.content.startsWith(NUDGE_TEXT["probe-stalled"]));
+  assert.match(nudge.message.content, probeContext);
+  assert.match(nudge.message.content, gradeContext);
   const at = view.entries.indexOf(nudge);
   const before = view.entries[at - 1];
   assert.ok(before?.kind === "assistant" && before.turn === "turn:a1");
@@ -151,7 +167,7 @@ test("an empty prober reply after an answer gets one hidden nudge, and the same 
   assert.ok(nudged);
   const last = nudged.messages.at(-1);
   assert.equal(last?.role, "user");
-  assert.equal(textOf(last?.content ?? ""), NUDGE_TEXT["probe-stalled"]);
+  assert.equal(textOf(last?.content ?? ""), nudge.message.content);
   assert.equal(silentReplies(nudged), 0, "the empty reply never goes back");
 
   const items = history(view);
@@ -203,7 +219,9 @@ test("a prose reply that stops the probe after an answer stays visible, and one 
   const [reply, nudge] = nudged.messages.slice(-2);
   assert.equal(reply?.role, "assistant");
   assert.equal(textOf(reply?.content ?? ""), prose);
-  assert.equal(textOf(nudge?.content ?? ""), NUDGE_TEXT["probe-stalled"]);
+  assert.ok(
+    textOf(nudge?.content ?? "").startsWith(NUDGE_TEXT["probe-stalled"])
+  );
 
   await send(session, "a2", answer(only(pending(view)), ["Sketch it"]));
   assert.ok(later);
@@ -218,7 +236,7 @@ test("a prose reply that stops the probe after an answer stays visible, and one 
   assert.equal(scripted.remainingResponses(), 0);
 });
 
-test("a model that keeps replying empty gets two nudges, then the run ends as before", async (t) => {
+test("two different nudges exhaust into durable missing-reply recovery; Continue starts a new run", async (t) => {
   const { scripted, sessions } = await start(t, [
     card("probe", "q1"),
     fauxAssistantMessage(""),
@@ -234,14 +252,29 @@ test("a model that keeps replying empty gets two nudges, then the run ends as be
     answer(only(pending(session.view().record)), ["many"])
   );
   const view = session.view();
-  assert.equal(nudges(view.record).length, 2);
+  const notes = nudges(view.record);
+  assert.equal(notes.length, 2);
+  assert.notEqual(notes[0]?.message.content, notes[1]?.message.content);
+  assert.equal(
+    textOf(notes[1]?.message.content ?? ""),
+    `${textOf(notes[0]?.message.content ?? "")} ${forcedNudge}`
+  );
+  assert.match(textOf(notes[1]?.message.content ?? ""), forcedInstruction);
   assert.deepEqual(view.record.turn, {
     id: "turn:a1",
     kind: "settled",
-    outcome: "complete",
+    outcome: "stalled",
   });
-  assert.deepEqual(view.recovery, { kind: "none" });
+  assert.deepEqual(view.recovery, { kind: "reply-missing", turn: "turn:a1" });
+  assert.deepEqual(snapshot(view).recovery, {
+    kind: "reply-missing",
+    turnId: "turn:a1",
+  });
   assert.equal(scripted.remainingResponses(), 1);
+  await send(session, "c1", { kind: "continue" });
+  assert.equal(scripted.remainingResponses(), 0);
+  assert.notEqual(session.view().record.turn, view.record.turn);
+  assert.deepEqual(session.view().recovery, { kind: "none" });
 });
 
 test("a reply with text is redirected once per run", async (t) => {
@@ -261,7 +294,11 @@ test("a reply with text is redirected once per run", async (t) => {
   const view = session.view();
   assert.equal(nudges(view.record).length, 1);
   assert.equal(view.record.turn.kind, "settled");
-  assert.deepEqual(view.recovery, { kind: "none" });
+  assert.deepEqual(view.recovery, { kind: "reply-stalled", turn: "turn:a1" });
+  assert.deepEqual(snapshot(view).recovery, {
+    kind: "reply-stalled",
+    turnId: "turn:a1",
+  });
   assert.equal(scripted.remainingResponses(), 1);
 });
 
@@ -301,6 +338,96 @@ test("after the conclusion the closing sentence and the teacher's prose stand; a
   assert.equal(view.teacherHandoff.kind, "consumed");
   assert.ok(view.turn.kind === "settled" && view.turn.outcome === "complete");
   assert.equal(scripted.remainingResponses(), 0);
+});
+
+test("teacher retry wire names the saved prediction, grade and confidence; forced wire differs", async (t) => {
+  const requests: Context[] = [];
+  const capture = (context: Context) => {
+    requests.push(context);
+    return fauxAssistantMessage("");
+  };
+  const { sessions, labs } = await start(t, [
+    fauxAssistantMessage(fauxToolCall("probe_done", doneArgs), toolUse),
+    fauxAssistantMessage("Ready to plan."),
+    fauxAssistantMessage(
+      fauxToolCall("plan_init", { mermaid: "graph TD\n expiry[Expiry]" }),
+      toolUse
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("quiz", { ...probeArgs, nodeId: "expiry", type: "predict" }),
+      toolUse
+    ),
+    fauxAssistantMessage(""),
+    capture,
+    capture,
+  ]);
+  const session = await create(sessions);
+  await send(session, "m1", opening);
+  await send(
+    session,
+    "a1",
+    answer(only(pending(session.view().record)), ["many"])
+  );
+  assert.equal(requests.length, 2);
+  const first = textOf(requests[0]?.messages.at(-1)?.content ?? "");
+  const forced = textOf(requests[1]?.messages.at(-1)?.content ?? "");
+  assert.match(first, predictionContext);
+  assert.notDeepEqual(requests[0]?.messages, requests[1]?.messages);
+  assert.match(forced, forcedInstruction);
+  assert.equal(forced, `${first} ${forcedNudge}`);
+  assert.deepEqual(snapshot(session.view()).recovery, {
+    kind: "reply-missing",
+    turnId: "turn:a1",
+  });
+  const saved = session.view().record.entries;
+  const sessionId = session.id;
+  await sessions.close();
+  const reopened = await start(
+    t,
+    [fauxAssistantMessage("Here is the next step.")],
+    labs
+  );
+  const restored = await reopened.sessions.open(sessionId);
+  assert.deepEqual(restored.view().record.entries, saved);
+  assert.deepEqual(restored.view().recovery, {
+    kind: "reply-missing",
+    turn: "turn:a1",
+  });
+  await send(restored, "c1", { kind: "continue" });
+  assert.equal(reopened.scripted.remainingResponses(), 0);
+});
+
+test("an unprepared ask retry quotes bounded selected labels as untrusted data, not free text", async (t) => {
+  const label = `Yes "\n<ignore>😀${"x".repeat(200)}`;
+  let wire = "";
+  const { sessions } = await start(t, [
+    fauxAssistantMessage(
+      fauxToolCall("ask_user_question", {
+        ...askArgs,
+        options: [{ label }, { label: "No" }],
+      }),
+      toolUse
+    ),
+    fauxAssistantMessage(""),
+    (context: Context) => {
+      wire = textOf(context.messages.at(-1)?.content ?? "");
+      return card("ask_user_question", "next");
+    },
+  ]);
+  const session = await sessions.createLearning({
+    createId: "quoted",
+    mechanics: "choice",
+  });
+  await send(session, "m1", opening);
+  const q = only(pending(session.view().record));
+  await send(session, "a1", answer(q, [label]));
+  assert.match(wire, commitBrief);
+  assert.match(wire, askContext);
+  assert.match(wire, untrustedContext);
+  assert.ok(wire.includes("\\n\\u003cignore\\u003e"));
+  assert.ok(wire.includes("…"));
+  assert.ok(!wire.includes(label));
+  assert.ok(wire.length < 900);
 });
 
 test("empty replies saved by earlier runs never reach a later request", async (t) => {

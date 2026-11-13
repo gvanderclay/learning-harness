@@ -111,6 +111,8 @@ public final class SessionModel {
   public var canUseLab: Bool { labChoiceBlock == nil }
   public var replyFailed: Bool { if case .failed = state.recovery { true } else { false } }
   public var replyAborted: Bool { if case .aborted = state.recovery { true } else { false } }
+  public var replyMissing: Bool { if case .missing = state.recovery { true } else { false } }
+  public var replyStalled: Bool { if case .stalled = state.recovery { true } else { false } }
   public var pendingConfirmedMissing: Bool {
     sessionID.flatMap { pending[$0]?.confirmedMissing } ?? false }
   /// Any unresolved question, including a collapsed check. While one is pending it is the

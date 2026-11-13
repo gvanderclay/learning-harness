@@ -294,6 +294,8 @@ function summaryWaiting(
     case "teacher-pending":
       return "reply";
     case "reply-failed":
+    case "reply-missing":
+    case "reply-stalled":
       return "retry";
     case "none": {
       const last = view.practice

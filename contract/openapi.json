@@ -1328,6 +1328,46 @@
           {
             "type": "object",
             "required": [
+              "kind",
+              "turnId"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "reply-missing"
+                ]
+              },
+              "turnId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "turnId"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "reply-stalled"
+                ]
+              },
+              "turnId": {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
               "conclusionId",
               "kind"
             ],

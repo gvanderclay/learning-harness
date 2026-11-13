@@ -25,6 +25,7 @@ import type {
 import { associatedLabMaterial } from "./lab-material.ts";
 import { planFromMermaid } from "./plan.ts";
 import { preparedTarget } from "./probe-preparation.ts";
+import { resumableTurn } from "./recovery.ts";
 import {
   placeholderSchema,
   probeRefusalSchema,
@@ -215,7 +216,7 @@ function planContinue(
 ): Plan | Refusal {
   const role = lastRole(file.entries);
   const resumable =
-    file.turn.kind === "interrupted" ||
+    resumableTurn(file.turn, file.entries) ||
     (file.queuedSteers?.length ?? 0) > 0 ||
     role === "user" ||
     role === "toolResult";
@@ -605,12 +606,12 @@ function reduceMessage(
 }
 
 function reduceSettle(file: SessionFile, change: Change<"settle">): Reduced {
-  // Abort can arrive while the final complete save is awaiting fsync. Only that
-  // still-current completed ticket may be amended; never rewrite an older turn.
+  // Abort can arrive while the final complete/stalled save is awaiting fsync. Only that
+  // still-current ticket may be amended; never rewrite an older turn.
   if (
     file.turn.kind === "settled" &&
     file.turn.id === change.turn &&
-    file.turn.outcome === "complete" &&
+    (file.turn.outcome === "complete" || file.turn.outcome === "stalled") &&
     change.outcome !== "complete"
   ) {
     const current =
@@ -738,7 +739,7 @@ function reduceNudge(file: SessionFile, change: Change<"nudge">): Reduced {
             id: change.messageId,
             kind: "user",
             message: {
-              content: NUDGE_TEXT[change.reason],
+              content: change.text ?? NUDGE_TEXT[change.reason],
               role: "user",
               timestamp: change.now,
             },

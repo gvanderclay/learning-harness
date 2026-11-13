@@ -414,6 +414,8 @@ export const RecoverySchema = named(
       Type.Object({ kind: Type.Literal("continue-required"), turnId: Id }),
       Type.Object({ kind: Type.Literal("reply-failed"), turnId: Id }),
       Type.Object({ kind: Type.Literal("reply-aborted"), turnId: Id }),
+      Type.Object({ kind: Type.Literal("reply-missing"), turnId: Id }),
+      Type.Object({ kind: Type.Literal("reply-stalled"), turnId: Id }),
       /** The probe concluded but the teacher never started (stopped between settlement and the
        * automatic handoff). Continue starts it. */
       Type.Object({ conclusionId: Id, kind: Type.Literal("teacher-pending") }),

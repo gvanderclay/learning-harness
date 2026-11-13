@@ -195,7 +195,7 @@ export type TurnState =
   | {
       readonly kind: "settled";
       readonly id: TurnId;
-      readonly outcome: "complete" | "aborted" | "failed";
+      readonly outcome: "complete" | "aborted" | "failed" | "stalled";
     }
   | { readonly kind: "interrupted"; readonly id: TurnId };
 export type TeacherHandoff =
@@ -238,7 +238,12 @@ export interface RecordView {
 export type RecordRecovery =
   | { readonly kind: "none" }
   | {
-      readonly kind: "continue-required" | "reply-failed" | "reply-aborted";
+      readonly kind:
+        | "continue-required"
+        | "reply-failed"
+        | "reply-aborted"
+        | "reply-missing"
+        | "reply-stalled";
       readonly turn: TurnId;
     }
   | { readonly kind: "teacher-pending"; readonly conclusionId: string };
@@ -286,7 +291,7 @@ export type RecordChange =
   | {
       readonly kind: "settle";
       readonly turn: TurnId;
-      readonly outcome: "complete" | "aborted" | "failed";
+      readonly outcome: "complete" | "aborted" | "failed" | "stalled";
       readonly now: number;
     }
   | {
@@ -295,6 +300,8 @@ export type RecordChange =
       readonly turn: TurnId;
       readonly messageId: string;
       readonly reason: NudgeReason;
+      /** New notes store the contextual text verbatim; old callers keep the baseline. */
+      readonly text?: string;
       readonly now: number;
     };
 export type CommitResult =

@@ -262,7 +262,7 @@ const turn = Type.Union([
   Type.Object({
     id: turnId,
     kind: Type.Literal("settled"),
-    outcome: literals(["complete", "aborted", "failed"]),
+    outcome: literals(["complete", "aborted", "failed", "stalled"]),
   }),
   Type.Object({ id: turnId, kind: Type.Literal("interrupted") }),
 ]);

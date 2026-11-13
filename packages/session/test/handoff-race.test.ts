@@ -9,6 +9,7 @@ import {
 import type { Session } from "../src/index.ts";
 import {
   afterEachSave,
+  askArgs,
   doneArgs,
   historical,
   id,
@@ -35,7 +36,7 @@ function abortWhen(
   t: Parameters<typeof afterEachSave>[0],
   session: () => Session | undefined,
   matches: (saved: {
-    turn: { kind: string };
+    turn: { kind: string; outcome?: string };
     teacherHandoff?: { kind: string };
   }) => boolean
 ): { readonly fired: () => boolean; readonly stopped: Promise<void>[] } {
@@ -124,5 +125,60 @@ for (const point of [
       "Continue starts the teacher"
     );
     assert.equal(session.view().recovery.kind, "none");
+  });
+}
+
+for (const silent of [true, false]) {
+  test(`late Abort amends a ${silent ? "silent" : "prose"} stalled settlement before publishing recovery`, async (t) => {
+    let session: Session | undefined;
+    const { labs, sessions, scripted } = await start(t, [
+      fauxAssistantMessage(fauxToolCall("ask_user_question", askArgs), toolUse),
+      ...(silent
+        ? [
+            fauxAssistantMessage(""),
+            fauxAssistantMessage(""),
+            fauxAssistantMessage(""),
+          ]
+        : [
+            fauxAssistantMessage("Thinking."),
+            fauxAssistantMessage("Still thinking."),
+          ]),
+      fauxAssistantMessage(fauxToolCall("ask_user_question", askArgs), toolUse),
+    ]);
+    const { fired, stopped } = abortWhen(
+      t,
+      () => session,
+      (saved) =>
+        saved.turn.kind === "settled" && saved.turn.outcome === "stalled"
+    );
+    session = await historical(sessions, labs, "stalled-abort", "choice");
+    await send(session, "m1", { kind: "message", text: "Start." });
+    const question = session
+      .view()
+      .record.questions.find((state) => state.kind === "pending");
+    assert.ok(question);
+    await send(session, "a1", {
+      answer: { kind: "submit", values: ["Sketch it"] },
+      kind: "answer",
+      question: question.entry.id,
+    });
+    await Promise.all(stopped);
+    assert.ok(fired());
+    const view = session.view();
+    assert.ok(
+      view.record.turn.kind === "settled" &&
+        view.record.turn.outcome === "aborted"
+    );
+    assert.equal(scripted.remainingResponses(), 1);
+    // A stopped stalled reply still needs explicit Continue, not another automatic request.
+    assert.equal(view.recovery.kind, "reply-aborted");
+    await send(session, "c1", { kind: "continue" });
+    assert.equal(scripted.remainingResponses(), 0);
+    assert.equal(
+      session
+        .view()
+        .record.questions.filter((state) => state.kind === "pending").length,
+      1
+    );
   });
 }

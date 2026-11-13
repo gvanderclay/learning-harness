@@ -265,7 +265,7 @@ test("B4: four checker requests complete in one run and a cold reopen keeps them
       verdict([1]),
       fauxAssistantMessage("Checked."),
       // A tool-less reply right after a tool result stalls the probe, so the run nudges once
-      // (stall.ts); this second reply ends it.
+      // (stall.ts); the second reply exhausts redirection and offers Try again.
       fauxAssistantMessage("Still checked."),
     ],
     sources: source,
@@ -284,8 +284,8 @@ test("B4: four checker requests complete in one run and a cold reopen keeps them
   assert.equal(savedReceipts(view.record.entries).length, 4);
   assert.equal(view.record.questions.length, 0);
   assert.ok(view.record.turn.kind === "settled");
-  assert.equal(view.record.turn.outcome, "complete");
-  assert.equal(view.recovery.kind, "none");
+  assert.equal(view.record.turn.outcome, "stalled");
+  assert.equal(view.recovery.kind, "reply-stalled");
   assert.equal(started.scripted.remainingResponses(), 0);
 
   await started.sessions.close();
@@ -314,9 +314,9 @@ test("B4: four checker requests complete in one run and a cold reopen keeps them
   const reopenedView = session.view();
   const { turn } = reopenedView.record;
   assert.equal(reopenedCalls, 0, "reopen performs no model work or reset");
-  assert.equal(reopenedView.recovery.kind, "none");
+  assert.equal(reopenedView.recovery.kind, "reply-stalled");
   assert.ok(turn.kind === "settled");
-  assert.equal(turn.outcome, "complete");
+  assert.equal(turn.outcome, "stalled");
   assert.equal(savedReceipts(reopenedView.record.entries).length, 4);
   assert.equal(
     reopenedView.record.entries.filter(
@@ -353,7 +353,7 @@ test("B4: a mixed batch completes every checker request in the same run", async 
       verdict([1]),
       fauxAssistantMessage("Checked."),
       // A tool-less reply right after a tool result stalls the probe, so the run nudges once
-      // (stall.ts); this second reply ends it.
+      // (stall.ts); the second reply exhausts redirection and offers Try again.
       fauxAssistantMessage("Still checked."),
     ],
     sources: source,
@@ -378,8 +378,8 @@ test("B4: a mixed batch completes every checker request in the same run", async 
   assert.equal(savedReceipts(view.record.entries).length, 4);
   assert.equal(view.record.questions.length, 0);
   assert.ok(view.record.turn.kind === "settled");
-  assert.equal(view.record.turn.outcome, "complete");
-  assert.equal(view.recovery.kind, "none");
+  assert.equal(view.record.turn.outcome, "stalled");
+  assert.equal(view.recovery.kind, "reply-stalled");
   assert.equal(started.scripted.remainingResponses(), 0);
 });
 

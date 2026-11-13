@@ -294,13 +294,6 @@ function acceptVerdict(support = [1]) {
   );
 }
 
-function assertCleanRun(session: Session): void {
-  const view = session.view();
-  assert.notEqual(view.recovery.kind, "reply-failed");
-  assert.equal(view.recovery.kind, "none");
-  assert.notEqual(view.record.turn.kind, "unfinished");
-}
-
 function refusalText(
   view: ReturnType<Session["view"]>["record"],
   tool: string
@@ -449,7 +442,7 @@ test("A2: a used receipt cannot authorize a second card", async (t) => {
       ),
     fauxAssistantMessage("Stopped."),
     // A tool-less reply right after a tool result stalls the probe, so the run nudges once
-    // (stall.ts); this second reply ends it.
+    // (stall.ts); the second reply exhausts redirection and offers Try again.
     fauxAssistantMessage("Still stopped."),
   ];
   const { session } = await newSession(t, source, responses);
@@ -470,7 +463,8 @@ test("A2: a used receipt cannot authorize a second card", async (t) => {
     text.includes("already used")
   );
   assert.equal(refusals.length, 1);
-  assertCleanRun(session);
+  assert.ok(view.turn.kind === "settled" && view.turn.outcome === "stalled");
+  assert.equal(session.view().recovery.kind, "reply-stalled");
 });
 
 test("A2: a reopen makes an earlier receipt stale for a later grade", async (t) => {
@@ -1367,7 +1361,7 @@ test("A7: one run completes a repair and every candidate in the same batch", asy
     acceptVerdict(),
     fauxAssistantMessage("Checks completed."),
     // A tool-less reply right after a tool result stalls the probe, so the run nudges once
-    // (stall.ts); this second reply ends it.
+    // (stall.ts); the second reply exhausts redirection and offers Try again.
     fauxAssistantMessage("Still checking."),
   ];
   const { session, scripted } = await newSession(t, source, responses);
@@ -1389,8 +1383,8 @@ test("A7: one run completes a repair and every candidate in the same batch", asy
   );
   assert.equal(view.questions.length, 0);
   assert.ok(view.turn.kind === "settled");
-  assert.equal(view.turn.outcome, "complete");
-  assert.equal(session.view().recovery.kind, "none");
+  assert.equal(view.turn.outcome, "stalled");
+  assert.equal(session.view().recovery.kind, "reply-stalled");
   assert.equal(scripted.remainingResponses(), 0);
 });
 

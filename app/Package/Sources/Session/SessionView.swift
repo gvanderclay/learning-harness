@@ -145,7 +145,13 @@ public struct SessionView<DevelopmentControls: View>: View {
         Button("Retry reply") { run { try await model.retryReply() } }
           .disabled(!model.canRetryReply)
       }
-      if model.recovery.allowsContinue {
+      if model.replyMissing || model.replyStalled {
+        WorkingStatusView(status: model.replyMissing ? "The tutor didn't reply" :
+          "The tutor stopped before asking the next question.", working: false)
+          .quietArrival()
+        Button("Try again") { run { try await model.continueInterrupted() } }
+          .disabled(!model.canContinue)
+      } else if model.recovery.allowsContinue {
         Button(continueTitle) { run { try await model.continueInterrupted() } }
           .disabled(!model.canContinue)
       }

@@ -182,6 +182,30 @@ struct ConnectionTests {
     #expect(recovery == expected)
   }
 
+  @Test(arguments: ["reply-missing", "reply-stalled"])
+  func missingReplyDecodesInSnapshotAndAgentEndAsExplicitContinuation(kind: String) throws {
+    let wire = """
+    {"id":"\(id)","revision":2,"history":[],"phase":"teach","continuation":"teacher","recovery":{"kind":"\(kind)","turnId":"t"}}
+    """
+    let snapshot = try WireMapping.snapshot(JSONDecoder().decode(
+      Components.Schemas.Snapshot.self, from: Data(wire.utf8)))
+    let event = """
+    {"type":"agent_end","revision":2,"phase":"teach","recovery":{"kind":"\(kind)","turnId":"t"}}
+    """
+    let update = try WireMapping.update(JSONDecoder().decode(
+      Components.Schemas.StreamEvent.self, from: Data(event.utf8)))
+    let expected: SessionRecovery = kind == "reply-missing" ? .missing(TurnID("t")) :
+      .stalled(TurnID("t"))
+    #expect(snapshot.recovery == expected)
+    #expect(snapshot.recovery.allowsContinue)
+    #expect(snapshot.recovery.continuation == TurnID("t"))
+    guard case .ended(_, _, let recovery, _, _) = update else {
+      Issue.record("Expected lifecycle state")
+      return
+    }
+    #expect(recovery == snapshot.recovery)
+  }
+
   @Test func generatedCommandEncodingAndBearer() async throws {
     let command = CommandID(UUID())
     let transport = StubTransport(
