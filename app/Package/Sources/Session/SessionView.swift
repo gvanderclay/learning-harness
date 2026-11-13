@@ -264,7 +264,7 @@ extension SessionView where DevelopmentControls == EmptyView {
     if model.writingQuestion { return "Writing a question…" }
     if model.isRunning {
       if model.isConnected {
-        if model.readingSources { return "Reading your files…" }
+        if let status = model.sourceReadingStatus { return status }
         if model.streamingText { return "Writing the next step…" }
       }
       return "Working…"

@@ -148,15 +148,22 @@ enum WireMapping {
       )
     case (nil, nil, nil, nil, nil, nil, .some(let r), nil):
       let tool: SourceRead.Tool
-      switch (r.tool.value1, r.tool.value2, r.tool.value3, r.tool.value4, r.tool.value5) {
-      case (.some, nil, nil, nil, nil): tool = .read
-      case (nil, .some, nil, nil, nil): tool = .list
-      case (nil, nil, .some, nil, nil): tool = .find
-      case (nil, nil, nil, .some, nil): tool = .search
-      case (nil, nil, nil, nil, .some): tool = .pdf
+      switch (
+        r.tool.value1, r.tool.value2, r.tool.value3, r.tool.value4, r.tool.value5,
+        r.tool.value6, r.tool.value7
+      ) {
+      case (.some, nil, nil, nil, nil, nil, nil): tool = .read
+      case (nil, .some, nil, nil, nil, nil, nil): tool = .list
+      case (nil, nil, .some, nil, nil, nil, nil): tool = .find
+      case (nil, nil, nil, .some, nil, nil, nil): tool = .search
+      case (nil, nil, nil, nil, .some, nil, nil): tool = .pdf
+      case (nil, nil, nil, nil, nil, .some, nil): tool = .webSearch
+      case (nil, nil, nil, nil, nil, nil, .some): tool = .webFetch
       default: throw ConnectionFailure.invalidResponse
       }
-      return .sourceRead(id: r.id, source: SourceRead(tool: tool, target: r.target, text: r.text))
+      return .sourceRead(id: r.id, source: SourceRead(
+        tool: tool, target: r.target, text: r.text, title: r.title
+      ))
     case (nil, nil, nil, nil, nil, nil, nil, .some(let figure)):
       return .figure(id: figure.id, svg: figure.svg, notes: figure.notes)
     default: throw ConnectionFailure.invalidResponse

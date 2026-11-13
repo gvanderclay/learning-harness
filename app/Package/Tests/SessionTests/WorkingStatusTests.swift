@@ -39,6 +39,53 @@ struct WorkingStatusTests {
     #expect(status(model) == "Writing a question…")
   }
 
+  @Test(arguments: [
+    ("web_search", SourceRead.Tool.webSearch, "Searching the web…"),
+    ("web_fetch", .webFetch, "Reading a web page…"),
+    ("read", .read, "Reading your files…"),
+    ("pdf", .pdf, "Reading your files…"),
+  ])
+  func sourceWorkNamesTheLiveToolAndFinishesOnlyOnce(
+    name: String, tool: SourceRead.Tool, line: String
+  ) {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "first", name: name))
+    model.apply(.writingQuestion(occurrence: "second", name: name))
+    #expect(status(model) == line)
+    let first = ConversationItem.sourceRead(
+      id: "first", source: .init(tool: tool, target: "https://example.com", text: "Text")
+    )
+    model.apply(.saved(revision: 1, item: first))
+    model.apply(.saved(revision: 1, item: first))
+    #expect(status(model) == line)
+    model.apply(.saved(revision: 2, item: .interruptedTool(
+      id: "second", name: name, text: "Stopped"
+    )))
+    #expect(status(model) == "Working…")
+    model.apply(.ended(revision: 2, continuation: nil))
+    model.apply(.writingQuestion(occurrence: "stale", name: name))
+    #expect(model.readingSources == false)
+  }
+
+  @Test func mixedActiveReadsFallBackToRemainingWork() {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "file", name: "read"))
+    model.apply(.writingQuestion(occurrence: "search", name: "web_search"))
+    #expect(status(model) == "Searching the web…")
+    model.apply(.writingQuestion(occurrence: "fetch", name: "web_fetch"))
+    #expect(status(model) == "Reading a web page…")
+    model.apply(.saved(revision: 1, item: .sourceRead(
+      id: "fetch", source: .init(tool: .webFetch, target: "https://example.com", text: "Page")
+    )))
+    #expect(status(model) == "Searching the web…")
+    model.apply(.saved(revision: 2, item: .sourceRead(
+      id: "search", source: .init(tool: .webSearch, target: "query", text: "[]")
+    )))
+    #expect(status(model) == "Reading your files…")
+    model.apply(.progress(turn: turn, message: "reply", text: "Found it.", replace: false))
+    #expect(status(model) == "Writing the next step…")
+  }
+
   @Test func finishedOrFailedTextIsNotStreamingProgress() {
     let model = model()
     model.apply(.progress(turn: turn, message: "m", text: "Prose", replace: false))
@@ -85,7 +132,8 @@ struct WorkingStatusTests {
     #expect(status(model) == "Working…")
   }
 
-  @Test func lifecycleErrorsAndReopenClearMissingDeliveries() {
+  @Test(arguments: ["read", "pdf", "web_search", "web_fetch"])
+  func lifecycleErrorsAndReopenClearMissingDeliveries(name: String) {
     let model = model()
     let clearers: [SessionUpdate] = [
       .ended(revision: 0, continuation: nil),
@@ -102,7 +150,7 @@ struct WorkingStatusTests {
     ]
     for update in clearers {
       model.apply(.started(turn))
-      model.apply(.writingQuestion(occurrence: "missing", name: "read"))
+      model.apply(.writingQuestion(occurrence: "missing", name: name))
       #expect(model.readingSources)
       model.apply(update)
       #expect(model.readingSources == false)

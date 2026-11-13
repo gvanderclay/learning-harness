@@ -17,6 +17,12 @@ struct SessionState {
   // History deliveries have no occurrence, so match the count by tool, never by path.
   private var sourceReads: [String: String] = [:]
   var readingSources: Bool { !sourceReads.isEmpty }
+  var sourceReadingStatus: String? {
+    // A mixed batch keeps a deterministic web-specific line until those calls finish.
+    if sourceReads.values.contains("web_fetch") { return "Reading a web page…" }
+    if sourceReads.values.contains("web_search") { return "Searching the web…" }
+    return readingSources ? "Reading your files…" : nil
+  }
   var initialized = false
   var lifecycle = 0
   private var snapshotPhase: SessionSnapshot.Phase = .probe
@@ -111,7 +117,7 @@ struct SessionState {
       streamingText = progress.contains { !$0.isWhitespace }
     case .writingQuestion(let occurrence, let name):
       streamingText = false
-      if isRunning && ["read", "pdf"].contains(name) {
+      if isRunning && ["read", "pdf", "web_search", "web_fetch"].contains(name) {
         sourceReads[occurrence] = name
       } else {
         clearWorkingActivity()
@@ -126,6 +132,8 @@ struct SessionState {
         case .sourceRead(_, let source):
           if source.tool == .read { finishSourceRead("read") }
           if source.tool == .pdf { finishSourceRead("pdf") }
+          if source.tool == .webSearch { finishSourceRead("web_search") }
+          if source.tool == .webFetch { finishSourceRead("web_fetch") }
         case .interruptedTool(_, let name, _): finishSourceRead(name)
         default: break
         }

@@ -122,6 +122,7 @@ public final class SessionModel {
   var progressMessage: String? { state.progressMessage }
   public var writingQuestion: Bool { state.writingQuestion }
   var readingSources: Bool { state.readingSources }
+  var sourceReadingStatus: String? { state.sourceReadingStatus }
   var streamingText: Bool { state.streamingText }
   public var isConnected: Bool { connected && state.initialized }
   /// An open (first, Reconnect, or the reopen after a command) is still in flight. Only a

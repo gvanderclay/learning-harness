@@ -145,13 +145,23 @@ struct TeachingWireMappingTests {
                     ("find", SourceRead.Tool.find), ("grep", SourceRead.Tool.search), (
                       "pdf",
                       SourceRead.Tool.pdf
-                    )])
+                    ), ("web_search", .webSearch), ("web_fetch", .webFetch)])
   func sourceReadKeepsWhatTheTutorReceived(wireTool: String, tool: SourceRead.Tool) throws {
     let wire = #"""
     {"kind":"source-read","id":"s","tool":"\#(wireTool)","target":"~/notes/a.md","text":"line"}
     """#
     #expect(try item(wire) == .sourceRead(
       id: "s", source: .init(tool: tool, target: "~/notes/a.md", text: "line")))
+  }
+
+  @Test func webFetchKeepsItsOptionalPageTitle() throws {
+    let wire = #"""
+    {"kind":"source-read","id":"web","tool":"web_fetch","target":"https://example.com/track","title":"System Design Track","text":"# Track"}
+    """#
+    #expect(try item(wire) == .sourceRead(
+      id: "web", source: .init(
+        tool: .webFetch, target: "https://example.com/track", text: "# Track",
+        title: "System Design Track")))
   }
 
   @Test func allowedFoldersMapEachStatusAndAnUnreadableList() throws {

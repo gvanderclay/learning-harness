@@ -175,15 +175,20 @@ struct SessionReadingContent {
     ], expanded: expanded)
   }
 
-  /// One tutor reply's reads from the learner's allowed folders: one disclosure row, then each step
+  /// One tutor reply's file and web reads: one disclosure row, then each step
   /// exactly as the tutor received it behind one disclosure. Each step's text is plain output,
   /// capped with its own Show all, never rendered as markdown.
   static func sourceSection(
     id: String, _ sources: [SourceRead], expanded: Bool
   ) -> LessonSection {
     let steps = sources.map(SourceStep.init)
-    let summary = sources.count == 1 && sources[0].tool == .pdf
-      ? steps[0].title : "Looked through your files · \(steps.count) \(steps.count == 1 ? "step" : "steps")"
+    let web = sources.contains { [.webSearch, .webFetch].contains($0.tool) }
+    let files = sources.contains { ![.webSearch, .webFetch].contains($0.tool) }
+    let place = web
+      ? (files ? "Looked through your files and the web" : "Looked on the web")
+      : "Looked through your files"
+    let summary = sources.count == 1 && [.pdf, .webFetch].contains(sources[0].tool)
+      ? steps[0].title : "\(place) · \(steps.count) \(steps.count == 1 ? "step" : "steps")"
     // Keep one output block and its target label at a stable position for every step,
     // so a growing group never replaces the first step or loses its Show all state.
     let children = zip(steps, sources).map { step, source in
@@ -232,7 +237,7 @@ struct SessionReadingContent {
   }
 }
 
-/// A readable label for one learner-file step, from the saved target alone. `find` and `grep`
+/// A readable label for one source step, from its saved target and optional page title. `find` and `grep`
 /// save `"<pattern> in <path>"` (or the bare pattern); the path is split back out only when
 /// what follows the last " in " looks like a path, otherwise the target is shown whole.
 struct SourceStep {
@@ -242,6 +247,11 @@ struct SourceStep {
 
   init(_ source: SourceRead) {
     switch source.tool {
+    case .webSearch:
+      phrase = "searched the web for “\(source.target)”"
+    case .webFetch:
+      let title = source.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      phrase = "read \(title.isEmpty ? URL(string: source.target)?.host ?? source.target : title)"
     case .pdf:
       phrase = "PDF reader result for \(Self.file(source.target))"
     case .read:

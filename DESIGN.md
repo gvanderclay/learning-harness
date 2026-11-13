@@ -370,14 +370,20 @@ shadows are limited to the shell exception above.
 - Empty/whitespace-only successful tutor prose and whitespace-only progress
   create no section. This fixes the empty trailing author label at its projection
   source; failed empty replies retain their recovery marker.
-- File reads use one folder-icon disclosure row, "Looked through your files · N
-  steps", 14 pt review-secondary. Each step keeps its specific saved target label
-  inside, including a single step; count growth preserves the open disclosure,
-  output nodes and Show all state. A single PDF reader step keeps its neutral
-  "PDF reader result for <filename> in <folder>" target on that same row rather
-  than hiding it; long targets truncate in the middle, with the complete text in
-  help and the accessible name. Warnings/failures/pages remain in the saved
-  verbatim delivery, as before.
+- File and web reads share the existing folder-icon disclosure row, 14 pt
+  review-secondary. Files only: "Looked through your files · N steps"; web only:
+  "Looked on the web · N steps"; both: "Looked through your files and the web · N
+  steps" (singular "step" for one). Each step keeps its saved target label inside:
+  web searches say "Searched the web for “<query>”"; fetched pages say "Read <page
+  title>", falling back to the host when untitled. A single fetched page keeps
+  that title on the row, just as a single PDF reader keeps "PDF reader result for
+  <filename> in <folder>". Long labels truncate in the middle, retaining full help
+  and accessible names. Count growth preserves the open disclosure, output nodes
+  and Show all state. Deliveries stay verbatim plain text, not rendered Markdown,
+  with the unchanged 16 rem cap and per-step Show all / Show less. The working
+  line says "Searching the web…" during search, "Reading a web page…" during
+  fetch, and "Reading your files…" for read/PDF. Native-window visual acceptance
+  of these web rows remains pending; offline checks are not a running-app review.
 - **Review later** is a 13 pt review-secondary text button with a 14 pt bookmark,
   6 pt corners and a 6%-ink hover fill, not a web-blue link.
 - An empty interrupted tutor reply is one quiet “Reply didn't finish” history marker;
