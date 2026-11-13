@@ -299,7 +299,9 @@ function savedToolEntryIds(view: RecordView): Set<string> {
   return new Set(
     view.entries.flatMap((entry) =>
       entry.kind === "tool" &&
-      ["find", "grep", "ls", "pdf", "read"].includes(entry.message.toolName)
+      ["find", "grep", "ls", "pdf", "read", "web_search", "web_fetch"].includes(
+        entry.message.toolName
+      )
         ? [entry.id]
         : []
     )
@@ -1044,10 +1046,16 @@ async function criterionSupport(input: {
         "The selected evidence is not part of this criterion's accepted support. Cite the brief's own references.",
     };
   }
-  const authorized = await currentGrant(
-    input.context.access,
-    resolved.evidence.canonicalPaths
-  );
+  // Web-only support has no folder authorization boundary. Keep the existing learner-only
+  // path unchanged; mixed support still authorizes every selected local file/PDF identity.
+  const authorized =
+    resolved.evidence.canonicalPaths.length === 0 &&
+    resolved.evidence.evidence.some((item) => item.kind === "web")
+      ? { ok: true as const }
+      : await currentGrant(
+          input.context.access,
+          resolved.evidence.canonicalPaths
+        );
   return authorized.ok
     ? {
         evidence: [...resolved.evidence.evidence],

@@ -59,7 +59,24 @@ export interface PdfEvidence {
   readonly quote: string;
   readonly target: string;
 }
-export type Evidence = TextEvidence | LearnerEvidence | PdfEvidence;
+/** A delivered web snapshot, independent of filesystem grants and later network state. */
+export interface WebEvidence {
+  readonly end: number;
+  readonly fetchedAt: string;
+  readonly handle: string;
+  readonly id: string;
+  readonly kind: "web";
+  readonly quote: string;
+  readonly snapshotHash: string;
+  readonly start: number;
+  readonly target: string;
+  readonly url: string;
+}
+export type Evidence =
+  | TextEvidence
+  | LearnerEvidence
+  | PdfEvidence
+  | WebEvidence;
 
 export interface Criterion {
   readonly ability: string;
@@ -149,10 +166,23 @@ const pdfEvidenceSchema = Type.Object({
   quote: Type.String(),
   target: Type.String(),
 });
+const webEvidenceSchema = Type.Object({
+  end: Type.Integer({ minimum: 0 }),
+  fetchedAt: Type.String(),
+  handle: Type.String(),
+  id: Type.String(),
+  kind: Type.Literal("web"),
+  quote: Type.String(),
+  snapshotHash: Type.String(),
+  start: Type.Integer({ minimum: 0 }),
+  target: Type.String(),
+  url: Type.String(),
+});
 const evidenceSchema = Type.Union([
   textEvidenceSchema,
   learnerEvidenceSchema,
   pdfEvidenceSchema,
+  webEvidenceSchema,
 ]);
 const criterionSchema = Type.Object({
   ability: Type.String({ maxLength: PROBE_BOUNDS.criterionChars }),

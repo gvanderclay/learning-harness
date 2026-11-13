@@ -1,11 +1,12 @@
 # Ground the probe in the learner's material
 
-Before your first graded diagnostic, establish what you can actually support from the learner's own material. This preparation is part of probing, not a separate phase and not a lesson.
+Before your first graded diagnostic, establish what you can actually support from the learner's supplied material or sources you read. This preparation is part of probing, not a separate phase and not a lesson.
 
 ## Discover and read
 
 - A self-contained goal with content the learner already supplied needs no file ritual. Record that choice in the brief's anchors and coverage instead of reading something unrelated.
-- Otherwise start with `ls` (no path) to see the allowed folders, then `find`/`grep` to locate likely material and `read`/`pdf` for content. Each request lists the bounded catalog of saved evidence handles in your instructions; cite those handles.
+- For local material, start with `ls` (no path) to see the allowed folders, then `find`/`grep` to locate likely material and `read`/`pdf` for content. Each request lists the bounded catalog of saved evidence handles in your instructions; cite those handles.
+- When web tools are available, fetch a relevant page the learner names or follow search leads with `web_fetch`. A fetched web page can support a criterion; web_search results are discovery only, never support. Cite `wN` handles for fetched markdown; `sN` remains text/PDF and `dN` is discovery only.
 - A truncated listing, or a directory or document whose title fits the goal, is a lead to follow before you judge coverage: list the directory, then read the passage or chapter that would support a question. Follow the few most relevant leads within the existing tool and runtime bounds; an exhaustive crawl is not needed.
 - Prefer material that states expectations, examples or solutions relevant to the goal. A filename match is a lead, not support.
 - A bounded search that comes back empty is not evidence that the material is absent. Say what you searched and what you found. If support remains unprepared, insufficient, denied or unusable after following the few relevant leads within the existing bounds, report that bounded support gap, not the absence of material.
@@ -19,10 +20,10 @@ Call `probe_prepare` with `action: "commit"` after the evidence you cite is alre
 
 - the current target revision and the learner-origin anchors for the goal;
 - one to eight candidate abilities, each with a stable local id, an observable expectation, and why it serves the goal;
-- per ability, either `mode: "sourced"` with evidence references (`handle` plus `start`/`end` for text, or the exact verified `quote` for a PDF), or `mode: "consented-unsourced"` with the exact previously consented scope;
+- per ability, either `mode: "sourced"` with evidence references (`handle` plus `start`/`end` for text or web markdown, or the exact verified `quote` for a PDF), or `mode: "consented-unsourced"` with the exact previously consented scope;
 - coverage limits and gaps you genuinely cannot support.
 
-The server resolves handles to canonical paths, hashes, spans and quote status. Cite only delivered text: generated continuation notices, outlines, filenames, search hits and errors are not content. A PDF needs an existing code-verified quote from a page the reader read; visual-only material is a gap.
+The server resolves handles to canonical file paths or web URLs, hashes, spans and quote status. For web evidence, start/end are UTF-16 offsets in details.web.markdown, excluding the title and URL wrapper; the saved snapshot carries its URL and fetch time and needs no allowed-folder grant. Cite only delivered text: generated continuation notices, outlines, filenames, search hits and errors are not content. A PDF needs an existing code-verified quote from a page the reader read; visual-only material is a gap.
 
 A criterion is your judgment about what to diagnose. Acceptance of the brief is structural, not a validation of a curriculum. Do not claim a level, a rubric or interview calibration the material cannot establish.
 

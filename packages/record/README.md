@@ -67,8 +67,30 @@ private transcript, including the prober's accepted `probe_prepare` and
 `probe_question_check` calls and results, so planning sees the canonical goal,
 scope, coverage and evidence. Public history/stream/snapshot projection remains
 the privacy boundary and omits draft keys, private criteria and checker packets.
-Snapshot authorization is current folder containment at explicit IO/checker
-boundaries, not a save-time Settings read or a re-hash of the original. See
+Local text/PDF snapshot authorization is current folder containment at explicit
+IO/checker boundaries, not a save-time Settings read or a re-hash of the original.
+
+Fetched web evidence adds `kind: "web"` to the private evidence union, without
+a record-version or probe-policy change. It stores the URL, fetch time, exact
+quoted span and SHA-256 of the full delivered `details.web.markdown` (UTF-8
+encoding). `start`/`end` are half-open UTF-16 offsets in that markdown, not
+in the title/URL wrapper. The stable identity is
+`web:<handle>:<start>-<end>:<snapshotHash>`; URL and fetch time are metadata,
+not identity. Fetch time means when Ketch returned, not origin freshness or
+cache age. No new page file is written: the transcript is the snapshot.
+
+Web handles have their own ordinal namespace, `wN`, so inserting web results
+never renumbers historical text/PDF `sN` identities. Successful searches join
+the `dN` discovery namespace; their snippets may anchor a gap but never support
+a criterion. Both fetch and search must already be saved before the citing
+assistant batch. Reopening derives the same handles from the full transcript.
+Existing evidence variants and unstamped-session admission are unchanged.
+
+No allowed-folder grant applies to web snapshots, and preparing or checking one
+does not consult folder settings, re-fetch a page, or rerun DNS/address checks.
+Mixed support still checks the grants of every selected local text/PDF source.
+This is saved-content identity, not a guarantee of the page's correctness or
+freshness; the checker sees the URL, span and selected quote, not the full page. See
 `docs/spec.md` §§4.2/6.3/11 and `docs/decisions.md` §28 for the approved
 limits.
 

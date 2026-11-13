@@ -140,6 +140,9 @@ test("the new-policy prompt names bounded lead-following and partial coverage (t
     criterionIds,
     logistics,
     noSilentFallback,
+    "For local material, start with `ls` (no path) to see the allowed folders",
+    "A fetched web page can support a criterion; web_search results are discovery only, never support.",
+    "start/end are UTF-16 offsets in details.web.markdown, excluding the title and URL wrapper",
   ]) {
     assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
   }

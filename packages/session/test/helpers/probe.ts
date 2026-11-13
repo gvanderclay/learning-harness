@@ -53,6 +53,7 @@ export async function startProbe(
     readonly pdf?: Parameters<typeof Sessions.start>[0]["pdf"];
     readonly responses: readonly FauxResponseStep[];
     readonly sources: string;
+    readonly web?: Parameters<typeof Sessions.start>[0]["web"];
     /** Decorate the faux runtime, for request accounting or a controlled stream. */
     readonly wrap?: (runtime: FauxRuntime) => ModelRuntime;
   }
@@ -69,6 +70,7 @@ export async function startProbe(
     models: input.models ?? input.wrap?.(scripted) ?? scripted.runtime,
     ...(input.pdf ? { pdf: input.pdf } : {}),
     promptsDirectory,
+    ...(input.web === undefined ? {} : { web: input.web }),
     sources: { folders, protectedRoots: [] },
   });
   t.after(() => sessions.close());

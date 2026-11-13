@@ -72,6 +72,9 @@ function supportSource(item: Evidence): string {
   if (item.kind === "learner") {
     return "learner-supplied text";
   }
+  if (item.kind === "web") {
+    return `${item.url} [${item.start},${item.end})`;
+  }
   return item.kind === "pdf"
     ? `${item.canonicalPath} page ${item.page ?? "?"}`
     : `${item.canonicalPath} [${item.start},${item.end})`;
