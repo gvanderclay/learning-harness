@@ -133,11 +133,17 @@ struct OffscreenReadingTests {
     #expect(fixture.window.isKeyWindow == false)
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
-  func answerAtBottomFollowsReviewAndGrowingTutorReply(scrollAway: Bool) async throws {
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
+  func answerAtBottomFollowsReviewAndGrowingTutorReply(scrollAway: Bool,
+                                                       choice: Bool) async throws {
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
-    let question = QuestionPresentation.recall(
+    let question: QuestionPresentation = choice ? .probe(
+      id: QuestionID("answer-at-bottom"), text: "Why share the in-flight request?", details: nil,
+      choices: (1...4)
+        .map { .init(value: "\($0)", label: "Choice \($0): share one pending result.") },
+      multiSelect: false
+    ) : .recall(
       id: QuestionID("answer-at-bottom"), text: "Why share the in-flight request?", details: nil
     )
     try await fixture.open(history: [
@@ -167,8 +173,12 @@ struct OffscreenReadingTests {
     // Only the authoritative saved answer removes the native question and adds its review.
     fixture.sink.yield(.saved(revision: 1, item: .question(
       id: question.id, content: question,
-      answer: .recall(text: "So callers share one fetch.", thinking: nil, readingThinking: nil),
-      reveal: .recall(committedAnswer: "Share the work for the same key.")
+      answer: choice ? .skipped : .recall(
+        text: "So callers share one fetch.",
+        thinking: nil,
+        readingThinking: nil
+      ),
+      reveal: choice ? nil : .recall(committedAnswer: "Share the work for the same key.")
     )))
     try await fixture.wait("Answered native question must be removed") {
       SessionReadingContent(entries: fixture.model.entries, progress: "").pending == nil
@@ -201,10 +211,122 @@ struct OffscreenReadingTests {
       return g.containerSize.height > growing.containerSize.height
         && ReadingScrollGeometry.measure(g).atBottom == !scrollAway
     }
+    let replyGeometry = try #require(fixture.geometries.last)
+    let next = QuestionPresentation.recall(
+      id: QuestionID("next-question"), text: "What changes for a second key?", details: nil
+    )
+    fixture.sink.yield(.saved(revision: 3, item: .question(
+      id: next.id, content: next, answer: nil, reveal: nil
+    )))
+    try await fixture.settle("The next question must follow only the at-bottom reader") {
+      guard let g = fixture.geometries.last else { return false }
+      return g.contentSize.height > replyGeometry.contentSize.height + 100
+        && (abs(g.contentSize.height - g.visibleRect.maxY) < 1) == !scrollAway
+    }
     if scrollAway {
       #expect(abs((fixture.geometries.last?.contentOffset.y ?? 0) - readingOffset) < 1)
     }
     #expect(fixture.window.isVisible == false)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], ["answer", "skip", "check"])
+  func shortProbeBatchFollowsTheNextQuestion(scrollAway: Bool, resolution: String) async throws {
+    let skip = resolution == "skip"
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    let first = QuestionPresentation.probe(
+      id: QuestionID("first"),
+      text: "How many requests reach the database when **N** readers miss? Use $N \\ge 1$.",
+      details: nil, choices: [.init(value: "one", label: "One request"),
+                              .init(value: "many", label: "Many requests")], multiSelect: false
+    )
+    let second = QuestionPresentation.probe(
+      id: QuestionID("second"),
+      text: "After one caller starts a shared read for a key, what do later callers on that key do?",
+      details: nil, choices: [.init(value: "duplicate", label: "Start another read"),
+                              .init(value: "wait", label: "Wait for the shared read")],
+      multiSelect: false
+    )
+    // The owner's question preview: short history, two sibling questions, no intervening reply.
+    fixture.host.frame.size.height = 600
+    let prior: [ConversationItem] = scrollAway
+      ? [.text(id: "prior", author: .tutor, text: OffscreenReadingHost.passages, failed: false)] :
+      []
+    try await fixture.open(history: prior + [
+      .text(id: "start", author: .learner, text: "Start", failed: false),
+      .sourceRead(
+        id: "read1",
+        source: .init(tool: .read, target: "/reference/guide.txt", text: "Guide")
+      ),
+      .sourceRead(
+        id: "read2",
+        source: .init(tool: .read, target: "/reference/notes.txt", text: "Notes")
+      ),
+      .question(id: first.id, content: first, answer: nil, reveal: nil),
+      .question(id: second.id, content: second, answer: nil, reveal: nil,
+                tag: resolution == "check" ? TeachingTag(nodeID: "key", kind: .check) : nil),
+    ])
+    let web = try #require(fixture.descendants(of: WKWebView.self).first)
+    let deadline = ContinuousClock.now + .seconds(8)
+    while try await web
+      .boundedEvaluateJavaScript("document.querySelectorAll('section').length") as? Int !=
+      (scrollAway ? 3 : 2) {
+      try #require(ContinuousClock.now < deadline, "Initial history must render")
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try await fixture.settle("First card must finish layout") {
+      fixture.geometries.last.map { $0.contentSize.height > 400 } ?? false
+    }
+    // A shorter viewport supplies a genuinely scrollable scroll-away sibling case.
+    if scrollAway {
+      fixture.host.frame.size.height = 400
+      try await fixture.settle("Short viewport must finish layout") {
+        fixture.geometries.last.map { $0.contentSize.height > $0.visibleRect.height + 100 } ?? false
+      }
+      try await fixture.scrollNatively(to: 0)
+      try await fixture.settle("Reader must leave bottom") {
+        fixture.geometries.last.map { abs($0.contentOffset.y) < 1 } ?? false
+      }
+    } else {
+      try #require(fixture.geometries.last
+        .map { ReadingScrollGeometry.measure($0).atBottom } == true)
+    }
+    fixture.sink.yield(.saved(revision: 1, item: .question(
+      id: first.id, content: first,
+      answer: skip ? .skipped : .probe(
+        values: ["many"],
+        dontKnow: false,
+        confidence: 50,
+        correct: true,
+        thinking: nil,
+        readingThinking: nil
+      ),
+      reveal: skip ? nil : .probe(
+        correctValues: ["many"],
+        explanation: "Independent readers each reach the database."
+      )
+    )))
+    while try await web
+      .boundedEvaluateJavaScript("document.querySelectorAll('.lesson-review').length") as? Int !=
+      1 {
+      try #require(ContinuousClock.now < deadline, "Authoritative answer review must render")
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try await fixture
+      .settle("Sibling question must be visible without pulling back a scrolled-away reader") {
+        guard let g = fixture.geometries.last,
+              SessionReadingContent(entries: fixture.model.entries, progress: "").pending?.id
+                .value == "second"
+        else { return false }
+        return scrollAway ? abs(g.contentOffset.y) < 1 :
+          abs(g.contentSize.height - g.visibleRect.maxY) < 1 || g.contentSize.height <= g
+          .visibleRect
+          .height
+      }
+    let pending = try #require(SessionReadingContent(entries: fixture.model.entries, progress: "")
+      .pending)
+    #expect(pending.needsReveal == (resolution == "check"))
+    #expect(!fixture.window.isVisible)
   }
 
   @Test(.timeLimit(.minutes(1)))

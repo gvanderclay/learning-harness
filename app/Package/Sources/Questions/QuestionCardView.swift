@@ -205,7 +205,16 @@ public struct QuestionCardView: View {
       .focused($answerFocused)
       .modifier(QuestionFieldSurface(focused: answerFocused))
       .accessibilityLabel("Your answer")
-      .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
+      .shiftReturnInsertsLineBreak(
+        $card.draft.text, selection: $answerSelection, excluding: [.command, .control]
+      )
+      .onSubmit { if card.canSubmit { send(card.submission()) } }
+      // AppKit does not route modified Return through a vertical field's onSubmit.
+      .onKeyPress(.return, phases: [.down, .repeat]) { press in
+        guard !press.modifiers.isDisjoint(with: [.command, .control]) else { return .ignored }
+        if press.phase == .down, card.canSubmit { send(card.submission()) }
+        return .handled
+      }
     }
   }
 
@@ -223,7 +232,15 @@ public struct QuestionCardView: View {
       .modifier(QuestionFieldSurface(focused: thinkingFocused))
       .focused($thinkingFocused)
       .accessibilityLabel("Your thinking")
-      .shiftReturnInsertsLineBreak($card.draft.thinking, selection: $thinkingSelection)
+      .shiftReturnInsertsLineBreak(
+        $card.draft.thinking, selection: $thinkingSelection, excluding: [.command, .control]
+      )
+      .onSubmit { if card.canSubmit { send(card.submission()) } }
+      .onKeyPress(.return, phases: [.down, .repeat]) { press in
+        guard !press.modifiers.isDisjoint(with: [.command, .control]) else { return .ignored }
+        if press.phase == .down, card.canSubmit { send(card.submission()) }
+        return .handled
+      }
     }
   }
 

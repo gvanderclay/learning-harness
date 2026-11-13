@@ -445,7 +445,7 @@ prove real trackpad behavior or anchoring above an offscreen reading position.
 
 ## Probe reading surface
 
-The presentation uses a compact native toolbar and a centered reading column capped at 980 points, shrinking with the window, with no enclosing question card. One persistent WebView holds history, saved answers and the assessment. Only the first unanswered question is shown natively below it; sibling questions advance after authoritative answers or skips, with the existing backend deciding when the tutor resumes. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. The message field and Send are hidden while a question is pending. Answer and thinking fields retain their separate input behavior, except that Return in **Thinking while reading** opens a collapsed check. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
+The presentation uses a compact native toolbar and a centered reading column capped at 980 points, shrinking with the window, with no enclosing question card. One persistent WebView holds history, saved answers and the assessment. Only the first unanswered question is shown natively below it; sibling questions advance after authoritative answers or skips, with the existing backend deciding when the tutor resumes. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. The message field and Send are hidden while a question is pending. Return in **Your answer** / **Your thinking** submits only when the card can submit; Shift-Return inserts a newline and ⌘/Ctrl-Return also submits. Return in **Thinking while reading** still opens a collapsed check. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
 
 The app follows system appearance. The owner accepted light and dark rendering, appearance switching and narrow windows on 2026-11-05; layout constraints and reasons are in `docs/decisions.md` §3.
 
@@ -487,8 +487,9 @@ native radio/checkbox glyphs, roles and keyboard selection. The six-stop confide
 slider is ink-tinted. **Your answer** and **Your thinking** use shadow-free composer-family
 fields; **Submit answer** is a neutral ink capsule and **Skip question** a quiet text
 button, not a link. The native glyphs intentionally differ from the mockup illustration.
-No general Return-to-submit hint is shown: answer/thinking fields retain their existing
-non-submitting Return behavior; inline **Other** still submits on Return.
+No general Return-to-submit hint is shown. **Your answer** / **Your thinking** submit on
+Return (also ⌘/Ctrl-Return) only when the card can submit; Shift-Return inserts a newline.
+Inline **Other** still submits on Return.
 
 ### Behaviour to preserve
 
@@ -655,8 +656,8 @@ To trace reading-surface scrolling, quit the old preview and launch:
 LH_SCROLL_TRACE=1 just app-preview scroll
 ```
 
-Read `stdout.log` in the printed `Faux app logs` directory for the trace;
-`stderr.log` holds native runtime diagnostics.
+Read `stderr.log` in the printed `Faux app logs` directory for the trace and
+native runtime diagnostics; `stdout.log` holds the launcher/server output.
 The Debug app traces only when both `LH_SCROLL_TRACE=1` and
 `LH_SWIFT_INTEGRATION=1` (set by the faux launcher) are present.
 Lines prefixed `[reading-scroll]` record a reader-instance identifier, sequence,

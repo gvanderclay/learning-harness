@@ -195,6 +195,49 @@ struct ReadingFieldKeyTests {
     #expect(card.draft.thinkingWhileReading == "First\nx", "opening keeps the thought")
   }
 
+  /// The live preview exposed missing onSubmit handlers; exercise the actual field editor.
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    "Type your answer…", "Why this answer? Whatever comes to mind.",
+  ], [
+    NSEvent.ModifierFlags(), .command, .control, [.command, .shift], [.control, .shift],
+  ])
+  func answerFieldsSubmitOnlyWhenReady(
+    placeholder: String, modifiers: NSEvent.ModifierFlags
+  ) async throws {
+    let thinking = placeholder != "Type your answer…"
+    let content: CardContent = thinking
+      ? .probe(text: "Which first?", details: nil,
+               options: [.init(value: "a", markdown: "A", description: nil)], multiSelect: false)
+      : .recall(text: "What is shared?", details: nil)
+    let card = QuestionCard(id: CardID("submit"), content: content, restored: nil)
+    var submissions: [CardSubmission] = []
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 800),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: QuestionCardView(card: card) { submissions.append($0) })
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+
+    let field = try await textField(placeholder, in: host)
+    try #require(window.makeFirstResponder(field))
+    try await key(modifiers, into: window)
+    #expect(submissions.isEmpty, "Return must respect canSubmit")
+    if thinking { card.toggle("a") }
+    try #require(window.makeFirstResponder(field))
+    try await type("First", into: window)
+    try await key(.shift, into: window)
+    #expect(submissions.isEmpty, "Shift-Return is never a submission")
+    #expect((thinking ? card.draft.thinking : card.draft.text) == "First\n")
+    try #require(card.canSubmit)
+    try await key(modifiers, into: window)
+    try await waitUntil("Return to submit the ready answer") { submissions.count == 1 }
+    #expect(submissions == [card.submission()])
+    #expect(!window.isVisible)
+    #expect(!window.isKeyWindow)
+  }
+
   /// No run-loop turn between the keys: the next edit must use the newline immediately,
   /// before SwiftUI has a chance to copy its binding back into AppKit's field editor.
   @Test(.timeLimit(.minutes(1)), arguments: [
