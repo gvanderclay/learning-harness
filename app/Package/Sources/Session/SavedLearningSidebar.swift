@@ -8,6 +8,8 @@ public struct SavedLearningSidebar: View {
   private let loaded: Bool
   private let unavailable: Int
   @Binding private var selection: SessionID?
+  @Environment(\.calendar) private var calendar
+  @Environment(\.locale) private var locale
 
   public init(model: LabEntryModel, selection: Binding<SessionID?>) {
     rows = model.savedRows
@@ -23,25 +25,32 @@ public struct SavedLearningSidebar: View {
     // Relative dates move on without a refetch.
     TimelineView(.everyMinute) { context in
       List(selection: $selection) {
-        Section("Saved learning") {
-          ForEach(rows) { row in
-            SavedLearningRowView(row: row, now: context.date).tag(row.id)
+        ForEach(SavedLearningSection.sections(rows, relativeTo: context.date,
+                                              calendar: calendar, locale: locale)) { section in
+          Section(section.title) {
+            ForEach(section.rows) { row in
+              SavedLearningRowView(row: row, now: context.date).tag(row.id)
+            }
           }
-          // Loading and unavailable stay distinct from empty. The sidebar style limits rows
-          // to one line; these sentences wrap so they read in full.
-          if loaded && rows.isEmpty && unavailable == 0 {
-            Text(Self.emptyMessage)
+        }
+        if rows.isEmpty || unavailable > 0 {
+          Section("Saved learning") {
+            // Loading and unavailable stay distinct from empty. The sidebar style limits rows
+            // to one line; these sentences wrap so they read in full.
+            if loaded && rows.isEmpty && unavailable == 0 {
+              Text(Self.emptyMessage)
+                .foregroundStyle(.secondary)
+                .lineLimit(nil)
+                .selectionDisabled()
+            }
+            if unavailable > 0 {
+              Text(
+                "\(unavailable) saved learning session(s) could not be listed. Existing files were left unchanged."
+              )
               .foregroundStyle(.secondary)
               .lineLimit(nil)
               .selectionDisabled()
-          }
-          if unavailable > 0 {
-            Text(
-              "\(unavailable) saved learning session(s) could not be listed. Existing files were left unchanged."
-            )
-            .foregroundStyle(.secondary)
-            .lineLimit(nil)
-            .selectionDisabled()
+            }
           }
         }
       }
@@ -53,22 +62,31 @@ struct SavedLearningRowView: View {
   let row: SavedLearningRow
   let now: Date
   @Environment(\.locale) private var locale
+  @Environment(\.calendar) private var calendar
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(row.title)
         .lineLimit(2)
         .truncationMode(.tail)
-      ForEach(row.detailLines(relativeTo: now, locale: locale), id: \.self) { line in
-        Text(line)
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
+      let date = row.compactDate(relativeTo: now, calendar: calendar, locale: locale)
+      if row.status != nil || date != nil {
+        HStack(spacing: 5) {
+          if let status = row.status {
+            Circle().fill(.secondary).frame(width: 6, height: 6).accessibilityHidden(true)
+            Text(status)
+          }
+          Spacer(minLength: 4)
+          if let date { Text(date) }
+        }
+        .font(.system(size: 11.5))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
       }
     }
     .padding(.vertical, 2)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(row.accessibilityLabel(relativeTo: now, locale: locale))
-    .help(row.title)
+    .help(row.accessibilityLabel(relativeTo: now, locale: locale))
   }
 }

@@ -3,7 +3,8 @@ import Connection
 struct SessionState {
   var lab: String?
   var title: String?
-  var history: [ConversationItem] = []
+  private(set) var history: [ConversationItem] = []
+  private var historyIndex: [String: Int] = [:]
   var queuedSteers: [QueuedSteer] = []
   var revision = 0
   var isRunning = false
@@ -68,6 +69,7 @@ struct SessionState {
       concluded = false
       queuedSteers = snapshot.queuedSteers
       history = []
+      historyIndex = [:]
       for item in snapshot.history { upsert(item) }
       standing = snapshot.standing.map { ($0, history.compactMap(\.tag).count) }
       revision = snapshot.revision
@@ -119,7 +121,7 @@ struct SessionState {
     case .saved(let revision, let item):
       guard revision >= self.revision else { return }
       self.revision = revision
-      if !history.contains(where: { $0.id == item.id }) {
+      if historyIndex[item.id] == nil {
         switch item {
         case .sourceRead(_, let source):
           if source.tool == .read { finishSourceRead("read") }
@@ -139,7 +141,7 @@ struct SessionState {
       self.revision = revision
       queuedSteers = steers.filter { steer in !history.contains { $0.id == steer.id } }
     case .question(let question, let tag):
-      if !history.contains(where: { $0.id == question.id.value }) {
+      if historyIndex[question.id.value] == nil {
         upsert(.question(id: question.id, content: question, answer: nil, reveal: nil, tag: tag))
       }
       writingQuestion = false
@@ -164,9 +166,10 @@ struct SessionState {
   private mutating func upsert(_ item: ConversationItem) {
     queuedSteers.removeAll { $0.id == item.id }
     if case .handoff = item { concluded = true }
-    if let index = history.firstIndex(where: { $0.id == item.id }) {
+    if let index = historyIndex[item.id] {
       history[index] = item
     } else {
+      historyIndex[item.id] = history.count
       history.append(item)
     }
   }

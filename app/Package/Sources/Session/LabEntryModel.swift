@@ -25,6 +25,8 @@ public final class LabEntryModel {
   }
   public var waitingForStartRecovery: Bool { durableStart.waitingForOwnership }
   public private(set) var error: String?
+  /// A foreground catalog load failed; Start/open errors do not offer catalog reload.
+  public private(set) var savedLearningLoadFailed = false
   public var openingWords = ""
   private let durableStart: DurableStart
   private var memory: LabEntryMemory? { durableStart.memory }
@@ -45,8 +47,8 @@ public final class LabEntryModel {
   }
   /// Saved learning for the sidebar, newest first.
   public var savedRows: [SavedLearningRow] { SavedLearningRow.rows(catalog) }
-  /// This window's open session, the sidebar's selection; nil on the start screen.
-  public var openSessionID: SessionID? { showingSession ? opened : nil }
+  /// The destination being opened or shown; nil on the start screen or after a failed open.
+  public var openSessionID: SessionID? { opened }
   /// Sidebar rows share the switching gate: disabled while a session opens or a start is
   /// unfinished.
   public var canOpenSaved: Bool { canUseDevelopmentControls }
@@ -80,14 +82,16 @@ public final class LabEntryModel {
     catalogGeneration += 1
     busy = true
     error = nil
-    catalog = nil
+    savedLearningLoadFailed = false
     durableStart.reset()
     current = nil
     defer { busy = false }
+    var catalogLoaded = false
     do {
       let loaded = try await transport.catalog()
       try Task.checkCancellation()
       catalog = loaded
+      catalogLoaded = true
       try durableStart.load(scope: loaded.storeID)
       restoreCurrent()
       isFirstLearning = current == nil && !hasPendingStart &&
@@ -104,6 +108,7 @@ public final class LabEntryModel {
     } catch {
       if !Task
         .isCancelled {
+        savedLearningLoadFailed = !catalogLoaded
         self
           .error =
           "Could not load learning or restore your start. \(failureReason(error)) Retry to reconnect."
@@ -115,7 +120,16 @@ public final class LabEntryModel {
     guard !busy else { return }
     showingSession = false
     opened = nil
-    await load()
+    guard let catalog else { await load(); return }
+    do {
+      // Back must still discover another window's durable Start or an uncertain file.
+      try durableStart.load(scope: catalog.storeID)
+    } catch {
+      await load()
+      return
+    }
+    if hasPendingStart { await load() }
+    else { await refreshSaved() }
   }
 
   public func resume(_ saved: LabCatalog.SavedSession) async {
@@ -127,11 +141,7 @@ public final class LabEntryModel {
   public func openSaved(_ id: SessionID) async {
     guard canOpenSaved, id != openSessionID,
           let saved = catalog?.learningSessions.first(where: { $0.id == id }) else { return }
-    if await open(saved) == false, showingSession, !Task.isCancelled {
-      // The earlier session is already closed; show the failure on the start screen.
-      showingSession = false
-      opened = nil
-    }
+    _ = await open(saved)
   }
 
   /// Refetches the list in the background so the sidebar's statuses stay current. A failure
@@ -165,15 +175,18 @@ public final class LabEntryModel {
     defer { busy = false }
     do {
       try durableStart.saveCurrent(saved.id, scope: catalog.storeID)
+      opened = saved.id
       try await openSession(saved.id)
       try Task.checkCancellation()
-      opened = saved.id
       showingSession = true
       return true
     } catch {
       if !Task
         .isCancelled {
-        self.error = "Could not open the saved session. \(failureReason(error)) Retry Resume." }
+        self
+          .error = "Could not open the saved session. \(failureReason(error)) Select it to retry." }
+      opened = nil
+      showingSession = false
       return false
     }
   }
