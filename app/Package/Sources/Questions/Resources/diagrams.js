@@ -32,7 +32,61 @@ const diagramWhitespace = /\s+/u;
     }
     return library;
   };
-  const theme = () => (appearance.matches ? "dark" : "default");
+  const theme = () => (appearance.matches ? "dark" : "light");
+  // Mermaid 12.3.0 theme-base (dist/chunks/mermaid.core/chunk-BG4553SI.mjs:
+  // 209–264,552–565) supports these overrides, but its colour math needs concrete
+  // colours rather than CSS system keywords/color-mix. Resolve our semantic tokens
+  // in this page's appearance, then hand the library neutral hex values.
+  const neutralTheme = () => {
+    const probe = document.createElement("span");
+    probe.hidden = true;
+    document.body.append(probe);
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d");
+    const resolve = (color) => {
+      probe.style.color = color;
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = getComputedStyle(probe).color;
+      context.fillRect(0, 0, 1, 1);
+      return `#${[...context.getImageData(0, 0, 1, 1).data]
+        .slice(0, 3)
+        .map((value) => value.toString(16).padStart(2, "0"))
+        .join("")}`;
+    };
+    const fill = resolve("Canvas"),
+      ink = resolve("CanvasText"),
+      rule = resolve("var(--review-rule)"),
+      quiet = resolve("var(--review-secondary)");
+    probe.remove();
+    return {
+      activationBkgColor: fill,
+      activationBorderColor: rule,
+      arrowheadColor: quiet,
+      background: fill,
+      clusterBkg: fill,
+      clusterBorder: rule,
+      darkMode: appearance.matches,
+      edgeLabelBackground: fill,
+      lineColor: quiet,
+      noteBkgColor: fill,
+      noteBorderColor: rule,
+      noteTextColor: ink,
+      primaryBorderColor: rule,
+      primaryColor: fill,
+      primaryTextColor: ink,
+      secondaryBorderColor: rule,
+      secondaryColor: fill,
+      secondaryTextColor: ink,
+      signalColor: quiet,
+      signalTextColor: ink,
+      tertiaryBorderColor: rule,
+      tertiaryColor: fill,
+      tertiaryTextColor: ink,
+      useGradient: false,
+    };
+  };
   const keyOf = (themeName, source) => `${themeName}\n${source}`;
   const nextID = () => {
     serial += 1;
@@ -56,11 +110,7 @@ const diagramWhitespace = /\s+/u;
   const figures = () => [
     ...document.querySelectorAll("#content.conversation .diagram"),
   ];
-  const report = () => {
-    window.webkit?.messageHandlers?.conversationHeight?.postMessage(
-      window.measureConversation()
-    );
-  };
+  const report = () => window.reportConversationHeight();
   const statusElement = (tag, text) => {
     const status = document.createElement(tag);
     status.className = "diagram-status";
@@ -258,8 +308,9 @@ const diagramWhitespace = /\s+/u;
         fontFamily: "system-ui, sans-serif",
         securityLevel: "strict",
         startOnLoad: false,
-        theme: themeName,
+        theme: "base",
         themeVariables: {
+          ...neutralTheme(),
           dropShadow: "none",
           fontFamily: "system-ui, sans-serif",
         },

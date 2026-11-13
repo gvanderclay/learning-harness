@@ -29,8 +29,12 @@ struct PdfModelTests {
   @Test func pdfFailureLabelIsNeutralAndDeliveryStaysPlain() {
     let source = SourceRead(tool: .pdf, target: "/notes/book.pdf", text: "PDF failed: denied")
     let section = SessionReadingContent.sourceSection(id: "pdf", [source], expanded: true)
+    #expect(section.blocks.count == 1)
+    #expect(section.blocks[0].kind == .process)
     #expect(section.blocks[0].text == "PDF reader result for book.pdf in notes")
-    #expect(section.blocks[1].children[0].text == source.text)
+    #expect(section.blocks[0].children[0].text == source.text)
+    #expect(section.blocks[0].children[0].children[0]
+      .text == "PDF reader result for book.pdf in notes")
     #expect(section.expanded)
   }
 }

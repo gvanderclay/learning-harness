@@ -33,20 +33,24 @@ struct SessionReadingContent {
       case .text(let author, let markdown, let failed):
         if author == .tutor && failed
           && markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-          sections.append(.init(id: entry.id, blocks: [.init(.label, "Reply didn't finish")]))
+          sections.append(.init(id: entry.id, blocks: [.init(.label, "Reply didn't finish")],
+                                author: .tutor))
+          continue
+        }
+        // Tool-only replies can save whitespace prose. Do not create an empty turn
+        // (formerly a trailing Tutor label); failed empty replies retain their recovery marker.
+        if author == .tutor && markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           continue
         }
         // The learner's own words render as typed (LearnHarness `components/chat.tsx`).
-        var blocks = author == .learner
+        var blocks: [LessonBlock] = author == .learner
           ?
           (practicing ? [.init(.thinking, "Your thinking", children: [.init(.plain, markdown)])] :
-            [
-              LessonBlock(.label, "You"),
-              .init(.plain, markdown)
-            ])
-          : [LessonBlock(.label, "Tutor"), .init(.markdown, markdown)]
+            [.init(.plain, markdown)])
+          : [.init(.markdown, markdown)]
         if failed { blocks.append(.init(.label, "Incomplete reply")) }
-        sections.append(.init(id: entry.id, blocks: blocks))
+        sections.append(.init(id: entry.id, blocks: blocks,
+                              author: author == .learner ? .learner : .tutor))
       case .practiceProblem(let statement):
         practicing = true
         sections.append(.init(id: entry.id, blocks: [.init(.review, "Problem", children: [
@@ -96,16 +100,17 @@ struct SessionReadingContent {
       }
     }
     // Streamed prose becomes this message's saved section without changing its identity or
-    // Tutor label. A saved partial message may already own the ID; keep both visible then,
+    // accessible authorship. A saved partial message may already own the ID; keep both visible then,
     // with an isolated fallback until the authoritative save consumes the progress.
     let progressID = progressMessage.flatMap { message in
       entries.contains(where: { $0.id == message }) ? nil : Self.savedSectionID(message)
     } ?? "progress"
     self.sections = sections.map {
-      LessonSection(id: Self.savedSectionID($0.id), blocks: $0.blocks, expanded: $0.expanded)
-    } + (progress.isEmpty ? [] : [.init(id: progressID, blocks: [
-      .init(.label, "Tutor"), .init(.markdown, progress),
-    ], streaming: true)])
+      LessonSection(id: Self.savedSectionID($0.id), blocks: $0.blocks, expanded: $0.expanded,
+                    author: $0.author)
+    } + (progress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [
+      .init(id: progressID, blocks: [.init(.markdown, progress)], streaming: true, author: .tutor)
+    ])
     pending = Self.firstPending(in: entries)
   }
 
@@ -170,27 +175,25 @@ struct SessionReadingContent {
     ], expanded: expanded)
   }
 
-  /// One tutor reply's reads from the learner's allowed folders: one line, then each step
+  /// One tutor reply's reads from the learner's allowed folders: one disclosure row, then each step
   /// exactly as the tutor received it behind one disclosure. Each step's text is plain output,
   /// capped with its own Show all, never rendered as markdown.
   static func sourceSection(
     id: String, _ sources: [SourceRead], expanded: Bool
   ) -> LessonSection {
     let steps = sources.map(SourceStep.init)
-    let summary = steps.count == 1
-      ? (sources[0].tool == .pdf ? steps[0].phrase : "The tutor \(steps[0].phrase)")
-      : "The tutor looked through your files in \(steps.count) steps"
-    // One output block per step at a stable position; a label appears inside it once there
-    // are two steps, so a growing group never replaces the first step's block.
+    let summary = sources.count == 1 && sources[0].tool == .pdf
+      ? steps[0].title : "Looked through your files · \(steps.count) \(steps.count == 1 ? "step" : "steps")"
+    // Keep one output block and its target label at a stable position for every step,
+    // so a growing group never replaces the first step or loses its Show all state.
     let children = zip(steps, sources).map { step, source in
       LessonBlock(
         .output,
         source.text,
-        children: steps.count == 1 ? [] : [.init(.label, step.title)])
+        children: [.init(.label, step.title)])
     }
     return LessonSection(id: id, blocks: [
-      .init(.label, summary),
-      .init(.disclosure, "Show what the tutor read", children: children),
+      .init(.process, summary, children: children),
     ], expanded: expanded)
   }
 

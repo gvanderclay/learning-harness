@@ -409,7 +409,13 @@ Incomplete streamed Mermaid fences wait without displaying source; changed
 diagrams keep the old SVG until replacement is ready. Actual parse failure shows
 an explanation and source. A bounded appearance/source cache rebases SVG IDs and
 local references per insertion. Streamed tutor prose keeps its message section
-identity and Tutor label on save. No teaching prompt/tool or record format changes.
+identity and accessible authorship on save; ordinary You/Tutor labels are no
+longer visible. Learner messages use the quiet outlined strip in DESIGN.md.
+In-flight appended prose is paced using Paseo's 150 ms backlog horizon / 60 Hz
+limit, with immediate completion/history and plain append under Reduce Motion.
+Height-changing reveal commits post current generation/revision geometry in
+addition to ResizeObserver; native alone decides following/anchoring.
+No teaching prompt/tool or record format changes.
 
 `LessonContentTests.completedReviewsKeepChoicesVerdictsAndThinkingReadable`
 renders synthetic saved cards using the production WebKit/CSS in light/dark at

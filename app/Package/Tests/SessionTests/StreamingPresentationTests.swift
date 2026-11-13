@@ -10,7 +10,7 @@ struct StreamingPresentationTests {
   private let id = SessionID(String(repeating: "a", count: 32))
   private let turn = TurnID("streaming-turn")
 
-  @Test func streamingToSavedKeepsIdentityAndTutorLabel() async throws {
+  @Test func streamingToSavedKeepsIdentityAndAccessibleAuthorship() async throws {
     let model = try await open(history: [
       .text(id: "earlier", author: .learner, text: "Explain this", failed: false)
     ])
@@ -22,7 +22,8 @@ struct StreamingPresentationTests {
     let streaming = reading(model).sections
     let section = try #require(streaming.last)
     #expect(section.id == "saved:reply")
-    #expect(section.blocks == [.init(.label, "Tutor"), .init(.markdown, prose)])
+    #expect(section.blocks == [.init(.markdown, prose)])
+    #expect(section.author == .tutor)
     #expect(model.progressMessage == "reply")
     #expect(section.streaming)
 
@@ -52,7 +53,7 @@ struct StreamingPresentationTests {
     #expect(streaming.map(\.id) == ["saved:reply", "progress"])
     #expect(Array(streaming.prefix(1)) == saved)
     #expect(streaming.last?.blocks == [
-      .init(.label, "Tutor"), .init(.markdown, "New partial"),
+      .init(.markdown, "New partial"),
     ])
 
     model.apply(.saved(
@@ -60,7 +61,8 @@ struct StreamingPresentationTests {
     ))
     let complete = reading(model).sections
     #expect(complete.map(\.id) == ["saved:reply"])
-    #expect(complete.first?.blocks == [.init(.label, "Tutor"), .init(.markdown, "Complete")])
+    #expect(complete.first?.blocks == [.init(.markdown, "Complete")])
+    #expect(complete.first?.author == .tutor)
     #expect(model.entries.count == 1)
     #expect(model.progressMessage == nil)
   }
@@ -74,7 +76,7 @@ struct StreamingPresentationTests {
     let reading = SessionReadingContent(entries: entries, progress: "Transient")
     #expect(reading.sections.map(\.id) == ["saved:progress", "progress"])
     #expect(reading.sections.last?.blocks == [
-      .init(.label, "Tutor"), .init(.markdown, "Transient"),
+      .init(.markdown, "Transient"),
     ])
     #expect(SessionReadingContent(entries: entries, progress: "").sections.count == 1)
   }
@@ -96,7 +98,7 @@ struct StreamingPresentationTests {
     ))
     #expect(reading(model).sections.last?.id == "saved:reply")
     #expect(reading(model).sections.last?.blocks == [
-      .init(.label, "Tutor"), .init(.markdown, "Unfinished"), .init(.label, "Incomplete reply"),
+      .init(.markdown, "Unfinished"), .init(.label, "Incomplete reply"),
     ])
     #expect(model.progress.isEmpty)
   }

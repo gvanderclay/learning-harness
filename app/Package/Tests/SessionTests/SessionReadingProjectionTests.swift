@@ -65,7 +65,7 @@ struct SessionReadingProjectionTests {
     #expect(first.sections[2].expanded == false)
     #expect(first.sections[2].blocks[1].text.contains("class n1 current"))
     #expect(first.sections[2].blocks.last == .init(.label, "You are here: Second"))
-    #expect(first.sections[3].blocks == [.init(.label, "Tutor"), .init(.markdown, "Partial")])
+    #expect(first.sections[3].blocks == [.init(.markdown, "Partial")])
     #expect(first.sections[3].streaming)
   }
 
@@ -83,7 +83,7 @@ struct SessionReadingProjectionTests {
     let expected = message == "new:reply" ? "saved:new:reply" : "progress"
     #expect(content.sections.map(\.id) == ["saved:saved:raw", "saved:raw:colon", expected])
     #expect(content.sections.last?.streaming == true)
-    #expect(content.sections[0].blocks == [.init(.label, "You"), .init(.plain, "Literal")])
+    #expect(content.sections[0].blocks == [.init(.plain, "Literal")])
   }
 
   @Test func logicalDisclosureTargetsKeepExactIDsAndDoNotRequireRenderedDisclosures() async throws {
@@ -139,7 +139,7 @@ struct SessionReadingProjectionTests {
     #expect(projected.sections[1].expanded == false, "latest map still renders without disclosure")
     #expect(projected.sections[3].expanded)
     #expect(projected.sections[3].blocks.first?
-      .text == "The tutor looked through your files in 2 steps")
+      .text == "Looked through your files · 2 steps")
     #expect(projected.sections[3].blocks.last?.children.map(\.kind) == [.output, .output])
     // Near matches must not strip prefixes, normalize colons or route an unsupported entry.
     for id in ["saved:source:1", "saved:q:1", "saved:saved:saved:q:1", "missing", "progress"] {
@@ -285,8 +285,10 @@ struct SessionReadingProjectionTests {
     #expect(content.sections.map(\.id) == ["saved:a", "saved:b", "saved:tool", "saved:c"])
     #expect(content.pending === pending)
     for section in content.sections where section.id != "saved:tool" {
-      #expect(section.blocks.first?.text == "The tutor read notes")
-      #expect(section.blocks.last?.children == [.init(.output, "Literal **output**")])
+      #expect(section.blocks.first?.text == "Looked through your files · 1 step")
+      #expect(section.blocks.last?.children == [.init(.output, "Literal **output**", children: [
+        .init(.label, "Read notes")
+      ])])
     }
   }
 

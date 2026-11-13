@@ -26,23 +26,33 @@ extension OffscreenReadingTests {
     }
     let web = try #require(fixture.descendants(of: WKWebView.self).first)
     try await waitForPdfDOM(web, fixture: fixture, predicate:
-      "document.querySelector('section > .lesson-label') && document.querySelector('details')")
+      "document.querySelector('.process-row') && document.querySelector('details')")
     let collapsed = try #require(try await web.boundedJavaScript("""
     const details = document.querySelector('details');
     const output = document.querySelector('pre.lesson-output');
     return {
-      label: document.querySelector('section > .lesson-label').textContent,
+      label: details.querySelector('summary').getAttribute('aria-label'),
+      help: details.querySelector('summary').title,
+      rowText: details.querySelector('.process-label').textContent,
       // WebKit retains a child rect inside closed details. Visibility and the enclosing
       // summary-only height establish that the delivery is neither painted nor laid out
       // into the reading column; a zero child-rect count would assert the wrong behavior.
       closed: !details.open && !output.checkVisibility() &&
         Math.abs(details.getBoundingClientRect().height -
           details.querySelector('summary').getBoundingClientRect().height) < 1,
-      control: details.querySelector('summary').textContent
+      control: details.querySelector('summary').getAttribute('aria-label')
     };
     """) as? [String: Any])
     #expect(collapsed["label"] as? String == PdfPresentationSample.label)
-    #expect(collapsed["control"] as? String == "Show what the tutor read")
+    #expect(collapsed["control"] as? String == PdfPresentationSample.label)
+    #expect(collapsed["help"] as? String == PdfPresentationSample.label)
+    if sample.width == 480 {
+      let rowText = try #require(collapsed["rowText"] as? String)
+      #expect(rowText.contains("…"), "narrow PDF target truncates in the middle")
+      #expect(rowText.hasPrefix("PDF reader"))
+      #expect(rowText.hasSuffix("validation"))
+      #expect(rowText.count < PdfPresentationSample.label.count)
+    }
     #expect(collapsed["closed"] as? Bool == true, "\(collapsed)")
     try await savePdfRender(web, sample: sample, state: "-collapsed")
     #expect(fixture.model.expandedDisclosures.isEmpty)
@@ -185,7 +195,7 @@ extension OffscreenReadingTests {
 
   private static let pdfPresentationMetrics = """
   const output = document.querySelector('pre.lesson-output');
-  const label = document.querySelector('section > .lesson-label');
+  const label = document.querySelector('.lesson-output-head .lesson-label');
   const summary = document.querySelector('summary');
   const toggle = document.querySelector('.output-toggle');
   // Force layout before waiting for the fonts it requested (decisions §16).
