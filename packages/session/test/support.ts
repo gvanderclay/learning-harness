@@ -31,6 +31,15 @@ import {
   type SessionFeed,
   Sessions,
 } from "../src/index.ts";
+import { WEB_PROMPT } from "../src/request.ts";
+import { defaultWebClient } from "../src/web.ts";
+
+// Plan §3/§10 arms web tools for old and new sessions when the platform binary runs.
+export const expectedWebTools = defaultWebClient
+  ? ["web_search", "web_fetch"]
+  : [];
+export const withWebPrompt = (prompt: string) =>
+  defaultWebClient ? `${prompt}\n\n---\n\n${WEB_PROMPT}` : prompt;
 
 export const lab = "cache-stampede";
 export const promptsDirectory = join(

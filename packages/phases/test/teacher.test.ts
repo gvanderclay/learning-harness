@@ -32,11 +32,13 @@ const patterns = {
   nodeField: /"nodeId"/u,
   noInitialLab: /No lab is selected/u,
   noKnowledgeGraph: /no cross-session knowledge-graph tools/u,
-  noResearch: /you have no research tool/u,
   notChosen: /does not choose it/u,
   predictionField: /"predict"/u,
   slug: /must be a lowercase slug/u,
   staleSizeLimit: /5–15|one reasoning step per node/u,
+  // Web tools are conditional; planning must not claim they are always absent (plan §3).
+  uncertainty:
+    /settle the doubt with the tools available, or flag it to him plainly/u,
   unknownNode:
     /nodeId "missing-node" matches no node in this session's plan map/u,
 };
@@ -74,7 +76,7 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   const upstreamPlanning = upstream[2] ?? "";
   assert.ok(upstreamPlanning.includes(RESEARCH_CLAUSE));
   assert.doesNotMatch(planning, patterns.dispatchResearch);
-  assert.match(planning, patterns.noResearch);
+  assert.match(planning, patterns.uncertainty);
   const withoutLine = (text: string) =>
     text
       .split("\n")

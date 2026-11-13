@@ -113,6 +113,12 @@ for (const mechanics of ["choice", "recall"] as const) {
     const goal =
       "  I want to understand why cache misses fan out.\nNot a selected lab.  ";
     const source = await sourceFolder(t);
+    // Explicit offline web capability makes this exact registry assertion independent
+    // of installed optional platform binaries (web-reading-plan §3).
+    const web = {
+      fetch: () => Promise.reject(new Error("Unused web fetch fixture")),
+      search: () => Promise.reject(new Error("Unused web search fixture")),
+    };
     const teacher = (context: Context) => {
       const [system] = context.messages;
       assert.ok(
@@ -132,6 +138,8 @@ for (const mechanics of ["choice", "recall"] as const) {
           "find",
           "grep",
           "pdf",
+          "web_search",
+          "web_fetch",
           "visual",
         ]
       );
@@ -178,7 +186,8 @@ for (const mechanics of ["choice", "recall"] as const) {
       Array.from({ length: 12 }, () => guarded),
       {},
       undefined,
-      source
+      source,
+      web
     );
     await rm(join(f.labs, lab), { recursive: true });
     const base = await listen(f.app);
@@ -292,6 +301,7 @@ for (const mechanics of ["choice", "recall"] as const) {
       models: f.models,
       promptsDirectory,
       sources: { folders: resumedFolders, protectedRoots: [] },
+      web,
     });
     const app = await createServer({ bearerToken: token, sessions: resumed });
     t.after(() => app.close());

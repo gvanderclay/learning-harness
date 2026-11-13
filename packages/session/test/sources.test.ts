@@ -13,6 +13,7 @@ import { history } from "../src/history.ts";
 import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
+  expectedWebTools,
   historical,
   lab,
   labsDirectory,
@@ -52,6 +53,8 @@ test("the prober reads allowed learner files", async (t) => {
         "find",
         "grep",
         "pdf",
+        // Web tools join the shared reading list for every phase (plan §3).
+        ...expectedWebTools,
         "probe_done",
       ]);
       // A mixed batch: the read runs, the question stays pending and ends the turn.

@@ -14,6 +14,7 @@ import { debugSession } from "../src/debug-timeline.ts";
 import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
+  expectedWebTools,
   historical,
   labsDirectory,
   promptsDirectory,
@@ -29,6 +30,8 @@ const PROBER_TOOLS = [
   "find",
   "grep",
   "pdf",
+  // Plan §3 adds web tools to all phases, including captured wire declarations.
+  ...expectedWebTools,
   "probe_done",
 ];
 const TEACHER_TOOLS = [
@@ -42,6 +45,7 @@ const TEACHER_TOOLS = [
   "find",
   "grep",
   "pdf",
+  ...expectedWebTools,
   "visual",
 ];
 const SYNTHETIC_ACCESS = "offline-access-sentinel";

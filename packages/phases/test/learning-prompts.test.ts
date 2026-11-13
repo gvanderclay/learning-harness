@@ -18,7 +18,8 @@ const readGrounding =
 const unarmedJobs = /`research`/u;
 const noLab = /No lab is selected/u;
 const noCapabilities =
-  /no execution, standalone image, web or research tools, and no cross-session knowledge-graph tools/u;
+  // Web availability varies per request; static fragments must be true either way (web-reading-plan §3).
+  /no execution or standalone image tools, and no cross-session knowledge-graph tools/u;
 const directory = join(import.meta.dirname, "../prompts");
 
 test("goal prober copies pinned upstream goal/strand reasoning and keeps the base and six shared fragments verbatim", async () => {

@@ -58,6 +58,7 @@ import {
   type SourceAccess,
   sourceTools,
 } from "@learning-harness/sources";
+import type { WebClient } from "@learning-harness/web";
 import { ensureCompacted } from "./compaction.ts";
 import { type CourseReader, courseTools } from "./course.ts";
 import { decide } from "./decide.ts";
@@ -82,6 +83,7 @@ import {
 import { NUDGES_PER_RUN, nudgeText, stallOf } from "./stall.ts";
 import { type SessionStorageOptions, sessionStorage } from "./storage.ts";
 import { visualTool } from "./visual.ts";
+import { webTools } from "./web.ts";
 
 // biome-ignore lint/performance/noBarrelFile: session exposes diagnostics through its public boundary.
 export { debugSession } from "./debug-timeline.ts";
@@ -144,6 +146,7 @@ export interface SessionPrompts {
   /** The learner's allowed folders, read-only; armed for the prober and the teacher. */
   readonly sources: SourceAccess;
   readonly teacher: string;
+  readonly web?: WebClient | null;
 }
 export interface SessionFeed {
   close: () => void;
@@ -580,6 +583,7 @@ export class Session {
         ...(discoveredPdfPaths ? { discoveredPaths: true } : {}),
         ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
       }),
+      ...webTools(this.#prompts.web),
     ];
     if (view.practice) {
       if (!this.#prompts.practice) {
@@ -1054,6 +1058,7 @@ export class Sessions {
   readonly #probeSourceGrounded: string;
   readonly #teacherPrompt: string;
   readonly #practicePrompt: string;
+  readonly #web: WebClient | null | undefined;
   readonly #course: CourseReader;
   readonly #models: ModelRuntime;
   readonly #debugCaptureDirectory: string | undefined;
@@ -1084,6 +1089,7 @@ export class Sessions {
       readonly semantic: PdfSemanticSearch;
     };
     readonly pdfModel: PdfModelAcquisition;
+    readonly web?: WebClient | null;
   }) {
     this.#store = input.store;
     this.storeId = input.storeId;
@@ -1091,6 +1097,7 @@ export class Sessions {
     this.#probeSourceGrounded = input.probeSourceGrounded;
     this.#teacherPrompt = input.teacherPrompt;
     this.#practicePrompt = input.practicePrompt;
+    this.#web = input.web;
     this.#models = input.models;
     this.#debugCaptureDirectory = input.debugCaptureDirectory;
     this.sources = input.sources;
@@ -1109,6 +1116,8 @@ export class Sessions {
       readonly labsDirectory: string;
       readonly promptsDirectory: string;
       readonly models: ModelRuntime;
+      /** Injectable backend capability; null simulates an unavailable binary. */
+      readonly web?: WebClient | null;
     }
   ): Promise<Sessions> {
     const [learningPrompt, probeSourceGrounded, teacherPrompt, practicePrompt] =
@@ -1154,6 +1163,7 @@ export class Sessions {
       store,
       storeId,
       teacherPrompt,
+      ...(options.web === undefined ? {} : { web: options.web }),
     });
   }
 
@@ -1281,6 +1291,7 @@ export class Sessions {
         probeSourceGrounded: this.#probeSourceGrounded,
         sources: this.sources,
         teacher: this.#teacherPrompt,
+        ...(this.#web === undefined ? {} : { web: this.#web }),
       },
       record,
       shutdown: this.#shutdown.signal,

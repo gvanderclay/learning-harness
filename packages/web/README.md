@@ -1,0 +1,85 @@
+# Web reading
+
+Backend-only Ketch adapter for [the approved slice](../../docs/web-reading-plan.md).
+`ketch-cli` is pinned to **0.21.1**; no dependency build-script allowance is
+needed. The session resolves its optional platform package relative to
+`ketch-cli/package.json`, probes the native binary with `--version` once per
+backend process, and omits both tools if resolution or launch fails. No
+Homebrew binary or Node launcher is used. Children inherit the backend's
+existing environment, including HOME; no KETCH_* allow-list additions.
+
+`createWebClient` exposes awaited `search(query, limit?, signal?)` and
+`fetch(url, signal?)`. Each query is a single argument. Extra JSON fields and
+successful stderr warnings are ignored; required fields must be strings.
+Nonzero exits fail with stderr. Output is streamed without execFile's
+maxBuffer; there is no app character cap, quota, domain rule, timeout or
+`--no-cache`. Abort sends SIGTERM and waits for subprocess closure.
+
+## Guard boundary
+
+Before scrape, accept HTTP(S) only, resolve all addresses, and refuse any
+non-public answer using LearnHarness's address ranges. Check every redirect
+hop, then give Ketch the final pre-check URL. HTTP error responses (including
+403) and transport failures after a successful address check still go to
+Ketch. DNS failure is an error naming the host. Abort never falls through.
+
+This is a **best-effort pre-check**, not connection-level SSRF protection.
+DNS/redirect changes, configured Ketch rewrites, its automatic llms.txt probe,
+and browser navigation/subresources can bypass it. The output URL is not a
+verified Ketch landing URL. Ketch's own cache and silent 20 MiB response read
+limit remain in effect. See plan §6 for the accepted limitations.
+
+## Saved session results (stage 1)
+
+Successful tools return one text block, `isError: false`, and these `details`.
+These snapshots, not later network reads, are the input for stage 2 evidence.
+
+```ts
+// web_search: source.text and the text block are JSON.stringify(results, null, 2).
+{
+  ok: true,
+  web: {
+    query: string,
+    results: { title: string, url: string, description: string }[]
+  },
+  source: { target: query, text: string, tool: "web_search" }
+}
+
+// web_fetch
+{
+  ok: true,
+  web: {
+    url: string,        // Ketch's url field after passing it the pre-check URL
+    title: string,      // unmodified Ketch title; may be empty
+    markdown: string,   // full delivered markdown, no truncation
+    fetchedAt: string   // ISO timestamp when Ketch returned, not origin/cache age
+  },
+  source: {
+    target: url,
+    title: string,      // trimmed page title, or URL.host fallback
+    text: string,       // title + "\n" + url + "\n\n" + markdown
+    tool: "web_fetch"
+  }
+}
+```
+
+Failures return `isError: true`, `details: {ok: false}`, and
+`web_search failed: ...` / `web_fetch failed: ...` as text. Turn cancellation
+propagates instead of becoming an ordinary error result.
+
+Public source-read history retains `tool`, `target`, `text` and (fetch only)
+`title`. Search target is the query; fetch target is the URL. This supplies
+stage 3 step labels without parsing the delivered text.
+
+**Not completed here:** web assessment-evidence handles, Swift mapping and
+presentation, design/spec/decision/methodology updates, bundled signed-app
+execution, and the owner learning trial. Current Swift mapping rejects the new
+tool values until stage 3; do not ship this stage alone as an app release.
+
+## Offline tests
+
+`node --test packages/web/test/web.test.ts packages/web/test/guard.test.ts packages/session/test/web.test.ts`
+
+Tests use an executable stub and a local HTTP fixture through test-only
+DNS/transport injection. They never contact public hosts. A >1 MiB result
+guards against accidental subprocess/output caps.

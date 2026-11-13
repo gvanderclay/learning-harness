@@ -313,23 +313,27 @@ export const LabMaterialSchema = named(
     { $id: "LabMaterial" }
   )
 );
-/** What a learner-file tool returned to the tutor, exactly as saved: read a file, listed a
- * folder, searched by name (find) or content (grep), or a completed PDF reader delivery.
+/** What a reading/discovery tool returned to the tutor, exactly as saved: local files,
+ * PDF reader deliveries, web search leads or fetched pages.
  * Generic source tools require success; PDF failure deliveries remain explicitly inspectable. */
 export const SourceReadSchema = named(
   Type.Object(
     {
       id: Id,
       kind: Type.Literal("source-read"),
-      /** The path or pattern as the tutor asked for it. */
+      /** Path/pattern, search query, or fetched page URL. */
       target: Type.String(),
       text: Type.String(),
+      /** Fetched page title; host fallback when untitled. */
+      title: Type.Optional(Type.String()),
       tool: Type.Union([
         Type.Literal("read"),
         Type.Literal("ls"),
         Type.Literal("find"),
         Type.Literal("grep"),
         Type.Literal("pdf"),
+        Type.Literal("web_search"),
+        Type.Literal("web_fetch"),
       ]),
     },
     { $id: "SourceRead" }

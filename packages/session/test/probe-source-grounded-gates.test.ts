@@ -28,6 +28,7 @@ import {
   promptsDirectory,
   send,
   settled,
+  withWebPrompt,
 } from "./support.ts";
 
 const toolUse = { stopReason: "toolUse" } as const;
@@ -1559,7 +1560,11 @@ test("A10: historical v2 keeps the baseline prompt and tool declarations", async
     text: "I want to understand caching.",
   });
   assert.ok(seen);
-  assert.equal(seen.prompt, await loadLearningProbePrompt(promptsDirectory));
+  // Plan §10 changes all sessions’ next request, not their saved bytes or probe policy.
+  assert.equal(
+    seen.prompt,
+    withWebPrompt(await loadLearningProbePrompt(promptsDirectory))
+  );
   assert.ok(!seen.prompt.includes("Saved evidence handles"));
   for (const name of [
     "probe_prepare",

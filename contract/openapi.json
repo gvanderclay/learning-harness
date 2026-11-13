@@ -948,6 +948,9 @@
           "text": {
             "type": "string"
           },
+          "title": {
+            "type": "string"
+          },
           "tool": {
             "anyOf": [
               {
@@ -978,6 +981,18 @@
                 "type": "string",
                 "enum": [
                   "pdf"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "web_search"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "web_fetch"
                 ]
               }
             ]

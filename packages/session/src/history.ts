@@ -57,11 +57,14 @@ const sourceReadSchema = Type.Object({
   source: Type.Object({
     target: Type.String(),
     text: Type.String(),
+    title: Type.Optional(Type.String()),
     tool: Type.Union([
       Type.Literal("read"),
       Type.Literal("ls"),
       Type.Literal("find"),
       Type.Literal("grep"),
+      Type.Literal("web_search"),
+      Type.Literal("web_fetch"),
     ]),
   }),
 });
@@ -336,6 +339,7 @@ function toolItems(entry: ToolEntry, view: RecordView): HistoryItemWire[] {
         id: entry.id,
         kind: "source-read",
         target: source.target,
+        ...(source.title === undefined ? {} : { title: source.title }),
         text: source.text,
         tool: source.tool,
       },

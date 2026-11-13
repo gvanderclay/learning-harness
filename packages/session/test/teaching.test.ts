@@ -17,6 +17,7 @@ import type { Session, Sessions } from "../src/index.ts";
 import {
   answer,
   doneArgs,
+  expectedWebTools,
   historical,
   id,
   only,
@@ -27,6 +28,7 @@ import {
   send,
   settled,
   start,
+  withWebPrompt,
 } from "./support.ts";
 
 const toolUse = { stopReason: "toolUse" } as const;
@@ -223,7 +225,7 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
     ["probe", "conclude", "closing", "propose", "ask-confirm"]
   );
   for (const request of requests.slice(0, 3)) {
-    assert.equal(request.system, probePrompt);
+    assert.equal(request.system, withWebPrompt(probePrompt));
     assert.deepEqual(request.tools, [
       "probe",
       "ask_user_question",
@@ -232,11 +234,12 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
       "find",
       "grep",
       "pdf",
+      ...expectedWebTools,
       "probe_done",
     ]);
   }
   for (const request of requests.slice(3)) {
-    assert.equal(request.system, teacherPrompt);
+    assert.equal(request.system, withWebPrompt(teacherPrompt));
     assert.deepEqual(request.tools, [
       "quiz",
       "ask_user_question",
@@ -248,6 +251,7 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
       "find",
       "grep",
       "pdf",
+      ...expectedWebTools,
       "visual",
     ]);
   }
