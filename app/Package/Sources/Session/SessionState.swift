@@ -13,9 +13,10 @@ struct SessionState {
   var progress = ""
   var writingQuestion = false
   private(set) var streamingText = false
-  // tool_call_start already carries names and occurrence IDs (WireMapping.update).
-  // History deliveries have no occurrence, so match the count by tool, never by path.
   private var sourceReads: [String: String] = [:]
+  // Exact completions precede visible deliveries. Do not let the legacy by-kind
+  // history fallback finish another active occurrence for that same saved result.
+  private var completedReadResults: Set<String> = []
   var readingSources: Bool { !sourceReads.isEmpty }
   var sourceReadingStatus: String? {
     // A mixed batch keeps a deterministic web-specific line until those calls finish.
@@ -124,10 +125,16 @@ struct SessionState {
       }
       writingQuestion = ["probe", "recall", "quiz", "explain", "ask_user_question", "problem"]
         .contains(name)
+    case .toolEnded(let id, let occurrence, let message, _):
+      guard turn == id else { return }
+      // An earlier clearing gate may already have forgotten this occurrence.
+      // Its later history delivery still must not finish newer work of the same kind.
+      completedReadResults.insert(message)
+      sourceReads.removeValue(forKey: occurrence)
     case .saved(let revision, let item):
       guard revision >= self.revision else { return }
       self.revision = revision
-      if historyIndex[item.id] == nil {
+      if historyIndex[item.id] == nil, completedReadResults.remove(item.id) == nil {
         switch item {
         case .sourceRead(_, let source):
           if source.tool == .read { finishSourceRead("read") }
@@ -162,6 +169,7 @@ struct SessionState {
 
   mutating func clearWorkingActivity() {
     sourceReads.removeAll()
+    completedReadResults.removeAll()
     streamingText = false
   }
 

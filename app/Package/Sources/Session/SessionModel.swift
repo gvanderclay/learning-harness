@@ -449,7 +449,7 @@ public final class SessionModel {
     // These updates change only transient presentation state, never saved history or card
     // roles/results. Avoid rebuilding every entry (and restoring every card) on each delta.
     switch update {
-    case .progress, .writingQuestion, .queuedSteers: return
+    case .progress, .writingQuestion, .toolEnded, .queuedSteers: return
     default: break
     }
     guard let sessionID else { return }

@@ -2188,6 +2188,42 @@
           }
         }
       },
+      "ToolEndEvent": {
+        "type": "object",
+        "required": [
+          "failed",
+          "messageId",
+          "occurrence",
+          "turnId",
+          "type"
+        ],
+        "properties": {
+          "failed": {
+            "type": "boolean"
+          },
+          "messageId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "occurrence": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "turnId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "tool_call_end"
+            ]
+          }
+        }
+      },
       "MessageEndEvent": {
         "type": "object",
         "required": [
@@ -2264,6 +2300,7 @@
             "queued_steers": "#/components/schemas/QueuedSteersEvent",
             "snapshot": "#/components/schemas/SnapshotEvent",
             "text_delta": "#/components/schemas/TextEvent",
+            "tool_call_end": "#/components/schemas/ToolEndEvent",
             "tool_call_start": "#/components/schemas/ToolStartEvent"
           },
           "propertyName": "type"
@@ -2292,6 +2329,9 @@
           },
           {
             "$ref": "#/components/schemas/TextEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolEndEvent"
           },
           {
             "$ref": "#/components/schemas/ToolStartEvent"

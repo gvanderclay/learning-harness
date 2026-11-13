@@ -371,7 +371,7 @@ approved these bounded corrections, not new limits or a stronger security claim:
   use these factories. Faux app modes use null except the synthetic scroll
   client. Exact prober/teacher registries and prompts cover armed/unarmed cases;
   a default-harness regression mocks the ambient client and proves it is unused.
-- **F7 (confirmed, not fixed):** failed web/read calls produce no completion
+- **F7 (initially confirmed, fixed in the authorized completion follow-up below):** failed web/read calls produce no completion
   history item or wire event. A SessionState-only fix cannot identify their
   completion. Backend projection and native-state characterization tests confirm
   the sticky line until a later clearing update. Failed PDFs already deliver a
@@ -464,3 +464,44 @@ identities, same-batch refusal and URL/derived-span checker packets. The final
 and committed SHA are in the delegate completion report. No live model or
 Ketch call was made for this follow-up. Native-window acceptance and a new
 learning-trial retry remain unverified.
+
+### F7: explicit completion for live tool activity (2026-11-13)
+
+After the live trial above, the coordinator authorized the separately confirmed
+sticky working-line fix. The trial is broader session evidence, not a native-window
+observation of F7; `3396110` supplies the backend/native characterization.
+Code inspection found no smaller correct client-only fix: failed web/read results
+have no visible `message_end`, and Pi's private `tool_execution_end` arrives
+before persistence and includes tool output.
+
+- The contract adds `tool_call_end` with `turnId`, the same assistant/ordinal
+  `occurrence`, `failed` and a result `messageId`. The last identity prevents
+  the still-supported visible-delivery fallback from clearing another same-kind
+  read after the exact completion. No arguments, output or error text are exposed.
+  `just contract` regenerates the document; no record schema/version changes.
+- The session emits once after a tool-result commit and before visible history.
+  A committed pending question also completes when its unsaved placeholder returns;
+  its actual answer remains owned by the record. Settlement completes interrupted
+  calls that Abort prevented from executing. Reconnect initializes snapshot/lifecycle
+  then replays only still-outstanding starts, not already completed calls.
+- Swift decodes the event and clears that occurrence, ignoring unknown, duplicate
+  or stale-turn completions for activity. Fetch > search > files precedence and
+  existing delivery/progress/lifecycle clearing remain. Result-ID deduplication
+  prevents double finishing, even when an earlier clearing gate forgot the start.
+  Old saved history starts no activity and needs no migration. Composer guidance,
+  app/server READMEs, spec §11 and decision §42 describe the wire/status behavior.
+- Red-first checks: the backend/openapi command initially failed 3/4 tests for
+  the absent completion event; the generated Swift decoder rejected the unknown
+  discriminant. Working-status tests initially failed to compile without the new
+  update case. Added regressions cover success/failure, all starts in mixed batches,
+  Abort including unexecuted calls, snapshot/live reconnect, exact event fields and
+  ordering, private-output exclusion, failed fetch/search/read fallback, duplicate
+  and unknown completions, and completion/delivery deduplication. Production tool
+  execution remains sequential; “parallel” UI coverage means multiple simultaneously
+  outstanding streamed starts, not a change to execution policy.
+
+The final scoped `just fmt`, focused/sibling checks and `just check` are run
+after the last edit; exact results and commit are in the delegate report. Other
+worker-owned in-progress probe files are not formatted or staged by this worker.
+No live model/Ketch calls or manually launched windows were used. Native-window
+appearance and a fresh owner learning trial remain unverified.

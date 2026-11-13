@@ -288,6 +288,9 @@ enum WireMapping {
         turn: TurnID(e.turnId), message: e.messageId, text: e.text, replace: e.mode.value2 != nil
       )
     case .tool_call_start(let e): return .writingQuestion(occurrence: e.occurrence, name: e.name)
+    case .tool_call_end(let e): return .toolEnded(
+        turn: TurnID(e.turnId), occurrence: e.occurrence, message: e.messageId, failed: e.failed
+      )
     }
   }
 

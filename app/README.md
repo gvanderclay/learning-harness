@@ -188,8 +188,11 @@ The working line uses only existing live state: question tool starts say
 A mixed active batch prefers fetch, then search, then file reading; finishing a
 web call restores the line for any remaining work. Current nonblank assistant text
 deltas say “Writing the next step…”. Other work says “Working…”.
-Source deliveries finish one matching tool-kind start;
-repeated starts and saved deliveries are deduplicated. Text, a non-read tool kind,
+Tool completions, including failures, finish the exact start occurrence. Their
+result IDs prevent subsequent source deliveries from finishing another active call;
+deliveries without a completion keep the existing tool-kind fallback. Repeated
+starts, deliveries and completions are deduplicated. Reconnect replaces transient
+state and replays only outstanding live starts, not saved history. Text, a non-read tool kind,
 Abort, errors, run end/recovery and closing/reopening clear read status. Saved
 history does not replay it. Beat, shimmer and Reduce Motion behavior are unchanged.
 Saved web searches and page reads join the existing folder-icon disclosure groups:

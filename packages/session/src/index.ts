@@ -177,6 +177,7 @@ interface Run {
   saves: number;
   readonly stop: AbortController;
   streaming: { readonly id: string; text: string } | undefined;
+  readonly tools: Map<string, string>;
   readonly turn: TurnId;
 }
 
@@ -522,6 +523,14 @@ export class Session {
           type: "text_delta",
         });
       }
+      for (const [occurrence, name] of run.tools) {
+        subscriber.push({
+          name,
+          occurrence,
+          turnId: run.turn,
+          type: "tool_call_start",
+        });
+      }
       return subscriber;
     }
     for (const event of settledEvents(view.record)) {
@@ -542,6 +551,7 @@ export class Session {
       saves: 0,
       stop: new AbortController(),
       streaming: undefined,
+      tools: new Map(),
       turn,
     };
     this.#publish({ turnId: turn, type: "agent_start" });
@@ -900,9 +910,11 @@ export class Session {
       const ordinal = event.partial.content
         .slice(0, event.contentIndex)
         .filter((earlier) => earlier.type === "toolCall").length;
+      const occurrence = JSON.stringify([streaming.id, ordinal]);
+      run.tools.set(occurrence, block.name);
       this.#publish({
         name: block.name,
-        occurrence: JSON.stringify([streaming.id, ordinal]),
+        occurrence,
         turnId: run.turn,
         type: "tool_call_start",
       });
@@ -935,7 +947,54 @@ export class Session {
       run.streaming = undefined;
       run.outcome = outcomeOf(message.stopReason);
     }
+    if (message.role === "toolResult") {
+      const view = this.#record.view();
+      const entry = view.entries.find(
+        (candidate) => candidate.id === messageId
+      );
+      if (entry?.kind === "tool") {
+        this.#finishTool(run, entry.source, messageId, entry.message.isError);
+      } else {
+        // Question placeholders are deliberately not transcript results: the committed
+        // pending card owns the answer. Their runtime completion still ends live work.
+        const assistant = view.entries.findLast(
+          (candidate) => candidate.kind === "assistant"
+        );
+        if (assistant?.kind === "assistant") {
+          const ordinal = assistant.message.content
+            .filter((block) => block.type === "toolCall")
+            .findIndex((call) => call.id === message.toolCallId);
+          if (ordinal >= 0) {
+            this.#finishTool(
+              run,
+              { assistantId: assistant.id, ordinal },
+              messageId,
+              message.isError
+            );
+          }
+        }
+      }
+    }
     this.#publishHistory();
+  }
+
+  #finishTool(
+    run: Run,
+    source: { readonly assistantId: string; readonly ordinal: number },
+    messageId: string,
+    failed: boolean
+  ): void {
+    const occurrence = JSON.stringify([source.assistantId, source.ordinal]);
+    if (!run.tools.delete(occurrence)) {
+      return;
+    }
+    this.#publish({
+      failed,
+      messageId,
+      occurrence,
+      turnId: run.turn,
+      type: "tool_call_end",
+    });
   }
 
   /**
@@ -1028,6 +1087,13 @@ export class Session {
     } catch (error) {
       this.#close(error);
       return;
+    }
+    // Settlement saves interrupted results for streamed calls never executed after Abort.
+    // Publish those completions before history so clients do not finish a sibling twice.
+    for (const entry of this.#record.view().entries) {
+      if (entry.kind === "tool" && entry.turn === run.turn) {
+        this.#finishTool(run, entry.source, entry.id, entry.message.isError);
+      }
     }
     // Either await may have let shutdown close the session; closed must stay closed.
     if ((await this.#handOff(run)) || this.#isClosed()) {

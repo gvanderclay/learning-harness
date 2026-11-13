@@ -530,10 +530,15 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   question call; **Reading a web page…** while a live `web_fetch` awaits delivery;
   **Searching the web…** for `web_search`; **Reading your files…** for `read` or
   `pdf`. Mixed active reads use fetch > search > files precedence, falling back
-  as deliveries finish. **Writing the next step…** while nonblank assistant text
-  streams; otherwise **Working…** during a run. `SessionState` tracks the
-  existing tool-start occurrences and saved source deliveries by tool kind,
-  deduplicating repeated starts/deliveries. Saved history never starts a status.
+  as calls finish, including failures. **Writing the next step…** while nonblank
+  assistant text streams; otherwise **Working…** during a run. `SessionState` tracks live
+  tool-start occurrences; `tool_call_end` clears exactly the matching occurrence.
+  Completion result IDs prevent a later saved delivery from finishing a sibling
+  twice. Saved source deliveries still clear by tool kind as a legacy fallback,
+  with repeated starts/deliveries deduplicated. Saved history never starts a status.
+  Reconnect replaces transient state and replays only still-outstanding live starts;
+  their subsequent completions clear normally. Unknown/duplicate completions do
+  not finish other work.
   Text or any non-read tool start, run end/recovery, errors, Abort, disconnect,
   close and reopen clear read activity. A tool start also ends text-stream
   status, even if that message still has partial prose. Connecting and

@@ -2276,12 +2276,29 @@ particular `::127.0.0.1` was previously accepted. No complete special-use audit
 or connection-level protection is claimed.
 
 Test startup now explicitly injects a non-network stub or null client; armed
-and unarmed registries/instructions are checked deterministically. The native
-failed-tool working-line concern is confirmed but not changed: ordinary failed
-web/read results produce no tool-completion wire event, so SessionState cannot
-clear just that occurrence locally. Failed PDFs already project a saved delivery
-and do clear. A wire/projection change requires separate authorization; no new
-wire contract is added in this correction round.
+and unarmed registries/instructions are checked deterministically. The initial
+correction round confirmed F7 without changing the wire: failed web/read results
+have no visible source delivery, unlike failed PDFs.
+
+**F7 completion follow-up (owner-authorized, 2026-11-13).** After the live trial
+`learning_712128c872da72f48375774954b4f9f1`, the coordinator authorized fixing
+the separately characterized sticky working line (`3396110`). The live trial
+is broader session evidence, not a native-window observation of F7. Existing
+`message_end` cannot identify failed reads, and Pi's `tool_execution_end`
+precedes persistence and contains private output; forwarding it is not correct.
+Add `tool_call_end` only after persistence, with the same occurrence/turn plus
+`failed` and a result `messageId`, never arguments, output or error text.
+It precedes visible history delivery: the result ID is necessary to prevent that
+legacy by-tool clearing path from also finishing a sibling. Pending question
+placeholders remain unsaved; their already-committed card permits a runtime
+completion without changing answer ownership. Settlement emits completions for
+interrupted calls not executed after Abort. Reconnect initializes from snapshot
+then replays only outstanding live starts, so pre-reconnect work clears normally.
+The app ignores unknown/duplicate completions for activity, keeps fetch > search
+> files precedence and all existing delivery/progress/lifecycle clearing paths.
+No record version, migration, prompt or teaching method change is included.
+Red-first backend/native decoding tests and focused sibling checks establish the
+mechanics, not native-window appearance or a new live-model acceptance trial.
 
 **No premature limits.** No app character/result cap, call quota, domain list,
 fixed timeout, phase restriction or non-text refusal. Ketch's silent 20 MiB read

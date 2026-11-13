@@ -669,6 +669,19 @@ const ToolStartEvent = named(
     { $id: "ToolStartEvent" }
   )
 );
+const ToolEndEvent = named(
+  Type.Object(
+    {
+      failed: Type.Boolean(),
+      /** Result identity; lets clients deduplicate any later visible delivery. */
+      messageId: Id,
+      occurrence: Id,
+      turnId: Id,
+      type: Type.Literal("tool_call_end"),
+    },
+    { $id: "ToolEndEvent" }
+  )
+);
 const MessageEndEvent = named(
   Type.Object(
     {
@@ -704,6 +717,7 @@ const eventSchemas = {
   queued_steers: QueuedSteersEvent,
   snapshot: SnapshotEvent,
   text_delta: TextEvent,
+  tool_call_end: ToolEndEvent,
   tool_call_start: ToolStartEvent,
 } as const;
 export type StreamEvent = Static<

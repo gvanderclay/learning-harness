@@ -43,6 +43,16 @@ A 202 command response is the saved receipt, not proof of model completion. Exac
 
 Each event stream consumes `Session.watch` directly. The first event is the replacement snapshot, followed by lifecycle initialization and live events from the same subscription. The server adds no second snapshot or live subscription.
 
+Every live `tool_call_start` occurrence receives one `tool_call_end` after its
+result commits (or its committed pending question returns the unsaved runtime
+placeholder). Settlement supplies completions for interrupted, unexecuted calls.
+The completion carries only `turnId`, `occurrence`, `messageId` and `failed`,
+never output, arguments or error text. It precedes any visible result delivery;
+`messageId` lets the client avoid counting that delivery twice. Reconnect sends
+the snapshot/lifecycle first, then only still-outstanding starts and subsequent
+live completions. Completed calls are not replayed as live activity, and saved
+records require no migration.
+
 Frames contain an `event` line, one JSON `data` line, and a blank line. Idle streams receive a `: keep-alive` comment every 15 seconds. Disconnect closes the feed and clears its timer. A blocked socket gets five seconds to drain before disconnection. Session subscriber queues are bounded independently, so transport backpressure never delays a record save.
 
 ## Contract generation

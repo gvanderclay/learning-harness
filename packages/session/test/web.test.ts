@@ -305,7 +305,7 @@ test("the default session harness uses an explicit web stub, never the installed
 });
 
 for (const name of ["web_search", "web_fetch", "read", "pdf"] as const) {
-  test(`failed ${name} completion projection documents the native status boundary`, async (t) => {
+  test(`failed ${name} completes even when no visible source delivery exists`, async (t) => {
     const labs = await labsDirectory(t);
     const scripted = faux([
       fauxAssistantMessage(
@@ -349,6 +349,19 @@ for (const name of ["web_search", "web_fetch", "read", "pdf"] as const) {
         (event) => event.type === "tool_call_start" && event.name === name
       )
     );
+    const starts = events.filter(
+      (event) => event.type === "tool_call_start" && event.name === name
+    );
+    assert.equal(starts.length, 1);
+    const [started] = starts;
+    assert.ok(started?.type === "tool_call_start");
+    const ends = events.filter(
+      (event) =>
+        event.type === "tool_call_end" &&
+        event.occurrence === started.occurrence
+    );
+    assert.equal(ends.length, 1);
+    assert.ok(ends[0]?.type === "tool_call_end" && ends[0].failed);
     const deliveries = events.filter(
       (event) =>
         event.type === "message_end" && event.item.kind === "source-read"
@@ -356,7 +369,7 @@ for (const name of ["web_search", "web_fetch", "read", "pdf"] as const) {
     assert.equal(
       deliveries.length,
       name === "pdf" ? 1 : 0,
-      "Failed PDF calls have a visible saved delivery; failed read/search/fetch have no tool-completion event for SessionState."
+      "Only failed PDF calls have a visible saved delivery; all calls still complete."
     );
   });
 }
