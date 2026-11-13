@@ -174,10 +174,16 @@ struct SessionReadingView: View {
     let decidedAt = destination == .bottom ? scroll.geometry?.offset : nil
     switch bridge.scroll(to: target, decidedAt: decidedAt) {
     case .applied:
+      scroll.correctionApplied(at: target)
       traceState("request applied natively")
       return
     case .superseded(let offset):
-      scroll.correctionSuperseded(nativeOffset: offset)
+      let retry = scroll.correctionSuperseded(nativeOffset: offset)
+      if let retry {
+        traceState("request rebased on own native correction at \(offset)")
+        apply(retry)
+        return
+      }
       traceState("request superseded by a native move to \(offset)")
       if !scroll.hasPendingDestination { position.isPositionedByUser = true }
       return

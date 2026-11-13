@@ -42,6 +42,86 @@ struct ReadingScrollStateTests {
     #expect(state.observe(.init(offset: 700, content: 1500, viewport: 500)) == .bottom)
   }
 
+  /// reader 8E92B877, paced-full-trace.log seq 44–49: the second geometry still carries
+  /// 5120 after the clip view applied our 5408 correction.
+  @Test func coalescedGrowthDoesNotMistakeOurAppliedBottomForReaderNavigation() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5120, content: 6140, viewport: 1020, topInset: 52))
+    try #require(state.observe(
+      .init(offset: 5120, content: 6428, viewport: 1020, topInset: 52)
+    ) == .bottom)
+    state.correctionApplied(at: 5408)
+    try #require(state.observe(
+      .init(offset: 5120, content: 6740, viewport: 1020, topInset: 52)
+    ) == .bottom)
+    #expect(state.correctionSuperseded(nativeOffset: 5408) == .bottom)
+    #expect(state.geometry?.offset == 5408)
+    #expect(state.following)
+    #expect(state.hasPendingDestination)
+    #expect(state.observe(
+      .init(offset: 5408, content: 7028, viewport: 1020, topInset: 52)
+    ) == .bottom)
+  }
+
+  @Test func olderNativeAcknowledgmentDuringGrowthIsNotNavigation() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5120, content: 6140, viewport: 1020))
+    try #require(state.observe(.init(offset: 5120, content: 6428, viewport: 1020)) == .bottom)
+    state.correctionApplied(at: 5408)
+    try #require(state.observe(.init(offset: 5120, content: 6740, viewport: 1020)) == .bottom)
+    try #require(state.correctionSuperseded(nativeOffset: 5408) == .bottom)
+    state.correctionApplied(at: 5720)
+    // An earlier application can arrive before the latest acknowledgment, at the same size.
+    #expect(state.observe(.init(offset: 5408, content: 6740, viewport: 1020)) == nil)
+    #expect(state.following)
+    #expect(state.hasPendingDestination)
+    _ = state.observe(.init(offset: 5720, content: 6740, viewport: 1020))
+    #expect(state.hasPendingDestination == false)
+    // Once the latest is acknowledged, returning to an older application is reader navigation.
+    _ = state.observe(.init(offset: 5408, content: 6740, viewport: 1020))
+    #expect(state.following == false)
+  }
+
+  @Test func readerMoveDuringCoalescedGrowthWinsAndJumpResumesFollow() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5120, content: 6140, viewport: 1020))
+    try #require(state.observe(.init(offset: 5120, content: 6428, viewport: 1020)) == .bottom)
+    state.correctionApplied(at: 5408)
+    try #require(state.observe(.init(offset: 5120, content: 6740, viewport: 1020)) == .bottom)
+    // Unlike our correction at 5408, the live clip moved away from both known offsets.
+    #expect(state.correctionSuperseded(nativeOffset: 4900) == nil)
+    #expect(state.following == false)
+    #expect(state.hasPendingDestination == false)
+    #expect(state.observe(.init(offset: 4900, content: 7028, viewport: 1020)) == nil)
+    state.contentArrived()
+    #expect(state.offersJump(isRunning: false))
+    #expect(state.jumpToLatest() == .bottom)
+    state.correctionApplied(at: 6008)
+    _ = state.observe(.init(offset: 6008, content: 7028, viewport: 1020))
+    #expect(state.following)
+    #expect(state.offersJump(isRunning: true) == false)
+    #expect(state.observe(.init(offset: 6008, content: 7340, viewport: 1020)) == .bottom)
+  }
+
+  @Test func readerGestureInvalidatesAppliedCorrectionProvenance() throws {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 5120, content: 6140, viewport: 1020))
+    try #require(state.observe(.init(offset: 5120, content: 6428, viewport: 1020)) == .bottom)
+    state.correctionApplied(at: 5408)
+    _ = state.interactionChanged(true, geometry: .init(offset: 5408, content: 6428, viewport: 1020))
+    _ = state.observe(.init(offset: 5100, content: 6740, viewport: 1020))
+    _ = state.interactionChanged(
+      false,
+      geometry: .init(offset: 5100, content: 6740, viewport: 1020)
+    )
+    #expect(state.following == false)
+    #expect(state.observe(.init(offset: 5100, content: 7028, viewport: 1020)) == nil)
+    // The reader returning to our old applied offset is no longer an app-owned move.
+    _ = state.observe(.init(offset: 5408, content: 7028, viewport: 1020))
+    #expect(state.following == false)
+    #expect(state.hasPendingDestination == false)
+  }
+
   // Scenarios adapted from Textual IRC's TVCLogScrollerTests, not its DOM harness.
   // Reference: blendbyte/Textual at 5e45d0dff48b2248d86580fec3e2a74fa54a6ca8,
   // App/Tests/TVCLogScrollerTests.m. These test our native policy, not WebKit scrolling.
