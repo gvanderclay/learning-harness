@@ -6,20 +6,28 @@ public struct LessonSection: Codable, Equatable, Sendable, Identifiable {
   public let blocks: [LessonBlock]
   public var expanded: Bool
   public let streaming: Bool
+  /// Authorship remains available to accessibility without a repeated visible label.
+  public let author: Author?
+
+  public enum Author: String, Codable, Sendable { case learner, tutor }
 
   public init(
-    id: String, blocks: [LessonBlock], expanded: Bool = false, streaming: Bool = false
+    id: String, blocks: [LessonBlock], expanded: Bool = false, streaming: Bool = false,
+    author: Author? = nil
   ) {
     self.id = id
     self.blocks = blocks
     self.expanded = expanded
     self.streaming = streaming
+    self.author = author
   }
 }
 
 public struct LessonBlock: Codable, Equatable, Sendable {
   public enum Kind: String, Codable, Sendable {
     case markdown, label, heading, subheading, disclosure
+    /// A single quiet tool/process disclosure row, with the same expansion semantics.
+    case process
     /// A delivered checked figure, never interpreted as HTML or markdown.
     case figure
     case review, response, option, thinking, reviewLater

@@ -186,9 +186,7 @@ const resizeObserver = new ResizeObserver(() => {
   requestAnimationFrame(() => {
     reportPending = false;
     if (conversation) {
-      window.webkit?.messageHandlers?.conversationHeight?.postMessage(
-        window.measureConversation()
-      );
+      window.reportConversationHeight();
     } else {
       window.webkit?.messageHandlers?.lessonHeight?.postMessage(
         window.measureLesson()
@@ -236,6 +234,7 @@ const anchorGeometry = () => {
 // A control the learner just used that native should hold in place through the next layout.
 let keepAnchor = null;
 window.measureConversation = () => {
+  fitProcessLabels();
   measurement += 1;
   const anchors = anchorGeometry();
   const keep = keepAnchor ? anchorIDs.get(keepAnchor) : undefined;
@@ -251,9 +250,30 @@ window.measureConversation = () => {
   };
 };
 
+// ResizeObserver/diagram reports keep complete anchor information, even at equal
+// height. Reveal commits add a height-only signal; avoid posting the same geometry
+// twice while both run. Every report still has the renderer's current revision and
+// monotonically increasing measurement serial, validated by ConversationCoordinator.
+let reportedHeight = null;
+window.reportConversationHeight = (heightOnly = false) => {
+  const height = Math.ceil(content.getBoundingClientRect().height);
+  if (
+    heightOnly &&
+    reportedHeight?.generation === conversation?.generation &&
+    reportedHeight.height === height
+  ) {
+    return;
+  }
+  const layout = window.measureConversation();
+  reportedHeight = { generation: layout.generation, height: layout.height };
+  window.webkit?.messageHandlers?.conversationHeight?.postMessage(layout);
+};
+
 const svgNamespace = "http://www.w3.org/2000/svg";
 const iconShapes = {
+  bookmark: [["path", { d: "M3 2h10v12l-5-3-5 3Z" }]],
   check: [["path", { d: "M3.5 8.5 6.5 11.5 12.5 4.5" }]],
+  chevron: [["path", { d: "m6 3 5 5-5 5" }]],
   cross: [["path", { d: "M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" }]],
   dot: [["circle", { cx: "8", cy: "8", fill: "currentColor", r: "3" }]],
   file: [["path", { d: "M9 1.5H3v13h10v-9ZM9 1.5v4h4" }]],
@@ -360,7 +380,7 @@ const hasIncompleteNestedFence = (token, streaming) => {
   });
   return incomplete;
 };
-const renderMarkdown = (element, text, streaming) => {
+const renderMarkdownNow = (element, text, streaming) => {
   conversationMarkdown = { streaming };
   try {
     const tokens = parser.lexer(text);
@@ -434,6 +454,135 @@ const renderMarkdown = (element, text, streaming) => {
   }
 };
 
+// Paseo cc16ac6 packages/app/src/agent-stream/text-reveal.ts:19–63,73–167,174–239.
+// Only appended growth is paced. First sight/history and completion render whole;
+// a replacement is not an append. Counters are UTF-16 positions; painted boundaries
+// use Intl.Segmenter so a frame never splits a grapheme. Native remains the sole
+// scroll owner: height-changing frames report geometry; ResizeObserver also tracks reflow.
+const revealInterval = 1000 / 60;
+const revealSegmenter =
+  typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+const revealStates = new WeakMap();
+const revealing = new Map();
+let revealFrame = null;
+let revealAt = null;
+const revealStep = (backlog, elapsed) =>
+  backlog <= 0 || elapsed <= 0
+    ? 0
+    : Math.min(
+        backlog,
+        Math.max(1, Math.ceil((backlog * Math.min(elapsed, 250)) / 150))
+      );
+const trimStreamingTail = (text) => {
+  if (!text) {
+    return text;
+  }
+  const last = text.charCodeAt(text.length - 1);
+  if ((last >= 0xd8_00 && last <= 0xdb_ff) || last === 0x20_0d) {
+    return text.slice(0, -1);
+  }
+  let indicators = 0;
+  for (let cursor = text.length; cursor >= 2; cursor -= 2) {
+    const point = text.codePointAt(cursor - 2);
+    if (point < 0x1_f1_e6 || point > 0x1_f1_ff) {
+      break;
+    }
+    indicators += 1;
+  }
+  return indicators % 2 ? text.slice(0, -2) : text;
+};
+const visibleReveal = (state) => {
+  if (state.revealed >= state.target.length) {
+    return state.streaming ? trimStreamingTail(state.target) : state.target;
+  }
+  const boundary =
+    revealSegmenter.segment(state.target).containing(state.revealed)?.index ??
+    0;
+  return state.target.slice(0, boundary);
+};
+const paintReveal = (node, state) =>
+  renderMarkdownNow(node, visibleReveal(state), state.streaming);
+const scheduleReveal = () => {
+  if (revealFrame === null && revealing.size) {
+    revealFrame = requestAnimationFrame(advanceReveals);
+  }
+};
+const advanceReveals = (time) => {
+  revealFrame = null;
+  const elapsed = revealAt === null ? revealInterval : time - revealAt;
+  if (elapsed >= revealInterval) {
+    revealAt = time - (elapsed % revealInterval);
+    for (const [node, state] of revealing) {
+      if (!node.isConnected) {
+        revealing.delete(node);
+        continue;
+      }
+      state.revealed += revealStep(
+        state.target.length - state.revealed,
+        elapsed
+      );
+      paintReveal(node, state);
+      if (state.revealed >= state.target.length) {
+        revealing.delete(node);
+      }
+    }
+    // Paced growth has no new native snapshot to trigger a measurement. Report
+    // this frame directly, even when WebKit defers its ResizeObserver (hidden
+    // windows); native's unchanged intent/anchor policy decides whether to follow.
+    window.reportConversationHeight(true);
+    window.renderConversationDiagrams();
+  }
+  if (!revealing.size) {
+    revealAt = null;
+  }
+  scheduleReveal();
+};
+const releaseReveals = () => {
+  if (revealFrame !== null) {
+    cancelAnimationFrame(revealFrame);
+  }
+  revealFrame = null;
+  revealAt = null;
+  for (const [node, state] of revealing) {
+    state.revealed = state.target.length;
+    if (node.isConnected) {
+      paintReveal(node, state);
+    }
+  }
+  if (revealing.size) {
+    window.reportConversationHeight(true);
+  }
+  revealing.clear();
+  window.renderConversationDiagrams();
+};
+const renderMarkdown = (node, text, streaming) => {
+  let state = revealStates.get(node);
+  const pacing =
+    streaming &&
+    state?.streaming &&
+    text.startsWith(state.target) &&
+    revealSegmenter &&
+    motionAllowed();
+  if (!state) {
+    state = { revealed: text.length, streaming, target: text };
+    revealStates.set(node, state);
+  }
+  state.target = text;
+  state.streaming = streaming;
+  if (!pacing) {
+    state.revealed = text.length;
+  }
+  paintReveal(node, state);
+  if (state.revealed < text.length) {
+    revealing.set(node, state);
+    scheduleReveal();
+  } else {
+    revealing.delete(node);
+  }
+};
+
 // Puts nodes after an optional fixed prefix without moving nodes already in
 // place, which would disrupt selection, then removes whatever is left.
 const place = (host, after, nodes) => {
@@ -452,9 +601,103 @@ const place = (host, after, nodes) => {
   }
 };
 
+const processLabels = new WeakMap();
+// Initial updates run before attachment. Fit after insertion and before geometry
+// reads too: hidden WebKit can defer ResizeObserver delivery indefinitely.
+const fitProcessLabels = () => {
+  for (const summary of content.querySelectorAll(".lesson-process > summary")) {
+    processLabels.get(summary)?.fit();
+  }
+};
+// CSS text-overflow describes line ends, not a middle mode (MDN, "Description"):
+// https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-overflow
+// Measure the system-sans label and retain both ends, with full help/accessible naming.
+const processLabel = (summary, row, label, text) => {
+  let full = text;
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  let lastFit = null;
+  const fit = () => {
+    const available = summary.clientWidth - 40; // 16pt folder, 12pt chevron, two 6pt gaps.
+    const { font } = getComputedStyle(label);
+    if (
+      lastFit?.available === available &&
+      lastFit.full === full &&
+      lastFit.font === font
+    ) {
+      return;
+    }
+    lastFit = { available, font, full };
+    let fitted = full;
+    context.font = font;
+    if (available > 0 && context.measureText(full).width > available) {
+      const graphemes = revealSegmenter
+        ? [...revealSegmenter.segment(full)].map((segment) => segment.segment)
+        : Array.from(full);
+      const shortened = (count) =>
+        graphemes.slice(0, Math.ceil(count / 2)).join("") +
+        "…" +
+        graphemes.slice(graphemes.length - Math.floor(count / 2)).join("");
+      let low = 0,
+        high = graphemes.length;
+      while (low < high) {
+        const count = Math.ceil((low + high) / 2);
+        if (context.measureText(shortened(count)).width <= available) {
+          low = count;
+        } else {
+          high = count - 1;
+        }
+      }
+      fitted = shortened(low);
+    }
+    if (label.textContent !== fitted) {
+      label.textContent = fitted;
+    }
+  };
+  const update = (value) => {
+    full = value;
+    summary.setAttribute("aria-label", full);
+    summary.title = full;
+    fit();
+  };
+  processLabels.set(summary, { fit, update });
+  new ResizeObserver((_, observer) => {
+    if (row.isConnected) {
+      fit();
+    }
+    // ResizeObserver also delivers removals. Release the old generation's row.
+    // https://drafts.csswg.org/resize-observer/#intro
+    else {
+      observer.disconnect();
+    }
+  }).observe(row);
+  update(text);
+};
+
 const disclosureShell = (block, context) => {
   const details = document.createElement("details");
-  const summary = textElement("summary", null, block.text);
+  const summary = document.createElement("summary");
+  const row = document.createElement("span");
+  row.className =
+    block.kind === "process" ? "disclosure-row process-row" : "disclosure-row";
+  if (block.kind === "process") {
+    details.className = "lesson-process";
+    const label = textElement("span", "process-label", block.text);
+    row.append(icon("folder"), label, icon("chevron"));
+    processLabel(summary, row, label, block.text);
+  } else {
+    row.append(icon("chevron"), textElement("span", null, block.text));
+  }
+  summary.append(row);
+  if (block.kind === "process" && context.arriving) {
+    enter(row);
+  }
+  // Paseo cc16ac6 agent-stream/disclosure.tsx:4–49 holds the trigger, not its height.
+  // Native owns scrolling here; use its existing explicit anchor protocol on both toggles.
+  summary.addEventListener("click", () => {
+    anchorGeometry();
+    keepAnchor = summary;
+  });
   // WebKit exposes a bare summary as a disclosure triangle whose accessibility press does
   // nothing; as a button, press is a click, which toggles the details for VoiceOver too.
   summary.setAttribute("role", "button");
@@ -878,10 +1121,13 @@ const shells = {
   option: optionShell,
   output: outputShell,
   plain: plainShell,
+  process: disclosureShell,
   response: responseShell,
   review: labelledShell("lesson-review", "review-kind"),
   reviewLater: (block) => {
-    const node = textElement("button", "output-toggle", "Review later");
+    const node = document.createElement("button");
+    node.className = "review-later";
+    node.append(icon("bookmark"), textElement("span", null, "Review later"));
     node.type = "button";
     node.addEventListener("click", () => {
       window.webkit?.messageHandlers?.reviewLater?.postMessage({
@@ -907,13 +1153,19 @@ const updateBlock = (node, block, context) => {
   }
   const shell = JSON.stringify([block.kind, block.text, block.state ?? null]);
   const markdown = block.kind === "markdown";
-  if (!state || (state.shell !== shell && !(markdown && state.markdown))) {
+  const process = block.kind === "process";
+  if (
+    !state ||
+    (state.shell !== shell &&
+      !((markdown && state.markdown) || (process && state.process)))
+  ) {
     state = {
       ...(Object.hasOwn(shells, block.kind) ? shells[block.kind] : leafShell)(
         block,
         context
       ),
       markdown,
+      process,
       shell,
     };
     blockStates.set(state.node, state);
@@ -923,6 +1175,9 @@ const updateBlock = (node, block, context) => {
     state.node.classList.toggle("answer-text", block.face === "answer");
     renderMarkdown(state.node, block.text, context.streaming);
   } else if (state.host) {
+    if (process) {
+      processLabels.get(state.after).update(block.text);
+    }
     renderBlocks(state.host, state.after, block.children ?? [], context);
   }
   return state.node;
@@ -967,13 +1222,19 @@ const startFallback = (node) => {
     setTimeout(() => settle(node), enterFallback)
   );
 };
-document.addEventListener("visibilitychange", settleAll);
+document.addEventListener("visibilitychange", () => {
+  settleAll();
+  releaseReveals();
+});
 // Looked up on first use, after the page has loaded, and kept for its change events.
 let motionQuery = null;
 const motionAllowed = () => {
   if (!motionQuery) {
     motionQuery = window.matchMedia("(prefers-reduced-motion: no-preference)");
-    motionQuery.addEventListener("change", settleAll);
+    motionQuery.addEventListener("change", () => {
+      settleAll();
+      releaseReveals();
+    });
   }
   return motionQuery.matches && document.visibilityState === "visible";
 };
@@ -995,17 +1256,30 @@ const enter = (node) => {
 // Section IDs are data, never interpolated into HTML or selector strings.
 const sectionNodes = new Map();
 const sectionSources = new WeakMap();
-const sectionNode = (id, appending) => {
+const sectionNode = (id, appending, process) => {
   let node = sectionNodes.get(id);
   if (!node) {
     node = document.createElement("section");
     node.dataset.sectionId = id;
     sectionNodes.set(id, node);
-    if (appending) {
+    if (appending && !process) {
       enter(node);
     }
   }
   return node;
+};
+const applyAuthorship = (node, author) => {
+  node.classList.toggle("learner-message", author === "learner");
+  if (author) {
+    node.setAttribute("role", "group");
+    node.setAttribute(
+      "aria-label",
+      author === "learner" ? "Your message" : "Tutor message"
+    );
+  } else {
+    node.removeAttribute("role");
+    node.removeAttribute("aria-label");
+  }
 };
 window.renderConversation = (sections, generation, revision) => {
   if (
@@ -1015,6 +1289,7 @@ window.renderConversation = (sections, generation, revision) => {
     return;
   }
   if (conversation?.generation !== generation) {
+    releaseReveals();
     content.replaceChildren();
     sectionNodes.clear();
   }
@@ -1031,7 +1306,13 @@ window.renderConversation = (sections, generation, revision) => {
   let position = content.firstElementChild;
   for (const section of sections) {
     keep.add(section.id);
-    const node = sectionNode(section.id, appending);
+    const arriving = appending && !sectionNodes.has(section.id);
+    const node = sectionNode(
+      section.id,
+      appending,
+      section.blocks.some((block) => block.kind === "process")
+    );
+    applyAuthorship(node, section.author);
     // An unclosed diagram fence is still being written only while streaming.
     // Native marks the in-flight reply (saved:<message>) with streaming: true;
     // finalizing changes only that flag, so completed nodes are reused. The
@@ -1039,7 +1320,11 @@ window.renderConversation = (sections, generation, revision) => {
     const streaming = section.streaming === true || section.id === "progress";
     const source = JSON.stringify([section.blocks, streaming]);
     if (sectionSources.get(node) !== source) {
-      renderBlocks(node, null, section.blocks, { section: node, streaming });
+      renderBlocks(node, null, section.blocks, {
+        arriving,
+        section: node,
+        streaming,
+      });
       sectionSources.set(node, source);
     }
     for (const details of node.querySelectorAll("details")) {
@@ -1063,5 +1348,6 @@ window.renderConversation = (sections, generation, revision) => {
       sectionNodes.delete(id);
     }
   }
+  fitProcessLabels();
   window.renderConversationDiagrams();
 };

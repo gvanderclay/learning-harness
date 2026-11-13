@@ -11,6 +11,7 @@ struct SessionReadingView: View {
   @State private var bridge = ReadingScrollBridge()
   @State private var topInset: CGFloat = 0
   @State private var trace = ReadingScrollTrace()
+  @State private var showingJump = false
 
   var body: some View {
     let reading = SessionReadingContent(entries: model.entries, progress: model.progress,
@@ -55,8 +56,27 @@ struct SessionReadingView: View {
       .padding(.vertical, ReadingScrollState.readingPadding)
       .frame(maxWidth: .infinity)
     }
+    .clipped()
     .onDisappear { reviewAction?.cancel() }
+    .onChange(of: reading.sections) { previous, next in
+      // Disclosure expansion is layout, not newer content. Native pending cards count too.
+      guard previous.map(\.id) != next.map(\.id)
+        || previous.map(\.blocks) != next.map(\.blocks) else { return }
+      scroll.contentArrived()
+      updateJump()
+    }
+    .onChange(of: reading.pending?.id) { previous, next in
+      guard let next, previous != next else { return }
+      scroll.contentArrived()
+      updateJump()
+    }
+    .onChange(of: model.isRunning) { _, _ in updateJump() }
+    .overlay(alignment: .bottom) {
+      JumpToLatestView(visible: showingJump) { apply(scroll.jumpToLatest()) }
+        .padding(.bottom, 4)
+    }
     .scrollPosition($position)
+    .scrollEdgeEffectStyle(.hard, for: .top)
     .defaultScrollAnchor(.top, for: .alignment)
     .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in
       topInset = geometry.contentInsets.top
@@ -127,7 +147,12 @@ struct SessionReadingView: View {
     )
   }
 
+  private func updateJump() {
+    showingJump = scroll.offersJump(isRunning: model.isRunning)
+  }
+
   private func apply(_ destination: ReadingScrollState.Destination?) {
+    defer { updateJump() }
     traceState("decision=\(String(describing: destination))")
     guard let destination else {
       if !scroll.hasPendingDestination {
@@ -149,10 +174,16 @@ struct SessionReadingView: View {
     let decidedAt = destination == .bottom ? scroll.geometry?.offset : nil
     switch bridge.scroll(to: target, decidedAt: decidedAt) {
     case .applied:
+      scroll.correctionApplied(at: target)
       traceState("request applied natively")
       return
     case .superseded(let offset):
-      scroll.correctionSuperseded(nativeOffset: offset)
+      let retry = scroll.correctionSuperseded(nativeOffset: offset)
+      if let retry {
+        traceState("request rebased on own native correction at \(offset)")
+        apply(retry)
+        return
+      }
       traceState("request superseded by a native move to \(offset)")
       if !scroll.hasPendingDestination { position.isPositionedByUser = true }
       return

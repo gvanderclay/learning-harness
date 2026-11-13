@@ -94,6 +94,46 @@ struct SessionCommandActionsTests {
     actions.cancel()
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func reconnectSharesSessionActionCancellation(replacing: Bool) async throws {
+    let count = WatchCounter()
+    let entered = AsyncStream<Void>.makeStream()
+    let cancelled = AsyncStream<Void>.makeStream()
+    let release = AsyncStream<Void>.makeStream()
+    defer {
+      entered.continuation.finish()
+      cancelled.continuation.finish()
+      release.continuation.finish()
+    }
+    var transport = transport()
+    let firstWatch = transport.watch
+    transport.watch = { session in
+      if await count.increment() == 1 { return try await firstWatch(session) }
+      try await withTaskCancellationHandler {
+        entered.continuation.yield(())
+        for await _ in release.stream { break }
+        throw ConnectionFailure.unavailable("Late reconnect failure")
+      } onCancel: {
+        cancelled.continuation.yield(())
+      }
+      throw ConnectionFailure.invalidResponse
+    }
+    let model = SessionModel(transport: transport)
+    defer { model.close() }
+    try await model.open(id)
+    let actions = SessionActions()
+    actions.reconnect(model: model)
+    let reconnect = try #require(actions.task)
+    for await _ in entered.stream { break }
+    if replacing { actions.run(model: model) {} }
+    else { actions.cancel(); model.close() }
+    for await _ in cancelled.stream { break }
+    await reconnect.value
+    #expect(reconnect.isCancelled)
+    #expect(model.error == nil, "A cancelled reconnect must not publish a late error")
+    actions.cancel()
+  }
+
   private func transport() -> SessionTransport {
     .init(watch: { session in
       let feed = AsyncThrowingStream<SessionUpdate, any Error>.makeStream()

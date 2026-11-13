@@ -190,7 +190,7 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
   }
 
   private static func hasDisclosure(_ blocks: [LessonBlock]) -> Bool {
-    blocks.contains { $0.kind == .disclosure || hasDisclosure($0.children) }
+    blocks.contains { $0.kind == .disclosure || $0.kind == .process || hasDisclosure($0.children) }
   }
 
   /// One in-flight render and one latest snapshot, not a queue of every text delta.

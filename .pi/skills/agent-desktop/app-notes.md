@@ -8,7 +8,10 @@ Scope (owner, 2026-11-07): accessibility work here is for letting agents drive
 the app (labels, pressable controls, readable state), not VoiceOver or a11y
 audits. Don't ask the owner to test with VoiceOver.
 
-- **Development controls popover**: its controls report offscreen, and a
+- **Development controls popover** (entry updated from source, 2026-11-12):
+  open it through the toolbar **More (… menu) → Development controls**. The
+  following background limitation was observed on 2026-11-05, not rechecked:
+  its controls report offscreen, and a
   background click is refused with no override. Ask the owner to open a
   prepared state with `just app-preview` instead of creating sessions from
   the popover.
@@ -142,7 +145,10 @@ output; don't expect them in a redirect of the launcher's stdout.
   `OffscreenReadingHost` (renderer then matches `prefers-color-scheme: dark`;
   capture with `WKWebView.takeSnapshot`) or on an `NSHostingView` for SwiftUI
   panes (`cacheDisplay`). Delete the test afterwards.
-- **Hung turn** (cua-driver 0.21.0, 2026-11-07): "Tutor is working…" with no
+- **Hung turn** (cua-driver 0.21.0, 2026-11-07): the working status with no
   saved progress can be a provider stream open with zero bytes in (check with
-  `nettop -p <backend pid>`). The Abort button, then "Continue stopped reply",
-  recovered it.
+  `nettop -p <backend pid>`). Stopping, then "Continue stopped reply", recovered
+  it. Current controls (source checked 2026-11-12, not tested through cua-driver):
+  an empty running composer shows **Stop**; with text it shows **Send** and
+  queues. Use **Learning → Stop** (⌘.) to stop without clearing a draft. Return
+  never stops a turn. Reconnect is under **More (… menu) → Reconnect**.

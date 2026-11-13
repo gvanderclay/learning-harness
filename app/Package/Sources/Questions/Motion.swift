@@ -12,6 +12,17 @@ public enum Motion {
     reduceMotion ? nil : .smooth(duration: duration)
   }
 
+  /// Hermes styles.css:2682–2725: directional, bounded jump-button appearance.
+  /// The owner-approved variant uses 1.06 rather than upstream's 1.1 initial scale.
+  public static func jump(reduceMotion: Bool) -> AnyTransition {
+    guard !reduceMotion else { return .identity }
+    return .asymmetric(
+      insertion: .opacity.combined(with: .offset(y: 5)).combined(with: .scale(scale: 1.06))
+        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.2)),
+      removal: .opacity.animation(.easeIn(duration: 0.18))
+    )
+  }
+
   /// Insertion only. A removal transition would keep the leaving part in the layout while it
   /// fades, so the reading column would shrink a moment later than the follow policy expects
   /// (`decisions.md` §2). The animation rides the transition alone, never the surrounding layout.
