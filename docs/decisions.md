@@ -1935,3 +1935,5 @@ There is no exit transition, cross-fade or §2 policy change. Hidden WebKit does
 not advance CSS animation normally: tests establish release ordering, geometry
 and Reduce Motion, not live compositing or perceived smoothness; those still
 need the owner's eyes.
+
+**Fragment placeholder height (2026-11-12).** A sibling question settled 48 pt after its handoff because each rich-text fragment started at a 40 pt placeholder, while one line of 16 pt text at the page's 1.5 line height is 24 pt (stem plus two options = 3 × 16 pt). The placeholder is now 24 pt (`LessonContent`). `answerHandoffTimeline` asserts that the column never overshoots either settled endpoint; it fails at 40 pt and passes at 24 pt. A fragment that wraps to more lines still grows once after WebKit measures it; removing that would need pre-measurement and is not done.

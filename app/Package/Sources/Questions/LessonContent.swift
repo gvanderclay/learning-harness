@@ -14,7 +14,10 @@ public struct LessonContent: View {
   private let markdown: String
   private let face: LessonFace
   private let onReady: (@MainActor () -> Void)?
-  @State private var height: CGFloat = 40
+  /// One line of 16 pt text at the page's 1.5 line height, so a one-line fragment doesn't
+  /// reserve extra space that collapses once WebKit measures it (48 pt for a stem and two
+  /// options, which moved the reader after an answer).
+  @State private var height: CGFloat = 24
 
   public init(markdown: String, face: LessonFace = .reading,
               onReady: (@MainActor () -> Void)? = nil) {

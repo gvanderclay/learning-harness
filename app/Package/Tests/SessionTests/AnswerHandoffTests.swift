@@ -149,9 +149,10 @@ extension OffscreenReadingTests {
       (handoffColumns.min() ?? 0) >= min(handoffColumns.first ?? 0, finalColumn) - 1,
       "No transient collapse below either settled endpoint"
     )
-    let dom = try await page
-      .boundedEvaluateJavaScript("JSON.stringify(window.handoffLog)") as? String ?? ""
-    print("HANDOFF batch=\(batch)\n" + samples.joined(separator: "\n") + "\nDOM " + dom)
+    #expect(
+      (handoffColumns.max() ?? 0) <= max(handoffColumns.first ?? 0, finalColumn) + 1,
+      "No transient overshoot above either settled endpoint: placeholders must not shrink"
+    )
     #expect(!fixture.window.isVisible)
   }
 
