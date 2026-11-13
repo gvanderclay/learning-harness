@@ -49,6 +49,7 @@ struct SavedLearningSectionTests {
       .init(.init(id: SessionID("row"), mechanics: .recall, createdAt: 0,
                   updatedAt: now.addingTimeInterval(-age).timeIntervalSince1970 * 1000))
     }
+    #expect(row(20).compactDate(relativeTo: now, calendar: calendar, locale: locale) == "now")
     #expect(row(60).compactDate(relativeTo: now, calendar: calendar, locale: locale) == "1m")
     #expect(row(3 * 3600).compactDate(relativeTo: now, calendar: calendar, locale: locale) == "3h")
     #expect(SavedLearningSection.sections([row(-86400)], relativeTo: now,

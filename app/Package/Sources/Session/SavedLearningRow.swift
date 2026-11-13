@@ -61,6 +61,8 @@ public struct SavedLearningRow: Identifiable, Sendable, Equatable {
       formatter.unitsStyle = .abbreviated
       formatter.maximumUnitCount = 1
       let elapsed = max(0, now.timeIntervalSince(date)).rounded()
+      // Under a minute, the abbreviated formatter says "0m"; the named relative style says "now".
+      if elapsed < 60 { return Self.relative(now, to: now, locale: locale) }
       formatter.allowedUnits = elapsed >= 3600 ? [.hour] : [.minute]
       return formatter.string(from: elapsed)
     }
