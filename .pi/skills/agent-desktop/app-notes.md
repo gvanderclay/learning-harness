@@ -127,6 +127,12 @@ output; don't expect them in a redirect of the launcher's stdout.
 - **Add Folder…**: the system Open panel opens in a separate process and is not
   reachable from the background on a hidden AeroSpace workspace (`refused`,
   even Escape). Write the folders file instead, or ask the owner.
+- **Round-2 controls** (source/offscreen checked 2026-11-12, not a live observation):
+  open choices retain native radio/checkbox roles in outlined full-width rows;
+  **Submit answer** is a neutral capsule and **Skip question** is a quiet button,
+  no longer a link. Entry's circular **Send** is inside the goal composer card.
+  **Reload learning** is inline only with saved-learning load failure; ordinary
+  reload is **Reload Saved Learning** in the menu (⌘R).
 - **Answer fields**: Return in a pending question's "Your answer" field does not
   submit; click Submit answer. The composer ("Approve the route…") does submit
   on Return.

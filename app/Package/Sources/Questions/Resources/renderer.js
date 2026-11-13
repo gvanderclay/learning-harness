@@ -196,6 +196,16 @@ const resizeObserver = new ResizeObserver(() => {
 });
 resizeObserver.observe(content);
 
+// Only native answer fragments opt into the row surface. A paint-only update keeps
+// the rich-text DOM and measured height intact during hover and selection.
+window.setLessonSurface = (surface) => {
+  document.documentElement.style.backgroundColor = content.querySelector(
+    ".answer-text"
+  )
+    ? surface
+    : "";
+};
+
 // Small, current-question fragments keep the existing renderer entry point.
 // An "answer" fragment (an option the learner picks) is set in the system sans.
 window.renderLesson = (text, face) => {

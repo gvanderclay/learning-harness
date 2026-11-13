@@ -25,6 +25,7 @@ public final class LabEntryModel {
   }
   public var waitingForStartRecovery: Bool { durableStart.waitingForOwnership }
   public private(set) var error: String?
+  public private(set) var savedLearningLoadFailed = false
   public var openingWords = ""
   private let durableStart: DurableStart
   private var memory: LabEntryMemory? { durableStart.memory }
@@ -80,12 +81,15 @@ public final class LabEntryModel {
     catalogGeneration += 1
     busy = true
     error = nil
+    savedLearningLoadFailed = false
     catalog = nil
     durableStart.reset()
     current = nil
     defer { busy = false }
+    var catalogLoaded = false
     do {
       let loaded = try await transport.catalog()
+      catalogLoaded = true
       try Task.checkCancellation()
       catalog = loaded
       try durableStart.load(scope: loaded.storeID)
@@ -104,6 +108,7 @@ public final class LabEntryModel {
     } catch {
       if !Task
         .isCancelled {
+        savedLearningLoadFailed = !catalogLoaded
         self
           .error =
           "Could not load learning or restore your start. \(failureReason(error)) Retry to reconnect."

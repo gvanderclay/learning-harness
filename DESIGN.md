@@ -134,9 +134,10 @@ The palette is the system's, so light and dark come free and match native
 controls.
 
 ### Primary
-- **System accent** (AccentColor): only on the one prominent action per
-  screen, via the bordered-prominent button style: Submit answer in a
-  session; Retry start on entry. Nothing is tinted by hand.
+- **System accent** (AccentColor): retained for the native prominent Retry
+  start recovery action. Open-question Submit and entry Send use neutral ink,
+  following the owner-approved round-2 brief (2026-11-12). Native radio,
+  checkbox and slider controls receive an ink tint; their platform glyphs stay native.
 
 ### Neutral
 - **Canvas** (Canvas; natively the text background colour): the whole
@@ -307,8 +308,9 @@ in the premium pass (decisions §14).
 
 Square lesson blocks by default. Completed review groups and ordinary fields
 use 6 pt corners; learner message strips use 10 pt; the session composer uses
-14 pt and Jump to latest a capsule. Static option rows and verdict chips use
-4 pt. Other native controls keep their system shapes. Blockquotes use a 3 pt
+14 pt and Jump to latest a capsule. Open-question fields use 10 pt corners,
+choice outlines 8 pt, and Submit/Skip use capsules. Static answered option rows
+and verdict chips use 4 pt. Other native controls keep their system shapes. Blockquotes use a 3 pt
 left rule with 12 pt indent; tables use 1 pt rules. No full-window tint;
 shadows are limited to the shell exception above.
 
@@ -427,25 +429,47 @@ shadows are limited to the shell exception above.
   opened. After changing appearance, close and expand again to refresh them.
 
 ### Open question
-- No enclosing card: the question text, then native controls. Single choice
-  is a radio group, multiple choice is checkboxes, probes add "I don't
-  know" as the same native radio row in either mode: 16 pt system sans,
-  24 pt minimum label height, aligned with the choice labels. Choosing it
-  clears the other selections and omits confidence. Ask questions add an Other
-  row: the radio or checkbox with an inline one-line field, "Type your own
-  answer…". Typing selects it, Return submits
-  and Tab goes on to Your thinking.
+- No enclosing card: the question text, then native controls. Choices are
+  full-width outlined rows with 8 pt corners, 1 pt 14%-ink borders and 9 pt
+  vertical / about 14 pt outer horizontal insets. Rows have a 6 pt gap (the
+  radio group's native spacing is retained); I don't know has 4 pt extra above.
+  Hover uses a 4%-ink fill; selection uses 5%-ink fill and a 55%-ink border.
+  The whole row, including trailing space, selects/toggles. Option fragments
+  receive the same resolved surface as the native row, changing paint only,
+  without rebuilding their rich-text DOM or remeasuring their height.
+- Single choice remains a native radio-group Picker, multiple choice native
+  checkboxes. Their ink-tinted platform glyphs intentionally differ from the
+  illustrative outlined rings/checks in the mockup: preserving keyboard and
+  accessibility roles takes precedence (coordinator clarification, 2026-11-12).
+  The existing centered glyph/label alignment and 16 pt system sans stay.
+  Probes add "I don't know" as the same radio row in either mode, with secondary
+  text. Choosing it clears other selections and omits confidence. Ask adds Other
+  with its inline one-line field, "Type your own answer…". Typing selects it,
+  Return submits and Tab goes on to Your thinking.
 - **Your thinking** is a persistent field label in the label style, above its
   field ("Why this answer? Whatever comes to mind."), never called optional.
   It starts at three lines for predictions and checks and one line otherwise.
 - Recall and text-only ask questions put **Your answer** above their field in
   the same label style ("Type your answer…"), so ownership survives typing.
   **Thinking while reading** uses it too.
-- Confidence is a six-stop slider at most 280 pt wide with the value above
-  it and stop numbers below.
-- Text inputs are rounded-border fields that grow vertically.
-- Actions: Submit answer (bordered prominent), Skip question (link style), a
-  small spinner while pending.
+- Confidence is a six-stop, ink-tinted native slider at most 280 pt wide,
+  with stop numbers below. Its 14 pt secondary label and medium ink value share
+  a baseline above it.
+- Your answer / Your thinking grow vertically in composer-family fields:
+  10 pt corners, 9/14 pt padding, 16 pt system text, canvas light / 5%-ink dark
+  fill, 1 pt 16%/18%-ink border (32% on focus), no shadow. Focus eases over
+  200 ms, instantaneous under Reduce Motion. Existing one-/three-line minima stay;
+  Thinking while reading and the collapsed teaching-check invitation are unchanged.
+- Submit answer is a 30 pt ink capsule with canvas 14 pt medium text and
+  14 pt horizontal padding. Disabled paint composites at 25% once. Skip
+  question is a quiet 14 pt secondary button with a 6%-ink capsule hover fill,
+  not a link. The pending spinner and every gate stay. No general Return
+  hint is shown: Return does not submit from Your answer / Your thinking;
+  Other alone retains its existing Return submission.
+- Verification boundary: native offscreen captures and AX/key tests do not prove
+  literal pointer delivery. The unordered-window mouse harness could not activate
+  even its native glyph/text positive controls; full-row clicks, hover and
+  exactly-once multi-select toggling still need the coordinator’s live check.
 - A teaching check waits collapsed below **Thinking while reading**: **Check
   your understanding** in medium weight, a one-line truncated teaser of the
   question in the quiet colour, a leading play icon in a 15% ink disc, and Open
@@ -538,16 +562,28 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   an ordinary failure offers explicit Retry. Only a cancelled owner hands recovery
   to another window. Closing the window stops waiting and leaves the owner's
   recovery running.
-- "What do you want to learn?" comes first, then **Reload learning**. Saved
-  learning is resumed from the sidebar (below); the start screen has no saved
-  list and no Resume card (owner, 2026-11-08, "B"). The selected-lab probe
-  entry, its disclosure and its Resume card were removed (decisions §21).
-- The goal field is a rounded-border field with the composer's icon-only Send
-  beside it; Return sends, Shift-Return inserts a newline. A pending start
-  hides Send and shows a named, prominent Retry start.
-- Under the field, one quiet 14 pt line says what the tutor can read (text
-  files in folders allowed in Settings, no execution or research tools); the
-  full account sits in a closed "How the tutor works" disclosure.
+- The start block is centered horizontally within a 720 pt maximum including
+  the existing 28 pt gutters, with 12% of the viewport reserved below its
+  vertically centered area. It scrolls in short windows. Only entry uses this
+  narrower block; lesson prose, questions and session composer retain 980 pt.
+  Transient Start recovery is laid below the stable introduction/goal/footer
+  without moving the goal while waiting.
+- "What do you want to learn?" is 26 pt semibold system. Its 15 pt secondary
+  subline is "The tutor clarifies your goal, then asks one question at a time
+  to find your starting point. No lab needed." First-use copy keeps its
+  existing latch and adds the goal → questions → approved plan → teaching path.
+  Saved learning stays in the sidebar: no saved list or Resume card here.
+- The goal uses the session composer card (14 pt corners, fill, focus border
+  and shadow), at least 92 pt high and growing, with the 28 pt circular Send
+  inside. Return sends; Shift-Return inserts a newline. Pending Start hides
+  Send, disables editing and shows the named prominent Retry start below.
+- Under the field, a 13 pt secondary line says "Reads text files and PDFs in
+  folders you allow in Settings." The closed native "How the tutor works"
+  disclosure is at the trailing edge, or below on narrow widths; its label/
+  chevron stay at the 14 pt rung. The full truthful account is retained.
+- Reload learning appears inline only alongside a saved-learning load failure;
+  other errors retain Retry and Start recovery. Ordinary reload belongs in
+  the shell's Reload Saved Learning menu command (⌘R), not on the page.
 - The "How the tutor works" disclosure toggles from the whole label row, including its trailing space, as well as the native
   chevron. The label button keeps its appearance unchanged when hovered or pressed;
   its style returns the label without added effects. Keep the native disclosure
@@ -606,9 +642,10 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use semantic system colours and native controls in their default
-  styles.
-- **Do** keep every new surface in the 980 pt column with the 28 pt gutter.
+- **Do** use semantic system colours and native controls, retaining their
+  behaviour and roles through the explicitly approved neutral composer/question styles.
+- **Do** keep lesson surfaces in the 980 pt column with the 28 pt gutter;
+  entry alone has the approved 720 pt block.
 - **Do** add a dark value with every custom colour in the lesson page.
 - **Do** keep saved answers and explanations reachable even when shown
   compactly.
@@ -617,7 +654,7 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 - **Don't** use chat bubbles, enclosing cards around native unanswered questions,
   shadows or full-window tints. Completed exchanges have the approved exception above.
 - **Don't** force light or dark appearance.
-- **Don't** add a second content width or let the page scroll sideways.
+- **Don't** add a second lesson-content width or let the page scroll sideways.
 - **Don't** add scroll fades or overflow shadows.
-- **Don't** draw fake titlebars or restyle native controls to match a
-  mockup.
+- **Don't** draw fake titlebars or replace native control semantics to match
+  illustrative mockup glyphs. Styling is limited to the approved component rules.

@@ -38,12 +38,12 @@ struct LabEntryViewTests {
   @Test func aCurrentLearningSessionIsResumedFromTheSidebarNotACard() async throws {
     let model = await loaded(saved: [try saved()])
     #expect(model.current != nil)
-    #expect(LabEntryView.sections(for: model) == [.newGoal, .reload])
+    #expect(LabEntryView.sections(for: model) == [.newGoal])
   }
 
   @Test func newLearnerStartsAtTheGoal() async {
     let model = await loaded(saved: [])
-    #expect(LabEntryView.sections(for: model) == [.newGoal, .reload])
+    #expect(LabEntryView.sections(for: model) == [.newGoal])
     #expect(model.isFirstLearning)
   }
 
@@ -78,11 +78,44 @@ struct LabEntryViewTests {
     #expect(model.isFirstLearning == false)
   }
 
+  @Test func reloadIsOnlyShownWithASavedLearningLoadFailure() async {
+    await backend.configure(.catalog)
+    let model = LabEntryModel(
+      transport: backend.transport,
+      persistence: .init(read: { _ in .init() }, write: { _, _ in }), open: { _ in }
+    )
+    await model.load()
+    #expect(model.error != nil)
+    #expect(model.savedLearningLoadFailed)
+    #expect(LabEntryView.sections(for: model) == [.reload])
+    await backend.configure()
+    await model.load()
+    #expect(model.error == nil)
+    #expect(!model.savedLearningLoadFailed)
+    #expect(LabEntryView.sections(for: model) == [.newGoal])
+  }
+
+  @Test func startFailureKeepsStartRecoveryRatherThanOfferingCatalogReload() async {
+    var transport = backend.transport
+    transport.createLearning = { _, _ in throw ConnectionFailure.unavailable("Start failed") }
+    let model = LabEntryModel(
+      transport: transport,
+      persistence: .init(read: { _ in .init() }, write: { _, _ in }), open: { _ in }
+    )
+    await model.load()
+    model.openingWords = "Understand replication"
+    await model.start()
+    #expect(model.error != nil)
+    #expect(model.hasPendingStart)
+    #expect(!model.savedLearningLoadFailed)
+    #expect(LabEntryView.sections(for: model) == [.newGoal])
+  }
+
   @Test func capabilitySummaryIsOneSentenceAndKeepsTheFullDetails() {
     let summary = LearningIntroductionView.capabilitySummary
     // Decisions §13: the start screen says the tutor can read text files in allowed folders.
     #expect(summary.contains("text files and PDFs in folders you allow in Settings"))
-    #expect(summary.contains("no execution or research tools"))
+    #expect(summary == "Reads text files and PDFs in folders you allow in Settings.")
     #expect(summary.count <= 120)
     // Nothing truthful is dropped: the full paragraph stays behind the disclosure.
     let details = LearningIntroductionView.capabilityDetails
