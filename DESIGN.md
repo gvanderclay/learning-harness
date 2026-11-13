@@ -464,8 +464,9 @@ shadows are limited to the shell exception above.
   14 pt horizontal padding. Disabled paint composites at 25% once. Skip
   question is a quiet 14 pt secondary button with a 6%-ink capsule hover fill,
   not a link. The pending spinner and every gate stay. No general Return
-  hint is shown: Return does not submit from Your answer / Your thinking;
-  Other alone retains its existing Return submission.
+  hint is shown. Return submits from Your answer / Your thinking only when the
+  card can submit; Shift-Return inserts a newline, and ⌘/Ctrl-Return also submits.
+  Other retains its single-line Return submission.
 - Verification boundary: native offscreen captures and AX/key tests do not prove
   literal pointer delivery. The unordered-window mouse harness could not activate
   even its native glyph/text positive controls; full-row clicks, hover and

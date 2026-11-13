@@ -43,9 +43,10 @@ struct SessionReadingView: View {
               }
             }
           }
-          .id(card.id)
           .disabled(!model.canAnswer)
           .quietArrival()
+          // The transition must share the card's identity, including a sibling-card swap.
+          .id(card.id)
         }
       }
       .frame(maxWidth: 980, alignment: .leading)

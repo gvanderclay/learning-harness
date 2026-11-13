@@ -218,6 +218,18 @@ struct ReadingScrollStateTests {
     #expect(state.following)
   }
 
+  @Test func nativeClampWhenTheWholeDocumentFitsResumesFollowing() {
+    let state = ReadingScrollState()
+    _ = state.observe(.init(offset: 500, content: 1000, viewport: 500, topInset: 52))
+    _ = state.observe(.init(offset: 0, content: 1000, viewport: 500, topInset: 52))
+    #expect(!state.following)
+    _ = state.observe(.init(offset: 0, content: 400, viewport: 500, topInset: 52))
+    // There is no longer an off-bottom reading position; AppKit clamps to its inset top.
+    _ = state.observe(.init(offset: -52, content: 400, viewport: 500, topInset: 52))
+    #expect(state.following)
+    #expect(state.observe(.init(offset: -52, content: 900, viewport: 500, topInset: 52)) == .bottom)
+  }
+
   @Test func removingBottomControlsCorrectsOverscrollBeforeFollowingFurtherGrowth() throws {
     let state = ReadingScrollState()
     _ = state.observe(.init(offset: 5144, content: 6226, viewport: 1082))
