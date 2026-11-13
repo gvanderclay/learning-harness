@@ -27,7 +27,7 @@ struct SessionReadingEmptyStateTests {
     fixture.sink.yield(.started(TurnID("first-reply")))
     try await fixture.wait("Tutor thinking before its first token") { fixture.model.isRunning }
     #expect(SessionReadingView.emptySessionHint(fixture.model) == nil)
-    #expect(SessionView.status(fixture.model, connectingShown: false) == "Tutor is working…")
+    #expect(SessionView.status(fixture.model, connectingShown: false) == "Working…")
 
     fixture.sink.yield(.ended(revision: 0, continuation: TurnID("first-reply"),
                               recovery: .aborted(TurnID("first-reply"))))
