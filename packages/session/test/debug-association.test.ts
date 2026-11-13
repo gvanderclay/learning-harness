@@ -8,13 +8,13 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
 import { debugSession } from "../src/debug-timeline.ts";
-import { Sessions } from "../src/index.ts";
 import {
   askArgs,
   historical,
   labsDirectory,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 test("foreground associations require a complete consistent capture sequence, never a surviving suffix or conflicting equal counts", async (t) => {
@@ -22,7 +22,7 @@ test("foreground associations require a complete consistent capture sequence, ne
   await mkdir(resolve(".scratch/tmp"), { recursive: true });
   const root = await mkdtemp(resolve(".scratch/tmp/capture-association-"));
   t.after(() => rm(root, { force: true, recursive: true }));
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: faux([
       fauxAssistantMessage(fauxToolCall("ls", {}), { stopReason: "toolUse" }),

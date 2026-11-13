@@ -17,6 +17,7 @@ const patterns = {
   abort: /abort/iu,
   description: /description/u,
   json: /JSON/u,
+  markdown: /missing markdown string/u,
 };
 async function fixture(t: TestContext) {
   await mkdir(resolve(".scratch/tmp"), { recursive: true });
@@ -39,10 +40,24 @@ test("decodes used fields, tolerates extras and exit-zero stderr, keeps the quer
   assert.deepEqual(await client.search(query, 7), [
     { description: query, title: "Result", url: "https://public.test/" },
   ]);
+  assert.deepEqual(await client.search("-fPIC linker error"), [
+    {
+      description: "-fPIC linker error",
+      title: "Result",
+      url: "https://public.test/",
+    },
+  ]);
   const raw = JSON.parse(
-    await runKetch(binary, ["search", query, "--json", "--limit", "7"])
+    await runKetch(binary, ["search", "--json", "--limit", "7", "--", query])
   );
-  assert.deepEqual(raw[0].args, ["search", query, "--json", "--limit", "7"]);
+  assert.deepEqual(raw[0].args, [
+    "search",
+    "--json",
+    "--limit",
+    "7",
+    "--",
+    query,
+  ]);
   const page = await client.fetch("https://public.test/page");
   assert.equal(page.title, "A page");
   assert.equal(
@@ -54,8 +69,15 @@ test("decodes used fields, tolerates extras and exit-zero stderr, keeps the quer
 
 test("malformed JSON, missing required fields and every observed nonzero status fail with stderr", async (t) => {
   const { binary } = await fixture(t);
-  const client = createWebClient(binary);
+  const client = createWebClient(binary, {
+    request: async () => new Response(null),
+    resolve: async () => ["8.8.8.8"],
+  });
   assert.ok(client);
+  await assert.rejects(
+    client.fetch("https://public.test/missing-field"),
+    patterns.markdown
+  );
   await assert.rejects(client.search("invalid-json"), patterns.json);
   await assert.rejects(client.search("missing-field"), patterns.description);
   await Promise.all(

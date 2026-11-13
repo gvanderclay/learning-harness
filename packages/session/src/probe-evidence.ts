@@ -185,6 +185,7 @@ function pdfSuccess(entry: ToolEntry): PdfSuccess | undefined {
 
 const webSuccessSchema = Type.Object({
   ok: Type.Literal(true),
+  source: Type.Object({ text: Type.String(), tool: Type.Literal("web_fetch") }),
   web: Type.Object({
     fetchedAt: Type.String(),
     markdown: Type.String(),
@@ -196,11 +197,23 @@ const webSuccessSchema = Type.Object({
 /** Only structured successful fetches are snapshots; search snippets are never content. */
 function webSuccess(entry: ToolEntry) {
   const { details, isError, toolName } = entry.message;
-  return !isError &&
-    toolName === "web_fetch" &&
-    Value.Check(webSuccessSchema, details)
-    ? details.web
-    : undefined;
+  if (
+    isError ||
+    toolName !== "web_fetch" ||
+    !Value.Check(webSuccessSchema, details)
+  ) {
+    return;
+  }
+  // Stage-1 snapshots have no body metadata. Derive the same boundary from the saved
+  // delivery, without rewriting their details or changing markdown-relative evidence ids.
+  if (!details.source.text.endsWith(details.web.markdown)) {
+    return;
+  }
+  return {
+    ...details.web,
+    bodyStart: details.source.text.length - details.web.markdown.length,
+    delivered: details.source.text,
+  };
 }
 
 function userCatalogItem(
@@ -275,7 +288,7 @@ function toolCatalogItem(
       entryId: entry.id,
       handle,
       kind: "web",
-      label: `${web.title || "web page"}; markdown [0,${web.markdown.length}); fetched ${web.fetchedAt}`,
+      label: `${web.title || "web page"}; delivered body [${web.bodyStart},${web.delivered.length}); exact quote required; fetched ${web.fetchedAt}`,
       target: web.url,
     };
   }
@@ -463,21 +476,23 @@ function webEvidence(
   ref: EvidenceRefInput,
   handle: string
 ): { readonly evidence: WebEvidence } | { readonly error: string } {
-  const { end, start } = ref;
+  const { end: deliveredEnd, start: deliveredStart } = ref;
   if (
-    typeof start !== "number" ||
-    typeof end !== "number" ||
-    !Number.isInteger(start) ||
-    !Number.isInteger(end) ||
-    start < 0 ||
-    end > web.markdown.length ||
-    end <= start
+    typeof deliveredStart !== "number" ||
+    typeof deliveredEnd !== "number" ||
+    !Number.isInteger(deliveredStart) ||
+    !Number.isInteger(deliveredEnd) ||
+    deliveredStart < web.bodyStart ||
+    deliveredEnd > web.delivered.length ||
+    deliveredEnd <= deliveredStart
   ) {
     return bad(
-      `Web evidence ${handle} needs integer start/end offsets inside the delivered markdown.`
+      `Web evidence ${handle} needs integer start/end offsets inside the delivered body [${web.bodyStart},${web.delivered.length}); count from the start of the entire tool text, but do not cite the title/URL wrapper. Include the exact matching quote.`
     );
   }
-  const quote = web.markdown.slice(start, end);
+  const start = deliveredStart - web.bodyStart;
+  const end = deliveredEnd - web.bodyStart;
+  const quote = web.delivered.slice(deliveredStart, deliveredEnd);
   if (quote.trim().length === 0) {
     return bad(`Web evidence ${handle} selects no visible content.`);
   }
@@ -486,9 +501,9 @@ function webEvidence(
       `Web evidence ${handle} is longer than ${PROBE_BOUNDS.spanChars} characters; cite a shorter span.`
     );
   }
-  if (ref.quote !== undefined && ref.quote !== quote) {
+  if (ref.quote === undefined || ref.quote !== quote) {
     return bad(
-      `Web evidence ${handle} does not match the saved delivered span. Copy the span exactly from the fetched markdown.`
+      `Web evidence ${handle} needs an exact matching quote for the delivered span. Copy the quote verbatim and count start/end from the beginning of the entire tool text, including the title/URL wrapper.`
     );
   }
   // Hash the entire delivered markdown, not the wrapper or selected quote. Time and URL are

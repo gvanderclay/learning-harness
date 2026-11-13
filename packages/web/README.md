@@ -9,7 +9,8 @@ Homebrew binary or Node launcher is used. Children inherit the backend's
 existing environment, including HOME; no KETCH_* allow-list additions.
 
 `createWebClient` exposes awaited `search(query, limit?, signal?)` and
-`fetch(url, signal?)`. Each query is a single argument. Extra JSON fields and
+`fetch(url, signal?)`. Each query is a single argument after `--`; all flags
+precede that delimiter, so a leading dash stays query text. Extra JSON fields and
 successful stderr warnings are ignored; required fields must be strings.
 Nonzero exits fail with stderr. Output is streamed without execFile's
 maxBuffer; there is no app character cap, quota, domain rule, timeout or
@@ -18,8 +19,11 @@ maxBuffer; there is no app character cap, quota, domain rule, timeout or
 ## Guard boundary
 
 Before scrape, accept HTTP(S) only, resolve all addresses, and refuse any
-non-public answer using LearnHarness's address ranges. Check every redirect
-hop, then give Ketch the final pre-check URL. HTTP error responses (including
+non-public answer using LearnHarness's address ranges plus IPv4-compatible
+IPv6 `::/96`, deprecated site-local `fec0::/10` and Teredo `2001::/32` (review
+additions for special-use/transition addresses). Check every redirect hop; a
+repeated already-checked URL returns to Ketch without another request. This is
+cycle detection, not a hop cap or timeout. Give Ketch the final pre-check URL. HTTP error responses (including
 403) and transport failures after a successful address check still go to
 Ketch. DNS failure is an error naming the host. Abort never falls through.
 
@@ -48,6 +52,7 @@ These snapshots, not later network reads, are the input for assessment evidence.
 // web_fetch
 {
   ok: true,
+  provenance: { body: { start: number, end: number } }, // delivered-text offsets
   web: {
     url: string,        // Ketch's url field after passing it the pre-check URL
     title: string,      // unmodified Ketch title; may be empty

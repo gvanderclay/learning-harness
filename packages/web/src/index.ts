@@ -154,9 +154,10 @@ export function createWebClient(
           executable,
           [
             "search",
-            query,
             "--json",
             ...(limit === undefined ? [] : ["--limit", String(limit)]),
+            "--",
+            query,
           ],
           signal
         )

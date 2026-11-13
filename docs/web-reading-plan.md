@@ -57,7 +57,7 @@ Read in full in LearnHarness (checkout `cb25c8e`): `src/agent/subagents/research
 
 | Tool | Input | Runs | Returns to the model |
 |---|---|---|---|
-| `web_search` | `query`, optional `limit` | the binary with `["search", query, "--json"]` plus `--limit n` when given | every result: title, URL, description |
+| `web_search` | `query`, optional `limit` | the binary with `["search", "--json", …flags, "--", query]` with `--limit n` when given | every result: title, URL, description |
 | `web_fetch` | `url` | the guard (§6), then `["scrape", url, "--json"]` | title, URL and the full markdown |
 
 - Both are awaited tools, like `pdf` (`packages/session/src/pdf.ts`).
@@ -163,8 +163,8 @@ Owner, 2026-11-13: "let's build a local service guard that's fine."
 **What it does.** Before `web_fetch` calls Ketch (prototype with six passing tests in `.scratch/tmp/ketch-spike/guard.ts`):
 
 1. Accept only `http:` and `https:` URLs.
-2. Resolve the host and refuse when any address is not public. The ranges are LearnHarness's (`src/agent/tools/safe-fetch.ts` lines 16–45); Node's `BlockList` handles IPv4-mapped IPv6.
-3. Follow HTTP redirects itself, checking each hop, and hand Ketch the final URL.
+2. Resolve the host and refuse when any address is not public. The initial ranges are LearnHarness's (`src/agent/tools/safe-fetch.ts` lines 16–45); review F4 adds IPv4-compatible IPv6 `::/96`, deprecated site-local `fec0::/10` and Teredo `2001::/32`. These special-use/transition ranges are not ordinary public destinations; `::127.0.0.1` otherwise passed. These are explicit additions, not an address-list completeness audit. Node's `BlockList` handles IPv4-mapped IPv6.
+3. Follow HTTP redirects itself, checking each hop, and hand Ketch the final URL. If an already-checked URL repeats, stop the cycle and hand that URL to Ketch without repeating HTTP requests. This is cycle detection, not a hop cap or timeout.
 
 A refusal is returned to the tutor as an error string naming the host. Measured cost: about 50–250 ms per fetch, one extra request per hop.
 
@@ -240,7 +240,7 @@ Owner, 2026-11-13: "Update the plan with what you recommend." Each can be change
 - Whether a bundled, signed app can run the binary (`spec.md` §13).
 - AbortSignal behaviour through the app, and cancellation while Chromium is rendering.
 - A real public redirect to a private address (public redirect services refused to issue one; the hop check was shown with a local fixture).
-- Whether the address list covers every special-use range; it is LearnHarness's list, not an audit.
+- Whether the address list covers every special-use range; it is LearnHarness's list plus the three review additions in §6, not an audit.
 - How well the tutor uses the tools, and whether a route built from a fetched page is one the owner finds credible. Only a live session shows these.
 
 ## 12. Implementation record (2026-11-13)
@@ -262,7 +262,8 @@ Built on `web-reading`, in these commits:
   clears/falls back through the existing delivery/lifecycle gates.
 - `fc45434`: private `web` evidence uses `wN` handles and
   `web:<handle>:<start>-<end>:<snapshotHash>`. Hash the full saved markdown;
-  spans use half-open UTF-16 offsets excluding the wrapper. URL/fetch time are
+  stored spans use half-open UTF-16 markdown offsets excluding the wrapper.
+  Review F2 below corrects the citation input rule without changing those IDs. URL/fetch time are
   metadata. Text/PDF `sN` numbering stays unchanged; search joins discovery-only
   `dN`. Preparation and exact-question checking need no web folder grant,
   settings read, re-fetch or repeated DNS check; mixed support keeps every local
@@ -339,3 +340,65 @@ not cancellable; abort is observed when it returns. A real public-to-private
 redirect and address-list completeness remain unchecked (§11). Upstream/Ketch
 observations are attributed to the three reports, not a new independent audit.
 
+### Independent review correction round (2026-11-13)
+
+The independent read-only review of `1c0907f..65c8d87` is saved as
+`web-reading-review.md` in the coordinator's scratch reports. The coordinator
+approved these bounded corrections, not new limits or a stronger security claim:
+
+- **F1:** track already-checked normalized URLs; self-redirect and A→B→A cycles
+  return the repeated URL to Ketch without another HTTP request. Fixture tests
+  assert one and two requests respectively. Unique redirect chains have no hop
+  cap or timeout.
+- **F2:** web citation input now matches the delivered tool text: UTF-16 offsets
+  count the title/URL wrapper, but only body-contained spans are support, and
+  the exact matching quote is required. The server converts to markdown-relative
+  offsets before saving, preserving existing evidence IDs and hashes. New fetches
+  save private body bounds; old snapshots derive them without rewriting records.
+  Tests cover correct resolution, wrapper overlap, shifted spans, missing/mismatched
+  quotes, Unicode bounds and legacy snapshots. Spec §8, decision §42 and package
+  READMEs now distinguish citation input from stored identity.
+- **F3:** search argv is flags, then `--`, then the one query argument. The stub
+  verifies `-fPIC linker error` remains positional. One invocation of the real
+  installed binary used only its local help path:
+  `node_modules/.pnpm/@ketch-cli+darwin-arm64@0.21.1/node_modules/@ketch-cli/darwin-arm64/bin/ketch search --json --limit 1 --help -- -fPIC`
+  (exit 0). No live search was needed or made.
+- **F4:** add `::/96`, `fec0::/10` and `2001::/32` to the copied ranges,
+  including direct `http://[::127.0.0.1]/` refusal. The additions and reasons
+  are explicit in §6 and spec §11; no address-list completeness is claimed.
+- **F6:** session test startup injects an armed, non-network rejecting stub by
+  default; server test startup defaults to null. All direct test startup paths
+  use these factories. Faux app modes use null except the synthetic scroll
+  client. Exact prober/teacher registries and prompts cover armed/unarmed cases;
+  a default-harness regression mocks the ambient client and proves it is unused.
+- **F7 (confirmed, not fixed):** failed web/read calls produce no completion
+  history item or wire event. A SessionState-only fix cannot identify their
+  completion. Backend projection and native-state characterization tests confirm
+  the sticky line until a later clearing update. Failed PDFs already deliver a
+  saved result and clear normally. No wire/contract change was authorized, so
+  none was made; this remains a known native status limitation.
+
+The request-time comment now states that web availability changes historical
+sessions' next requests without rewriting saved history or baseline admission.
+A missing-markdown fetch decoder regression supplements the existing search
+missing-field test. Red-first checks failed on the redirect cycle, additional
+ranges, leading-dash query, citation offset/quote rule and offline default
+before their implementations; the missing-field decoder already rejected
+correctly and needed only coverage.
+
+**Correction-round verification.** The focused command
+`node --test packages/web/test/guard.test.ts packages/web/test/web.test.ts packages/session/test/web.test.ts packages/session/test/probe-source-grounded-web.test.ts packages/phases/test/learning-prompts.test.ts packages/server/test/web.test.ts`
+passed 39/39 on the final code. The native model characterization command
+`swift test --package-path app/Package --filter WorkingStatusTests` passed
+10 tests; this is not a native-window observation.
+
+An initial correction-round `just check` passed (exit 0): Node 1,042 passed /
+one existing skip / zero failures; Swift 287 + 123 + 45 tests, SwiftFormat lint,
+app build and faux/generated-client integration (2 + 7) all passed. The two
+additional exact teacher-registry/prompt cases were added after that run.
+`just fmt` passes; its first attempt found four new-test template/ternary lint
+errors, repaired without weakening any assertions. The full gate is rerun after
+the final edit/format, covering those cases and the final committed tree; its
+result is included in the delegate's completion report rather than treating the
+earlier run as final-tree verification. No live search or provider trial was
+made. Native-window acceptance and the owner's learning trial remain pending.

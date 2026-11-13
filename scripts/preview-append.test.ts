@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { faux } from "@learning-harness/models";
 import { serve } from "@learning-harness/server";
-import { Sessions } from "@learning-harness/session";
 import { memoryFolders } from "@learning-harness/sources";
 import { sourceFolder } from "../packages/session/test/helpers/probe.ts";
 import {
   labsDirectory,
   promptsDirectory,
   settled,
+  startSessions,
 } from "../packages/session/test/support.ts";
 import {
   prepareScrollPreview,
@@ -30,7 +30,7 @@ test("private preview control appends through HTTP and retries the same command 
   const scripted = faux(Array.from({ length: 40 }, () => journey));
   const folders = memoryFolders();
   await folders.write({ folders: [source] });
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: scripted.runtime,
     promptsDirectory,

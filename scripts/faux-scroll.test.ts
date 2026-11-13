@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { FauxResponseFactory } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
-import { Sessions } from "@learning-harness/session";
 import { memoryFolders } from "@learning-harness/sources";
 import { sourceFolder } from "../packages/session/test/helpers/probe.ts";
 import {
   labsDirectory,
   promptsDirectory,
+  startSessions,
 } from "../packages/session/test/support.ts";
 import { scrollPreviewDispatch } from "./faux-dispatch.ts";
 import { settlePreviewCommand } from "./faux-preview.ts";
@@ -29,7 +29,7 @@ async function startScroll(
   const scripted = faux(responses);
   const folders = memoryFolders();
   await folders.write({ folders: [source] });
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: await labsDirectory(t),
     models: scripted.runtime,
     promptsDirectory,

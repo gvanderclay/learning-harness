@@ -8,8 +8,8 @@ import type { ModelRuntime } from "@learning-harness/models";
 import { type FauxRuntime, faux } from "@learning-harness/models";
 import type { RecordView } from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
-import { type Session, Sessions } from "../../src/index.ts";
-import { labsDirectory, promptsDirectory } from "../support.ts";
+import type { Session, Sessions } from "../../src/index.ts";
+import { labsDirectory, promptsDirectory, startSessions } from "../support.ts";
 
 /** Shared fixtures for the stage-3 source-grounded session tests (A4, A8, A9, A13). */
 
@@ -62,7 +62,7 @@ export async function startProbe(
   const folders = memoryFolders();
   await folders.write({ folders: [input.sources] });
   const scripted = faux(input.responses);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     ...(input.debugCaptureDirectory
       ? { debugCaptureDirectory: input.debugCaptureDirectory }
       : {}),

@@ -32,14 +32,25 @@ import {
   Sessions,
 } from "../src/index.ts";
 import { WEB_PROMPT } from "../src/request.ts";
-import { defaultWebClient } from "../src/web.ts";
 
-// Plan §3/§10 arms web tools for old and new sessions when the platform binary runs.
-export const expectedWebTools = defaultWebClient
-  ? ["web_search", "web_fetch"]
-  : [];
+// Every test opts into a client; the default declares tools but cannot contact the web.
+const missingWebFixture = () =>
+  Promise.reject(new Error("Provide an explicit test web fixture."));
+export const testWebClient: NonNullable<
+  Parameters<typeof Sessions.start>[0]["web"]
+> = {
+  fetch: missingWebFixture,
+  search: missingWebFixture,
+};
+export function startSessions(input: Parameters<typeof Sessions.start>[0]) {
+  return Sessions.start({
+    ...input,
+    web: input.web === undefined ? testWebClient : input.web,
+  });
+}
+export const expectedWebTools = ["web_search", "web_fetch"];
 export const withWebPrompt = (prompt: string) =>
-  defaultWebClient ? `${prompt}\n\n---\n\n${WEB_PROMPT}` : prompt;
+  `${prompt}\n\n---\n\n${WEB_PROMPT}`;
 
 export const lab = "cache-stampede";
 export const promptsDirectory = join(
@@ -124,7 +135,7 @@ export async function start(
   if (source) {
     await folders.write({ folders: [source] });
   }
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: directory,
     models: scripted.runtime,
     promptsDirectory,

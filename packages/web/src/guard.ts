@@ -25,8 +25,10 @@ for (const [network, prefix] of [
   nonPublic.addSubnet(network, prefix, "ipv4");
 }
 for (const [network, prefix] of [
-  ["::", 128],
-  ["::1", 128],
+  // Review additions to LearnHarness: compatible IPv4, deprecated site-local and Teredo.
+  ["::", 96],
+  ["fec0::", 10],
+  ["2001::", 32],
   ["64:ff9b::", 96],
   ["64:ff9b:1::", 48],
   ["100::", 64],
@@ -77,14 +79,18 @@ async function addressesFor(
     });
   }
 }
-/** No hop count or timeout: only the owning turn's abort bounds this check. */
+/** No hop cap or timeout. A redirect cycle hands its already-checked URL to Ketch. */
 export async function checkURL(
   input: string,
   options: GuardOptions = {}
 ): Promise<string> {
   let url = new URL(input);
+  const visited = new Set<string>();
   for (;;) {
     options.signal?.throwIfAborted();
+    if (visited.has(url.href)) {
+      return url.href;
+    }
     const host = url.hostname.replace(/^\[|\]$/gu, "");
     if (url.protocol !== "http:" && url.protocol !== "https:") {
       throw new Error(
@@ -99,6 +105,7 @@ export async function checkURL(
     ) {
       throw new Error(`refusing non-public address for ${host}`);
     }
+    visited.add(url.href);
     let response: Response;
     try {
       response = await (options.request ?? fetch)(url, {

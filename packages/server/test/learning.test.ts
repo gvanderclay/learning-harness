@@ -5,7 +5,6 @@ import { test } from "node:test";
 import type { Context } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import type { LabsWire, SnapshotWire } from "@learning-harness/contract";
-import { Sessions } from "@learning-harness/session";
 import { memoryFolders } from "@learning-harness/sources";
 import { createServer } from "../src/app.ts";
 import { groundedServerJourney, serverQuestions } from "./grounded.ts";
@@ -19,6 +18,7 @@ import {
   snapshot as readSnapshot,
   settled,
   sourceFolder,
+  startSessions,
   command as submitCommand,
   token,
 } from "./support.ts";
@@ -296,7 +296,7 @@ for (const mechanics of ["choice", "recall"] as const) {
     const before = await readFile(path, "utf8");
     const resumedFolders = memoryFolders();
     await resumedFolders.write({ folders: [source] });
-    const resumed = await Sessions.start({
+    const resumed = await startSessions({
       labsDirectory: f.labs,
       models: f.models,
       promptsDirectory,

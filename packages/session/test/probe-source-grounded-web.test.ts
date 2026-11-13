@@ -36,7 +36,13 @@ const fetchedAt = "2026-11-13T20:00:00.000Z";
 const start = markdown.indexOf("Later");
 const end = markdown.indexOf("\n", start);
 const snapshotHash = createHash("sha256").update(markdown).digest("hex");
-const ref = { end, handle: "w1", start };
+const bodyStart = `Guide\n${url}\n\n`.length;
+const ref = {
+  end: bodyStart + end,
+  handle: "w1",
+  quote: markdown.slice(start, end),
+  start: bodyStart + start,
+};
 const toolUse = { stopReason: "toolUse" } as const;
 const candidate = {
   correctAnswer: "wait",
@@ -121,6 +127,7 @@ test("web snapshots have stable content identities, markdown-only spans and no c
     view(
       tool("web_fetch", {
         ...details,
+        source: { ...details.source, text: `${details.source.text}More.` },
         web: { ...details.web, markdown: `${markdown}More.` },
       })
     ),
@@ -239,14 +246,32 @@ test("web evidence rejects invalid spans, mismatched quotes, failed and malforme
   ]) {
     assert.ok("error" in resolveEvidence(saved, [invalid]));
   }
+  const longBody = "😀".repeat(2001);
   const long = {
     ...details,
-    web: { ...details.web, markdown: "😀".repeat(2001) },
+    source: { ...details.source, text: `Guide\n${url}\n\n${longBody}` },
+    web: { ...details.web, markdown: longBody },
   };
+  const tooLong = resolveEvidence(view(tool("web_fetch", long)), [
+    {
+      end: bodyStart + longBody.length,
+      handle: "w1",
+      quote: longBody,
+      start: bodyStart,
+    },
+  ]);
+  assert.ok("error" in tooLong);
+  assert.ok(tooLong.error.includes("longer than 2000"));
+  const boundedQuote = "😀".repeat(2000);
   assert.ok(
-    "error" in
+    "evidence" in
       resolveEvidence(view(tool("web_fetch", long)), [
-        { end: 4002, handle: "w1", start: 0 },
+        {
+          end: bodyStart + boundedQuote.length,
+          handle: "w1",
+          quote: boundedQuote,
+          start: bodyStart,
+        },
       ])
   );
   for (const entry of [
@@ -598,4 +623,53 @@ test("a same-batch fetch cannot be added as support to an earlier accepted crite
       text.includes("names no saved result")
     )
   );
+});
+
+test("web citations use delivered offsets, reject the wrapper and require the matching quote", () => {
+  const body = `Alpha shared waiting. Beta unrelated retries. ${"Tail. ".repeat(20)}`;
+  const prefix = `Guide\n${url}\n\n`;
+  const saved = view(
+    tool("web_fetch", {
+      ...details,
+      source: { ...details.source, text: prefix + body },
+      web: { ...details.web, markdown: body },
+    })
+  );
+  const quote = "Alpha shared waiting.";
+  const cited = resolveEvidence(saved, [
+    {
+      end: prefix.length + quote.length,
+      handle: "w1",
+      quote,
+      start: prefix.length,
+    },
+  ]);
+  assert.ok("evidence" in cited);
+  assert.equal(cited.evidence.evidence[0]?.quote, quote);
+  assert.equal(
+    cited.evidence.evidence[0]?.id,
+    `web:w1:0-${quote.length}:${createHash("sha256").update(body).digest("hex")}`
+  );
+  for (const invalid of [
+    { end: quote.length, handle: "w1", quote, start: 0 },
+    {
+      end: prefix.length + quote.length,
+      handle: "w1",
+      quote,
+      start: prefix.length - 1,
+    },
+    { end: prefix.length + quote.length, handle: "w1", start: prefix.length },
+    {
+      end: prefix.length + 6 + quote.length,
+      handle: "w1",
+      quote,
+      start: prefix.length + 6,
+    },
+  ]) {
+    const resolved = resolveEvidence(saved, [invalid]);
+    assert.ok(
+      "error" in resolved,
+      "a shifted or unconfirmed span must not silently select different text"
+    );
+  }
 });

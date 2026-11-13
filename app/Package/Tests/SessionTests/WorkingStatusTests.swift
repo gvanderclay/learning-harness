@@ -86,6 +86,18 @@ struct WorkingStatusTests {
     #expect(status(model) == "Writing the next step…")
   }
 
+  @Test(arguments: ["web_search", "web_fetch"])
+  func missingFailedToolCompletionCannotBeClearedLocally(name: String) {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "failed", name: name))
+    // Ordinary failed web/read results have no wire delivery. This is a characterization
+    // of F7, not a fix: SessionState cannot observe that result before another update.
+    model.apply(.writingQuestion(occurrence: "file", name: "read"))
+    #expect(status(model) == (name == "web_fetch" ? "Reading a web page…" : "Searching the web…"))
+    model.apply(.progress(turn: turn, message: "next", text: "Continuing", replace: false))
+    #expect(status(model) == "Writing the next step…")
+  }
+
   @Test func finishedOrFailedTextIsNotStreamingProgress() {
     let model = model()
     model.apply(.progress(turn: turn, message: "m", text: "Prose", replace: false))

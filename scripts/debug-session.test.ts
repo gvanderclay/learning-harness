@@ -13,12 +13,12 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
-import { Sessions } from "@learning-harness/session";
 import {
   answer,
   historical,
   pending,
   probeArgs,
+  startSessions,
 } from "../packages/session/test/support.ts";
 import { debugSessionCommand } from "./debug-session.ts";
 import { settlePreviewCommand } from "./faux-preview.ts";
@@ -75,7 +75,7 @@ test("timeline CLI merges a faux paused turn with request settings and notable r
       };
     },
   ]).runtime;
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     debugCaptureDirectory: captures,
     labsDirectory: labs,
     models,
@@ -173,7 +173,7 @@ test("Responses timeline extracts exact developer prompt and additional tools", 
   const labs = join(root, "labs");
   const captures = join(root, "captures");
   await mkdir(labs);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: faux([fauxAssistantMessage("Ready")]).runtime,
     promptsDirectory: join(import.meta.dirname, "../packages/phases/prompts"),
@@ -248,7 +248,7 @@ test("compact timeline shows learner inputs before responses and totals reasonin
   t.after(() => rm(root, { force: true, recursive: true }));
   const labs = join(root, "labs");
   await mkdir(labs);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: faux([
       fauxAssistantMessage(fauxToolCall("probe", probeArgs), {

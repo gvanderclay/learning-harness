@@ -73,11 +73,19 @@ IO/checker boundaries, not a save-time Settings read or a re-hash of the origina
 Fetched web evidence adds `kind: "web"` to the private evidence union, without
 a record-version or probe-policy change. It stores the URL, fetch time, exact
 quoted span and SHA-256 of the full delivered `details.web.markdown` (UTF-8
-encoding). `start`/`end` are half-open UTF-16 offsets in that markdown, not
-in the title/URL wrapper. The stable identity is
+encoding). New web citations supply an exact matching `quote` and half-open
+UTF-16 `start`/`end` offsets into the **entire delivered tool text**, counting
+its title/URL wrapper. Only spans wholly inside the catalogued body range are
+accepted; the wrapper cannot support a criterion. A missing or mismatched quote
+is refused with correction instructions, preventing shifted offsets from silently
+selecting another passage. The server converts the span to markdown-relative
+`start`/`end` before saving it. The stable identity is
 `web:<handle>:<start>-<end>:<snapshotHash>`; URL and fetch time are metadata,
 not identity. Fetch time means when Ketch returned, not origin freshness or
-cache age. No new page file is written: the transcript is the snapshot.
+cache age. New fetch results include private delivered-body bounds; old saved
+results remain usable by deriving that boundary from their saved delivery and
+markdown. Existing evidence IDs and record bytes are unchanged. No new page file
+is written: the transcript is the snapshot.
 
 Web handles have their own ordinal namespace, `wN`, so inserting web results
 never renumbers historical text/PDF `sN` identities. Successful searches join

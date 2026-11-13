@@ -7,7 +7,6 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { Sessions } from "@learning-harness/session";
 import { createServer } from "../src/app.ts";
 import {
   command,
@@ -21,6 +20,7 @@ import {
   promptsDirectory,
   settled,
   snapshot,
+  startSessions,
   token,
 } from "./support.ts";
 
@@ -462,7 +462,7 @@ test("corrupt and unsupported records stay typed 422 failures without rewriting 
     await sessions.close();
     const path = join(labs, ".learning-harness", "sessions", `${id}.json`);
     await writeFile(path, text);
-    const next = await Sessions.start({
+    const next = await startSessions({
       labsDirectory: labs,
       models,
       promptsDirectory,
@@ -533,7 +533,7 @@ test("durable accepted input interrupted by shutdown replays without running unt
   await closing;
   await app.close();
   assert.equal(core.state.callCount, 0);
-  const next = await Sessions.start({
+  const next = await startSessions({
     labsDirectory: labs,
     models,
     promptsDirectory,

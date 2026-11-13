@@ -13,7 +13,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import type { LabsWire } from "@learning-harness/contract";
-import { Sessions } from "@learning-harness/session";
 import { createServer } from "../src/app.ts";
 import {
   command,
@@ -23,6 +22,7 @@ import {
   lab,
   promptsDirectory,
   settled,
+  startSessions,
   token,
 } from "./support.ts";
 
@@ -67,7 +67,7 @@ test("authenticated catalog has only lab introductions and learning resume metad
   const modifiedAt = (await stat(path)).mtimeMs;
   await f.app.close();
 
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: f.labs,
     models: f.models,
     promptsDirectory,
@@ -172,7 +172,7 @@ test("catalog sorts labs by ID and learning by saved time, with Goal fallback an
     join(f.labs, "bad-spec/spec.md")
   );
 
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: f.labs,
     models: f.models,
     promptsDirectory,
@@ -229,7 +229,7 @@ test("lab-local record copies cannot shadow the canonical learning record or cha
   await writeFile(misplaced, original);
   await f.app.close();
 
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: f.labs,
     models: f.models,
     promptsDirectory,
@@ -274,7 +274,7 @@ for (const scenario of ["misplaced", "corrupt", "unsupported"] as const) {
       text = JSON.stringify({ ...JSON.parse(original), version: 99 });
     }
     await writeFile(path, text);
-    const sessions = await Sessions.start({
+    const sessions = await startSessions({
       labsDirectory: f.labs,
       models: f.models,
       promptsDirectory,
@@ -362,7 +362,7 @@ test("a symlinked neutral record is unavailable and cannot expose its target", a
   await writeFile(target, original);
   await rm(path);
   await symlink(target, path);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: f.labs,
     models: f.models,
     promptsDirectory,

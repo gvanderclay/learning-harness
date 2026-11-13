@@ -204,8 +204,9 @@ export function preparePersistedRequest(input: {
   // request; a tool that only a prepared target may use cannot leak from an earlier batch.
   const plan = input.plan(committed);
   // New-policy probes get the bounded saved-evidence catalog in the system prompt. This is
-  // request context, not a tool declaration: historical prompts and tool bytes stay untouched,
-  // and the model sees stable server handles without another paid lookup round.
+  // request context, not a tool declaration. Only new-policy probes get the catalog;
+  // web availability below changes every armed session's next request, including historical
+  // sessions, without rewriting saved history, pending cards or baseline probe admission.
   const armed =
     plan.tools.some((tool) => tool.name === "web_search") &&
     plan.tools.some((tool) => tool.name === "web_fetch");

@@ -9,7 +9,6 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
 import { history } from "../src/history.ts";
-import { Sessions } from "../src/index.ts";
 import { savedVisual, visualDeliveryText, visualTool } from "../src/visual.ts";
 import {
   doneArgs,
@@ -17,6 +16,7 @@ import {
   labsDirectory,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 const svg =
@@ -74,7 +74,7 @@ test("teacher-only awaited maker saves exact checked figure and usage; reconnect
       input: ["text", "image"] as ("text" | "image")[],
     },
   };
-  let manager = await Sessions.start({
+  let manager = await startSessions({
     labsDirectory: labs,
     models: runtime,
     promptsDirectory,
@@ -121,7 +121,7 @@ test("teacher-only awaited maker saves exact checked figure and usage; reconnect
   feed.close();
   await manager.close();
   const unopened = faux([]);
-  manager = await Sessions.start({
+  manager = await startSessions({
     labsDirectory: labs,
     models: unopened.runtime,
     promptsDirectory,

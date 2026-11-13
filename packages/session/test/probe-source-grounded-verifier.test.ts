@@ -19,7 +19,6 @@ import {
   type TranscriptEntry,
 } from "@learning-harness/record";
 import { debugSession } from "../src/debug-timeline.ts";
-import { Sessions } from "../src/index.ts";
 import { checkPacket, runVerifier } from "../src/probe-verifier.ts";
 import {
   briefIdFrom,
@@ -35,6 +34,7 @@ import {
   labsDirectory,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 /** SGP-C2 correctness regressions: B4, B6, B7, B8/F1, B9 and R3. */
@@ -293,7 +293,7 @@ test("B4: four checker requests complete in one run and a cold reopen keeps them
   t.after(() => rm(privateRoot, { force: true, recursive: true }));
   const reopenedFaux = faux([]);
   let reopenedCalls = 0;
-  const reopened = await Sessions.start({
+  const reopened = await startSessions({
     labsDirectory: started.labs,
     models: {
       ...reopenedFaux.runtime,
@@ -1039,7 +1039,7 @@ test("R3: the stamped prober declares discovered permitted PDFs; historical byte
       return fauxAssistantMessage("Started.");
     },
   ]);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: scripted.runtime,
     promptsDirectory,

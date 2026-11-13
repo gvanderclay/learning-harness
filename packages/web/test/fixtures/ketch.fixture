@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { writeFileSync } from "node:fs";
 
-const [command, input] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const [command] = args;
+const delimiter = args.indexOf("--");
+const input = delimiter < 0 ? args[1] : args[delimiter + 1];
 if (command === "--version") {
   console.log("ketch v0.21.1 fixture");
 } else if (input?.startsWith("exit:")) {
@@ -23,7 +26,13 @@ if (command === "--version") {
   console.log(
     JSON.stringify([{ title: "Incomplete", url: "https://public.test/" }])
   );
+} else if (command === "scrape" && input?.endsWith("/missing-field")) {
+  console.log(JSON.stringify({ url: input, title: "Incomplete" }));
 } else if (command === "search") {
+  if (input?.startsWith("-") && delimiter < 0) {
+    console.error("unknown option: " + input);
+    process.exit(1);
+  }
   console.error("harmless warning");
   console.log(
     JSON.stringify([

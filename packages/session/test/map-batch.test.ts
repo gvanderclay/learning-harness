@@ -6,7 +6,6 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
 import { history } from "../src/history.ts";
-import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
   historical,
@@ -15,6 +14,7 @@ import {
   promptsDirectory,
   send,
   start,
+  startSessions,
 } from "./support.ts";
 
 const toolUse = { stopReason: "toolUse" } as const;
@@ -78,7 +78,7 @@ test("same-batch map replacement cannot retroactively reject a card saved agains
   assert.equal(scripted.remainingResponses(), 0);
   const before = history(session.view().record);
   await sessions.close();
-  const reopened = await Sessions.start({
+  const reopened = await startSessions({
     labsDirectory: labs,
     models: faux([]).runtime,
     promptsDirectory,

@@ -11,7 +11,6 @@ import {
   type ModelRuntime,
 } from "@learning-harness/models";
 import { debugSession } from "../src/debug-timeline.ts";
-import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
   expectedWebTools,
@@ -19,6 +18,7 @@ import {
   labsDirectory,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 const PAUSED = "This session has been paused.";
@@ -191,7 +191,7 @@ async function runAdapter(t: TestContext, captures: string | undefined) {
       });
     },
   };
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models,
     promptsDirectory,

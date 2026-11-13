@@ -81,11 +81,13 @@ export function webTools(
         try {
           const page = await client.fetch(input.url, signal);
           const title = page.title.trim() || new URL(page.url).host;
-          const text = `${title}\n${page.url}\n\n${page.markdown}`;
+          const wrapper = `${title}\n${page.url}\n\n`;
+          const text = wrapper + page.markdown;
           return {
             content: [{ text, type: "text" }],
             details: {
               ok: true,
+              provenance: { body: { end: text.length, start: wrapper.length } },
               source: { target: page.url, text, title, tool: "web_fetch" },
               web: { ...page, fetchedAt: new Date().toISOString() },
             },

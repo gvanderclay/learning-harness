@@ -13,6 +13,11 @@ import { memoryFolders } from "@learning-harness/sources";
 import type { FastifyInstance } from "fastify";
 import { createServer } from "../src/app.ts";
 
+/** Test startup never falls through to the machine-installed web client. */
+export function startSessions(input: Parameters<typeof Sessions.start>[0]) {
+  return Sessions.start({ ...input, web: input.web ?? null });
+}
+
 export const lab = "cache-stampede";
 export const token = "test-per-launch-secret";
 export const headers = { authorization: `Bearer ${token}` };
@@ -117,12 +122,12 @@ export async function fixture(
   if (source) {
     await folders.write({ folders: [source] });
   }
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     ...(pdf ? { pdf } : {}),
-    ...(web === undefined ? {} : { web }),
     labsDirectory: labs,
     models,
     promptsDirectory,
+    web: web ?? null,
     ...(source ? { sources: { folders, protectedRoots: [] } } : {}),
   });
   const app = await createServer({

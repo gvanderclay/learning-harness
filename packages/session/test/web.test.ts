@@ -16,18 +16,22 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
+import { loadTeacherPrompt } from "@learning-harness/phases";
 import { createWebClient } from "@learning-harness/web";
 import { history } from "../src/history.ts";
-import { Sessions } from "../src/index.ts";
 import { WEB_PROMPT } from "../src/request.ts";
-import { webTools } from "../src/web.ts";
+import { defaultWebClient, webTools } from "../src/web.ts";
 import {
   askArgs,
+  doneArgs,
   historical,
   id,
   labsDirectory,
   promptsDirectory,
   send,
+  settled,
+  start,
+  startSessions,
 } from "./support.ts";
 
 const exitFailure = /fixture failure exit:4/u;
@@ -77,12 +81,17 @@ test("web tools await a stub executable, save complete snapshots and label data,
   const details = fetched.details as {
     web: { url: string; title: string; markdown: string; fetchedAt: string };
     source: { title: string; text: string };
+    provenance: { body: { start: number; end: number } };
   };
   assert.equal(details.web.markdown.length, 1_100_010);
   assert.equal(details.web.title, "A page");
   assert.equal(details.web.url, "https://public.test/page");
   assert.ok(Number.isFinite(Date.parse(details.web.fetchedAt)));
   assert.ok(details.source.text.endsWith(details.web.markdown));
+  assert.deepEqual(details.provenance.body, {
+    end: details.source.text.length,
+    start: details.source.text.length - details.web.markdown.length,
+  });
   const failed = await search.execute("bad", { query: "exit:4" });
   assert.equal(failed.isError, true);
   assert.match(JSON.stringify(failed), exitFailure);
@@ -117,7 +126,7 @@ test("session Abort reaches Ketch as SIGTERM and saves an aborted turn, not a su
       { stopReason: "toolUse" }
     ),
   ]);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: scripted.runtime,
     promptsDirectory,
@@ -175,8 +184,25 @@ for (const policy of ["historical", "source-grounded"] as const) {
             const [first] = context.messages;
             const prompt =
               typeof first?.content === "string" ? first.content : "";
-            assert.equal(names.includes("web_search"), armed);
-            assert.equal(names.includes("web_fetch"), armed);
+            const files = [
+              "read",
+              "ls",
+              "find",
+              "grep",
+              "pdf",
+              ...(armed ? ["web_search", "web_fetch"] : []),
+            ];
+            assert.deepEqual(
+              names,
+              policy === "historical"
+                ? ["probe", "ask_user_question", ...files, "probe_done"]
+                : [
+                    "ask_user_question",
+                    "probe_prepare",
+                    "probe_source_gap",
+                    ...files,
+                  ]
+            );
             assert.equal(prompt.includes(WEB_PROMPT), armed);
             assert.equal(prompt.split(WEB_PROMPT).length, armed ? 2 : 1);
             let args: Parameters<typeof fauxToolCall>[1] = askArgs;
@@ -191,7 +217,7 @@ for (const policy of ["historical", "source-grounded"] as const) {
             });
           })
         );
-        let sessions = await Sessions.start({
+        let sessions = await startSessions({
           labsDirectory: labs,
           models: scripted.runtime,
           promptsDirectory,
@@ -226,7 +252,7 @@ for (const policy of ["historical", "source-grounded"] as const) {
         }
         const sessionId = session.id;
         await sessions.close();
-        sessions = await Sessions.start({
+        sessions = await startSessions({
           labsDirectory: labs,
           models: scripted.runtime,
           promptsDirectory,
@@ -243,4 +269,160 @@ for (const policy of ["historical", "source-grounded"] as const) {
       }
     );
   }
+}
+
+test("the default session harness uses an explicit web stub, never the installed client", async (t) => {
+  if (defaultWebClient) {
+    t.mock.method(defaultWebClient, "search", () =>
+      Promise.reject(new Error("ambient client invoked"))
+    );
+    t.mock.method(defaultWebClient, "fetch", () =>
+      Promise.reject(new Error("ambient client invoked"))
+    );
+  }
+  const { sessions, labs } = await start(t, [
+    fauxAssistantMessage(
+      fauxToolCall("web_search", { query: "must not leave this test" }),
+      { stopReason: "toolUse" }
+    ),
+    fauxAssistantMessage(fauxToolCall("ask_user_question", askArgs), {
+      stopReason: "toolUse",
+    }),
+  ]);
+  const session = await historical(sessions, labs, "offline-default");
+  await send(session, "goal", { kind: "message", text: "Find a source." });
+  const result = session
+    .view()
+    .record.entries.find(
+      (entry) =>
+        entry.kind === "tool" && entry.message.toolName === "web_search"
+    );
+  assert.ok(result?.kind === "tool");
+  assert.equal(result.message.isError, true);
+  assert.ok(
+    JSON.stringify(result.message).includes("explicit test web fixture")
+  );
+});
+
+for (const name of ["web_search", "web_fetch", "read", "pdf"] as const) {
+  test(`failed ${name} completion projection documents the native status boundary`, async (t) => {
+    const labs = await labsDirectory(t);
+    const scripted = faux([
+      fauxAssistantMessage(
+        fauxToolCall(
+          name,
+          (
+            {
+              pdf: { path: "/missing.pdf", question: "Fixture?" },
+              read: { path: "/missing.md" },
+              web_fetch: { url: "https://public.test/" },
+              web_search: { query: "fixture" },
+            } as const
+          )[name]
+        ),
+        { stopReason: "toolUse" }
+      ),
+      fauxAssistantMessage(fauxToolCall("ask_user_question", askArgs), {
+        stopReason: "toolUse",
+      }),
+    ]);
+    const sessions = await startSessions({
+      labsDirectory: labs,
+      models: scripted.runtime,
+      promptsDirectory,
+    });
+    t.after(() => sessions.close());
+    const session = await historical(sessions, labs, `failed-${name}`);
+    await session.submit({
+      action: { kind: "message", text: "Read supporting material." },
+      id: id("goal"),
+    });
+    const events = await settled(session);
+    const result = session
+      .view()
+      .record.entries.find(
+        (entry) => entry.kind === "tool" && entry.message.toolName === name
+      );
+    assert.ok(result?.kind === "tool" && result.message.isError);
+    assert.ok(
+      events.some(
+        (event) => event.type === "tool_call_start" && event.name === name
+      )
+    );
+    const deliveries = events.filter(
+      (event) =>
+        event.type === "message_end" && event.item.kind === "source-read"
+    );
+    assert.equal(
+      deliveries.length,
+      name === "pdf" ? 1 : 0,
+      "Failed PDF calls have a visible saved delivery; failed read/search/fetch have no tool-completion event for SessionState."
+    );
+  });
+}
+
+for (const armed of [false, true]) {
+  test(`teacher registry and full prompt are deterministic with web armed: ${armed}`, async (t) => {
+    const labs = await labsDirectory(t);
+    const prompt = await loadTeacherPrompt(promptsDirectory);
+    let observed = false;
+    const client = armed
+      ? {
+          fetch: async (url: string) => ({
+            markdown: "Fixture",
+            title: "Fixture",
+            url,
+          }),
+          search: async () => [],
+        }
+      : null;
+    const scripted = faux([
+      fauxAssistantMessage(fauxToolCall("probe_done", doneArgs), {
+        stopReason: "toolUse",
+      }),
+      fauxAssistantMessage("Ready to plan."),
+      (context) => {
+        observed = true;
+        assert.deepEqual(
+          getCurrentTools(context.messages).map((tool) => tool.name),
+          [
+            "quiz",
+            "ask_user_question",
+            "plan_init",
+            "lab_list",
+            "lab_read",
+            "read",
+            "ls",
+            "find",
+            "grep",
+            "pdf",
+            ...(armed ? ["web_search", "web_fetch"] : []),
+            "visual",
+          ]
+        );
+        assert.equal(
+          context.messages[0]?.content,
+          armed ? `${prompt}\n\n---\n\n${WEB_PROMPT}` : prompt
+        );
+        return fauxAssistantMessage(
+          fauxToolCall("ask_user_question", askArgs),
+          { stopReason: "toolUse" }
+        );
+      },
+    ]);
+    const sessions = await startSessions({
+      labsDirectory: labs,
+      models: scripted.runtime,
+      promptsDirectory,
+      web: client,
+    });
+    t.after(() => sessions.close());
+    const session = await historical(sessions, labs, `web-teacher-${armed}`);
+    await send(session, "goal", {
+      kind: "message",
+      text: "Learn shared work.",
+    });
+    assert.ok(observed);
+    assert.equal(scripted.remainingResponses(), 0);
+  });
 }

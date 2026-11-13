@@ -2230,6 +2230,37 @@ pass did not repeat their external-source audit or live experiments.
 | Use the existing folder-icon/plain-text source row with web-only/mixed summaries, page titles and web working lines. | A new icon vocabulary or rendered Markdown page viewer. | The owner's native-window review showing the labels/output hard to use. Offline checks are not visual acceptance. |
 | Arm all sessions whenever the binary resolves/runs, with availability-specific request-time instructions. | A creation stamp or new-policy-only arming; an unconditional prompt claiming unavailable tools. PDF and §41 already changed historical sessions' next request. | A saved historical-session regression or a prompt/tool mismatch. Saved history, baseline probe admission and pending cards are not rewritten. |
 
+**Review corrections (2026-11-13).** The independent read-only review
+(`web-reading-review.md` in the coordinator's scratch reports) identified
+redirect cycles, hidden-field citation offsets, leading-dash query parsing and
+three omitted IPv6 ranges. Repeated checked URLs now return to Ketch without
+another pre-check request; this is cycle detection, not a hop cap or timeout.
+Search flags precede `--` and the one positional query; the installed 0.21.1
+binary accepted that arrangement on a local help path, without a live search.
+
+Web citations now use UTF-16 offsets into the entire delivered text and require
+the exact matching quote. Only spans inside the catalogued body are accepted;
+the server converts them to markdown-relative offsets, preserving
+`web:<handle>:<start>-<end>:<snapshotHash>` identity and all existing saved
+evidence. The full markdown remains the hash input. Title/URL-wrapper spans and
+missing/mismatched quotes are refused, not silently shifted. New fetches save
+private body bounds; old snapshots derive them from the saved text/markdown
+without migration.
+
+The address list adds `::/96` (IPv4-compatible IPv6), `fec0::/10` (deprecated
+site-local) and `2001::/32` (Teredo) to LearnHarness's ranges. They are
+special-use/transition addresses, not ordinary public web destinations; in
+particular `::127.0.0.1` was previously accepted. No complete special-use audit
+or connection-level protection is claimed.
+
+Test startup now explicitly injects a non-network stub or null client; armed
+and unarmed registries/instructions are checked deterministically. The native
+failed-tool working-line concern is confirmed but not changed: ordinary failed
+web/read results produce no tool-completion wire event, so SessionState cannot
+clear just that occurrence locally. Failed PDFs already project a saved delivery
+and do clear. A wire/projection change requires separate authorization; no new
+wire contract is added in this correction round.
+
 **No premature limits.** No app character/result cap, call quota, domain list,
 fixed timeout, phase restriction or non-text refusal. Ketch's silent 20 MiB read
 and configured search default (five in the owner's spike config) still apply.

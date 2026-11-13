@@ -44,6 +44,13 @@ test("all LearnHarness ranges and IPv4-mapped IPv6 are refused; public addresses
     "::ffff:c0a8:101",
     "::ffff:a9fe:a9fe",
     "0:0:0:0:0:ffff:7f00:1",
+    "::127.0.0.1",
+    "::7f00:1",
+    "::8.8.8.8",
+    "fec0::1",
+    "feff:ffff::1",
+    "2001::1",
+    "2001:0:ffff::1",
     "not-an-ip",
   ];
   for (const address of denied) {
@@ -65,6 +72,7 @@ test("scheme, literal and mixed DNS refusals never request", async () => {
       "file:///etc/hosts",
       "http://127.0.0.1/",
       "http://[::1]/",
+      "http://[::127.0.0.1]/",
       "http://[::ffff:7f00:1]/",
     ].map((url) =>
       assert.rejects(checkURL(url, { request }), patterns.refusing)
@@ -153,4 +161,52 @@ test("transport failures after address checks fall through, but abort never does
     }),
     patterns.abort
   );
+});
+
+test("redirect cycles hand the already-checked URL to Ketch without repeating HTTP requests", async () => {
+  const calls: string[] = [];
+  const server = createServer((req, res) => {
+    calls.push(req.url ?? "");
+    const destinations: Record<string, string> = { "/a": "/b", "/b": "/a" };
+    res.writeHead(302, { Location: destinations[req.url ?? ""] ?? "/self" });
+    res.end();
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const stop = new AbortController();
+  const request: typeof fetch = (url, init) => {
+    // The test bounds its broken implementation without a production timeout/hop cap.
+    if (calls.length >= 4) {
+      stop.abort(new Error("redirect cycle did not terminate"));
+    }
+    return fetch(
+      `http://127.0.0.1:${address.port}${new URL(String(url)).pathname}`,
+      init
+    );
+  };
+  try {
+    assert.equal(
+      await checkURL("http://public.test/self", {
+        request,
+        resolve: publicDNS,
+        signal: stop.signal,
+      }),
+      "http://public.test/self"
+    );
+    assert.deepEqual(calls, ["/self"]);
+    calls.length = 0;
+    assert.equal(
+      await checkURL("http://public.test/a", {
+        request,
+        resolve: publicDNS,
+        signal: stop.signal,
+      }),
+      "http://public.test/a"
+    );
+    assert.deepEqual(calls, ["/a", "/b"]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((done) => server.close(() => done()));
+  }
 });

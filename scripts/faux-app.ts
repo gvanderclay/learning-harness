@@ -649,7 +649,7 @@ async function runFauxCommand(): Promise<void> {
     },
     promptsDirectory: join(root, "packages/phases/prompts"),
     sources: { folders, protectedRoots: [] },
-    ...(mode === "scroll" ? { web: scrollWebClient } : {}),
+    web: mode === "scroll" ? scrollWebClient : null,
   });
   const token = randomBytes(32).toString("hex");
   const server = await serve({ bearerToken: token, sessions });
