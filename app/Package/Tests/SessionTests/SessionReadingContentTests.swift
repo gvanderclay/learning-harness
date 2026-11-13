@@ -76,6 +76,17 @@ struct SessionReadingContentTests {
     #expect(reopenedReading.sections == reading.sections)
   }
 
+  @Test func emptyTutorProseDoesNotCreateAnEmptyTrailingTurn() {
+    let entries: [SessionModel.Entry] = [
+      .init(id: "learner", content: .text(author: .learner, markdown: "Hello", failed: false)),
+      .init(id: "empty", content: .text(author: .tutor, markdown: "  \n", failed: false)),
+      .init(id: "failed", content: .text(author: .tutor, markdown: "", failed: true)),
+    ]
+    let reading = SessionReadingContent(entries: entries, progress: " \n", progressMessage: "live")
+    #expect(reading.sections.map(\.id) == ["saved:learner", "saved:failed"])
+    #expect(reading.sections.last?.blocks == [.init(.label, "Reply didn't finish")])
+  }
+
   @Test func historyPreservesOrderAssessmentAndTransientIdentity() {
     let entries: [SessionModel.Entry] = [
       .init(id: "progress", content: .text(author: .learner, markdown: "Hello", failed: false)),
@@ -91,14 +102,17 @@ struct SessionReadingContentTests {
     #expect(reading.sections.map(\.id) == [
       "saved:progress", "saved:reply", "saved:tool", "saved:assessment", "progress",
     ])
-    #expect(reading.sections[0].blocks == [.init(.label, "You"), .init(.plain, "Hello")])
+    #expect(reading.sections[0].blocks == [.init(.plain, "Hello")])
+    #expect(reading.sections[0].author == .learner)
+    #expect(reading.sections[1].author == .tutor)
+    #expect(reading.sections[4].author == .tutor)
     #expect(reading.sections[1].blocks.last == .init(.label, "Incomplete reply"))
     #expect(reading.sections[2].blocks == [.init(.label, "Interrupted tool")])
     #expect(reading.sections[3].blocks == [
       .init(.heading, "Your starting point"), .init(.subheading, "Strand"),
       .init(.markdown, "Evidence"), .init(.markdown, "Summary"),
     ])
-    #expect(reading.sections[4].blocks == [.init(.label, "Tutor"), .init(.markdown, "Partial")])
+    #expect(reading.sections[4].blocks == [.init(.markdown, "Partial")])
   }
 
   @Test func disclosureChangesOnlyItsSavedCard() async throws {
@@ -162,8 +176,7 @@ struct SessionReadingContentTests {
     #expect(reading.sections.map(\.id) == ["saved:find", "saved:reply", "saved:list"])
     #expect(reading.sections[0].expanded)
     #expect(reading.sections[0].blocks == [
-      .init(.label, "The tutor looked through your files in 3 steps"),
-      .init(.disclosure, "Show what the tutor read", children: [
+      .init(.process, "Looked through your files · 3 steps", children: [
         .init(.output, "README.md", children: [.init(.label, "Listed the files in SDE-Roadmap")]),
         .init(.output, "README.md:12: caching", children: [
           .init(.label, "Searched SDE-Roadmap for “cach”"),
@@ -173,9 +186,8 @@ struct SessionReadingContentTests {
     ])
     #expect(reading.sections[2].expanded == false)
     #expect(reading.sections[2].blocks == [
-      .init(.label, "The tutor listed your allowed folders"),
-      .init(.disclosure, "Show what the tutor read", children: [
-        .init(.output, "SDE-Roadmap/")
+      .init(.process, "Looked through your files · 1 step", children: [
+        .init(.output, "SDE-Roadmap/", children: [.init(.label, "Listed your allowed folders")])
       ]),
     ])
   }

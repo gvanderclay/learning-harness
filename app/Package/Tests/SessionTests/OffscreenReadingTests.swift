@@ -386,13 +386,17 @@ struct OffscreenReadingTests {
       try await Task.sleep(for: .milliseconds(10))
     }
     try #require(sections.count == 2)
-    #expect(sections[0] == "You\nline one\nline two\n\n**not bold** costs $5 and $6")
+    #expect(sections[0] == "line one\nline two\n\n**not bold** costs $5 and $6")
     let marked = try await web.boundedEvaluateJavaScript(
       "document.querySelector('section').querySelectorAll('strong, .katex, p').length"
     ) as? Int
     #expect(marked == 0)
     // Tutor prose is unchanged: still markdown, where a single newline is a soft break.
-    #expect(sections[1] == "Tutor\n\nsoft break")
+    #expect(sections[1] == "soft break")
+    let authors = try await web.boundedEvaluateJavaScript(
+      "[...document.querySelectorAll('section')].map(s => s.getAttribute('aria-label'))"
+    ) as? [String]
+    #expect(authors == ["Your message", "Tutor message"])
     #expect(fixture.window.isVisible == false)
   }
 

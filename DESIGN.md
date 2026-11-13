@@ -60,9 +60,12 @@ components:
   code-block:
     backgroundColor: "{colors.code-surface}"
     padding: "8px"
-  authorship-label:
-    textColor: "{colors.quiet-label}"
-    typography: "{typography.label}"
+  learner-message:
+    rounded: "10px"
+    padding: "10px 14px"
+    typography: "{typography.learner-text}"
+    backgroundColor: "color-mix(in srgb, CanvasText 4%, Canvas)"
+    border: "1px solid color-mix(in srgb, CanvasText 12%, Canvas)"
 ---
 
 # Design System: LearningHarness
@@ -137,8 +140,9 @@ controls.
 - **Canvas** (Canvas; natively the text background colour): the whole
   window and the lesson page.
 - **Ink** (CanvasText; natively the primary label colour): all reading text.
-- **Quiet label** (GrayText; natively `.secondary`): ordinary authorship
-  labels ("You", "Tutor"), toolbar phase and composer status.
+- **Quiet label** (GrayText; natively `.secondary`): toolbar phase and composer
+  status. Ordinary message authorship is conveyed accessibly, not with repeated
+  visible "You"/"Tutor" labels.
 - **Review labels** (#565656 / #c0c0c0): saved question kind, confidence
   and option-state captions; deliberately legible rather than disabled-looking.
   Thinking labels use CanvasText and medium weight.
@@ -200,7 +204,8 @@ installed fonts, with no added font files.
   system sans for tutor-authored options, typed learner answers and the
   native "I don't know" row (16 pt), so every row in a choice list shares one
   face. Answered-card option descriptions keep their 14 px label size.
-- **Label** (400, 14px, quiet label colour): authorship and field labels.
+- **Label** (400, 14px, review-secondary colour): disclosures, process rows and
+  field labels. Review later is a subordinate 13px neutral text button.
   Natively, slider stop numbers use `.caption`.
 - **Key idea** (serif, 500, 18px, 1.45): a tutor's `> [!IMPORTANT]` callout, under a
   14 px medium "Key idea" label in the review-label colour with a 32 px rule.
@@ -255,7 +260,24 @@ in the premium pass (decisions §14).
   transform, because the follow policy measures section and anchor geometry.
   Saved history, a reopened session and a section that replaces removed
   content (a streamed reply saved under a new identity) appear without
-  motion. Streaming growth inside a section never animates.
+  motion. Streaming growth never fades or moves individual words.
+- **Steady tutor streaming** (Paseo `cc16ac6`, `packages/app/src/agent-stream/text-reveal.ts`
+  19–63, 73–167, 174–239): only appended growth of an in-flight reply is paced,
+  with a 150 ms backlog horizon, at most 60 Hz and a 250 ms elapsed clamp;
+  each step is `ceil(backlog × elapsed / 150)`, minimum one UTF-16 position.
+  Painted cuts are grapheme-safe; incomplete surrogate/joiner/flag tails wait.
+  First sight, saved/reopened history, replacements and completed replies render
+  whole immediately. Reduce Motion and hidden pages use plain append. Each
+  height-changing reveal frame reports current geometry to native; ResizeObserver
+  remains for asynchronous reflow. Native alone owns follow intent.
+- **Process rows** (Hermes `273fb85`, `apps/desktop/src/lib/use-enter-animation.ts`
+  60–109): one transform-only 6 pt → 0 rise, 180 ms,
+  `cubic-bezier(0.16,1,0.3,1)`, on arrival only. It runs on the inner row,
+  not the measured summary/section, and does not add the section opacity fade.
+  Count updates and saved history never replay it.
+- **Disclosure chevrons:** 90° rotation, 160 ms on that same decelerating curve.
+  The content opens/closes at once without height animation; the clicked summary
+  is the explicit native hold anchor on both open and close.
 - **Reduce Motion** turns all of it off: native transitions become identity
   under `accessibilityReduceMotion`; in the page, the only animation rule sits
   inside `@media (prefers-reduced-motion: no-preference)`, and a section is
@@ -267,7 +289,8 @@ in the premium pass (decisions §14).
 ## Shapes
 
 Square lesson blocks by default. The composer and completed review groups use
-6 pt corners; static option rows and verdict chips use 4 pt. Native controls
+6 pt corners; learner message strips use 10 pt, static option rows and verdict
+chips use 4 pt. Native controls
 keep their system shapes. Blockquotes use a 3 pt left rule with 12 pt indent;
 tables use 1 pt rules. No shadows or full-window tint.
 
@@ -295,9 +318,26 @@ tables use 1 pt rules. No shadows or full-window tint.
   lesson available while explaining it; no empty Help Book command is shown.
 
 ### Conversation page
-- One persistent web page holding all history. Prose turns start with a quiet
-  authorship label. Streaming and saved tutor prose share their message identity
-  and label; unchanged Markdown blocks/diagrams keep their DOM nodes.
+- One persistent web page holding all history. Tutor prose stays unboxed,
+  without repeated visible authorship labels. Learner messages use a full-width
+  strip: 1 pt 12%-ink hairline, 4%-ink fill light / 6% dark, 10 pt radius and
+  10/14 pt padding; literal 16 pt system sans as typed. Message groups have
+  accessible "Your message"/"Tutor message" authorship. Streaming and saved tutor
+  prose share their message identity; unchanged Markdown blocks/diagrams keep
+  their DOM nodes.
+- Empty/whitespace-only successful tutor prose and whitespace-only progress
+  create no section. This fixes the empty trailing author label at its projection
+  source; failed empty replies retain their recovery marker.
+- File reads use one folder-icon disclosure row, "Looked through your files · N
+  steps", 14 pt review-secondary. Each step keeps its specific saved target label
+  inside, including a single step; count growth preserves the open disclosure,
+  output nodes and Show all state. A single PDF reader step keeps its neutral
+  "PDF reader result for <filename> in <folder>" target on that same row rather
+  than hiding it; long targets truncate in the middle, with the complete text in
+  help and the accessible name. Warnings/failures/pages remain in the saved
+  verbatim delivery, as before.
+- **Review later** is a 13 pt review-secondary text button with a 14 pt bookmark,
+  6 pt corners and a 6%-ink hover fill, not a web-blue link.
 - An empty interrupted tutor reply is one quiet “Reply didn't finish” history marker;
   a partial reply keeps its prose and “Incomplete reply” label.
 - A completed question is one 1 pt bordered group with 16 pt padding (12 pt
@@ -322,8 +362,13 @@ tables use 1 pt rules. No shadows or full-window tint.
   align to the surrounding text baseline and fit within its 24 px line height.
 - Ungraded/Other and recall have no client grade. Other is a selected row.
   A skipped exchange shows no key/explanation.
-- "Why" and "Tutor's committed answer" remain plain HTML disclosures, closed by
-  default. Diagram expand buttons are the other page controls.
+- "Why", "Tutor's committed answer", earlier maps, material and assessment
+  details use 14 pt review-secondary HTML disclosures, closed by default, with
+  a small rotating chevron. Summary retains button semantics and aria-expanded.
+  No content-height animation. Diagram expand buttons remain labelled controls.
+- Mermaid uses its supported base theme with resolved system Canvas fills,
+  CanvasText labels, review-rule borders and review-secondary edges in both
+  appearances. No default purple, gradients or shadows.
 - An incomplete/pending diagram uses a quiet Drawing diagram… state, never visible
   source as loading UI. Rendered content stays until a replacement settles;
   actual failure explains why source is shown. The SVG cache is bounded and

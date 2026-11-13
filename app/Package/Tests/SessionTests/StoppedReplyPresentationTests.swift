@@ -42,7 +42,7 @@ struct StoppedReplyPresentationTests {
     #expect(reading.sections.map(\.id) == ["saved:stopped", "saved:next"])
     #expect(reading.sections[0].blocks == [.init(.label, "Reply didn't finish")])
     #expect(reading.sections[1].blocks == [
-      .init(.label, "Tutor"), .init(.markdown, "Resumed reply"),
+      .init(.markdown, "Resumed reply"),
     ])
   }
 
@@ -92,7 +92,7 @@ struct StoppedReplyPresentationTests {
       ),
     ], progress: "")
     #expect(reading.sections[0].blocks == [
-      .init(.label, "Tutor"), .init(.markdown, "A partial thought"),
+      .init(.markdown, "A partial thought"),
       .init(.label, "Incomplete reply"),
     ])
   }
