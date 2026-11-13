@@ -61,13 +61,7 @@ works on the window even on a hidden AeroSpace workspace. Calling it as
 - **Cleanup**: select-all (`a` + `cmd`) then `delete` through `press_key` with
   the field's element index clears typed text.
 
-## From an Orca workspace (Orca 1.4.251, macOS 27.0.1, 2026-11-07)
-
-Both tools had Accessibility and Screen Recording from Pi in an Orca
-workspace. An earlier `just app` run kept Orca frontmost, but the second critique
-on the same date observed direct executable launch taking focus
-(`docs/design/critique-2026-11-07-second.md`, "Launch focus"). That historical
-observation was not a guarantee.
+## Background app launches (macOS 27.0.1, 2026-11-07)
 
 The faux launcher now uses `open -g -n -W` by default. Nonsecret settings use
 explicit `--env` arguments; the token uses inherited environment only. A
@@ -90,11 +84,7 @@ stopping the launcher, which stopped its app and loopback backend. The
 native-window regression command is in `app/README.md`. Other macOS
 versions and owner-driven foreground launches were not checked in this fix.
 
-Verified with Orca 1.4.251 on 2026-11-07: `lsappinfo front` stayed Orca
-(`ASN:0x0-0xe4083fa:`) before launch, after launch and after stopping the owned
-instance. App PID 13509 used launcher PID 13420; SIGTERM to that launcher exited
-130 and stopped both its app and loopback backend. No desktop input or activation
-was used. App stdout/stderr now live in the launcher's printed private
+App stdout/stderr live in the launcher's printed private
 `.scratch/tmp/faux-app-logs-*` directory, since `open` drops inherited terminal
 output; don't expect them in a redirect of the launcher's stdout.
 
@@ -103,15 +93,7 @@ output; don't expect them in a redirect of the launcher's stdout.
   the goal field shows the text but does not reach the SwiftUI binding (Send
   stays disabled), and headless `type` is refused (`POLICY_DENIED`). Typing
   that SwiftUI sees needs `--headed`, which takes focus: ask the owner first.
-- **`orca computer` (provider 1.0.0), background by default**: typing that
-  SwiftUI sees works without focus. Click the field by window coordinates
-  (`click --x --y`, from a screenshot; points = pixels / scale); an
-  element-index click on a text field does not focus it. Then `type-text`.
-  `hotkey --key Shift+Return` inserted a newline in "Your thinking" (shown on
-  two lines; saved record has `\n`), unlike cua-driver's `press_key`. Element
-  clicks on radios and buttons (Send, Submit answer) work. The tree's
-  `actualPreview` shows a newline as a space; check a screenshot.
-- Both: use your own faux instance and stop it by killing the launcher
+- Use your own faux instance and stop it by killing the launcher
   (send SIGTERM to the exact launcher PID you started). Do not use a broad
   `pkill` when another instance may belong to the owner.
 
