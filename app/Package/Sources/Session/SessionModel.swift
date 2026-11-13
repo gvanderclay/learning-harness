@@ -119,6 +119,8 @@ public final class SessionModel {
   public var progress: String { state.progress }
   var progressMessage: String? { state.progressMessage }
   public var writingQuestion: Bool { state.writingQuestion }
+  var readingSources: Bool { state.readingSources }
+  var streamingText: Bool { state.streamingText }
   public var isConnected: Bool { connected && state.initialized }
   /// An open (first, Reconnect, or the reopen after a command) is still in flight. Only a
   /// dropped connection or a failed open reads as disconnected. Gates still use `isConnected`.
@@ -202,6 +204,7 @@ public final class SessionModel {
           } catch {
             guard let self, self.generation == request else { return }
             self.connected = false
+            self.state.clearWorkingActivity()
             self.opening?.resume(throwing: error)
             self.opening = nil
             if !Task.isCancelled { self.error = "Connection lost. Reconnect to restore history." }
@@ -314,10 +317,12 @@ public final class SessionModel {
 
   public func abort() async throws {
     guard let sessionID else { return }
+    state.clearWorkingActivity()
     try await transport.abort(sessionID)
   }
 
   public func close() {
+    state.clearWorkingActivity()
     if let sessionID { drafts[sessionID] = draft }
     generation = UUID()
     observation?.cancel()

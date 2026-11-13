@@ -8,6 +8,10 @@ Scope (owner, 2026-11-07): accessibility work here is for letting agents drive
 the app (labels, pressable controls, readable state), not VoiceOver or a11y
 audits. Don't ask the owner to test with VoiceOver.
 
+- **Toolbar naming** (source checked 2026-11-12, not a live observation): the
+  chooser visibly says **Lab**, but its accessible name and help remain **Use a
+  lab**. An associated lab still reads **Lab: name**. **More** is the round …
+  menu without a dropdown chevron; its accessible name stays **More**.
 - **Development controls popover** (entry updated from source, 2026-11-12):
   open it through the toolbar **More (… menu) → Development controls**. The
   following background limitation was observed on 2026-11-05, not rechecked:

@@ -319,10 +319,16 @@ shadows are limited to the shell exception above.
   as title (one line, at most 80 characters) and a quiet phase · current-position
   subtitle, omitting the position when unknown. The reader has a hard top edge
   and clips to its bounds; the toolbar has an opaque system-canvas background.
-- Review and available Practice actions show names and symbols. Lab keeps its
-  existing Use a lab chooser / Lab: name display (Live practice in practice).
-  The named More ("…") menu contains Reconnect and Development controls, which
-  opens the existing popover. Abort is not a toolbar item: Stop lives in the
+  A one-physical-pixel system-separator-colour line spans the top of the detail
+  reading area in both appearances. It overlays the safe-area top edge without
+  changing the scroll view’s native toolbar inset. It does not cross the sidebar: a window-wide
+  `titlebarSeparatorStyle` would put the edge in the wrong place. The hard
+  scroll-edge effect alone is an opaque boundary, not a persistent hairline.
+- Review and available Practice actions show names and symbols. The chooser
+  shows **Lab**, with **Use a lab** as help and accessible name; an associated
+  lab still shows **Lab: name** (Live practice in practice).
+  The named More ("…") menu hides its dropdown indicator and contains Reconnect
+  and Development controls, which opens the existing popover. Abort is not a toolbar item: Stop lives in the
   composer and retains the existing ⌘. command and running gate.
 - The start-screen window title is **Learning Harness**. New windows default
   to 1036 × 800 pt, fitting the 980 pt column and 28 pt gutters; the existing
@@ -466,7 +472,9 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   system text field and a 28 pt circular neutral Send. The card is canvas in
   light appearance and a 5% ink mix in dark, with a 1 pt 16%/18% ink border
   (32% on focus) and the two-layer shadow above. The send disc is ink with a
-  canvas arrow; disabled opacity is 25%.
+  canvas arrow. The disc and glyph composite together at 25% opacity when
+  disabled, without the plain button style’s additional disabled dimming; the
+  grey disc and contrasting arrow remain visible in light and dark.
 - While running with an empty/whitespace-only draft, the circle becomes Stop
   (10 pt filled rounded square, 2.5 pt radius) and calls the existing Abort.
   Typing restores Send and queues through the existing steering path. Active
@@ -475,8 +483,16 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   Return sends only text; it never stops. Shift-Return inserts a newline.
 - While any question is unresolved, the field and Send are hidden: the open
   question is the only input. They return after an authoritative answer or skip.
-- Status ("Writing a question…", otherwise "Working…", "Connecting…",
-  "Disconnected — reconnect to continue.") appears once above the field, at
+- Status appears once above the field: **Writing a question…** for a known
+  question call; **Reading your files…** while a live `read` or `pdf` call is
+  awaiting a delivery; **Writing the next step…** while nonblank assistant text
+  streams; otherwise **Working…** during a run. `SessionState` tracks the
+  existing tool-start occurrences and saved source deliveries by tool kind,
+  deduplicating repeated starts/deliveries. Saved history never starts a status.
+  Text or any non-read tool start, run end/recovery, errors, Abort, disconnect,
+  close and reopen clear read activity. A tool start also ends text-stream
+  status, even if that message still has partial prose. Connecting and
+  Disconnected keep their existing rules. The line stays at
   the 14 pt quiet label rung. Only live work receives the dot/shimmer described
   above. The placeholder says why sending is unavailable.
 - Jump to latest appears only when the existing reading policy has suspended

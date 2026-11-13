@@ -8,7 +8,7 @@ struct ComposerActionButton: View {
   var body: some View {
     Button(action: action) {
       ZStack {
-        Circle().fill(.primary)
+        Circle().fill(Color(nsColor: .textColor))
         if stop {
           RoundedRectangle(cornerRadius: 2.5)
             .fill(Color(nsColor: .textBackgroundColor))
@@ -22,10 +22,9 @@ struct ComposerActionButton: View {
       .frame(width: 28, height: 28)
       .contentShape(.circle)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(ComposerActionButtonStyle())
     .accessibilityLabel(stop ? "Stop" : "Send")
     .help(stop ? "Stop the current tutor turn (⌘.)." : "Send message (Return).")
     .disabled(!enabled)
-    .opacity(enabled ? 1 : 0.25)
   }
 }
