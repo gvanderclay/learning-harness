@@ -12,3 +12,5 @@ DerivedData/
 .swiftpm/
 app/Package/Sources/Questions/Resources/Vendor/
 .DS_Store
+# Impeccable's per-developer overrides (its docs: the gitignored config.local.json).
+.impeccable/config.local.json
