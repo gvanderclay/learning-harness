@@ -143,7 +143,8 @@ export function teachingResponse(
     (message) => message.toolName === "quiz" || message.toolName === "explain"
   );
   if (answered.length >= 2) {
-    return fauxAssistantMessage(
+    return closingChoice(
+      context.messages,
       "This predict/teach/check cycle is saved. You can continue conceptually or choose a suitable lab; this scripted fixture does not establish learning quality."
     );
   }
@@ -175,6 +176,20 @@ function callResult(
         message.toolCallId === call.id &&
         !message.isError
     )
+  );
+}
+
+function closingChoice(
+  messages: readonly Message[],
+  text: string
+): AssistantMessage {
+  const question = "What would you like next: review, go deeper, or stop?";
+  if (callResult(messages, "ask_user_question", question)) {
+    return fauxAssistantMessage(text);
+  }
+  return fauxAssistantMessage(
+    [{ text, type: "text" }, fauxToolCall("ask_user_question", { question })],
+    toolUse
   );
 }
 
@@ -310,7 +325,7 @@ function measuredResponse(
   if (
     callResult(messages, recall ? "explain" : "quiz", measuredStages.transfer)
   ) {
-    return fauxAssistantMessage(measuredStages.complete);
+    return closingChoice(messages, measuredStages.complete);
   }
   const common = {
     nodeId: "shared",

@@ -60,9 +60,16 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   const ours = (await loadTeacherPrompt(directory)).split(SEPARATOR);
   assert.equal(ours.length, 15);
   assert.equal(ours[0], upstream[0], "shared base");
-  for (const index of [1, 3, 4, 5]) {
+  for (const index of [1, 3, 5]) {
     assert.equal(ours[index], upstream[index], `teacher fragment ${index}`);
   }
+  const persistence =
+    " After his answer, keep going through the teaching for that step and end your turn with the next question tool call, never with prose alone. When he has reached the goal, end the closing turn with `ask_user_question` offering what comes next: review, go deeper, or stop.\n\n";
+  assert.equal(
+    ours[4]?.replace(persistence, " "),
+    upstream[4],
+    "prediction doctrine differs only by the approved persistence addition"
+  );
   const planning = ours[2] ?? "";
   const upstreamPlanning = upstream[2] ?? "";
   assert.ok(upstreamPlanning.includes(RESEARCH_CLAUSE));
@@ -73,7 +80,13 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
       .split("\n")
       .filter((line) => !line.startsWith("- Scope the field"))
       .join("\n");
-  assert.equal(withoutLine(planning), withoutLine(upstreamPlanning));
+  assert.equal(
+    withoutLine(planning).replace(
+      "with `ask_user_question` before teaching",
+      "before teaching"
+    ),
+    withoutLine(upstreamPlanning)
+  );
   for (const absent of [
     "## Background research",
     "## Interactive demos",
@@ -113,6 +126,21 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   assert.match(material, patterns.noKnowledgeGraph);
   assert.doesNotMatch(learning[7] ?? "", patterns.labTools);
   assert.match(learning[7] ?? "", patterns.noInitialLab);
+});
+
+test("teacher persists through the step to a question and closes the goal with a choice", async () => {
+  const prompt = await loadTeacherPrompt(directory);
+  for (const sentence of [
+    "After his answer, keep going through the teaching for that step and end your turn with the next question tool call, never with prose alone.",
+    "When he has reached the goal, end the closing turn with `ask_user_question` offering what comes next: review, go deeper, or stop.",
+    "Ask, then end your turn — his answer determines the next.",
+    "Ask him to confirm the plan with `ask_user_question` before teaching begins.",
+  ]) {
+    assert.ok(
+      prompt.includes(sentence),
+      `missing prompt contract: ${sentence}`
+    );
+  }
 });
 
 test("teacher lab help follows the Crux ladder and answers tooling directly", async () => {

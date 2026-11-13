@@ -32,5 +32,7 @@ export const NUDGE_TEXT = {
     "This note is from the app, not the learner. Your turn ended without a tool call, so the learner has no question to answer and the probe cannot move on. Continue now: pose the next question, after any reading or check it needs, or call probe_done if every strand is bracketed. Ask the learner for anything you need with ask_user_question, not in prose.",
   "probe-unprepared":
     "This note is from the app, not the learner. Your turn ended without a tool call, so the learner has no question to answer and the probe cannot move on. Continue now: commit the diagnostic brief with probe_prepare, after any discovery, reading or scope consent it needs; acceptance makes the graded tools available. Ask the learner for anything you need with ask_user_question, not in prose.",
+  "teacher-stalled":
+    "This note is from the app, not the learner. Your turn ended without a question tool call, so the learner has no question to answer. Continue now: pose the check for the step you just taught, or the next question if no check is due. If he has reached the goal, use ask_user_question to offer review, go deeper, or stop. Ask the learner for anything you need with ask_user_question, not in prose.",
 } as const;
 export type NudgeReason = keyof typeof NUDGE_TEXT;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Context } from "@earendil-works/pi-ai";
+import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -86,6 +88,268 @@ function nudges(view: RecordView) {
       entry.kind === "user" && entry.origin === "nudge"
   );
 }
+
+function teachingStart(
+  type: "predict" | "check" = "predict"
+): FauxResponseStep[] {
+  return [
+    fauxAssistantMessage(fauxToolCall("probe_done", doneArgs), toolUse),
+    fauxAssistantMessage("Ready to plan."),
+    fauxAssistantMessage(
+      fauxToolCall("plan_init", { mermaid: "graph TD\n expiry[Expiry]" }),
+      toolUse
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("quiz", { ...probeArgs, nodeId: "expiry", type }),
+      toolUse
+    ),
+  ];
+}
+
+for (const after of ["answer", "nudge"] as const) {
+  test(`teacher prose after an ${after} gets a contextual check nudge and reaches a card`, async (t) => {
+    let wire = "";
+    const prose = "Concurrent misses each reach the database.";
+    const { scripted, sessions } = await start(t, [
+      ...teachingStart(),
+      ...(after === "nudge" ? [fauxAssistantMessage("")] : []),
+      fauxAssistantMessage(prose),
+      (context: Context) => {
+        wire = textOf(context.messages.at(-1)?.content ?? "");
+        return card("ask_user_question", "next");
+      },
+    ]);
+    const session = await create(sessions);
+    await send(session, "m1", opening);
+    await send(
+      session,
+      "a1",
+      answer(only(pending(session.view().record)), ["many"])
+    );
+    const view = session.view().record;
+    const notes = nudges(view);
+    assert.equal(notes.length, after === "nudge" ? 2 : 1);
+    assert.ok(
+      wire.startsWith(
+        "This note is from the app, not the learner. Your turn ended without a question tool call"
+      )
+    );
+    assert.match(wire, predictionContext);
+    assert.equal(wire.endsWith(forcedNudge), after === "nudge");
+    assert.equal(
+      textOf(notes.at(-1)?.message.content ?? ""),
+      wire,
+      "new note is saved verbatim"
+    );
+    assert.equal(pending(view).length, 1);
+    assert.ok(
+      history(view).some((item) => item.kind === "text" && item.text === prose)
+    );
+    assert.equal(scripted.remainingResponses(), 0);
+  });
+}
+
+test("handoff-started teacher plan prose stands without inferring a missing question", async (t) => {
+  const { scripted, sessions } = await start(t, [
+    ...teachingStart().slice(0, 3),
+    fauxAssistantMessage("Here is the plan. Does it fit?"),
+    card("ask_user_question", "confirm"),
+  ]);
+  const session = await create(sessions);
+  await send(session, "m1", opening);
+  assert.equal(nudges(session.view().record).length, 0);
+  assert.equal(pending(session.view().record).length, 0);
+  assert.equal(scripted.remainingResponses(), 1);
+});
+
+for (const trigger of ["typed message", "graded answer"] as const) {
+  test(`teacher ${trigger} followed by read and prose ${trigger === "typed message" ? "stands" : "stalls"}`, async (t) => {
+    const labs = await labsDirectory(t);
+    const { scripted, sessions } = await start(
+      t,
+      [
+        ...(trigger === "typed message"
+          ? [
+              ...teachingStart().slice(0, 2),
+              card("ask_user_question", "plan"),
+              fauxAssistantMessage("Ready."),
+            ]
+          : teachingStart()),
+        fauxAssistantMessage(
+          fauxToolCall("read", { path: join(labs, "cache-stampede/spec.md") }),
+          toolUse
+        ),
+        fauxAssistantMessage("Here is the explanation from the file."),
+        card("ask_user_question", "next"),
+      ],
+      labs,
+      labs
+    );
+    const session = await create(sessions);
+    await send(session, "m1", opening);
+    if (trigger === "typed message") {
+      await send(
+        session,
+        "choose",
+        answer(only(pending(session.view().record)), ["Sketch it"])
+      );
+      await send(session, "typed", {
+        kind: "message",
+        text: "Explain my spec.",
+      });
+    } else {
+      await send(
+        session,
+        "a1",
+        answer(only(pending(session.view().record)), ["many"])
+      );
+    }
+    assert.ok(
+      session
+        .view()
+        .record.entries.some(
+          (entry) =>
+            entry.kind === "tool" &&
+            entry.message.toolName === "read" &&
+            !entry.message.isError
+        )
+    );
+    assert.equal(
+      nudges(session.view().record).length,
+      trigger === "typed message" ? 0 : 1
+    );
+    assert.equal(
+      scripted.remainingResponses(),
+      trigger === "typed message" ? 1 : 0
+    );
+  });
+}
+
+test("teacher prose responding to the learner's typed message stands", async (t) => {
+  const { scripted, sessions } = await start(t, [
+    ...teachingStart().slice(0, 2),
+    card("ask_user_question", "plan"),
+    fauxAssistantMessage("Ready to plan."),
+    fauxAssistantMessage("We can stop here."),
+    fauxAssistantMessage("unused"),
+  ]);
+  const session = await create(sessions);
+  await send(session, "m1", opening);
+  await send(
+    session,
+    "choose",
+    answer(only(pending(session.view().record)), ["Sketch it"])
+  );
+  await send(session, "m2", { kind: "message", text: "Let's stop for today." });
+  assert.equal(nudges(session.view().record).length, 0);
+  assert.equal(session.view().recovery.kind, "none");
+  assert.equal(scripted.remainingResponses(), 1);
+});
+
+for (const reply of ["prose", "empty"] as const) {
+  test(`teacher ${reply} after a saved ask answer ${reply === "prose" ? "stands" : "still stalls"}`, async (t) => {
+    const { scripted, sessions } = await start(t, [
+      ...teachingStart().slice(0, 2),
+      card("ask_user_question", "closing-choice"),
+      fauxAssistantMessage(reply === "prose" ? "We can stop here." : ""),
+      card("ask_user_question", "retry"),
+    ]);
+    const session = await create(sessions);
+    await send(session, "m1", opening);
+    await send(
+      session,
+      "a1",
+      answer(only(pending(session.view().record)), ["Sketch it"])
+    );
+    assert.equal(
+      nudges(session.view().record).length,
+      reply === "prose" ? 0 : 1
+    );
+    assert.equal(scripted.remainingResponses(), reply === "prose" ? 1 : 0);
+    assert.equal(session.view().recovery.kind, "none");
+  });
+}
+
+test("a final-node correct check proves no course completion; wrap-up prose stalls but a closing choice ends the turn", async (t) => {
+  const { scripted, sessions } = await start(t, [
+    ...teachingStart("check"),
+    fauxAssistantMessage(
+      "You have reached the goal. That is the whole course."
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("ask_user_question", {
+        options: [
+          { label: "Review" },
+          { label: "Go deeper" },
+          { label: "Stop" },
+        ],
+        question: "What would you like to do next?",
+      }),
+      toolUse
+    ),
+  ]);
+  const session = await create(sessions);
+  await send(session, "m1", opening);
+  await send(
+    session,
+    "a1",
+    answer(only(pending(session.view().record)), ["many"])
+  );
+  const view = session.view();
+  assert.equal(view.record.questions[0]?.kind, "answered");
+  assert.equal(nudges(view.record).length, 1);
+  assert.equal(
+    pending(view.record).length,
+    1,
+    "the closing choice is a real card"
+  );
+  assert.equal(view.recovery.kind, "none");
+  assert.ok(
+    view.record.turn.kind === "settled" &&
+      view.record.turn.outcome === "complete"
+  );
+  assert.equal(scripted.remainingResponses(), 0);
+});
+
+test("teacher prose exhaustion projects reply-stalled and preserves its settled outcome on reopen", async (t) => {
+  const { scripted, sessions, labs } = await start(t, [
+    ...teachingStart(),
+    fauxAssistantMessage("Here is the step without its check."),
+    fauxAssistantMessage("Still no check."),
+    fauxAssistantMessage("unused"),
+  ]);
+  const session = await create(sessions);
+  await send(session, "m1", opening);
+  await send(
+    session,
+    "a1",
+    answer(only(pending(session.view().record)), ["many"])
+  );
+  const view = session.view();
+  assert.equal(nudges(view.record).length, 1, "one prose redirection per run");
+  assert.deepEqual(view.record.turn, {
+    id: "turn:a1",
+    kind: "settled",
+    outcome: "stalled",
+  });
+  assert.deepEqual(snapshot(view).recovery, {
+    kind: "reply-stalled",
+    turnId: "turn:a1",
+  });
+  assert.equal(scripted.remainingResponses(), 1);
+  const saved = view.record.entries;
+  await sessions.close();
+  const reopened = await start(t, [card("ask_user_question", "retry")], labs);
+  const restored = await reopened.sessions.open(session.id);
+  assert.deepEqual(restored.view().record.entries, saved);
+  assert.deepEqual(snapshot(restored.view()).recovery, {
+    kind: "reply-stalled",
+    turnId: "turn:a1",
+  });
+  await send(restored, "c1", { kind: "continue" });
+  assert.equal(restored.view().recovery.kind, "none");
+  assert.equal(reopened.scripted.remainingResponses(), 0);
+});
 
 test("an unprepared source-grounded stall points to committing the brief, and its answered nudge leaves the wire", async (t) => {
   let nudged: Context | undefined;

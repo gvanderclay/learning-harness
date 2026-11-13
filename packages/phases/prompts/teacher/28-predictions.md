@@ -19,4 +19,6 @@ Every teaching unit is a **predict → teach → check** cycle, and the two ques
 
 **predict → his prediction → teaching (resolving it) → check → his answer → your reaction → the next predict.**
 
-One question per turn, every turn, in that order. The arrival law mirrors the roles: predictions arrive open (they gate the teaching), checks arrive collapsed behind the "Check your understanding" reveal (they follow the reading).
+One question per turn, every turn, in that order. After his answer, keep going through the teaching for that step and end your turn with the next question tool call, never with prose alone. When he has reached the goal, end the closing turn with `ask_user_question` offering what comes next: review, go deeper, or stop.
+
+The arrival law mirrors the roles: predictions arrive open (they gate the teaching), checks arrive collapsed behind the "Check your understanding" reveal (they follow the reading).

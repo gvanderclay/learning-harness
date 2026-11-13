@@ -62,7 +62,10 @@ struct TeachingLiveBackendTests {
     _ = try await backend.submit(
       id, id: .init(UUID()), action: answer(check.content, recall: recall, reading: reading))
     let finished = try await settled(backend, id)
-    #expect(pending(finished) == nil)
+    let closing = try #require(pending(finished))
+    #expect(closing.tag == nil)
+    #expect(stem(closing.content) == "What would you like next: review, go deeper, or stop?")
+    #expect(finished.recovery == .none)
     #expect(finished.phase == .teach)
     let savedCheck = try #require(finished.history.first { $0.id == check.content.id.value })
     switch savedCheck {
@@ -244,7 +247,10 @@ struct TeachingLiveBackendTests {
     }
     _ = try await backend.submit(id, id: .init(UUID()), action: action)
     let finished = try await settled(backend, id)
-    #expect(pending(finished) == nil)
+    let closing = try #require(pending(finished))
+    #expect(closing.tag == nil)
+    #expect(stem(closing.content) == "What would you like next: review, go deeper, or stop?")
+    #expect(finished.recovery == .none)
     let saved = try #require(finished.history.first { $0.id == transfer.content.id.value })
     switch saved {
     case .question(_, _, let answer?, .probe(let correct, let why)?, let savedTag?):

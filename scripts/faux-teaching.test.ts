@@ -99,7 +99,22 @@ for (const recall of [false, true]) {
     const finished = teachingResponse(
       context(recall, [...afterPrediction, result(recall ? "explain" : "quiz")])
     );
-    assert.equal(called(finished), undefined);
+    const closing = called(finished);
+    assert.equal(closing?.name, "ask_user_question");
+    assert.ok(finished && closing);
+    const afterChoice = teachingResponse(
+      context(recall, [
+        ...afterPrediction,
+        result(recall ? "explain" : "quiz"),
+        finished,
+        { ...result("ask_user_question"), toolCallId: closing.id },
+      ])
+    );
+    assert.equal(
+      called(afterChoice),
+      undefined,
+      "the closing choice can end in prose"
+    );
   });
 }
 
@@ -206,7 +221,7 @@ for (const recall of [false, true]) {
     const transfer = complete(recall ? "explain" : "quiz");
     assert.equal(transfer.arguments.nodeId, "shared");
     assert.equal(transfer.arguments.type, "check");
-    assert.equal(called(respond()), undefined);
+    assert.equal(called(respond())?.name, "ask_user_question");
     assert.ok(JSON.stringify(respond()).includes("scripted fixture"));
   });
 }

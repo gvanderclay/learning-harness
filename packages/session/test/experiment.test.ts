@@ -347,8 +347,20 @@ for (const mechanics of ["choice", "recall"] as const) {
         kind: "answer",
         question: transfer.entry.id,
       });
-      assert.equal(pending(session.view().record).length, 0);
-      assert.equal(session.view().record.questions.at(-1)?.kind, "answered");
+      assert.equal(
+        pending(session.view().record).length,
+        1,
+        "the closing choice is not another graded check"
+      );
+      assert.equal(session.view().recovery.kind, "none");
+      assert.equal(
+        session
+          .view()
+          .record.questions.find(
+            (state) => state.entry.id === transfer.entry.id
+          )?.kind,
+        "answered"
+      );
       assert.ok(
         history(session.view().record).some(
           (item) =>

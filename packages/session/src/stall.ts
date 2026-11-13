@@ -38,14 +38,44 @@ export interface Stall {
   readonly silent: boolean;
 }
 
+/** Continue/Try again inherits the saved learner input; tool work and nudges do not replace it. */
+function teacherNeedsQuestion(view: RecordView, turn: string): boolean {
+  const firstReply = view.entries.findIndex(
+    (entry) => entry.kind === "assistant" && entry.turn === turn
+  );
+  for (const entry of view.entries.slice(0, firstReply).toReversed()) {
+    if (entry.kind === "probe-handoff") {
+      return false;
+    }
+    if (
+      entry.kind === "user" &&
+      (entry.origin === "learner" || entry.origin === "lab-material")
+    ) {
+      return false;
+    }
+    if (entry.kind !== "tool") {
+      continue;
+    }
+    const answered = view.questions.find(
+      (state) =>
+        state.kind === "answered" &&
+        state.entry.source.assistantId === entry.source.assistantId &&
+        state.entry.source.ordinal === entry.source.ordinal
+    );
+    if (answered) {
+      return answered.entry.face.kind !== "ask";
+    }
+  }
+  return false;
+}
+
 /**
  * Why the saved reply that ends `view` should not end its turn, or undefined when it may.
- * The prober's turn ends on a question or its conclusion ("Ask, then end your turn",
- * prompts/shared/20-question-tools.md), so a tool-less reply while the probe is open stalls it:
- * always when it is empty, and when it has text only if the model was mid-work, right after a
- * tool result, an answer or a nudge. A prose reply to the learner's own message may stand.
- * The teacher may end a turn in prose (presenting the plan, asking for a paste); only an empty
- * reply stalls it. Every rule reads saved state, never the reply's wording.
+ * Empty teacher replies always stall. Teacher prose stalls in a run triggered by a graded
+ * answer; a learner message, ungraded choice or probe handoff permits prose even after
+ * tool work. Continue inherits the resumed input. The prober instead checks the immediately
+ * preceding entry while its probe is open. No rule reads the reply's wording (decisions §41).
+ * Plan tags track position, not course completion, so a final-node check is not an exemption.
  */
 export function stallOf(
   agent: "probe" | "teacher",
@@ -62,7 +92,9 @@ export function stallOf(
   }
   const silent = silentReply(reply.message);
   if (agent === "teacher") {
-    return silent ? { reason: "empty-reply", silent } : undefined;
+    return silent || teacherNeedsQuestion(view, reply.turn)
+      ? { reason: silent ? "empty-reply" : "teacher-stalled", silent }
+      : undefined;
   }
   // After probe_done the closing sentence ends the prober's run; the teacher follows.
   if (phase(view).kind !== "probe") {

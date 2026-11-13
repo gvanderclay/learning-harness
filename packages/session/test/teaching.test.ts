@@ -158,7 +158,20 @@ function script(requests: Request[]): FauxResponseStep[] {
     respond(
       requests,
       "react",
-      fauxAssistantMessage("Right: that is the stampede.")
+      fauxAssistantMessage(
+        [
+          fauxText("Right: that is the stampede."),
+          fauxToolCall("ask_user_question", {
+            options: [
+              { label: "Review" },
+              { label: "Go deeper" },
+              { label: "Stop" },
+            ],
+            question: "What would you like next?",
+          }),
+        ],
+        toolUse
+      )
     ),
   ];
 }
@@ -298,9 +311,16 @@ test("goal-first learning: probe, automatic fresh teacher, proposed and revised 
   await send(session, "a3", answer(check, ["many"]));
   assert.equal(scripted.remainingResponses(), 0);
   view = session.view();
-  assert.equal(pending(view.record).length, 0);
+  assert.equal(
+    pending(view.record).length,
+    1,
+    "the graded reaction ends with a next-action choice"
+  );
+  assert.equal(view.recovery.kind, "none");
   wire = snapshot(view);
-  const answered = wire.history.filter((item) => item.kind === "question");
+  const answered = wire.history.filter(
+    (item) => item.kind === "question" && item.answer
+  );
   assert.equal(answered.length, 3);
   assert.ok(
     answered.every(

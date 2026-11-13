@@ -1649,12 +1649,17 @@ checks saved state (`packages/session/src/stall.ts`):
   has text and comes straight after a tool result, an answer or an earlier
   nudge. A prose reply to the learner's own message may stand, and the closing
   sentence after `probe_done` never stalls.
-- A teacher reply stalls only when it is empty; the teacher may end a turn in
-  prose.
+- A teacher reply stalls when empty, or when its run was triggered by a graded
+  answer (§41). Handoff-started teacher runs retain empty-only guarding. Runs triggered by a learner's typed
+  message or saved `ask_user_question` answer may end in prose, even after
+  intermediate tool calls; Continue inherits the saved input it resumes.
+  There is no saved course-complete state to infer an exemption from; goal
+  wrap-up uses an ungraded next-action choice.
 - A stall saves a hidden user entry with origin `nudge` (text in
   `packages/record/src/texts.ts` `NUDGE_TEXT`), and the same run asks again.
   A run sends at most two nudges, and at most one after a reply with text;
-  after that the run ends as before, with no new learner-visible notice.
+  exhaustion saves `stalled` and presents Try again (§40; supersedes the
+  original invisible ending).
 - Requests leave out empty completed replies and nudges that already have a
   reply; the record keeps both. Public history and the prober's evidence
   catalog leave nudges out; the debug timeline shows them as `Input (nudge)`.
@@ -1662,7 +1667,8 @@ checks saved state (`packages/session/src/stall.ts`):
   nudge without a resume marker.
 
 Every trigger reads saved state, never the reply's wording. The guard applies
-to both probe policies; no prompt, tool declaration or question card changes.
+to both probe policies. The initial change added no prompt, tool declaration
+or question card changes; §41 adds teacher persistence and narrows prose finishes.
 The record adds the `nudge` origin with no migration (§21).
 
 **Evidence.** Session `learning_4d7dbc09` had empty final replies straight
@@ -2053,3 +2059,140 @@ Try again through accessibility, checking its Continue action and normal gates.
 These checks do not establish physical pointer delivery, live-window appearance,
 provider compliance, teaching quality or the cause of silence. No visible app
 or live provider request is part of this repair.
+
+## 41. Teacher prose stops require the next question (owner, 2026-11-13)
+
+**Evidence and authority.** The owner approved this repair ("Do what you
+suggest") after the same algebra session as §40:
+`learning_7156e012c1f049c1c8d81b0951d59e7e`, read-only at
+`legacy-labs/.learning-harness/sessions/<id>.json`. Debug entry #88 is a
+quiz prediction answer; #89 is empty; nudge #90 is answered by prose #91
+resolving the prediction and working `7-(6-3x)` with no check. The run settled
+complete without a question or notice. Prose #83 answered the learner's typed
+"continue". These are zero-based debug indices (JSON entries 89–92 and 84).
+Teacher `28-predictions.md` already says "One question per turn, every turn",
+and `20-teaching.md` says "One step, one check". §31's empty-only teacher
+guard did not enforce that cadence.
+
+**Rule.** Narrow §31's teacher prose exception. A completed teacher reply
+without a tool call and without a pending card stalls when empty, or when
+its run was triggered by a graded quiz/explain answer.
+A run triggered by the learner's typed message, explicit lab choice or an
+answered `ask_user_question` may end in prose, even after intermediate
+read/pdf/grep/lab_read/visual tools or empty-reply nudges. The trigger is the
+latest meaningful saved input before this run's first assistant reply;
+Continue/Try again inherits the input it resumes, skipping intermediate
+assistant/tool work, nudges and resume markers. Answers are checked against
+the saved question occurrence (assistant ID and ordinal), not an option label
+such as "Stop", the answer's wording, or a raw provider call ID; it includes
+the learner's selected/typed choice and skip. Empty replies still stall in
+both cases. The prober rule, including its closing sentence, is unchanged.
+The owner/parent approved the ungraded-ask exception during implementation
+so an answered closing choice can end without repeatedly asking to stop.
+Handoff-started teacher runs retain empty-only guarding. An initially
+considered handoff trigger was dropped on parent direction: no observed
+failure required it (the live tutor asked for plan confirmation, and #71's
+empty reply is already covered), while it would migrate roughly 25 crash/save
+and handoff fixture scenarios without evidence of benefit. Planning still
+instructs the teacher to use a confirmation card; no additional handoff
+runtime enforcement is claimed. A typed follow-up asking about the plan or
+a file can end in prose after tool work. This replaces the
+initial immediately-preceding-tool rule, which was too broad: it treated the
+legitimate lab recommendation/Use this lab hand-back and answers researched
+from the learner's files as stalls. `teacher-shared/30-learner-files.md`
+requires both source reading and the explicit app-owned lab choice.
+
+No saved course-complete state exists: `packages/phases/src/index.ts` `phase`
+has only probe/plan/teach, `packages/record/src/plan.ts` nodes have no done
+status, and `packages/phases/src/plan.ts` `planPosition` derives current/visited
+from question calls, not understanding. `teacher/10-planning.md` explicitly
+says nodes are never marked finished. A correct check at the last node
+therefore does not prove completion; no exemption guesses from it or from
+wrap-up wording. Instead the closing turn asks an ungraded next-action
+choice, and prose after that choice may stand without extra quizzing.
+
+**Exact new text.** `NUDGE_TEXT["teacher-stalled"]`:
+> This note is from the app, not the learner. Your turn ended without a question tool call, so the learner has no question to answer. Continue now: pose the check for the step you just taught, or the next question if no check is due. If he has reached the goal, use ask_user_question to offer review, go deeper, or stop. Ask the learner for anything you need with ask_user_question, not in prose.
+
+New sentences beside "One question per turn, every turn" in
+`packages/phases/prompts/teacher/28-predictions.md`:
+> After his answer, keep going through the teaching for that step and end your turn with the next question tool call, never with prose alone. When he has reached the goal, end the closing turn with `ask_user_question` offering what comes next: review, go deeper, or stop.
+
+The planning prompt now says: "Ask him to confirm the plan with
+`ask_user_question` before teaching begins." This keeps approval conversational
+with the existing ask tool, not a plan_confirm transaction.
+
+The shared `20-question-tools.md` "Ask, then end your turn" is compatible:
+persist until the question, then wait for his answer. It is unchanged.
+The existing contextual answer note, forced second-nudge suffix, two-nudges
+budget and one-prose-redirection cap are reused. New text is saved verbatim;
+old notes and settled complete outcomes are never rebuilt or reinterpreted.
+Exhaustion continues to save `stalled` and project `reply-stalled`, with
+**The tutor stopped before asking the next question.** and **Try again** (§40).
+
+**Sources checked.** LearnHarness `a636647`
+`src/agent/prompts/teacher/28-predictions.md` and `src/agent/teacher-agent.ts`
+(read in full) have the same cadence and no tutor stall guard. DeepTutor
+`60fb3bd` `deeptutor/capabilities/mastery/loop.py` (read in full, 328–355)
+deliberately does not refuse ordinary prose: "answer wording is never
+evidence that the model must pose another quiz". We depart on purpose:
+the structural run trigger and this app's question-card UI define the
+guard, never a reading of the reply. Its generic finish redirect
+(`deeptutor/agents/loop/pipeline.py` 959–981) and visible failure
+(`agent_loop.py` 392–406), both read in full, support the bounded retry then
+honest failure pattern, not this app's teacher trigger.
+
+[OpenAI's GPT-5 prompting guide](https://developers.openai.com/cookbook/examples/gpt-5/gpt-5_prompting_guide),
+"Prompting for more eagerness", says in `<persistence>` to "keep going until
+the user's query is completely resolved, before ending your turn and
+yielding back to the user"; adapt completion to one teaching step and its
+question, not the whole course.
+[openai/codex #32389](https://github.com/openai/codex/issues/32389) was OPEN,
+labelled model-behavior, when read: GPT-5.6 via Pi's openai-codex provider
+intermittently returns an empty successful final response after a tool and
+"continue" resumes. This supports retaining empty nudges, not a diagnosis of
+our provider or proof that persistence fixes it. Installed pi-ai 1.4.0
+`node_modules/@earendil-works/pi-ai/dist/types.d.ts:28` exposes only
+`ToolChoice = "auto" | "none"`; no required-tool workaround is added.
+
+**Verification and limits.** Red-first regressions cover teacher prose after
+a graded answer and nudge, typed-versus-graded triggers
+through a successful read, final-node wrap-up, exhaustion
+recovery and the prompt addition; typed-message and empty-ask compatibility
+checks stay green, while the new prose-ask exception was red before its guard.
+Closing ask calls terminate cleanly; exhaustion survives reopen and Continue.
+The original algebra record passes pure decode/history replay with unchanged
+SHA-256 `090d8249890d1e2d32a79edbf7a050f9532c7d661c93c98e7121d1b62a262546`
+and its historical complete outcome still projects no recovery. No store
+open/repair or write touches it. Handoff planning, typed-message and ungraded
+ask prose compatibility stay covered, including empty-ask nudges.
+
+Changed older expectations/fixtures (no practice-agent rule changes):
+- `packages/phases/test/teacher.test.ts`: upstream byte parity permits only
+  the persistence sentences and explicit planning ask wording; shared bytes
+  remain exact and the original upstream fixture/hash is unchanged.
+- `packages/session/test/teaching.test.ts`: the final graded reaction ends on
+  a next-action card; all three graded answers/reveals remain asserted.
+- `scripts/faux-teaching.ts` / its tests: conceptual and measured final
+  graded reactions end on an ungraded closing choice, whose answer may then
+  end in prose. Their original handoff/plan presentation stays unchanged.
+- `packages/session/test/experiment.test.ts`: the final transfer stays
+  answered with its reveal, with an additional pending ungraded closing card
+  and no recovery. Reopen/replay assertions remain unchanged.
+- `app/Package/Tests/ConnectionTests/TeachingLiveBackendTests.swift`: final
+  conceptual and measured reactions expect that ungraded choice and no
+  recovery, not another graded question. Plan-phase/no-tagged-question and
+  replay assertions are unchanged.
+
+All proposed handoff-only changes to practice-source, lab-read,
+crash/save-table, faux planning and native entry fixtures were reverted.
+
+The final isolated `just check` passed (exit 0): Node 1,010 passed / one
+skipped, Swift 281 + 123 + 44 tests passed, app build and faux integration
+2 + 7 tests passed. Earlier full checks exposed the rejected handoff-trigger
+scope and were not accepted as verification. No checks ran alongside this
+final gate. Existing native offscreen
+`MissingReplyPresentationTests` cover the precise stalled notice and
+accessibility activation of Try again. Only a live run can show whether the
+teacher now asks a useful check promptly, closes goals appropriately, and
+avoids repeated stalls; no live provider or visible app run is claimed.
