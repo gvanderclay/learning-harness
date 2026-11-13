@@ -18,32 +18,35 @@ public struct LabEntryView: View {
   }
 
   public var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 28) {
-        if let error = model.error {
-          Label(error, systemImage: "exclamationmark.triangle")
-            .foregroundStyle(.red)
-            .textSelection(.enabled)
-          Button("Retry", action: reload)
-        }
-        ForEach(Self.sections(for: model), id: \.self) { section in
-          switch section {
-          case .newGoal:
-            LearningIntroductionView(model: model, send: start)
-          case .reload:
-            // With no labs, the removed legacy-probe list left an empty but still-spaced slot
-            // above this button. Keep that measured 28 pt so a lab-free entry does not shift.
-            Button("Reload learning", action: reload)
-              .padding(.top, model.catalog?.labs.isEmpty == true ? 28 : 0)
+    GeometryReader { geometry in
+      ScrollView {
+        VStack(alignment: .leading, spacing: 28) {
+          if let error = model.error {
+            Label(error, systemImage: "exclamationmark.triangle")
+              .foregroundStyle(.red)
+              .textSelection(.enabled)
+            if !model.savedLearningLoadFailed { Button("Retry", action: reload) }
+          }
+          ForEach(Self.sections(for: model), id: \.self) { section in
+            switch section {
+            case .newGoal:
+              LearningIntroductionView(model: model, send: start,
+                                       minimumHeight: max(0, geometry.size.height * 0.88 - 64))
+            case .reload:
+              Button("Reload learning", action: reload)
+            }
           }
         }
+        .font(.system(size: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: max(0, geometry.size.height * 0.88 - 64))
+        .padding(.horizontal, 28)
+        .padding(.top, 32)
+        .padding(.bottom, 32 + geometry.size.height * 0.12)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .disabled(model.busy)
       }
-      .font(.system(size: 16))
-      .frame(maxWidth: 980, alignment: .leading)
-      .padding(.horizontal, 28)
-      .padding(.vertical, 32)
-      .frame(maxWidth: .infinity, alignment: .top)
-      .disabled(model.busy)
     }
     .overlay(alignment: .top) {
       if model.busy && loadingShown {
@@ -67,11 +70,11 @@ public struct LabEntryView: View {
 
   enum Section: Hashable { case newGoal, reload }
 
-  /// What the goal-first entry shows, top to bottom; a pending start shows only its recovery.
-  /// Saved learning is resumed from the sidebar (owner, 2026-11-08, "B"; decisions §14).
+  /// Reload is recovery for a catalog failure, not an ordinary start-screen action.
   static func sections(for model: LabEntryModel) -> [Section] {
-    guard model.catalog != nil else { return [] }
-    return model.hasPendingStart ? [.newGoal] : [.newGoal, .reload]
+    var sections: [Section] = model.catalog == nil ? [] : [.newGoal]
+    if model.savedLearningLoadFailed { sections.append(.reload) }
+    return sections
   }
 
   private func reload() { action = Task { await model.load() } }

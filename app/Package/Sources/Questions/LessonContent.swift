@@ -9,6 +9,8 @@ public enum LessonFace: String, Codable, Sendable {
 }
 
 public struct LessonContent: View {
+  @Environment(\.self) private var environment
+  @Environment(\.lessonSurface) private var surface
   private let markdown: String
   private let face: LessonFace
   @State private var height: CGFloat = 40
@@ -18,8 +20,18 @@ public struct LessonContent: View {
     self.face = face
   }
 
+  private var resolvedSurface: Color.Resolved? {
+    guard face == .answer, let surface else { return nil }
+    let ink = surface.resolve(in: environment)
+    let canvas = Color(nsColor: .textBackgroundColor).resolve(in: environment)
+    let alpha = ink.opacity
+    return .init(red: ink.red * alpha + canvas.red * (1 - alpha),
+                 green: ink.green * alpha + canvas.green * (1 - alpha),
+                 blue: ink.blue * alpha + canvas.blue * (1 - alpha))
+  }
+
   public var body: some View {
-    LessonWebView(markdown: markdown, face: face, height: $height)
+    LessonWebView(markdown: markdown, face: face, surface: resolvedSurface, height: $height)
       .frame(height: height)
       .accessibilityLabel(markdown)
   }

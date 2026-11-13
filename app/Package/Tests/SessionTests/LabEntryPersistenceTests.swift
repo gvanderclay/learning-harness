@@ -80,7 +80,7 @@ struct LabEntryPersistenceTests {
     #expect(entry.current?.id == learning.id)
     #expect(entry.canUseDevelopmentControls)
     #expect(entry.openingWords.isEmpty)
-    #expect(LabEntryView.sections(for: entry) == [.newGoal, .reload])
+    #expect(LabEntryView.sections(for: entry) == [.newGoal])
     #expect(await backend.learningCreates.isEmpty)
     #expect(await backend.checks.isEmpty)
     #expect(await backend.sends.isEmpty)

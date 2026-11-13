@@ -124,6 +124,14 @@ controls. The reader clips below an opaque canvas toolbar and a one-physical-pix
 system-colour separator across the detail column, rather than showing lesson text
 behind the title.
 
+The start screen centers a 720 pt block with a 26 pt goal heading and a growing
+composer card (at least 92 pt), with its circular **Send** inside. Return sends;
+Shift-Return adds a line. First-use and pending **Retry start** recovery retain
+their existing gates and saved IDs. The allowed-folders summary and closed native
+**How the tutor works** disclosure sit below; the disclosure moves below the summary
+on narrow windows. **Reload learning** appears on the page only after saved-learning
+loading fails; ordinary reload is the shell's **Reload Saved Learning** (⌘R).
+
 The current map and earlier versions remain readable in the existing learning
 column. Predictions arrive open; checks wait behind **Check your understanding**,
 with a one-line teaser of the question; Return in **Thinking while reading** opens
@@ -473,6 +481,14 @@ source/theme/section results. Existing offscreen native-scroll tests still apply
 The owner should check the repaired history/window without repeating the probe;
 no running-app/trackpad or real-provider verdict follows from the offline tests.
 Reference-folder access remains a separate, unimplemented pass.
+
+The open native question uses full-width neutral outlined choice rows, preserving
+native radio/checkbox glyphs, roles and keyboard selection. The six-stop confidence
+slider is ink-tinted. **Your answer** and **Your thinking** use shadow-free composer-family
+fields; **Submit answer** is a neutral ink capsule and **Skip question** a quiet text
+button, not a link. The native glyphs intentionally differ from the mockup illustration.
+No general Return-to-submit hint is shown: answer/thinking fields retain their existing
+non-submitting Return behavior; inline **Other** still submits on Return.
 
 ### Behaviour to preserve
 

@@ -10,6 +10,7 @@ public struct QuestionCardView: View {
   @State private var thinkingSelection: TextSelection?
   @State private var checkHovered = false
   @FocusState private var thinkingFocused: Bool
+  @FocusState private var answerFocused: Bool
 
   /// The native answer rows' size: DESIGN.md's 16 pt body, which tutor-authored option
   /// fragments match in system sans (`lesson.css` `.answer-text`).
@@ -127,12 +128,12 @@ public struct QuestionCardView: View {
         if let error = card.error {
           Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
         }
-        HStack(spacing: 16) {
+        HStack(spacing: 8) {
           Button("Submit answer") { send(card.submission()) }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(QuestionActionStyle(prominent: true))
             .disabled(!card.canSubmit)
           Button("Skip question") { send(.skip) }
-            .buttonStyle(.link)
+            .buttonStyle(QuestionActionStyle())
             .disabled(card.submissionPending)
           if card.submissionPending { ProgressView().controlSize(.small) }
         }
@@ -150,19 +151,32 @@ public struct QuestionCardView: View {
           Picker("Your answer", selection: singleSelection) {
             ForEach(card.content.options, id: \.value) { option in
               optionLabel(option)
+                .modifier(QuestionChoiceSurface(selected: card.draft.selected
+                    .contains(option.value)) {
+                  singleSelection.wrappedValue = .option(option.value)
+                })
                 .accessibilityLabel(option.markdown)
                 .tag(Selection.option(option.value))
             }
             if case .probe = card.content {
               dontKnowLabel
+                .modifier(QuestionChoiceSurface(selected: card.draft.dontKnow, separated: true) {
+                  card.chooseDontKnow()
+                })
                 .tag(Selection.dontKnow)
             }
             if case .ask = card.content {
-              otherField.tag(Selection.other)
+              otherField
+                .modifier(QuestionChoiceSurface(selected: card.otherSelected, editable: true) {
+                  if !card.otherSelected { card.toggleOther() }
+                })
+                .tag(Selection.other)
             }
           }
           .pickerStyle(.radioGroup)
           .labelsHidden()
+          .tint(Color(nsColor: .textColor))
+          .padding(.leading, 14)
         }
       }
       switch card.content {
@@ -188,7 +202,8 @@ public struct QuestionCardView: View {
         prompt: Text("Type your answer…"), axis: .vertical
       )
       .lineLimit(lines)
-      .textFieldStyle(.roundedBorder)
+      .focused($answerFocused)
+      .modifier(QuestionFieldSurface(focused: answerFocused))
       .accessibilityLabel("Your answer")
       .shiftReturnInsertsLineBreak($card.draft.text, selection: $answerSelection)
     }
@@ -205,7 +220,7 @@ public struct QuestionCardView: View {
         prompt: Text("Why this answer? Whatever comes to mind."), axis: .vertical
       )
       .lineLimit(card.role == .none ? 1...6 : 3...6)
-      .textFieldStyle(.roundedBorder)
+      .modifier(QuestionFieldSurface(focused: thinkingFocused))
       .focused($thinkingFocused)
       .accessibilityLabel("Your thinking")
       .shiftReturnInsertsLineBreak($card.draft.thinking, selection: $thinkingSelection)
@@ -233,7 +248,7 @@ public struct QuestionCardView: View {
   }
 
   private var multipleChoices: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 6) {
       ForEach(card.content.options, id: \.value) { option in
         Toggle(isOn: Binding(
           get: { card.draft.selected.contains(option.value) },
@@ -242,8 +257,13 @@ public struct QuestionCardView: View {
           }
         )) {
           optionLabel(option)
+            .modifier(QuestionChoiceSurface(selected: card.draft.selected.contains(option.value)) {
+              card.toggle(option.value)
+            })
         }
         .toggleStyle(.checkbox)
+        .tint(Color(nsColor: .textColor))
+        .padding(.leading, 14)
         .accessibilityLabel(option.markdown)
       }
       if case .probe = card.content {
@@ -254,10 +274,16 @@ public struct QuestionCardView: View {
           get: { card.draft.dontKnow ? .dontKnow : nil },
           set: { if $0 == .dontKnow { card.chooseDontKnow() } }
         )) {
-          dontKnowLabel.tag(Selection.dontKnow)
+          dontKnowLabel
+            .modifier(QuestionChoiceSurface(selected: card.draft.dontKnow, separated: true) {
+              card.chooseDontKnow()
+            })
+            .tag(Selection.dontKnow)
         }
         .pickerStyle(.radioGroup)
         .labelsHidden()
+        .tint(Color(nsColor: .textColor))
+        .padding(.leading, 14)
         .accessibilityValue(card.draft.dontKnow ? "Selected" : "Not selected")
       }
       if case .ask = card.content {
@@ -268,8 +294,13 @@ public struct QuestionCardView: View {
           }
         )) {
           otherField
+            .modifier(QuestionChoiceSurface(selected: card.otherSelected, editable: true) {
+              card.toggleOther()
+            })
         }
         .toggleStyle(.checkbox)
+        .tint(Color(nsColor: .textColor))
+        .padding(.leading, 14)
       }
     }
   }
@@ -277,6 +308,7 @@ public struct QuestionCardView: View {
   private var dontKnowLabel: some View {
     Text("I don't know")
       .font(.system(size: Self.answerTextSize))
+      .foregroundStyle(.secondary)
       .frame(minHeight: 24, alignment: .leading)
   }
 
@@ -310,13 +342,17 @@ public struct QuestionCardView: View {
 
   private var confidence: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text("Confidence \(QuestionCard.confidenceStops[Int(card.confidencePosition)])%")
-        .foregroundStyle(.secondary)
-        .monospacedDigit()
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        FieldLabel("Confidence")
+        Text("\(QuestionCard.confidenceStops[Int(card.confidencePosition)])%")
+          .font(.system(size: 14, weight: .medium))
+          .monospacedDigit()
+      }
       Slider(value: $card.confidencePosition, in: 0...5, step: 1) {
         Text("Confidence")
       }
       .labelsHidden()
+      .tint(Color(nsColor: .textColor))
       .accessibilityValue("\(QuestionCard.confidenceStops[Int(card.confidencePosition)]) percent")
       HStack {
         ForEach(Array(QuestionCard.confidenceStops.enumerated()), id: \.offset) { index, stop in

@@ -4,6 +4,7 @@ import WebKit
 struct LessonWebView: NSViewRepresentable {
   let markdown: String
   let face: LessonFace
+  let surface: Color.Resolved?
   @Binding var height: CGFloat
 
   func makeCoordinator() -> LessonCoordinator { LessonCoordinator() }
@@ -15,13 +16,25 @@ struct LessonWebView: NSViewRepresentable {
     let view = ScrollForwardingWebView(frame: .zero, configuration: configuration)
     view.underPageBackgroundColor = .textBackgroundColor
     view.navigationDelegate = context.coordinator
-    context.coordinator.update(markdown: markdown, face: face, height: $height, view: view)
+    context.coordinator.update(
+      markdown: markdown,
+      face: face,
+      surface: surface,
+      height: $height,
+      view: view
+    )
     view.loadFileURL(LessonCoordinator.document, allowingReadAccessTo: LessonCoordinator.directory)
     return view
   }
 
   func updateNSView(_ view: WKWebView, context: Context) {
-    context.coordinator.update(markdown: markdown, face: face, height: $height, view: view)
+    context.coordinator.update(
+      markdown: markdown,
+      face: face,
+      surface: surface,
+      height: $height,
+      view: view
+    )
   }
 
   static func dismantleNSView(_ view: WKWebView, coordinator: LessonCoordinator) {
