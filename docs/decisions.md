@@ -1916,3 +1916,22 @@ surface tests wait for usable, fully arrived controls before sending keys or
 comparing colours; their input and pixel assertions are unchanged.
 The live perceived motion, WebKit compositing under the owner's workload and
 physical input still need the owner's eyes; no visible window was opened here.
+
+**Answer handoff correction (owner's live report, 2026-11-12).** The owner still
+found question → answered abrupt. Offscreen Submit sampling found a single
+question's column collapsing 512 → 110 → 456 pt: native removal at 78 ms,
+then replacement page height at 92 ms. A probe batch removed Q1 at 191 ms,
+before its replacement page height at 214 ms. DOM/render/measurement sampling
+confirmed that removal preceded review readiness.
+The review starts at the old question's same 158 pt host coordinate; the pending
+spinner is present until the authoritative result, not lost on Submit. The native
+card now keeps its controls, disabled and pending, until a current fonts-ready
+review measurement can publish page height and remove the card together. Only
+then is the review's existing 200 ms opacity arrival released. A two-second
+fallback prevents failed page rendering from stranding the card. Red→green
+ordering/no-transient-collapse tests cover single and batch paths; sibling
+skip/check, follow/scroll-away and Review inbox tests preserve their gates.
+There is no exit transition, cross-fade or §2 policy change. Hidden WebKit does
+not advance CSS animation normally: tests establish release ordering, geometry
+and Reduce Motion, not live compositing or perceived smoothness; those still
+need the owner's eyes.

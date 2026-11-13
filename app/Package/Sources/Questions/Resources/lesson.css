@@ -289,6 +289,9 @@ html {
 /* A newly appended section fades in (DESIGN.md "Motion"). Opacity only, never
    height, layout or transform: the follow policy measures this page. Off under
    Reduce Motion, where no rule starts an animation. */
+.conversation > section.handoff-pending {
+  visibility: hidden;
+}
 @media (prefers-reduced-motion: no-preference) {
   .conversation > section.entering {
     animation: lesson-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;

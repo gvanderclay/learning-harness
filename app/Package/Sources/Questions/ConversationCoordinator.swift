@@ -21,6 +21,8 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
   private var pendingKeep: String?
   private var layoutChanged: ((ConversationLayout) -> Void)?
   private var sections: [LessonSection] = []
+  private var handoffSection: String?
+  private var handoffReady: ((String) -> Void)?
   private var ready = false
   private var cancelled = false
   private var retry = 0
@@ -32,7 +34,9 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
 
   func update(
     sections: [LessonSection], height: Binding<CGFloat>, failure: Binding<String?>,
-    retry: Int, disclosureChanged: @escaping (String, Bool) -> Void,
+    retry: Int, handoffSection: String? = nil,
+    handoffReady: @escaping (String) -> Void = { _ in },
+    disclosureChanged: @escaping (String, Bool) -> Void,
     layoutChanged: @escaping (ConversationLayout) -> Void = { _ in },
     reviewLater: @escaping (String) -> Void = { _ in }, view: WKWebView
   ) {
@@ -41,7 +45,9 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
     self.height = height
     self.failure = failure
     self.disclosureChanged = disclosureChanged
-    let changed = self.sections != sections
+    let changed = self.sections != sections || self.handoffSection != handoffSection
+    self.handoffSection = handoffSection
+    self.handoffReady = handoffReady
     let retryRequested = self.retry != retry
     self.sections = sections
     self.retry = retry
@@ -108,6 +114,7 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
     disclosureChanged = nil
     reviewLater = nil
     layoutChanged = nil
+    handoffReady = nil
   }
 
   private func current(_ raw: Any?) -> [String: Any]? {
@@ -117,12 +124,16 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
     return value
   }
 
-  private func acceptHeight(_ raw: Any?) {
-    if !cancelled, let stale = raw as? [String: Any], stale["generation"] as? String == generation,
-       let older = stale["revision"] as? Int, older < revision,
-       let keep = stale["keep"] as? String {
+  private func acceptHeight(_ raw: Any?, rendered: Bool = false) {
+    let withholding = handoffSection != nil && !rendered
+    if !cancelled, let value = raw as? [String: Any], value["generation"] as? String == generation,
+       let reported = value["revision"] as? Int, reported <= revision,
+       reported < revision || withholding, let keep = value["keep"] as? String {
       pendingKeep = keep
     }
+    // ResizeObserver can beat the render/fonts round trip. Preserve explicit hold anchors,
+    // but keep the old native height and card together until that render is measured.
+    if withholding { return }
     guard let value = current(raw), value["contentApplied"] as? Bool == true,
           let number = value["height"] as? Double, number.isFinite, number >= 0 else { return }
     guard let serial = value["measurement"] as? Int, serial > measurement,
@@ -136,6 +147,9 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
       anchors.append(.init(id: id, top: top, height: size))
     }
     measurement = serial
+    if let handoffSection, sections.contains(where: { $0.id == handoffSection }) {
+      handoffReady?(handoffSection)
+    }
     let keep = value["keep"] as? String ?? pendingKeep
     pendingKeep = nil
     // Notify before publishing the new native height: the reader still has the
@@ -206,16 +220,17 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
           let payload = String(decoding: try JSONEncoder().encode(self.sections), as: UTF8.self)
           let result = try await view.callAsyncJavaScript(
             """
-            window.renderConversation(JSON.parse(payload), generation, revision);
+            window.renderConversation(JSON.parse(payload), generation, revision, handoff);
             await document.fonts.ready;
             return window.measureConversation();
             """,
-            arguments: ["payload": payload, "generation": self.generation, "revision": requested],
+            arguments: ["payload": payload, "generation": self.generation, "revision": requested,
+                        "handoff": self.handoffSection.map { $0 as Any } ?? NSNull()],
             in: nil, contentWorld: .page
           )
           guard !Task.isCancelled, !self.cancelled else { return }
           if requested == self.revision {
-            self.acceptHeight(result)
+            self.acceptHeight(result, rendered: true)
             self.failure?.wrappedValue = nil
           }
         } catch {

@@ -55,7 +55,9 @@ struct ReviewBankViewTests {
         return webs.count == 3 && webs.allSatisfy { !old.contains(ObjectIdentifier($0)) }
       }
     let webs = fixture.descendants(of: WKWebView.self)
-    let deadline = ContinuousClock.now + .seconds(3)
+    // A liveness bound: under the full parallel `just check` the main actor can stall for over a
+    // second (decisions §38, question arrival), so a tight wall-clock ceiling timed the runner.
+    let deadline = ContinuousClock.now + .seconds(15)
     var ready = false
     repeat {
       fixture.host.layoutSubtreeIfNeeded()

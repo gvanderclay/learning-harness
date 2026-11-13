@@ -267,8 +267,14 @@ in the premium pass (decisions §14).
   keystrokes typed before it appears are not captured.
 - **Parts leave at once.** A removal transition would keep the leaving view in
   the layout while it fades, so the column would shrink later than the scroll
-  follow policy expects (decisions §2). The answered question's review fading
-  in on the page covers its departure.
+  follow policy expects (decisions §2). After an authoritative answer or skip,
+  keep the submitted native question, disabled with its pending spinner, at its
+  existing size until the review has rendered, loaded its fonts and measured.
+  Publish the replacement page height and remove the native question in the same
+  layout update; only then start the review's existing 200 ms page fade. This is
+  a readiness handoff, not an exit animation or cross-fade. A two-second fallback
+  releases the native card if page rendering fails. Reduce Motion swaps instantly;
+  the next question still uses its own fragment-readiness arrival gate.
 - **Lesson page:** a section appended to a page already showing this
   conversation (a new reply, your message, an answer review) fades in over
   200 ms with a decelerating curve. Opacity only: no height, layout or

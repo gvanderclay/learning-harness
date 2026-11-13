@@ -3,6 +3,8 @@ import SwiftUI
 /// Stays mounted while the session changes its content, including an empty history.
 public struct ConversationDocument: View {
   private let sections: [LessonSection]
+  private let handoffSection: String?
+  private let handoffReady: (String) -> Void
   private let disclosureChanged: (String, Bool) -> Void
   private let reviewLater: (String) -> Void
   private let layoutChanged: (ConversationLayout) -> Void
@@ -12,10 +14,13 @@ public struct ConversationDocument: View {
 
   public init(
     sections: [LessonSection],
+    handoffSection: String? = nil, handoffReady: @escaping (String) -> Void = { _ in },
     reviewLater: @escaping (String) -> Void = { _ in },
     layoutChanged: @escaping (ConversationLayout) -> Void = { _ in },
     disclosureChanged: @escaping (String, Bool) -> Void
   ) {
+    self.handoffSection = handoffSection
+    self.handoffReady = handoffReady
     self.reviewLater = reviewLater
     self.layoutChanged = layoutChanged
     self.sections = sections
@@ -25,7 +30,8 @@ public struct ConversationDocument: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       ConversationWebView(
-        sections: sections, height: $height, failure: $failure,
+        sections: sections, handoffSection: handoffSection, handoffReady: handoffReady,
+        height: $height, failure: $failure,
         retry: retry, reviewLater: reviewLater, disclosureChanged: disclosureChanged,
         layoutChanged: layoutChanged
       )

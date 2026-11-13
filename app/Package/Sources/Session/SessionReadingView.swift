@@ -12,6 +12,7 @@ struct SessionReadingView: View {
   @State private var topInset: CGFloat = 0
   @State private var trace = ReadingScrollTrace()
   @State private var showingJump = false
+  @State private var displayedCard: QuestionCard?
 
   var body: some View {
     let reading = SessionReadingContent(entries: model.entries, progress: model.progress,
@@ -19,20 +20,31 @@ struct SessionReadingView: View {
                                         position: model.learningPosition,
                                         expandedDisclosures: model.expandedDisclosures,
                                         allowReview: review != nil)
+    let card = displayedCard ?? reading.pending
+    let handoff = card.flatMap { $0.result == nil ? nil : "saved:" + $0.id.value }
     ScrollView {
       VStack(alignment: .leading, spacing: 28) {
-        ConversationDocument(sections: reading.sections, reviewLater: { question in
-          guard let session = model.sessionID, let review else { return }
-          reviewAction = Task { await review.enroll(session: session, question: question) }
-        }, layoutChanged: { layout in
-          traceState("document height=\(layout.height) anchors=\(layout.anchors.count)")
-          apply(scroll.documentChanged(layout))
-        }) { id, expanded in
+        ConversationDocument(
+          sections: reading.sections,
+          handoffSection: handoff,
+          handoffReady: { id in
+            guard id == handoff else { return }
+            displayedCard = reading.pending
+          },
+          reviewLater: { question in
+            guard let session = model.sessionID, let review else { return }
+            reviewAction = Task { await review.enroll(session: session, question: question) }
+          },
+          layoutChanged: { layout in
+            traceState("document height=\(layout.height) anchors=\(layout.anchors.count)")
+            apply(scroll.documentChanged(layout))
+          }
+        ) { id, expanded in
           model.setDisclosure(id, expanded: expanded)
         }
-        if let card = reading.pending {
+        if let card {
           let session = model.sessionID
-          QuestionCardView(card: card) { submission in
+          QuestionCardView(card: card, retainsAnsweredControls: true) { submission in
             do {
               try await model.answer(card, draft: submission)
             } catch is CancellationError {
@@ -43,7 +55,7 @@ struct SessionReadingView: View {
               }
             }
           }
-          .disabled(!model.canAnswer)
+          .disabled(!model.canAnswer || card.result != nil)
           // Scope readiness and arrival state to this question, including sibling-card swaps.
           .id(card.id)
         }
@@ -58,6 +70,17 @@ struct SessionReadingView: View {
     }
     .clipped()
     .onDisappear { reviewAction?.cancel() }
+    .onChange(of: reading.pending?.id, initial: true) { _, _ in
+      // Keep the outgoing card until the document's accepted, fonts-ready measurement.
+      if displayedCard?.result == nil { displayedCard = reading.pending }
+    }
+    .task(id: handoff) {
+      guard handoff != nil else { return }
+      do { try await Task.sleep(for: .seconds(2)) } catch { return }
+      guard !Task.isCancelled else { return }
+      // Failed rendering must not strand disabled controls or block the next question.
+      displayedCard = SessionReadingContent.firstPending(in: model.entries)
+    }
     .onChange(of: reading.sections) { previous, next in
       // Disclosure expansion is layout, not newer content. Native pending cards count too.
       guard previous.map(\.id) != next.map(\.id)

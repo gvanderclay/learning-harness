@@ -4,6 +4,10 @@ public struct QuestionCardView: View {
   @Bindable private var card: QuestionCard
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let submit: @MainActor (CardSubmission) async -> Void
+  private let retainsAnsweredControls: Bool
+  private var showsControls: Bool { card.result == nil || retainsAnsweredControls }
+  private var pending: Bool {
+    card.submissionPending || (retainsAnsweredControls && card.result != nil) }
   @State private var submissionTask = QuestionSubmission()
   @State private var readingSelection: TextSelection?
   @State private var answerSelection: TextSelection?
@@ -25,7 +29,7 @@ public struct QuestionCardView: View {
   private var expectedFragments: Set<Fragment> {
     var fragments: Set<Fragment> = [.stem]
     if card.content.details != nil { fragments.insert(.details) }
-    if card.result == nil {
+    if showsControls {
       for option in card.content.options {
         fragments.insert(.option(option.value))
         if option.description != nil { fragments.insert(.description(option.value)) }
@@ -38,13 +42,15 @@ public struct QuestionCardView: View {
     case option(String), dontKnow, other
   }
 
-  public init(card: QuestionCard, submit: @escaping @MainActor (CardSubmission) async -> Void) {
+  public init(card: QuestionCard, retainsAnsweredControls: Bool = false,
+              submit: @escaping @MainActor (CardSubmission) async -> Void) {
+    self.retainsAnsweredControls = retainsAnsweredControls
     self.card = card
     self.submit = submit
   }
 
   public var body: some View {
-    if card.role == .check, card.result == nil {
+    if card.role == .check, showsControls {
       // Upstream keeps the reading-thinking field mounted above the check, collapsed or open.
       VStack(alignment: .leading, spacing: 16) {
         readingThinking
@@ -143,7 +149,7 @@ public struct QuestionCardView: View {
       }
       // An answered card leaves this view for the conversation document
       // (`QuestionCardDocument`), so only the open question's controls are native here.
-      if card.result == nil {
+      if showsControls {
         answerControls
           .disabled(card.submissionPending)
         if let error = card.error {
@@ -156,7 +162,7 @@ public struct QuestionCardView: View {
           Button("Skip question") { send(.skip) }
             .buttonStyle(QuestionActionStyle())
             .disabled(card.submissionPending)
-          if card.submissionPending { ProgressView().controlSize(.small) }
+          if pending { ProgressView().controlSize(.small) }
         }
       }
     }

@@ -1291,7 +1291,23 @@ const applyAuthorship = (node, author) => {
     node.removeAttribute("aria-label");
   }
 };
-window.renderConversation = (sections, generation, revision) => {
+const applyHandoff = (node, held) => {
+  // Keep the submitted native card and old page frame until this render is measured.
+  // Spend the review fade after the layout swap, not behind the old frame.
+  if (held) {
+    settle(node);
+    node.classList.add("handoff-pending");
+  } else if (node.classList.contains("handoff-pending")) {
+    node.classList.remove("handoff-pending");
+    enter(node);
+  }
+};
+window.renderConversation = (
+  sections,
+  generation,
+  revision,
+  handoff = null
+) => {
   if (
     conversation?.generation === generation &&
     revision < conversation.revision
@@ -1322,6 +1338,7 @@ window.renderConversation = (sections, generation, revision) => {
       appending,
       section.blocks.some((block) => block.kind === "process")
     );
+    applyHandoff(node, section.id === handoff);
     applyAuthorship(node, section.author);
     // An unclosed diagram fence is still being written only while streaming.
     // Native marks the in-flight reply (saved:<message>) with streaming: true;

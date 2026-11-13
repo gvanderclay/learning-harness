@@ -3,6 +3,8 @@ import WebKit
 
 struct ConversationWebView: NSViewRepresentable {
   let sections: [LessonSection]
+  var handoffSection: String? = nil
+  var handoffReady: (String) -> Void = { _ in }
   @Binding var height: CGFloat
   @Binding var failure: String?
   let retry: Int
@@ -30,6 +32,7 @@ struct ConversationWebView: NSViewRepresentable {
   func updateNSView(_ view: WKWebView, context: Context) {
     context.coordinator.update(
       sections: sections, height: $height, failure: $failure, retry: retry,
+      handoffSection: handoffSection, handoffReady: handoffReady,
       disclosureChanged: disclosureChanged, layoutChanged: layoutChanged, reviewLater: reviewLater,
       view: view
     )
