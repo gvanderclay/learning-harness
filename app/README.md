@@ -202,18 +202,51 @@ observed state changes. Menu actions and buttons use one tracked task owner;
 another action replaces that task, and leaving the session cancels it.
 
 **Saved-learning sidebar.** Each window is a two-column split view whose sidebar
-lists saved learning newest first: the title (two lines, then truncated; the
-full title is the row's accessibility label and help tag), then a secondary line
-with the status (**Waiting for your answer**, **Reply stopped**, or none) and
-**Updated** with the system's relative date. The sidebar is shown by default and
+lists saved learning newest first in Today, Yesterday, Previous 7 days,
+Previous 30 days, then month/year sections (system calendar and locale).
+The existing title stays two lines with tail truncation. One 11.5 pt secondary
+line pairs a decorative neutral dot with **Your answer**, **Reply stopped**, or
+**Reply failed**, and a trailing short time today or weekday/date on older
+status rows. Older idle rows have no secondary line. Full titles and
+**Updated …** dates remain in help/accessibility. The sidebar is shown by default and
 hidden with **View → Hide Sidebar** (⌃⌘S, from `SidebarCommands`) or the toolbar
 toggle; each window remembers its choice (`@SceneStorage`). The selected row is
-the session this window shows. Choosing another row uses Resume's path: the
+the destination this window is opening/showing; selection commits before the
+asynchronous open. Failure clears it and shows an explicit entry error; choose
+the row again to retry. Choosing another row uses Resume's path: the
 current session's watch closes (its draft is kept and a running turn keeps
 running on the backend) and the row opens. Rows are disabled while a session
 opens or a start is unfinished. The list is refetched when a turn ends, when a
 question appears and after new learning is created; other windows refresh on
-their own next trigger. There is no Open Recent menu.
+their own next trigger. Back keeps rows visible during background refresh.
+**Learning → Reload Saved Learning** (⌘R) calls entry reload in the focused
+window, retaining rows during the request; it is disabled during a transaction.
+Inline reload is reserved for foreground catalog-load failure, not Start/open
+errors or a failed background refresh. There is no Open Recent menu.
+
+**Switch measurement (synthetic offscreen, 2026-11-12).** On this machine,
+a 1,000/10,000-item pure snapshot restore took 83.56/8,354.98 ms with linear
+upsert scans, then 1.01/9.06 ms with the ID index (last-value/first-position
+dedup semantics unchanged). With the production reader remounted by its
+session ID, the indexed 20/2,000-text-item switches measured:
+
+| Milestone after logical click | 20 items | 2,000 items |
+| --- | ---: | ---: |
+| Watch snapshot emitted | 0.3 ms | 52.2 ms |
+| Snapshot applying | 105.5 ms | 53.8 ms |
+| Initialized | 106.6 ms | 58.6 ms |
+| Open completion | 111.5 ms | 69.0 ms |
+| First accepted document measurement | 179.2 ms | 287.5 ms |
+
+Selection now commits in the List binding setter, before these async milestones.
+The post-open document tail was 67.7/218.5 ms; that includes WebKit
+remount/load/render and native scheduling, not isolated WebKit CPU time.
+The pre-index 2,000-item switch took 628.4 ms overall, including 328.7 ms in
+snapshot application versus 2.7 ms indexed. These are single synthetic runs,
+not network/live-history latency guarantees. The reader's ID reset remains:
+removing it without resetting per-session scroll/follow state is not safe.
+Capturing the native List in an unordered window yielded black cached content;
+typography-only row/section captures do not verify live selection/material.
 
 **Help → How the tutor works** opens a reusable nonmodal native window containing
 the start screen's disclosure text. This is useful from a session without leaving

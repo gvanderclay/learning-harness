@@ -12,6 +12,13 @@ audits. Don't ask the owner to test with VoiceOver.
   chooser visibly says **Lab**, but its accessible name and help remain **Use a
   lab**. An associated lab still reads **Lab: name**. **More** is the round …
   menu without a dropdown chevron; its accessible name stays **More**.
+- **Saved learning** (source/offscreen checked 2026-11-12, not a live observation):
+  native date sections replace the single Saved learning heading. Rows use **Your
+  answer**, **Reply stopped**, or **Reply failed**; complete title and Updated
+  date stay in the accessible name/help. **Learning → Reload Saved Learning**
+  (⌘R) reloads the focused window; the page's inline reload is only for a failed
+  saved-learning load. Selecting a row commits before its asynchronous open;
+  Back retains rows during refresh.
 - **Development controls popover** (entry updated from source, 2026-11-12):
   open it through the toolbar **More (… menu) → Development controls**. The
   following background limitation was observed on 2026-11-05, not rechecked:

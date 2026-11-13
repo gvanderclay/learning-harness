@@ -4,6 +4,7 @@ import SwiftUI
 struct LearningCommands: Commands {
   @Environment(\.openWindow) private var openWindow
   @FocusedValue(\.learningSessionCommands) private var session
+  @FocusedValue(\.reloadSavedLearning) private var reload
 
   var body: some Commands {
     CommandGroup(replacing: .newItem) {
@@ -11,6 +12,10 @@ struct LearningCommands: Commands {
         .keyboardShortcut("n")
     }
     CommandMenu("Learning") {
+      Button("Reload Saved Learning") { reload?.perform() }
+        .keyboardShortcut("r")
+        .disabled(reload?.enabled != true)
+      Divider()
       Button("Stop") { session?.stop() }
         .keyboardShortcut(".")
         .disabled(session?.canStop != true)
@@ -22,4 +27,20 @@ struct LearningCommands: Commands {
     }
   }
 
+}
+
+struct ReloadSavedLearningAction {
+  let enabled: Bool
+  let perform: @MainActor () -> Void
+}
+
+private struct ReloadSavedLearningKey: FocusedValueKey {
+  typealias Value = ReloadSavedLearningAction
+}
+
+extension FocusedValues {
+  var reloadSavedLearning: ReloadSavedLearningAction? {
+    get { self[ReloadSavedLearningKey.self] }
+    set { self[ReloadSavedLearningKey.self] = newValue }
+  }
 }

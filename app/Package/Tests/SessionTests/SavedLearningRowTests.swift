@@ -28,7 +28,7 @@ struct SavedLearningRowTests {
   }
 
   @Test(arguments: [
-    (LabCatalog.SavedSession.Waiting?.some(.answer), String?.some("Waiting for your answer")),
+    (LabCatalog.SavedSession.Waiting?.some(.answer), String?.some("Your answer")),
     (.some(.reply), .some("Reply stopped")),
     (.some(.retry), .some("Reply failed")),
     (nil, nil),
@@ -54,7 +54,7 @@ struct SavedLearningRowTests {
   @Test func detailPutsStatusAndSystemRelativeDateOnSeparateLines() throws {
     let row = SavedLearningRow(try saved(waiting: .answer))
     #expect(row.detailLines(relativeTo: Self.reference, locale: Self.locale)
-      == ["Waiting for your answer", "Updated 2 hours ago"])
+      == ["Your answer", "Updated 2 hours ago"])
   }
 
   @Test func detailWithoutStatusIsOnlyTheDate() throws {
@@ -102,7 +102,7 @@ struct SavedLearningRowFitTests {
   private static let reference = Date(timeIntervalSince1970: 1_800_000_000)
   static let narrowestRowWidth: CGFloat = 200 - 2 * 16
 
-  /// The longest common detail ("Waiting for your answer", "Updated 2 hours ago"), a
+  /// A status paired with its compact date, a
   /// seconds-old row like the owner's "Updated 33 sec…", and the other wordings.
   nonisolated static let cases: [(LabCatalog.SavedSession.Waiting?, TimeInterval)] = [
     (.answer, 2 * 60 * 60), (.answer, 33), (.answer, 59 * 60), (.reply, 3 * 7 * 24 * 60 * 60),

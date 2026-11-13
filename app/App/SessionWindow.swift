@@ -17,6 +17,7 @@ struct SessionWindow: View {
   @State private var createID = UUID()
   @State private var createRequest: CreateRequest?
   @State private var actionTask: Task<Void, Never>?
+  @State private var selectedDestination: SessionID?
   /// Shown by default and remembered per window (owner, 2026-11-08; HIG Sidebars: avoid
   /// hiding the sidebar by default). View › Show/Hide Sidebar (⌃⌘S) and the toolbar toggle.
   @SceneStorage("savedLearningSidebarShown") private var sidebarShown = true
@@ -40,6 +41,11 @@ struct SessionWindow: View {
     } detail: {
       detail
     }
+    .focusedSceneValue(\.reloadSavedLearning, ReloadSavedLearningAction(
+      enabled: entry != nil && entry?
+        .busy == false && !busy && createRequest == nil && selectedDestination == nil,
+      perform: reloadSavedLearning
+    ))
     // A turn ending or a question appearing can change a row's status.
     .task(id: model?.savedStatusChanges) { await entry?.refreshSaved() }
     .task { await configure() }
@@ -60,7 +66,9 @@ struct SessionWindow: View {
   /// running) and opens the row through Resume's path.
   private var selection: Binding<SessionID?> {
     Binding(
-      get: { showingDevelopmentSession ? model?.sessionID : entry?.openSessionID },
+      get: {
+        selectedDestination ??
+          (showingDevelopmentSession ? model?.sessionID : entry?.openSessionID) },
       set: { id in if let id { openSaved(id) } }
     )
   }
@@ -139,7 +147,11 @@ struct SessionWindow: View {
   private func openSaved(_ id: SessionID) {
     guard canSwitchDevelopmentSession, let entry else { return }
     if showingReview { openReviewSource(id); return }
+    guard id != selection.wrappedValue else { return }
+    // Commit native List selection in its setter, not after the watch has restored history.
+    selectedDestination = id
     actionTask = Task {
+      defer { selectedDestination = nil }
       await entry.openSaved(id)
       // The row replaced any development session, or failed back to the start screen.
       showingDevelopmentSession = false
@@ -214,7 +226,7 @@ struct SessionWindow: View {
   }
 
   private var canSwitchDevelopmentSession: Bool {
-    canRunDevelopmentAction && createRequest == nil
+    canRunDevelopmentAction && createRequest == nil && selectedDestination == nil
   }
 
   private var canRunDevelopmentAction: Bool {
@@ -223,7 +235,9 @@ struct SessionWindow: View {
 
   private func openReviewSource(_ id: SessionID) {
     guard canSwitchDevelopmentSession, let entry, let model else { return }
+    selectedDestination = id
     actionTask = Task {
+      defer { selectedDestination = nil }
       do {
         try await entry.performDevelopmentAction { try await model.open(id) }
         try Task.checkCancellation()
@@ -243,6 +257,12 @@ struct SessionWindow: View {
     showingDevelopmentSession = false
     model?.close()
     actionTask = Task { await entry.showEntry() }
+  }
+
+  private func reloadSavedLearning() {
+    guard let entry, !entry.busy, !busy, createRequest == nil,
+          selectedDestination == nil else { return }
+    actionTask = Task { await entry.load() }
   }
 
   private func create() {

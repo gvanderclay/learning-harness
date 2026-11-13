@@ -86,6 +86,21 @@ struct SessionStateTests {
     #expect(state.history == [answered])
   }
 
+  @Test func restoreDeduplicatesInOrderAndRebuildsTheIndexForTheNextSnapshot() {
+    var state = SessionState()
+    let first = ConversationItem.text(id: "a", author: .tutor, text: "First", failed: false)
+    let other = ConversationItem.text(id: "b", author: .tutor, text: "Other", failed: false)
+    let replacement = ConversationItem.text(id: "a", author: .tutor, text: "Last", failed: false)
+    state.apply(.restored(.init(id: id, revision: 1, history: [first, other, replacement],
+                                phase: .probe, continuation: nil)))
+    #expect(state.history == [replacement, other], "Last value wins in the original position")
+    state.apply(.restored(.init(id: id, revision: 2, history: [other],
+                                phase: .probe, continuation: nil)))
+    state.apply(.saved(revision: 3, item: replacement))
+    state.apply(.saved(revision: 4, item: first))
+    #expect(state.history == [other, first], "No index from the previous snapshot survives")
+  }
+
   @Test func progressIsEphemeralAndTurnScoped() {
     var state = SessionState()
     state.apply(.started(turn))

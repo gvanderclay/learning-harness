@@ -108,12 +108,109 @@ struct SavedLearningSidebarTests {
     let opening = Task { await model.openSaved(first.id) }
     await latch.waitUntilEntered()
     #expect(model.canOpenSaved == false)
+    #expect(model.openSessionID == first.id, "Selection commits before open completes")
     await model.openSaved(second.id)
     #expect(opened == [first.id], "A second choice while opening is ignored")
     await latch.release()
     await opening.value
     #expect(model.canOpenSaved)
     #expect(model.openSessionID == first.id)
+  }
+
+  @Test func backKeepsRowsWhileRefreshing() async throws {
+    let first = try saved("First", updated: 2)
+    let second = try saved("Second", updated: 1)
+    await backend.configure(learningSessions: [first, second])
+    let backend = backend
+    let latch = OpenLatch()
+    let hook = CatalogHook()
+    var transport = backend.transport
+    transport.catalog = { @MainActor in
+      hook.requests += 1
+      if hook.requests > 1 { await latch.suspend() }
+      return try await backend.catalog()
+    }
+    let model = entry(transport: transport)
+    await model.load()
+    await model.openSaved(first.id)
+    let back = Task { await model.showEntry() }
+    await latch.waitUntilEntered()
+    #expect(model.showingSession == false)
+    #expect(model.openSessionID == nil)
+    #expect(model.savedRows.map(\.id) == [first.id, second.id])
+    await latch.release()
+    await back.value
+    #expect(model.savedRows.map(\.id) == [first.id, second.id])
+  }
+
+  @Test func backStillRestoresANewlyPersistedDurableStart() async throws {
+    let first = try saved("First", updated: 2)
+    await backend.configure(learningSessions: [first])
+    var memory = LabEntryMemory()
+    let model = LabEntryModel(transport: backend.transport,
+                              persistence: .init(read: { _ in memory }, write: { memory = $1 }),
+                              open: { _ in })
+    await model.load()
+    await model.openSaved(first.id)
+    let pending = LabEntryMemory.StartIntent(
+      mechanics: .recall, text: "An unfinished goal", createID: UUID(), commandID: UUID()
+    )
+    memory.pending = pending
+    await model.showEntry()
+    #expect(!model.hasPendingStart)
+    #expect(model.openSessionID == (try pending.expectedSessionID()))
+    #expect(model.showingSession)
+    #expect(await backend.learningCreates.count == 1)
+  }
+
+  @Test func switchingFromACommitsBBeforeItsWatchOpens() async throws {
+    let first = try saved("First", updated: 2)
+    let second = try saved("Second", updated: 1)
+    await backend.configure(learningSessions: [first, second])
+    let latch = OpenLatch()
+    let model = entry { id in if id == second.id { await latch.suspend() } }
+    await model.load()
+    await model.openSaved(first.id)
+    let switching = Task { await model.openSaved(second.id) }
+    await latch.waitUntilEntered()
+    #expect(model.openSessionID == second.id)
+    #expect(model.busy)
+    await latch.release()
+    await switching.value
+    #expect(model.openSessionID == second.id)
+  }
+
+  @Test func cancellingASwitchClearsTheUnloadedDestination() async throws {
+    let first = try saved("First", updated: 2)
+    let second = try saved("Second", updated: 1)
+    await backend.configure(learningSessions: [first, second])
+    let latch = OpenLatch()
+    let model = entry { id in if id == second.id { await latch.suspend() } }
+    await model.load()
+    await model.openSaved(first.id)
+    let switching = Task { await model.openSaved(second.id) }
+    await latch.waitUntilEntered()
+    #expect(model.openSessionID == second.id)
+    switching.cancel()
+    await latch.release()
+    await switching.value
+    #expect(model.openSessionID == nil)
+    #expect(!model.showingSession)
+    #expect(!model.busy)
+    #expect(model.error == nil, "Cancellation is not a backend failure")
+  }
+
+  @Test func onlyCatalogLoadFailureOffersInlineReload() async throws {
+    let model = entry()
+    await backend.configure(.catalog)
+    await model.load()
+    #expect(model.savedLearningLoadFailed)
+    await backend.configure()
+    await model.load()
+    #expect(!model.savedLearningLoadFailed)
+    await backend.configure(.catalog)
+    await model.refreshSaved()
+    #expect(!model.savedLearningLoadFailed, "Background failure keeps the saved rows")
   }
 
   @Test func aFailedSwitchReturnsToTheStartScreenWithItsError() async throws {
@@ -130,6 +227,7 @@ struct SavedLearningSidebarTests {
     #expect(model.showingSession == false, "The error is shown, not a half-open session")
     #expect(model.openSessionID == nil)
     #expect(model.error?.contains("Could not open the saved session") == true)
+    #expect(!model.savedLearningLoadFailed)
   }
 
   @Test func refreshUpdatesStatusWithoutLeavingTheSession() async throws {
@@ -145,7 +243,7 @@ struct SavedLearningSidebarTests {
     )
     await backend.configure(learningSessions: [answered])
     await model.refreshSaved()
-    #expect(model.savedRows.first?.status == "Waiting for your answer")
+    #expect(model.savedRows.first?.status == "Your answer")
     #expect(model.showingSession)
     #expect(model.openSessionID == first.id)
   }
@@ -308,10 +406,10 @@ struct SavedLearningSidebarTests {
     while hook.waiters[3] == nil { await Task.yield() }
     hook.waiters[3]?.resume(returning: catalog(answered))
     await newer.value
-    #expect(model.savedRows.first?.status == "Waiting for your answer")
+    #expect(model.savedRows.first?.status == "Your answer")
     hook.waiters[2]?.resume(returning: catalog(first))
     await older.value
-    #expect(model.savedRows.first?.status == "Waiting for your answer",
+    #expect(model.savedRows.first?.status == "Your answer",
             "The stale response finished last but must not win")
   }
 
@@ -335,7 +433,7 @@ struct SavedLearningSidebarTests {
     for _ in 0..<200 where model.savedRows.first?.status == nil {
       try await Task.sleep(for: .milliseconds(5))
     }
-    #expect(model.savedRows.first?.status == "Waiting for your answer")
+    #expect(model.savedRows.first?.status == "Your answer")
   }
 }
 
