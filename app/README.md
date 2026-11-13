@@ -693,6 +693,12 @@ New learning's prober and teacher can read PDFs in Allowed folders using the
 session's selected model.
 Saved PDF reader deliveries (including explicit failures) appear in the existing
 source-result disclosure; reopening never reads the file or runs the model again.
+A single PDF target is middle-truncated after its row is inserted and before
+geometry is measured, independent of ResizeObserver delivery in hidden WebKit.
+The complete target stays in the accessible name and help text. The deterministic
+`LessonPolishTests.processLabelFitsWithoutResizeObserverDelivery` regression
+covers initial/reopened rows, updated targets, width/font changes, grapheme
+boundaries and mutation-free repeated measurements.
 Reader excerpts and rendered pages are sent to the selected provider; local
 indexing and search-by-meaning embeddings stay on this Mac.
 

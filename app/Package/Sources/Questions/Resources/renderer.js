@@ -234,6 +234,7 @@ const anchorGeometry = () => {
 // A control the learner just used that native should hold in place through the next layout.
 let keepAnchor = null;
 window.measureConversation = () => {
+  fitProcessLabels();
   measurement += 1;
   const anchors = anchorGeometry();
   const keep = keepAnchor ? anchorIDs.get(keepAnchor) : undefined;
@@ -601,6 +602,13 @@ const place = (host, after, nodes) => {
 };
 
 const processLabels = new WeakMap();
+// Initial updates run before attachment. Fit after insertion and before geometry
+// reads too: hidden WebKit can defer ResizeObserver delivery indefinitely.
+const fitProcessLabels = () => {
+  for (const summary of content.querySelectorAll(".lesson-process > summary")) {
+    processLabels.get(summary)?.fit();
+  }
+};
 // CSS text-overflow describes line ends, not a middle mode (MDN, "Description"):
 // https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-overflow
 // Measure the system-sans label and retain both ends, with full help/accessible naming.
@@ -608,34 +616,43 @@ const processLabel = (summary, row, label, text) => {
   let full = text;
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
+  let lastFit = null;
   const fit = () => {
     const available = summary.clientWidth - 40; // 16pt folder, 12pt chevron, two 6pt gaps.
-    label.textContent = full;
-    if (available <= 0) {
+    const { font } = getComputedStyle(label);
+    if (
+      lastFit?.available === available &&
+      lastFit.full === full &&
+      lastFit.font === font
+    ) {
       return;
     }
-    context.font = getComputedStyle(label).font;
-    if (context.measureText(full).width <= available) {
-      return;
-    }
-    const graphemes = revealSegmenter
-      ? [...revealSegmenter.segment(full)].map((segment) => segment.segment)
-      : Array.from(full);
-    const shortened = (count) =>
-      graphemes.slice(0, Math.ceil(count / 2)).join("") +
-      "…" +
-      graphemes.slice(graphemes.length - Math.floor(count / 2)).join("");
-    let low = 0,
-      high = graphemes.length;
-    while (low < high) {
-      const count = Math.ceil((low + high) / 2);
-      if (context.measureText(shortened(count)).width <= available) {
-        low = count;
-      } else {
-        high = count - 1;
+    lastFit = { available, font, full };
+    let fitted = full;
+    context.font = font;
+    if (available > 0 && context.measureText(full).width > available) {
+      const graphemes = revealSegmenter
+        ? [...revealSegmenter.segment(full)].map((segment) => segment.segment)
+        : Array.from(full);
+      const shortened = (count) =>
+        graphemes.slice(0, Math.ceil(count / 2)).join("") +
+        "…" +
+        graphemes.slice(graphemes.length - Math.floor(count / 2)).join("");
+      let low = 0,
+        high = graphemes.length;
+      while (low < high) {
+        const count = Math.ceil((low + high) / 2);
+        if (context.measureText(shortened(count)).width <= available) {
+          low = count;
+        } else {
+          high = count - 1;
+        }
       }
+      fitted = shortened(low);
     }
-    label.textContent = shortened(low);
+    if (label.textContent !== fitted) {
+      label.textContent = fitted;
+    }
   };
   const update = (value) => {
     full = value;
@@ -643,7 +660,7 @@ const processLabel = (summary, row, label, text) => {
     summary.title = full;
     fit();
   };
-  processLabels.set(summary, update);
+  processLabels.set(summary, { fit, update });
   new ResizeObserver((_, observer) => {
     if (row.isConnected) {
       fit();
@@ -1159,7 +1176,7 @@ const updateBlock = (node, block, context) => {
     renderMarkdown(state.node, block.text, context.streaming);
   } else if (state.host) {
     if (process) {
-      processLabels.get(state.after)(block.text);
+      processLabels.get(state.after).update(block.text);
     }
     renderBlocks(state.host, state.after, block.children ?? [], context);
   }
@@ -1331,5 +1348,6 @@ window.renderConversation = (sections, generation, revision) => {
       sectionNodes.delete(id);
     }
   }
+  fitProcessLabels();
   window.renderConversationDiagrams();
 };

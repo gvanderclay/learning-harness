@@ -134,6 +134,75 @@ struct LessonPolishTests {
     #expect(!window.isKeyWindow)
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func processLabelFitsWithoutResizeObserverDelivery(graphemes: Bool) async throws {
+    let page = OffscreenWebPage(width: 424)
+    try await page.load()
+    defer { page.view.stopLoading() }
+    let result = try await page.view.boundedJavaScript(#"""
+    // Hidden WebKit can withhold observer delivery. Keep real DOM layout, but never
+    // deliver the new process row's observer: the explicit geometry path must fit it.
+    const originalObserver = window.ResizeObserver;
+    window.ResizeObserver = class { observe() {} disconnect() {} };
+    try {
+      const target = graphemes ? '👩🏽‍💻e\u0301🇺🇸'.repeat(30) : 'long-reference-name-'.repeat(20);
+      const full = 'PDF reader result for ' + target + ' in reference-folder';
+      const section = text => [{id: 'pdf', expanded: false, blocks: [
+        {kind: 'process', text, children: [{kind: 'output', text: 'Saved delivery'}]}
+      ]}];
+      const fitted = (summary, text) => {
+        const shown = summary.querySelector('.process-label').textContent;
+        const [head, tail] = shown.split('…');
+        const segments = [...new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text)];
+        const boundaries = new Set(segments.map(segment => segment.index).concat(text.length));
+        return shown.includes('…') && shown.length < text.length &&
+          text.startsWith(head) && text.endsWith(tail) &&
+          boundaries.has(head.length) && boundaries.has(text.length - tail.length) &&
+          summary.getAttribute('aria-label') === text && summary.title === text;
+      };
+      window.renderConversation(section(full), 'g', 1);
+      const summary = document.querySelector('summary');
+      const initial = fitted(summary, full);
+      const label = summary.querySelector('.process-label');
+      const textNode = label.firstChild;
+      const mutations = new MutationObserver(() => {});
+      mutations.observe(label, {childList: true, characterData: true, subtree: true});
+      window.measureConversation();
+      window.measureConversation();
+      const unchanged = mutations.takeRecords().length === 0 && label.firstChild === textNode;
+      mutations.disconnect();
+      const beforeFontChange = label.textContent;
+      label.style.fontSize = '28px';
+      window.measureConversation();
+      const font = fitted(summary, full) && label.textContent.length < beforeFontChange.length;
+      label.style.fontSize = '';
+      window.measureConversation();
+      const width = summary.clientWidth;
+      const updated = full + ' updated';
+      window.renderConversation(section(updated), 'g', 2);
+      window.measureConversation();
+      const update = fitted(summary, updated) && summary === document.querySelector('summary');
+      document.querySelector('#content').style.width = '5000px';
+      window.measureConversation();
+      const wide = summary.querySelector('.process-label').textContent === updated;
+      document.querySelector('#content').style.width = '';
+      window.measureConversation();
+      const narrow = fitted(summary, updated);
+      window.renderConversation(section(full), 'reopened', 0);
+      window.measureConversation();
+      const reopened = fitted(document.querySelector('summary'), full);
+      return {initial, unchanged, font, update, wide, narrow, reopened, width};
+    } finally {
+      window.ResizeObserver = originalObserver;
+    }
+    """#, arguments: ["graphemes": graphemes])
+    let values = try #require(result as? [String: Any])
+    try #require((values["width"] as? Double ?? 0) > 0)
+    for flag in ["initial", "unchanged", "font", "update", "wide", "narrow", "reopened"] {
+      #expect(values[flag] as? Bool == true, "\(flag), graphemes \(graphemes)")
+    }
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func revealUsesPaseoStepsAndSafeGraphemeBoundaries() async throws {
     let page = OffscreenWebPage()
