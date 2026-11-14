@@ -5,14 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { discoverTestFiles } from "./test-node.ts";
+import { discoverTestFiles } from "./run-node-tests.ts";
 
 const run = promisify(execFile);
 const commonJs = /\.c[jt]s$/u;
 const tapPass = /^ok \d+ - (?<name>.+)$/gmu;
 const failingTest = /fails on purpose/u;
 const passingTest = /passes/u;
-const script = resolve(import.meta.dirname, "test-node.ts");
+const script = resolve(import.meta.dirname, "run-node-tests.ts");
 
 /** The child must not think it runs inside this test file's runner, or run() skips every file. */
 function childEnvironment(): NodeJS.ProcessEnv {
@@ -21,7 +21,7 @@ function childEnvironment(): NodeJS.ProcessEnv {
 }
 
 async function tree(files: Readonly<Record<string, string>>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "test-node-"));
+  const root = await mkdtemp(join(tmpdir(), "run-node-tests-"));
   await Promise.all(
     Object.entries(files).map(async ([file, content]) => {
       await mkdir(dirname(join(root, file)), { recursive: true });

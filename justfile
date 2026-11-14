@@ -13,7 +13,7 @@ check:
     mise exec -- pnpm exec tsc -p tsconfig.json
     mise exec -- node scripts/check-import-boundaries.ts
     mise exec -- node scripts/check-test-conventions.ts
-    {{heavy}} node scripts/test-node.ts
+    {{heavy}} node scripts/run-node-tests.ts
     mise exec -- node packages/server/scripts/contract.ts check
     just app-test
     mise exec -- swiftformat --cache ignore --lint {{v1_swift}}
@@ -25,7 +25,7 @@ check-fast:
     mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
     mise exec -- pnpm exec biome check {{renderer_resources}}
     mise exec -- pnpm exec tsc -p tsconfig.json
-    {{heavy}} node scripts/test-node.ts
+    {{heavy}} node scripts/run-node-tests.ts
 
 # Apply Biome's safe fixes and SwiftFormat to authored sources.
 fmt:

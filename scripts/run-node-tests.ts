@@ -18,7 +18,10 @@ import path from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
 
-/** `node --test`'s default pattern with type stripping on (Node 24.22 lib/internal/test_runner/utils.js kDefaultPattern). */
+/**
+ * `node --test`'s default pattern with type stripping on (Node 24.22 lib/internal/test_runner/utils.js
+ * kDefaultPattern). This script's own name must not match it, or it would run itself as a test file.
+ */
 const defaultPattern =
   "**/{test,test/**/*,test-*,*[._-]test}.{js,mjs,cjs,ts,mts,cts}";
 
@@ -98,7 +101,7 @@ function writeDurations(file: string, durations: Durations): void {
     renameSync(temporary, file);
   } catch (error) {
     console.error(
-      `test-node: could not save test durations to ${file}:`,
+      `run-node-tests: could not save test durations to ${file}:`,
       error
     );
   }
@@ -108,7 +111,7 @@ function main(): void {
   const cwd = process.cwd();
   const files = discoverTestFiles(cwd);
   if (files.length === 0) {
-    console.error("test-node: no test files found.");
+    console.error("run-node-tests: no test files found.");
     process.exitCode = 1;
     return;
   }
