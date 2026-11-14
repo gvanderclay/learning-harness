@@ -727,6 +727,17 @@ rise and unchanged layout, including instant Reduce Motion. It passes the motion
 preference directly to the production modifier: the public SwiftUI accessibility
 preference is read-only, and tests must not change the owner's system setting.
 
+`answerHandoffTimeline` keeps exact fragment and spinner footprint checks in the
+native scroll document's coordinates. Bottom-follow can move the clip view after
+SwiftUI reports the next column geometry but before AppKit installs the page's
+new frame; viewport-relative rectangles then translate without any control
+changing size or position in the document. This caused the same intermittent
+assertion on main `519ab75` and the web-reading branch (2/10 full SessionTests
+runs on each). `heldFootprintIgnoresScrollingButDetectsControlLayoutChanges`
+reproduces that translation synchronously and still detects a one-point control
+move or resize. Card retention, spinner presence, and column collapse/overshoot
+checks remain unchanged; no timing delay or tolerance was added.
+
 ## Scroll-follow diagnostic trace
 
 To trace reading-surface scrolling, quit the old preview and launch:
