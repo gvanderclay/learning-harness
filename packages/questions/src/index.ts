@@ -19,7 +19,9 @@ import {
   healEncodedArguments,
   prepareQuestionArguments,
 } from "./heal.ts";
+import { finishChoiceInputSchema } from "./probe-finish-choice.ts";
 import { sourceGapInputSchema } from "./probe-source-gap.ts";
+
 import {
   probeWithReceiptSchema,
   recallWithReceiptSchema,
@@ -28,6 +30,11 @@ import { shuffleOptions } from "./shuffle.ts";
 
 // biome-ignore lint/performance/noBarrelFile: questions is a root-only public package boundary.
 export { healEncodedArguments } from "./heal.ts";
+export {
+  completionInputSchema,
+  FINISH_OPTIONS,
+  finishChoiceInputSchema,
+} from "./probe-finish-choice.ts";
 export {
   GAP_OPTIONS,
   GAP_VALUES,
@@ -53,7 +60,8 @@ export type QuestionToolName =
   | "quiz"
   | "explain"
   | "ask_user_question"
-  | "probe_source_gap";
+  | "probe_source_gap"
+  | "probe_finish_choice";
 export interface TeachingTag {
   readonly nodeId: string;
   readonly type: "predict" | "check";
@@ -174,6 +182,7 @@ const schemas = {
   ask_user_question: askInputSchema,
   explain: explainInputObject,
   probe: quizInputBase,
+  probe_finish_choice: finishChoiceInputSchema,
   probe_source_gap: sourceGapInputSchema,
   quiz: quizInputObject,
   recall: explainInputBase,
@@ -413,6 +422,7 @@ function fromArguments(
         kind: "valid",
       };
     }
+    case "probe_finish_choice":
     case "probe_source_gap": {
       return {
         kind: "invalid",
