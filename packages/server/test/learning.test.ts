@@ -14,6 +14,7 @@ import {
   guide,
   headers,
   lab,
+  preGateLearning,
   promptsDirectory,
   snapshot as readSnapshot,
   settled,
@@ -199,6 +200,8 @@ for (const mechanics of ["choice", "recall"] as const) {
     assert.equal(emptyListing.unavailableLearningSessions, 0);
     assert.equal(f.core.state.callCount, 0);
     const creation = { createId: `learning-${mechanics}`, mechanics };
+    // This durable-resume journey characterizes the earlier preparation-only policy.
+    await preGateLearning(f.labs, creation.createId, mechanics);
     const created = await request(base, "/v1/learning-sessions", creation);
     assert.equal(created.status, 201);
     const { id } = (await created.json()) as { id: string };

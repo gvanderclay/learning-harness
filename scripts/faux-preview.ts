@@ -65,6 +65,26 @@ export async function settlePreviewCommand(
   }
 }
 
+/** Explicit synthetic learner approval for the same fixed card as a real session. */
+export async function approvePreviewLimits(session: Session): Promise<void> {
+  const pending = session
+    .view()
+    .record.questions.find(
+      (item) =>
+        item.kind === "pending" &&
+        item.entry.face.kind === "ask" &&
+        item.entry.face.options.some(
+          (option) => option.value === "begin-teaching"
+        )
+    );
+  if (pending) {
+    await settlePreviewCommand(session, {
+      answer: { kind: "submit", values: ["begin-teaching"] },
+      kind: "answer",
+      question: pending.entry.id,
+    });
+  }
+}
 /** Uses ordinary creation, answers and handoff; no fixture record writes. */
 export async function preparePracticePreview(
   sessions: Sessions
@@ -93,7 +113,15 @@ export async function preparePracticePreview(
         values:
           face.kind === "recall"
             ? []
-            : face.options.slice(0, 1).map((option) => option.value),
+            : face.options
+                .filter((option) => option.value === "begin-teaching")
+                .concat(
+                  face.options.filter(
+                    (option) => option.value !== "begin-teaching"
+                  )
+                )
+                .slice(0, 1)
+                .map((option) => option.value),
       },
       kind: "answer",
       question: pending.entry.id,

@@ -159,6 +159,7 @@ for (const [session, count] of [
       }))
     );
     assert.equal(saved.length, count);
+    assert.ok(saved.every((outcome) => outcome.confidence === 90));
     assert.equal(
       saved.filter((outcome) => !outcome.correct || outcome.dontKnow).length,
       0
@@ -222,6 +223,90 @@ test("complete requires canonical saved positive and negative answers, not confi
   assert.equal(checked.completion.briefId, "brief:1");
   assert.deepEqual(checked.completion.strands[0]?.floor, ['["a0",0]']);
   assert.deepEqual(checked.completion.strands[0]?.ceiling, ['["a1",0]']);
+});
+test("confidence omission does not change eligibility; actual non-diagnostic occurrences and receipt ids cannot be cited", () => {
+  const entries = evidenceFixture();
+  const withoutConfidence = entries.map((entry) => {
+    if (entry.kind !== "tool" || entry.message.toolName !== "probe") {
+      return entry;
+    }
+    const details = structuredClone(entry.message.details) as {
+      answer: { confidence?: number };
+    };
+    const { confidence: _confidence, ...answer } = details.answer;
+    details.answer = answer;
+    return { ...entry, message: { ...entry.message, details } };
+  });
+  assert.equal(conclusionEvidence(withoutConfidence, proposal()).ok, true);
+  for (const name of ["ask_user_question", "quiz"] as const) {
+    const source = { assistantId: name, ordinal: 0 };
+    const authored = call(
+      name,
+      name === "quiz"
+        ? { ...probeArgs, nodeId: "node", type: "check" }
+        : {
+            multiSelect: false,
+            options: [
+              { label: "A", value: "a" },
+              { label: "B", value: "b" },
+            ],
+            question: "Choose",
+          },
+      name
+    );
+    const built = questionFromCall(authored, source, 10);
+    assert.equal(built.kind, "valid");
+    if (built.kind !== "valid") {
+      throw new Error("Invalid non-diagnostic fixture");
+    }
+    const withNonDiagnostic: TranscriptEntry[] = [
+      ...entries,
+      {
+        id: name,
+        kind: "assistant",
+        message: assistant([authored]),
+        questions: [built.entry],
+        turn,
+      },
+    ];
+    const checked = conclusionEvidence(
+      withNonDiagnostic,
+      proposal([built.entry.id])
+    );
+    assert.equal(checked.ok, false);
+    if (!checked.ok) {
+      assert.ok(checked.error.includes("Unknown diagnostic answer"));
+    }
+  }
+  for (const reference of ["receipt:0", '["check:0",0]', "q0"]) {
+    assert.equal(conclusionEvidence(entries, proposal([reference])).ok, false);
+  }
+});
+test("known cross-criterion links refuse, and unapproved omission cannot hide current criteria", () => {
+  const entries = evidenceFixture(
+    [true, false, true, false],
+    ["c1", "c1", "c2", "c2"]
+  );
+  const cross = proposal();
+  const [crossRow] = cross.completion.strands;
+  assert.ok(crossRow);
+  crossRow.criterionId = "c2";
+  const checked = conclusionEvidence(entries, cross);
+  assert.equal(checked.ok, false);
+  if (!checked.ok) {
+    assert.ok(
+      checked.error.includes('belongs to b1/"c1", not current b1/"c2"')
+    );
+  }
+  const partial = {
+    ...proposal(),
+    completion: {
+      ...proposal().completion,
+      kind: "partial",
+      omittedCriteria: [{ criterionId: "c2", reason: "Not measured" }],
+    },
+  };
+  assert.equal(conclusionEvidence(entries, partial).ok, false);
 });
 test("all correct refuses and names every missing bound and immediate escape", () => {
   const checked = conclusionEvidence(
@@ -400,6 +485,49 @@ test("partial approval is exact, latest, current and bound to a fixed occurrence
     "later"
   );
   assert.equal(conclusionEvidence(changed, finalInput).ok, false);
+  const [, prep] = approved;
+  assert.ok(prep?.kind === "tool");
+  const saved = prep.message.details as {
+    preparation: Record<string, unknown>;
+  };
+  for (const replacement of [{ ...saved.preparation, id: "brief:2" }]) {
+    const stale: TranscriptEntry[] = [
+      ...approved,
+      {
+        ...prep,
+        id: "replaced",
+        message: {
+          ...prep.message,
+          details: JSON.parse(
+            JSON.stringify({
+              ...(prep.message.details as object),
+              preparation: replacement,
+            })
+          ),
+        },
+      },
+    ];
+    assert.equal(conclusionEvidence(stale, finalInput).ok, false);
+  }
+  const reopened: TranscriptEntry = {
+    ...prep,
+    id: "target",
+    message: {
+      ...prep.message,
+      details: {
+        kind: "probe-target",
+        ok: true,
+        target: { anchors: ["goal"], goal: "Learn advanced", revision: 2 },
+      },
+    },
+  };
+  assert.equal(
+    conclusionEvidence([...approved, reopened], {
+      ...finalInput,
+      completion: { ...finalInput.completion, targetRevision: 2 },
+    }).ok,
+    false
+  );
 });
 test("same-batch preparation and replaced briefs cannot use previous answers or approvals", () => {
   const entries = evidenceFixture();

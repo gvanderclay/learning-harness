@@ -395,14 +395,19 @@ export function probeDoneTool(
   evidence = false
 ): AgentTool<TSchema, ProbeSuccessDetails | ProbeRefusalDetails> {
   return {
-    description: PROBE_DONE_DESCRIPTION,
+    description: evidence
+      ? `${PROBE_DONE_DESCRIPTION} In this session supply completion saved-answer references. A learner-approved partial assessment is the separate exception: first offer probe_finish_choice for the exact limits, then cite its saved approval with kind: "partial"; never claim the missing bounds are measured.`
+      : PROBE_DONE_DESCRIPTION,
     execute: (toolCallId, input: unknown) => {
       if (!Value.Check(probeDoneSchema(evidence), input)) {
         const error = `Invalid tool input for tool "probe_done":\n${Value.Errors(
-          probeDoneInputSchema,
+          probeDoneSchema(evidence),
           input
         )
-          .map((problem) => `- ${problem.message}`)
+          .map(
+            (problem) =>
+              `- ${evidence ? `${problem.instancePath || "/"} ` : ""}${problem.message}`
+          )
           .join("\n")}`;
         return Promise.resolve({
           content: [{ text: error, type: "text" }],

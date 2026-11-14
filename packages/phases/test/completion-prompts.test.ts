@@ -4,8 +4,36 @@ import {
   loadSourceGroundedProbePrompt,
   loadTeacherPrompt,
   probeDoneSchema,
+  probeDoneTool,
 } from "../src/index.ts";
 
+test("evidence tool describes the partial exception and reports malformed completion with its own schema", async () => {
+  const tool = probeDoneTool(() => {
+    throw new Error("Malformed authoring must not read state");
+  }, true);
+  assert.ok(tool.description.includes("learner-approved partial"));
+  const result = await tool.execute("bad", {
+    assessment: {
+      forLearner: "- Start here.",
+      strands: [{ assessment: "Measured", strand: "Reasoning" }],
+    },
+    completion: { version: 2 },
+  });
+  assert.equal(result.isError, true);
+  const diagnostic = result.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n");
+  for (const field of [
+    "/completion/version",
+    "briefId",
+    "targetRevision",
+    "kind",
+    "strands",
+    "omittedCriteria",
+  ]) {
+    assert.ok(diagnostic.includes(field), field);
+  }
+});
 const directory = new URL("../prompts/", import.meta.url).pathname;
 test("completion guidance and additive authoring are creation-policy scoped, historical composition stays available", async () => {
   const old = await loadSourceGroundedProbePrompt(directory);
