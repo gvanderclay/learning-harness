@@ -928,7 +928,7 @@ function reportGap(input: {
   ) {
     return {
       details: refusalDetails(
-        "priorAnchors must name earlier saved discovery/read/pdf results by their catalog handle (d1, d2, ... for discovery; s1, ... for content; or be empty only when a saved result proved no allowed folders are accessible)."
+        "priorAnchors must name earlier saved discovery/read/pdf/web_fetch results by their catalog handle (d1, d2, ... for discovery; s1, ... for local content; w1, ... for fetched pages; or be empty only when a saved result proved no allowed folders are accessible). Follow relevant unread leads with available tools before reporting a gap, and name the pages read in note."
       ),
       text: "",
     };
@@ -1013,7 +1013,7 @@ function reopen(input: {
 
 export function probePrepareTool(context: ToolContext): AgentTool<TSchema> {
   return {
-    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace explicitly with predecessor: "current" or the current bN handle; null is only for an initial brief. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
+    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace explicitly with predecessor: "current" or the current bN handle; null is only for an initial brief. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. report_gap records support still missing after bounded reading, not an unread lead; note names the pages read. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(prepareInputSchema, params)) {
@@ -1185,7 +1185,7 @@ async function criterionSupport(input: {
       ? { evidence: [], evidencePaths: [] }
       : {
           error:
-            "This unsourced criterion has no saved general-practice consent for its exact scope. Ask the source-gap choice again; consent cannot be inferred.",
+            "This unsourced criterion has no saved general-practice consent for its exact scope. Follow relevant unread leads with available tools first; if bounded reading still leaves support missing, report the gap with the pages read and offer the fixed probe_source_gap card. Consent cannot be inferred.",
         };
   }
   const choices = supportChoices(input.criterion);

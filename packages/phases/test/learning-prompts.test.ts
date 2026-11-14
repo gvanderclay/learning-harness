@@ -107,6 +107,10 @@ const boundedLead =
   "A truncated listing, or a directory or document whose title fits the goal, is a lead to follow before you judge coverage";
 const boundedAbsence =
   "A bounded search that comes back empty is not evidence that the material is absent.";
+const webScopeReading =
+  "If the fetched page does not support the scope the learner chose, read the page that does before judging coverage: follow its links to the relevant unit, or use `web_search` to locate it and `web_fetch` to read it.";
+const webGapAfterReading =
+  "Follow the few most relevant leads before reporting a gap, and say which pages you read if support is still missing.";
 const partialHeading = "## Partial coverage";
 const partialClaim =
   "a missing level rubric, certification benchmark or whole-goal map limits the claim and the conclusion";
@@ -136,6 +140,8 @@ test("the new-policy prompt names bounded lead-following and partial coverage (t
   for (const line of [
     boundedLead,
     boundedAbsence,
+    webScopeReading,
+    webGapAfterReading,
     partialHeading,
     partialClaim,
     bracketing,
@@ -154,6 +160,12 @@ test("the new-policy prompt names bounded lead-following and partial coverage (t
     assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
   }
   assert.doesNotMatch(grounded, staleWebOffsets);
+  const webBullet = grounded
+    .split("\n")
+    .find((line) => line.startsWith("- When web tools are available,"));
+  assert.ok(webBullet);
+  assert.ok(webBullet.includes(webScopeReading));
+  assert.ok(webBullet.includes(webGapAfterReading));
   // The historical and new-learning baseline composition keeps its own bytes.
   for (const line of [
     boundedLead,

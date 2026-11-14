@@ -334,6 +334,19 @@ test("consent handles fill the exact scope without inferring consent from an ord
   assert.equal(r.isError, true);
   assert.ok(text(r).includes("No general-practice consent is saved"), text(r));
   assert.ok(text(r).includes("Only the fixed probe_source_gap card"), text(r));
+  assert.ok(text(r).includes("do not author your own consent card"), text(r));
+  assert.ok(
+    text(r).includes(
+      "First follow relevant unread leads (links on fetched pages or a search) with available tools."
+    ),
+    text(r)
+  );
+  assert.ok(
+    text(r).includes(
+      "If bounded reading still leaves support missing, report the gap with the pages read, then offer that card."
+    ),
+    text(r)
+  );
 });
 
 test("paraphrased consent errors show the exact saved choice and repeated refused calls name the field", async (t) => {
@@ -883,6 +896,66 @@ test("request catalog and declarations state each action's required fields and c
   ]) {
     assert.ok(desc.includes(value), value);
   }
+});
+
+test("gap declarations and refusals put bounded reading before the consent choice (text contract)", async (t) => {
+  const ctx = await context(t);
+  const prepare = probePrepareTool(ctx);
+  assert.ok(
+    prepare.description.includes(
+      "report_gap records support still missing after bounded reading, not an unread lead; note names the pages read."
+    ),
+    prepare.description
+  );
+  const gap = await prepare.execute("call", {
+    action: "report_gap",
+    priorAnchors: ["unknown"],
+    scope: liveScope,
+    targetRevision: 1,
+  });
+  assert.equal(gap.isError, true);
+  assert.ok(text(gap).includes("w1, ... for fetched pages"), text(gap));
+  assert.ok(
+    text(gap).includes(
+      "Follow relevant unread leads with available tools before reporting a gap, and name the pages read in note."
+    ),
+    text(gap)
+  );
+
+  const orphaned = await context(t);
+  orphaned.entries.splice(
+    1,
+    0,
+    saved({
+      kind: "probe-preparation",
+      ok: true,
+      preparation: {
+        ...preparation([]),
+        criteria: [
+          {
+            ability: "Explain",
+            consentScope: liveScope,
+            evidence: [],
+            expectation: "Explains",
+            id: "c1",
+            mode: "consented-unsourced",
+          },
+        ],
+      },
+    })
+  );
+  const checked = await probeCheckTool(orphaned).execute("call", check());
+  assert.equal(checked.isError, true);
+  assert.ok(
+    text(checked).includes(
+      "Follow relevant unread leads with available tools first; if bounded reading still leaves support missing, report the gap with the pages read and offer the fixed probe_source_gap card."
+    ),
+    text(checked)
+  );
+  assert.ok(
+    text(checked).includes("Consent cannot be inferred."),
+    text(checked)
+  );
 });
 
 test("checks reuse accepted support when omitted or selected by position for every evidence kind", async (t) => {

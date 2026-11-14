@@ -760,3 +760,58 @@ Final `just fmt`, sibling tests and full `just check` run after the last edit;
 the exact commands/results and commit are in the completion report. No live
 model or Ketch calls are made for this repair. New model compliance, cost/latency,
 faithful multi-question bracketing and native-window acceptance remain unverified.
+
+### Fifth live trial: read the linked unit before reporting a gap (2026-11-13)
+
+Evidence: `learning_fc8755495aa36e4eee14c3ed2c84b5e4`, saved under
+`.scratch/live-drive/labs/.learning-harness/sessions/` with provider captures
+under `.scratch/live-drive/debug/`. The learner named Hello Interview's track
+and then chose system-design fundamentals. The prober fetched only the
+introduction, committed a brief from it, and had a question refused because
+the selected passage did not support its keyed sequencing claim. It then
+reported a gap and offered the fixed card, without reading the Core Concepts
+page linked in that very passage. After the learner consented to general
+practice, it asked two unsourced questions and concluded. The teacher fetched
+five track pages, including Core Concepts, in the next turn. The checker
+refusal was legitimate; the failure was treating an unread relevant lead as
+a source gap and asking the learner to handle source-finding logistics
+(methodology §7a).
+
+The source-grounding fragment merges the correction into its existing
+conditional web bullet, not a parallel rule: when a fetched page does not
+support the learner's chosen scope, follow its relevant unit links or search
+and fetch the page that does before judging coverage. The few-most-relevant-
+leads/no-exhaustive-crawl bound remains; if support is still missing after
+following those leads, the gap says which pages were read. Existing local
+reading, partial-coverage and Gaps and consent rules stay unchanged. The rule
+is conditional on available web tools, so the fragment remains true unarmed.
+
+Wording-only follow-through aligns `report_gap`'s description and anchor
+refusal, names `wN` web anchors, and changes both missing-consent refusals to
+put available unread leads before a gap report and fixed card. Only that fixed
+card can record consent; model-authored cards still cannot. No schema,
+validation, guard, state fold, saved-result shape, raw admission or replay rule
+changes. Spec §11 and decision §42 record this evidence-backed clarification.
+
+**Stopping finding, reported only.** Both graded answers were correct at full
+confidence. The conclusion described one narrow strand and explicitly left
+broader fundamentals unmeasured; it never found a ceiling or narrowed the goal
+with the learner. `learning-prober/10-probe-doctrine.md` §4 requires a floor
+and ceiling, escalating a strand that never breaks; §5 concludes only when
+every strand is bracketed and the goal concrete.
+`source-grounded-prober/25-question-check.md`'s Concluding section preserves
+that rule for sourced or consented practice. Partial coverage limits claims,
+not the requirement to bracket a needed strand. Thus two questions is not
+itself the problem (there is no minimum count); concluding without a ceiling
+and with needed strands unmeasured departs from the doctrine. No stopping
+prompt or behavior is changed here.
+
+**Verification boundary.** The two-file text-contract command first failed
+three of 29 tests for the missing web instruction, immediate-gap consent copy
+and missing bounded-reading declaration. After the wording changes, all 29
+passed. Focused/sibling checks include the existing saved-refusal replay,
+strict-reference replay, frozen gap-card and web/local-scope paths. Final
+`just fmt`, `just check`, exact commands/results and the commit are in the
+delegate report. No live model or Ketch calls are made for this correction;
+the coordinator runs the next live-drive trial. Successful source-following,
+continued bracketing and native-window acceptance remain unverified.

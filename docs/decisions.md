@@ -2475,6 +2475,39 @@ consent. The planning correction in `1b72f1a` is preserved. Offline regression
 and scripted cold-open checks do not establish successful live model compliance;
 no model/Ketch trial was authorized for this repair.
 
+**Fifth live trial: follow unit-page leads before a gap (2026-11-13).**
+Session `learning_fc8755495aa36e4eee14c3ed2c84b5e4`, saved under
+`.scratch/live-drive/labs/.learning-harness/sessions/` with captures in
+`.scratch/live-drive/debug/`, fetched only Hello Interview's introduction.
+After the learner chose system-design fundamentals, the prober committed
+support from that introduction, received a legitimate unsupported-question
+refusal and offered the fixed source-gap card without following the page's
+Core Concepts link. The teacher fetched Core Concepts and four other track
+pages in the very next turn. Finding those sources is system logistics
+(methodology §7a), not a decision to offload to the learner.
+
+The existing conditional web discovery bullet now asks for the page supporting
+the chosen scope: follow the fetched page's relevant unit links, or search and
+fetch, before judging coverage. Follow only the few most relevant leads within
+the existing bounds; a gap remains the path when support is still missing after
+that work, and it says which pages were read. The general discover/read and
+Gaps and consent rules stay unchanged. `report_gap` description/refusal copy
+and the missing-consent refusals likewise put available unread leads before
+the report/card, and identify `wN` fetched-page anchors. Only the fixed
+`probe_source_gap` card records consent; a model-authored card never does.
+This supersedes the earlier missing-consent correction's immediate “report
+the gap and offer that card first” wording. No predicate, schema, admission,
+state fold, replay or saved text changes; existing refused-call replay tests
+check decode/repair/cold-open outcomes and unchanged bytes.
+
+The same run concluded after two correct full-confidence graded answers under
+one consented criterion, without finding a ceiling. That departs from the
+existing bracket-every-strand/escalate-until-it-breaks doctrine, rather than
+following a two-question stopping rule. It is reported only; stopping prompts
+and mechanics are unchanged. Tests first pin the new discovery/refusal text;
+final checks are reported with the commit. No live model or Ketch call is made
+for this repair; the coordinator owns the fresh live-drive acceptance check.
+
 **Delivered boundary.** Commits `2466977`, `3f111dd` and `fc45434` add the
 backend tools, native mapping/rows/working lines and web assessment evidence.
 Search results are leads; fetched pages are reference material, never evidence
