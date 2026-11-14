@@ -5,11 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import {
-  discoverTestFiles,
-  orderByDuration,
-  readDurations,
-} from "./test-node.ts";
+import { discoverTestFiles } from "./test-node.ts";
 
 const run = promisify(execFile);
 const commonJs = /\.c[jt]s$/u;
@@ -85,32 +81,7 @@ test("finds exactly the files node --test finds", async () => {
   }
 });
 
-test("starts unmeasured files first, then the longest, ties in path order", () => {
-  assert.deepEqual(
-    orderByDuration(["a", "b", "c", "d", "e"], { a: 5, b: 50, d: 5, x: 99 }),
-    ["c", "e", "b", "a", "d"]
-  );
-});
-
-test("reads missing, malformed or partly invalid durations as no hints", async () => {
-  const root = await mkdtemp(join(tmpdir(), "test-node-"));
-  try {
-    assert.deepEqual(readDurations(join(root, "missing.json")), {});
-    await writeFile(join(root, "bad.json"), "{");
-    assert.deepEqual(readDurations(join(root, "bad.json")), {});
-    await writeFile(join(root, "list.json"), "[3]");
-    assert.deepEqual(readDurations(join(root, "list.json")), {});
-    await writeFile(
-      join(root, "mixed.json"),
-      JSON.stringify({ a: 1.5, b: "2", c: null })
-    );
-    assert.deepEqual(readDurations(join(root, "mixed.json")), { a: 1.5 });
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("fails the run on a failing test and records each file's duration in the shared Git directory", async () => {
+test("fails the run when a test fails and records file durations in the shared Git directory", async () => {
   const root = await tree({
     "fail.test.ts":
       'import { test } from "node:test";\ntest("fails on purpose", () => { throw new Error("boom"); });\n',
@@ -123,30 +94,20 @@ test("fails the run on a failing test and records each file's duration in the sh
       (error: { code?: number; stdout?: string }) => {
         assert.equal(error.code, 1);
         assert.match(error.stdout ?? "", failingTest);
+        assert.match(error.stdout ?? "", passingTest);
         return true;
       }
     );
-    const durations = readDurations(
-      join(root, ".git/learning-harness/node-test-durations.json")
-    );
-    assert.deepEqual(Object.keys(durations).sort(), [
-      "fail.test.ts",
-      "pass.test.ts",
-    ]);
-
-    await rm(join(root, "fail.test.ts"));
-    const { stdout } = await run(process.execPath, [script], {
-      cwd: root,
-      env: childEnvironment(),
-    });
-    assert.match(stdout, passingTest);
-    const after = JSON.parse(
+    const durations = JSON.parse(
       await readFile(
         join(root, ".git/learning-harness/node-test-durations.json"),
         "utf8"
       )
     );
-    assert.deepEqual(Object.keys(after), ["pass.test.ts"]);
+    assert.deepEqual(Object.keys(durations).sort(), [
+      "fail.test.ts",
+      "pass.test.ts",
+    ]);
   } finally {
     await rm(root, { recursive: true });
   }

@@ -29,9 +29,6 @@ import path from "node:path";
 const O_EXLOCK = 0x20;
 const O_NONBLOCK = 0x4;
 
-/** Set for the command, so a heavy command it starts runs at once instead of waiting on itself. */
-const heldVariable = "LH_HEAVY_LOCK_HELD";
-
 const forwardedSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 function isErrno(error: unknown, code: string): boolean {
@@ -106,13 +103,8 @@ function main(): void {
     process.exitCode = 2;
     return;
   }
-  if (process.env[heldVariable] !== "1") {
-    acquire(command);
-  }
-  const child = spawn(program, args, {
-    env: { ...process.env, [heldVariable]: "1" },
-    stdio: "inherit",
-  });
+  acquire(command);
+  const child = spawn(program, args, { stdio: "inherit" });
   const forward = (signal: NodeJS.Signals): void => {
     child.kill(signal);
   };

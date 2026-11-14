@@ -22,7 +22,7 @@ import { spec } from "node:test/reporters";
 const defaultPattern =
   "**/{test,test/**/*,test-*,*[._-]test}.{js,mjs,cjs,ts,mts,cts}";
 
-export type Durations = Readonly<Record<string, number>>;
+type Durations = Readonly<Record<string, number>>;
 
 /** Finds the files `node --test` finds with no arguments, as paths relative to `cwd`. */
 export function discoverTestFiles(cwd: string): string[] {
@@ -37,7 +37,7 @@ export function discoverTestFiles(cwd: string): string[] {
  * Longest last-run duration first. Files with no recorded duration (new or renamed) go first
  * of all: one may be slow, and a fast one costs nothing by starting early.
  */
-export function orderByDuration(
+function orderByDuration(
   files: readonly string[],
   durations: Durations
 ): string[] {
@@ -54,7 +54,7 @@ export function orderByDuration(
 }
 
 /** Reads recorded durations; a missing or unreadable file means none, so files keep path order. */
-export function readDurations(file: string): Durations {
+function readDurations(file: string): Durations {
   try {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
     if (
@@ -130,8 +130,12 @@ function main(): void {
     }
     if (summary.file === undefined) {
       // The run's own summary comes last. Saving only this run's files drops renamed and
-      // deleted ones.
+      // deleted ones. A file with no tests (a helper under test/) sends no summary; 0 starts
+      // it last next time instead of first.
       if (store !== undefined) {
+        for (const file of ordered) {
+          measured[file] ??= 0;
+        }
         writeDurations(store, measured);
       }
       return;

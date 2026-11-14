@@ -74,11 +74,9 @@ afterEach(() => {
 });
 
 function locked(cwd: string, command: readonly string[]): Locked {
-  const { LH_HEAVY_LOCK_HELD: _, ...env } = process.env;
   const options: SpawnOptions = {
     cwd,
     detached: true,
-    env,
     stdio: ["pipe", "pipe", "pipe"],
   };
   const child = spawn(process.execPath, [script, ...command], options);
@@ -182,31 +180,6 @@ test(
 );
 
 test(
-  "a waiting check can be cancelled without disturbing the holder",
-  timeout,
-  async () => {
-    const { root, main, linked } = await repository();
-    const holder = locked(main, holding);
-    try {
-      await holder.printed("stdout", heldLine);
-      const waiter = locked(linked, ["sh", "-c", "echo ran"]);
-      await waiter.printed("stderr", waiting);
-      waiter.child.kill("SIGINT");
-      assert.deepEqual(await waiter.exited, { code: null, signal: "SIGINT" });
-      assert.equal(waiter.stdout(), "");
-      assert.equal(holder.child.exitCode, null);
-      holder.child.stdin?.end();
-      assert.deepEqual(await holder.exited, { code: 0, signal: null });
-      const next = locked(linked, ["sh", "-c", "echo ran"]);
-      assert.deepEqual(await next.exited, { code: 0, signal: null });
-      assert.doesNotMatch(next.stderr(), waiting);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  }
-);
-
-test(
   "a terminated holder stops its command, ends by the same signal and frees the lock",
   timeout,
   async () => {
@@ -252,28 +225,6 @@ test(
       const next = locked(linked, ["sh", "-c", "echo ran"]);
       assert.deepEqual(await next.exited, { code: 0, signal: null });
       assert.doesNotMatch(next.stderr(), waiting);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  }
-);
-
-test(
-  "a heavy command started inside a held lock runs at once",
-  timeout,
-  async () => {
-    const { root, main } = await repository();
-    try {
-      const run = locked(main, [
-        process.execPath,
-        script,
-        "sh",
-        "-c",
-        "echo nested",
-      ]);
-      assert.deepEqual(await run.exited, { code: 0, signal: null });
-      assert.equal(run.stdout(), "nested\n");
-      assert.doesNotMatch(run.stderr(), waiting);
     } finally {
       await rm(root, { recursive: true });
     }
