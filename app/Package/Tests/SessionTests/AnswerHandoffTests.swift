@@ -33,6 +33,8 @@ extension OffscreenReadingTests {
     }
     let webs = fixture.descendants(of: WKWebView.self)
     let page = try #require(webs.first)
+    let scrollView = try #require(fixture.descendants(of: NSScrollView.self).first)
+    try #require(scrollView.documentView != nil)
     let fragments = Array(webs.dropFirst())
     // Wait for usable controls, not merely a mounted shell.
     try await fixture.wait("First card must be usable before Submit") {
@@ -45,6 +47,7 @@ extension OffscreenReadingTests {
     var columns: [CGFloat] = []
     var removedBeforeMeasured = false
     var heldControlsChanged = false
+    var footprintChanges: [String] = []
     var pendingFrames: [NSRect] = []
     var pendingSpinnerFrame: NSRect?
     let originalPageHeight = page.frame.height
@@ -61,12 +64,21 @@ extension OffscreenReadingTests {
       if stem.window != nil && card.result != nil && page.frame.height == originalPageHeight {
         let spinners = fixture.descendants(of: NSProgressIndicator.self)
         // Geometry callbacks can describe the next layout before AppKit installs its frames.
-        // Compare the actual held controls, not new column geometry with old view frames.
-        heldControlsChanged = heldControlsChanged
-          || fragments.contains { $0.window == nil }
-          || fragments.map { $0.convert($0.bounds, to: fixture.host) } != pendingFrames
+        // Bottom-follow may already move the clip view then; compare the actual held controls
+        // in document coordinates, not viewport positions or new column geometry.
+        let frames = fragments.map { handoffFrame($0, in: scrollView) }
+        let spinnerFrame = spinners.first.map { handoffFrame($0, in: scrollView) }
+        let changed = fragments.contains { $0.window == nil }
+          || frames != pendingFrames
           || spinners.count != 1
-          || spinners.first.map { $0.convert($0.bounds, to: fixture.host) } != pendingSpinnerFrame
+          || spinnerFrame != pendingSpinnerFrame
+        if changed {
+          footprintChanges
+            .append(
+              "\(event) fragments=\(frames) baseline=\(pendingFrames) spinners=\(spinners.count) spinner=\(String(describing: spinnerFrame)) baselineSpinner=\(String(describing: pendingSpinnerFrame))"
+            )
+        }
+        heldControlsChanged = heldControlsChanged || changed
       }
       let frame = stem.convert(stem.bounds, to: fixture.host)
       samples
@@ -99,9 +111,9 @@ extension OffscreenReadingTests {
       fixture.descendants(of: NSProgressIndicator.self).count == 1
     }
     sample("pending")
-    pendingFrames = fragments.map { $0.convert($0.bounds, to: fixture.host) }
+    pendingFrames = fragments.map { handoffFrame($0, in: scrollView) }
     pendingSpinnerFrame = fixture.descendants(of: NSProgressIndicator.self).first.map {
-      $0.convert($0.bounds, to: fixture.host)
+      handoffFrame($0, in: scrollView)
     }
     fixture.sink.yield(.saved(revision: 1, item: .question(
       id: first.id, content: first,
@@ -139,7 +151,7 @@ extension OffscreenReadingTests {
     fixture.geometryChanged = nil
     #expect(
       !heldControlsChanged,
-      "The submitted controls and spinner must keep their footprint until the handoff"
+      "The submitted controls and spinner must keep their footprint until the handoff: \(footprintChanges)"
     )
     #expect(
       !removedBeforeMeasured,
@@ -202,6 +214,35 @@ extension OffscreenReadingTests {
     #expect(SessionReadingContent.firstPending(in: fixture.model.entries) == nil)
     #expect(fixture.descendants(of: NSProgressIndicator.self).isEmpty)
     #expect(!fixture.window.isVisible)
+  }
+
+  @Test
+  func heldFootprintIgnoresScrollingButDetectsControlLayoutChanges() throws {
+    let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 587, height: 600))
+    let document = NSView(frame: NSRect(x: 0, y: 0, width: 587, height: 1000))
+    scroll.documentView = document
+    let stem = NSView(frame: NSRect(x: 28, y: 158, width: 531, height: 24))
+    let spinner = NSProgressIndicator(frame: NSRect(x: 278, y: 509, width: 16, height: 16))
+    document.addSubview(stem)
+    document.addSubview(spinner)
+    let controls: [NSView] = [stem, spinner]
+    let held = controls.map { handoffFrame($0, in: scroll) }
+    let viewport = controls.map { $0.convert($0.bounds, to: scroll) }
+
+    // Reproduce the clip-view movement that can precede installation of the new page frame.
+    scroll.contentView.scroll(to: NSPoint(x: 0, y: 342))
+    try #require(scroll.contentView.bounds.origin.y == 342)
+    #expect(controls.map { $0.convert($0.bounds, to: scroll) } != viewport)
+    #expect(controls.map { handoffFrame($0, in: scroll) } == held)
+
+    stem.frame.origin.y += 1
+    #expect(handoffFrame(stem, in: scroll) != held[0])
+    spinner.frame.size.width += 1
+    #expect(handoffFrame(spinner, in: scroll) != held[1])
+  }
+
+  private func handoffFrame(_ view: NSView, in scroll: NSScrollView) -> NSRect {
+    view.convert(view.bounds, to: scroll.documentView)
   }
 
   private func handoffOpacity(_ view: NSView) -> Float {
