@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { promisify } from "node:util";
+import { defaultAppPaths } from "@learning-harness/storage";
+
+const execute = promisify(execFile);
+const root = resolve(import.meta.dirname, "..");
+const patterns = {
+  abort: /Abort accepted/u,
+  alreadyRunning: /already running/u,
+  answer: /answer accepted/u,
+  choice: /Session created.*choice/u,
+  continued: /continue accepted/u,
+  ended: /Turn ended/u,
+  learner: /learner.*understand cache misses/u,
+  message: /message accepted.*command=/u,
+  noPending: /No pending question/u,
+  noSession: /No session.*new/u,
+  pending: /question ask.*PENDING/u,
+  phaseEnd: /Turn ended.*phase=probe/u,
+  question: /question ask.*What should we explore/u,
+  recall: /Session created.*recall/u,
+  recovery: /phase=probe.*recovery=none/u,
+  restarted: /Backend started/u,
+  started: /Backend started.*pid=/u,
+  stopped: /Backend stopped/u,
+  toolCall: /Tool call ls/u,
+  toolResult: /Tool result ls/u,
+};
+
+test("headless live-drive survives command exit and drives the real backend offline", {
+  timeout: 30_000,
+}, async (t) => {
+  await mkdir(join(root, ".scratch/tmp"), { recursive: true });
+  const directory = await mkdtemp(join(root, ".scratch/tmp/live-drive-"));
+  const command = async (...args: string[]) => {
+    const { stdout } = await execute(
+      process.execPath,
+      [
+        join(import.meta.dirname, "fixtures/live-drive-command.ts"),
+        directory,
+        ...args,
+      ],
+      {
+        env: {
+          ...process.env,
+          LH_ALLOWED_FOLDERS_FILE: "must-not-use",
+          OPENAI_API_KEY: "must-not-cross",
+        },
+        timeout: 10_000,
+      }
+    );
+    return stdout;
+  };
+  t.after(async () => {
+    await command("stop").catch(() => undefined);
+    await rm(directory, { force: true, recursive: true });
+  });
+  assert.match(await command("start"), patterns.started);
+  await assert.rejects(command("show"), patterns.noSession);
+  const state = JSON.parse(
+    await readFile(join(directory, "state.json"), "utf8")
+  );
+  assert.ok(state.port > 0);
+  assert.ok(state.pid > 0);
+  assert.ok(state.supervisorPid > 0);
+  assert.ok(!state.token.includes("must-not-cross"));
+  assert.equal(
+    (await stat(join(directory, "state.json"))).mode % 0o1000,
+    0o600
+  );
+  assert.equal((await stat(directory)).mode % 0o1000, 0o700);
+  await assert.rejects(command("start"), patterns.alreadyRunning);
+  assert.match(await command("new"), patterns.choice);
+  const message = join(directory, "goal.txt");
+  await writeFile(message, "I want to understand cache misses.\n");
+  assert.match(await command("say", message), patterns.message);
+  const waited = await command("wait", "5");
+  assert.match(waited, patterns.phaseEnd);
+  assert.match(waited, patterns.toolCall);
+  assert.match(waited, patterns.toolResult);
+  assert.match(waited, patterns.question);
+  assert.ok(!waited.includes("text_delta"));
+  const shown = await command("show", "4");
+  assert.match(shown, patterns.recovery);
+  assert.match(shown, patterns.learner);
+  assert.match(shown, patterns.pending);
+  const recordState = JSON.parse(
+    await readFile(join(directory, "state.json"), "utf8")
+  );
+  const record = JSON.parse(
+    await readFile(
+      join(
+        directory,
+        "labs/.learning-harness/sessions",
+        `${recordState.sessionId}.json`
+      ),
+      "utf8"
+    )
+  );
+  assert.equal(record.mechanics, "choice");
+  const child = JSON.parse(
+    await readFile(join(directory, "child.json"), "utf8")
+  );
+  assert.equal(child.pid, state.pid);
+  assert.equal(
+    child.credentialsFile,
+    defaultAppPaths(homedir()).credentialsFile
+  );
+  assert.equal(child.environment.OPENAI_API_KEY, undefined);
+  assert.equal(child.environment.LH_ALLOWED_FOLDERS_FILE, undefined);
+  assert.equal(child.foldersFile, join(directory, "allowed-folders.json"));
+  assert.equal(child.labsDirectory, join(directory, "labs"));
+  assert.equal(child.debugCaptureDirectory, join(directory, "debug"));
+  assert.deepEqual(JSON.parse(await readFile(child.foldersFile, "utf8")), {
+    folders: [],
+  });
+  const answer = join(directory, "answer.json");
+  await writeFile(
+    answer,
+    JSON.stringify({ kind: "submit", text: "Cache misses." })
+  );
+  assert.match(await command("answer", answer), patterns.answer);
+  assert.match(await command("wait", "5"), patterns.ended);
+  assert.match(await command("continue"), patterns.continued);
+  assert.match(await command("wait", "5"), patterns.ended);
+  assert.match(await command("abort"), patterns.abort);
+  await assert.rejects(command("answer", answer), patterns.noPending);
+  assert.match(await command("new", "recall"), patterns.recall);
+  assert.match(await command("stop"), patterns.stopped);
+  assert.throws(() => process.kill(state.pid, 0), { code: "ESRCH" });
+  assert.throws(() => process.kill(child.pid, 0), { code: "ESRCH" });
+  assert.throws(() => process.kill(state.supervisorPid, 0), { code: "ESRCH" });
+  await assert.rejects(readFile(join(directory, "state.json")), {
+    code: "ENOENT",
+  });
+  assert.match(await command("start"), patterns.restarted);
+  assert.match(await command("stop"), patterns.stopped);
+});

@@ -73,6 +73,11 @@ app *args: app-build
 app-live *args: app-build
     mise exec -- node scripts/live-app.ts "$@"
 
+# Headless real ChatGPT session; spends tokens on say/answer/continue, never part of check.
+[positional-arguments]
+live-drive *args:
+    mise exec -- node scripts/live-drive.ts "$@"
+
 # Open a prepared faux question without the development popover (Debug only).
 app-preview state="question": app-build
     mise exec -- node scripts/faux-app.ts --preview {{state}}

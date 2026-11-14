@@ -64,6 +64,54 @@ This test uses `-ApplePersistenceIgnoreState YES` for that launch only, checks
 window appears, then stops its instance through the launcher.
 It is skipped during ordinary checks, which use background fixtures without UI.
 
+## Headless live tutor checks
+
+`just live-drive` runs the same real backend and ChatGPT model as `app-live`
+without building or opening an app window. After `just login`:
+
+```sh
+just live-drive start
+just live-drive new
+just live-drive say .scratch/goal.txt
+just live-drive wait
+just live-drive show 8
+just live-drive stop
+```
+
+Write a learner goal to the file before `say`. `new [choice|recall]` creates
+and remembers a learning session (choice by default). `answer FILE` reads
+AnswerInput JSON from a file and answers the **first** pending question, matching
+the app's card order; for example `{"kind":"submit","values":["option-value"]}`
+or `{"kind":"submit","text":"My answer"}` (see `contract/openapi.json`).
+`continue` and `abort` act like the app buttons. `wait [SECONDS]` defaults to
+240 seconds, skips text deltas, prints live tool starts and delivered items, then
+summarizes saved tool calls/results at settlement. An already finished turn returns
+immediately. Timeout leaves the backend running; use `wait` again or `abort`.
+`show [N]` defaults to the last eight items plus phase and recovery.
+
+The default Luna model and real app-owned credentials are reused; ambient
+`LH_*` overrides are not used. Only `allowedEnvironment` crosses the process
+boundary. Labs, allowed folders, PDF text cache, state and debug captures are
+isolated under `.scratch/live-drive/`; no real course sessions are opened.
+Allowed folders start empty; edit only the scratch `allowed-folders.json` to
+grant materials deliberately. Debug capture is **on by default** for this tool.
+The mode-0600 `state.json` contains a private bearer token, port, backend and supervisor PIDs,
+and current session ID. A detached supervisor keeps the backend IPC owner alive;
+`stop` shuts it down and clears state, but retains records and captures.
+A second start refuses while the recorded process is alive. If startup is
+force-killed, inspect processes before removing a stale `start.lock`.
+
+Read the saved record before judging a model-facing change:
+
+```sh
+just debug-session SESSION_ID --labs .scratch/live-drive/labs --captures .scratch/live-drive/debug
+```
+
+These commands spend real tokens on learner turns, can refresh the app's real
+credentials, and are not live behaviour in `just check`. The offline lifecycle
+test injects a faux runtime instead. This is a manual diagnostic tool, not a
+scripted pass/fail teaching benchmark or permission to operate the desktop.
+
 ## Live backend (probe plan step 3)
 
 After `just login`, `just app-live` builds the existing app and starts a separate

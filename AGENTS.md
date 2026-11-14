@@ -9,3 +9,5 @@
 - For code changes, run `just fmt` before committing and `just check` before declaring completion. No editor extension formats or checks files after an edit.
 - Manage missing tools through mise; `just tools-preflight` checks them.
 - Keep Biome exclusions in `biome.jsonc`.
+
+After changing a tutor tool's input schema or a prober or teacher prompt, run one session with `just live-drive` and read the saved record before declaring the change done; offline tests use inputs written by code, not by a model.
