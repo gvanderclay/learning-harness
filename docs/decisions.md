@@ -2658,4 +2658,3 @@ defect signal from size alone. This is a test-maintenance gate, not a coverage,
 model-quality or teaching-method change. Probe output, count corrections,
 timings and full-check evidence are recorded in
 `.scratch/reports/test-guardrails-implementation.md`.
-
