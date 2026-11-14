@@ -29,6 +29,7 @@ const body = [
   "Global queries become expensive because you have to hit every shard and aggregate results.",
   "If you're at 10K writes per second and 100GB of data, you don't need sharding yet.",
   "## CAP",
+  "It's worth knowing that the CAP theorem only describes behavior during network partitions, which are relatively rare. In normal operation, the real tradeoff is between consistency and latency.",
   "The system guarantees that all nodes will converge to the same state given enough time without new updates.",
   "It's common to have different consistency requirements for different parts of the same application.",
   "Product descriptions and reviews can be eventually consistent, but inventory counts and order processing need strong consistency to prevent overselling.",
@@ -65,9 +66,19 @@ function evidence(refs: unknown[], saved = view()) {
   assert.ok("evidence" in result, JSON.stringify(result));
   return result.evidence.evidence;
 }
-function packetFor(markdown: string) {
+function packetFor(
+  markdown: string,
+  headings?: readonly { heading: string; occurrence?: number }[]
+) {
   const saved = view([fetched(markdown)]);
-  const refs = evidence([{ handle: "w1", view: "page" }], saved);
+  const refs = evidence(
+    [
+      headings
+        ? { handle: "w1", headings, view: "sections" }
+        : { handle: "w1", view: "page" },
+    ],
+    saved
+  );
   const criterion: Criterion = {
     ability: "Explain cache-aside",
     evidence: refs,
@@ -288,4 +299,68 @@ test("packet has explicit escaped untrusted-data framing, stable versioned manif
   const result = resolveWebViews(sectionsSaved, selected);
   assert.ok("support" in result);
   assert.equal(result.support[0]?.quote, "## Small\nUse this.\n");
+});
+
+test("the framed byte bound counts UTF-8 and JSON/framing overhead exactly, including oversized heading subtrees", () => {
+  const base = packetFor("x");
+  assert.ok("packet" in base);
+  const headroom = CHECK_PACKET_BYTES - base.manifest.packetBytes;
+  const fits = packetFor("x".repeat(headroom + 1));
+  assert.ok("packet" in fits);
+  assert.equal(fits.manifest.packetBytes, CHECK_PACKET_BYTES);
+  const over = packetFor("x".repeat(headroom + 2));
+  assert.ok("error" in over);
+  assert.ok(over.error.includes("32769"));
+  const unicode = packetFor("界".repeat(Math.ceil((headroom + 1) / 2)));
+  assert.ok("error" in unicode, "Unicode byte length must not be JS length");
+  const large = `## Huge\n${"x".repeat(40_000)}`;
+  assert.ok("error" in packetFor(large, [{ heading: "Huge" }]));
+  const scoped = packetFor(
+    `## Small\nUse this.\n## Huge\n${"x".repeat(40_000)}`,
+    [{ heading: "Small" }]
+  );
+  assert.ok("packet" in scoped);
+  assert.equal(scoped.packet.support[0]?.quote, "## Small\nUse this.\n");
+});
+
+test("deduplication preserves actual verdict indices around local evidence and distinct page snapshots", () => {
+  const saved = view([
+    fetched(),
+    fetched(body, "identical"),
+    fetched(`${body}\nNew.`, "changed"),
+  ]);
+  const refs = evidence(
+    [
+      { handle: "w1", headings: [{ heading: "Caching" }], view: "sections" },
+      { handle: "w2", view: "page" },
+      { handle: "w3", view: "page" },
+    ],
+    saved
+  );
+  const local = {
+    handle: "l1",
+    id: "learner",
+    kind: "learner" as const,
+    quote: "An exact local quote.",
+    target: "learner",
+  };
+  const resolved = resolveWebViews(saved, [local, ...refs, local]);
+  assert.ok("support" in resolved);
+  assert.deepEqual(
+    resolved.support.map((item) => [item.index, item.kind]),
+    [
+      [1, "learner"],
+      [2, "web-page"],
+      [3, "web-page"],
+      [4, "learner"],
+    ]
+  );
+  assert.equal(
+    resolved.support[1]?.quote,
+    body,
+    "whole-page selection subsumes an overlapping section"
+  );
+  assert.equal(resolved.sources[1]?.entries.length, 2);
+  assert.equal(resolved.sources[1]?.evidenceIds.length, 2);
+  assert.equal(resolved.sources[2]?.entries.length, 1);
 });
