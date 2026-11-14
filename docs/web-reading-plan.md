@@ -793,8 +793,9 @@ card can record consent; model-authored cards still cannot. No schema,
 validation, guard, state fold, saved-result shape, raw admission or replay rule
 changes. Spec §11 and decision §42 record this evidence-backed clarification.
 
-**Stopping finding, reported only.** Both graded answers were correct at full
-confidence. The conclusion described one narrow strand and explicitly left
+**Stopping finding, reported only.** Both graded answers were correct.
+**Confidence correction:** the driver sent 0.7 on the 0–100 scale, saved as 1,
+not full confidence as previously described. Saved answers are not rewritten. The conclusion described one narrow strand and explicitly left
 broader fundamentals unmeasured; it never found a ceiling or narrowed the goal
 with the learner. `learning-prober/10-probe-doctrine.md` §4 requires a floor
 and ceiling, escalating a strand that never breaks; §5 concludes only when
@@ -815,3 +816,53 @@ strict-reference replay, frozen gap-card and web/local-scope paths. Final
 delegate report. No live model or Ketch calls are made for this correction;
 the coordinator runs the next live-drive trial. Successful source-following,
 continued bracketing and native-window acceptance remain unverified.
+
+### Seventh live trial: align criterion evidence before deeper reading (2026-11-13)
+
+The owner approved option (d) in the coordinator's finished scratch report
+`probe-source-depth.md`. Run 7 (`learning_6f414e087dca4dadffb94171fa964077`)
+selected three 65–152-character overview excerpts. Four harder questions were
+refused even though the same already-fetched Core Concepts page contained the
+missing distinctions. The checker saw only the selected accepted quotes, not
+the rest of the page. Run 6 (`learning_0aecb10c0b2fcc951572e9424cf236fb`)
+shows the same excerpt-selection failure. The study did not fetch the deeper
+destinations and leaves their bodies/access/premium status unresolved.
+
+The grounding fragment now asks for mechanism, trade-off or worked-case
+passages supporting the observable expectation at the difficulty the goal needs.
+An overview can suffice; a page count is not the test. Relevant unit/concept/
+technology links are followed when the next diagnostic difficulty needs them.
+After a missing-support refusal, inspect already-read material first, read
+deeper only if needed, replace the brief explicitly with predecessor `"current"`
+while preserving the goal and other needed criteria, then recheck. The semantic
+refusal supplies that replacement call's current revision and JSON-escaped
+criterion; the description states the checker's quote-only view. Wrong/ambiguous
+questions are corrected instead, and malformed/provider replies retain their
+existing handling. A support refusal is not a learner ceiling or a reason to
+repeat an easier question already answered confidently.
+
+No page/call/retry quota, mandatory per-strand fetch, new `probe_done` gate,
+checker relaxation, consent card, schema/record/contract or replay change is
+introduced. Unavailable support still uses the existing fixed gap/consent path,
+learner narrowing or pause. This extends the existing source-grounded adaptation
+(spec §11, methodology §16, decision §42), not the copied adaptive method.
+
+**Red-first verification.** The three-file prompt/repair/web command failed six
+of 56 tests before production edits (50 passed): the new depth/repair fragments,
+checker visibility and semantic repair copy were absent, and both scripted
+repair flows stopped on that absent refusal guidance. The inaccessible-unit/
+unhelpful-page branches already passed: only the exact fixed general-practice
+selection permits an unsourced replacement; Other text, skip and an ordinary
+ask do not. After the three production text changes, all 56 passed. The
+same-snapshot fixture asserts exact quote-only packets, URL/derived spans/hash,
+zero extra fetches, no refused receipt/card, preserved other criteria and
+unchanged old entries and cold-open file bytes. The deeper branch checks that a
+new page is unusable outside the accepted brief and preparation/publication
+cannot share a batch. Sibling tests retain structural checker repair, exact
+receipt/gap controls, local grants and saved refused-call replay. Final format,
+sibling and full-gate output is reported with the commit after the last edit.
+No live model, web or Ketch call is made here; the coordinator owns the live-drive
+run and saved-record inspection required by AGENTS.md. Model passage selection,
+continued escalation after correct/90 answers, real ceiling measurement,
+no-progress behavior and cost/latency remain live acceptance criteria, not claims
+proved by scripted tests.

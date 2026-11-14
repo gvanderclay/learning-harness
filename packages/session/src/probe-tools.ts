@@ -1307,7 +1307,7 @@ async function runVerdict(input: {
     return {
       content: [
         {
-          text: `The checker did not accept this question (${verdict.verdict.verdict}): ${verdict.verdict.reason}. Revise the question or the brief; no card will be shown.`,
+          text: `The checker did not accept this question (${verdict.verdict.verdict}): ${verdict.verdict.reason}. No receipt was issued and no card will be shown. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(input.criterion.id)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`,
           type: "text",
         },
       ],
@@ -1465,7 +1465,7 @@ async function runCheck(input: {
 export function probeCheckTool(context: ToolContext): AgentTool<TSchema> {
   return {
     description:
-      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
+      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. The checker sees only the selected accepted quotes, not the rest of a fetched page. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(checkInputSchema, params)) {
