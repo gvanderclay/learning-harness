@@ -70,7 +70,7 @@ the privacy boundary and omits draft keys, private criteria and checker packets.
 Local text/PDF snapshot authorization is current folder containment at explicit
 IO/checker boundaries, not a save-time Settings read or a re-hash of the original.
 
-Legacy fetched web quote evidence uses `kind: "web"` to the private evidence union, without
+Legacy fetched web quote evidence uses `kind: "web"` in the private evidence union, without
 a record-version or probe-policy change. It stores the URL, fetch time, exact
 quoted span and SHA-256 of the full delivered `details.web.markdown` (UTF-8
 encoding). A legacy web quote citation supplies only `handle` and a short exact `quote`:
