@@ -7,6 +7,7 @@
 - Before native macOS UI design, implementation or review, read `docs/macos-design-guidance.md`; it lists the product, flow, visual and behaviour docs to read for the task.
 - Before changing or reopening an existing design, behaviour or tool choice, check `docs/decisions.md` for its record.
 - For code changes, run `just fmt` before committing and `just check` before declaring completion. No editor extension formats or checks files after an edit.
+- The heavy commands in `just check` and `check-fast` (Node tests, Swift tests, app build, app integration) take turns across worktrees through `scripts/heavy-lock.ts`. `heavy-lock: waiting for another check` means another worktree's check is running: let it wait rather than killing or retrying it.
 - Manage missing tools through mise; `just tools-preflight` checks them.
 - Keep Biome exclusions in `biome.jsonc`.
 - Tests: Biome rejects focused/skipped test calls; fix or delete disabled tests, or suppress with a reason.
