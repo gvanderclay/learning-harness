@@ -7,8 +7,14 @@ import WebKit
 @testable import WebKitTestSupport
 
 extension OffscreenReadingTests {
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [480, 1036])
-  func savedWebReadsKeepTheFolderRowAndPlainCappedOutput(dark: Bool, width: Int) async throws {
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    (dark: false, width: 480), (dark: true, width: 480),
+    (dark: false, width: 1036), (dark: true, width: 1036)
+  ], [NSScroller.Style.overlay, .legacy])
+  func savedWebReadsKeepTheFolderRowAndPlainCappedOutput(
+    sample: (dark: Bool, width: Int), scrollerStyle: NSScroller.Style
+  ) async throws {
+    let (dark, width) = sample
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
     fixture.window.setContentSize(NSSize(width: width, height: 800))
@@ -30,6 +36,7 @@ extension OffscreenReadingTests {
     try await fixture.wait("Web reader must exist") {
       !fixture.descendants(of: WKWebView.self).isEmpty
     }
+    try await fixture.setScrollerStyle(scrollerStyle)
     let web = try #require(fixture.descendants(of: WKWebView.self).first)
     let deadline = ContinuousClock.now + .seconds(8)
     while try await web.boundedEvaluateJavaScript(
@@ -69,6 +76,10 @@ extension OffscreenReadingTests {
     #expect(result["clipped"] as? Bool == true)
     #expect(result["dark"] as? Bool == dark)
     #expect(result["fits"] as? Bool == true)
+    let native = try #require(fixture.descendants(of: NSScrollView.self).first)
+    #expect(native.scrollerStyle == scrollerStyle)
+    let expectedWidth = try #require(fixture.expectedReadingWidth(scrollerStyle: scrollerStyle))
+    #expect(abs(web.frame.width - expectedWidth) < 1)
     #expect(fixture.window.isVisible == false)
   }
 }

@@ -8,8 +8,8 @@ import WebKit
 @testable import WebKitTestSupport
 
 extension OffscreenReadingTests {
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
-  func answerHandoffTimeline(batch: Bool) async throws {
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true], [NSScroller.Style.overlay, .legacy])
+  func answerHandoffTimeline(batch: Bool, scrollerStyle: NSScroller.Style) async throws {
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
     fixture.host.frame.size.height = 600
@@ -27,6 +27,10 @@ extension OffscreenReadingTests {
       .text(id: "start", author: .learner, text: "Start", failed: false),
       .question(id: first.id, content: first, answer: nil, reveal: nil),
     ] + (batch ? [.question(id: second.id, content: second, answer: nil, reveal: nil)] : []))
+    try await fixture.wait("Session reader must mount after open remounts it") {
+      fixture.descendants(of: WKWebView.self).count == 4
+    }
+    try await fixture.setScrollerStyle(scrollerStyle)
     try await fixture.settle("First question must finish rendering") {
       fixture.descendants(of: WKWebView.self).count == 4
         && fixture.geometries.last.map { $0.contentSize.height > 500 } == true
@@ -47,11 +51,14 @@ extension OffscreenReadingTests {
     var columns: [CGFloat] = []
     var removedBeforeMeasured = false
     var heldControlsChanged = false
+    var unexpectedHeldControlsChanged = false
     var footprintChanges: [String] = []
     var pendingFrames: [NSRect] = []
     var pendingSpinnerFrame: NSRect?
     let originalPageHeight = page.frame.height
+    let legacyGutter = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
     func sample(_ event: String) {
+      #expect(scrollView.scrollerStyle == scrollerStyle)
       fixture.host.layoutSubtreeIfNeeded()
       CATransaction.flush()
       let g = fixture.geometries.last
@@ -78,6 +85,17 @@ extension OffscreenReadingTests {
               "\(event) fragments=\(frames) baseline=\(pendingFrames) spinners=\(spinners.count) spinner=\(String(describing: spinnerFrame)) baselineSpinner=\(String(describing: pendingSpinnerFrame))"
             )
         }
+        // Known app defect: the returning composer makes the fitting legacy reader overflow
+        // before the measured handoff. Accept only that exact native gutter-width loss as
+        // known; moves, height changes, missing fragments and spinner changes still fail.
+        let gutterOnly = scrollerStyle == .legacy && !batch
+          && fragments.allSatisfy { $0.window != nil }
+          && frames == pendingFrames.map {
+            NSRect(origin: $0.origin,
+                   size: NSSize(width: $0.width - legacyGutter, height: $0.height))
+          }
+          && spinners.count == 1 && spinnerFrame == pendingSpinnerFrame
+        unexpectedHeldControlsChanged = unexpectedHeldControlsChanged || (changed && !gutterOnly)
         heldControlsChanged = heldControlsChanged || changed
       }
       let frame = stem.convert(stem.bounds, to: fixture.host)
@@ -150,9 +168,22 @@ extension OffscreenReadingTests {
     }
     fixture.geometryChanged = nil
     #expect(
-      !heldControlsChanged,
-      "The submitted controls and spinner must keep their footprint until the handoff: \(footprintChanges)"
+      unexpectedHeldControlsChanged == false,
+      "Only the documented legacy gutter resize is known: \(footprintChanges)"
     )
+    let checkFootprint = {
+      #expect(
+        heldControlsChanged == false,
+        "The submitted controls and spinner must keep their footprint until the handoff: \(footprintChanges)"
+      )
+    }
+    if scrollerStyle == .legacy && !batch {
+      withKnownIssue("Legacy scroller appears before the measured handoff; app/README.md") {
+        checkFootprint()
+      }
+    } else {
+      checkFootprint()
+    }
     #expect(
       !removedBeforeMeasured,
       "The native card must remain until the review has rendered and measured"
@@ -165,6 +196,7 @@ extension OffscreenReadingTests {
       (handoffColumns.max() ?? 0) <= max(handoffColumns.first ?? 0, finalColumn) + 1,
       "No transient overshoot above either settled endpoint: placeholders must not shrink"
     )
+    #expect(scrollView.scrollerStyle == scrollerStyle)
     #expect(!fixture.window.isVisible)
   }
 
