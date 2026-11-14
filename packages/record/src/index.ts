@@ -53,6 +53,18 @@ export {
   practiceProblemSchema,
 } from "./practice.ts";
 export {
+  completionCatalog,
+  conclusionEvidence,
+  diagnosticAnswers,
+  finishChoiceAdmission,
+  finishChoices,
+  limitationText,
+} from "./probe-conclusion.ts";
+export type {
+  CompletionEvidence,
+  ConclusionPolicy,
+} from "./probe-conclusion-schema.ts";
+export {
   admitSourceGrounded,
   type CheckReceipt,
   type Criterion,
@@ -127,6 +139,7 @@ export interface ProbeAssessment {
 /** Explicit event, not inference from an arbitrary successful result. */
 export interface ProbeConcluded {
   readonly assessment: ProbeAssessment;
+  readonly completion?: import("./probe-conclusion-schema.ts").CompletionEvidence;
   readonly id: string;
   readonly source: CallRef;
   readonly type: "probe-concluded";
@@ -233,6 +246,7 @@ export interface RecordView {
   readonly plans: readonly SavedPlan[];
   readonly practice?: import("./practice.ts").PracticeMaterial;
   /** Stamped at creation; absent means the historical baseline prober policy. */
+  readonly probeConclusionPolicy?: import("./probe-conclusion-schema.ts").ConclusionPolicy;
   readonly probePolicy: "source-grounded" | "historical";
   readonly questions: readonly QuestionState[];
   readonly queuedSteers: readonly QueuedSteer[];

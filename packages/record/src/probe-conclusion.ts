@@ -376,13 +376,11 @@ export function conclusionEvidence(
     version: 1,
   };
   if (raw.kind === "partial" && !options.proposal) {
-    const choice = finishChoices(entries).find(
-      (item) =>
-        item.handle === raw.partialChoice ||
-        item.question.id === raw.partialChoice
-    );
+    const choice = finishChoices(entries).at(-1);
     if (
       choice?.selected !== "begin-teaching" ||
+      (choice.handle !== raw.partialChoice &&
+        choice.question.id !== raw.partialChoice) ||
       !isDeepStrictEqual(choice.proposal, {
         assessment: input.assessment,
         completion,

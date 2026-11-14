@@ -685,6 +685,14 @@ class Store implements RecordStore {
       ...(practice
         ? { practice }
         : {
+            ...(input.mechanics === "choice"
+              ? {
+                  probeConclusionPolicy: {
+                    kind: "answer-evidence" as const,
+                    version: 1 as const,
+                  },
+                }
+              : {}),
             probePolicy: {
               kind: "source-grounded" as const,
               version: 1 as const,

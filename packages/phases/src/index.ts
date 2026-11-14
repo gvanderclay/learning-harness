@@ -4,13 +4,16 @@ import type { AgentTool, FinishTurn } from "@earendil-works/pi-agent-core";
 import type { Message } from "@earendil-works/pi-ai";
 import {
   type CallRef,
+  completionInputSchema,
   gradedQuestionTools,
   type Mechanics,
   questionStopper,
   questionTools,
 } from "@learning-harness/questions";
 import {
+  conclusionEvidence,
   learningPhase,
+  limitationText,
   type ProbeAssessment,
   type ProbeConcluded,
   type ProbeRefusalDetails,
@@ -224,6 +227,10 @@ export async function loadTeacherPrompt(directory: string): Promise<string> {
 
 export interface ProbeGate {
   readonly conclusion: ProbeConcluded | null;
+  readonly evidence?: {
+    readonly entries: readonly import("@learning-harness/record").TranscriptEntry[];
+    readonly mutates: boolean;
+  };
   readonly pendingQuestions: number;
   /** Source-grounded runs cannot conclude before an accepted brief; undefined keeps historical
    * sessions exactly as they were. */
@@ -267,12 +274,18 @@ const probeDoneInputSchema = Type.Object({
   ),
 });
 
-export function probeDoneSchema() {
-  return probeDoneInputSchema;
+export function probeDoneSchema(evidence = false) {
+  return evidence
+    ? Type.Object({
+        ...probeDoneInputSchema.properties,
+        completion: Type.Optional(completionInputSchema),
+      })
+    : probeDoneInputSchema;
 }
 
 export interface ProbeDoneInput {
   readonly assessment: ProbeAssessment;
+  readonly completion?: unknown;
 }
 
 export function conclude(
@@ -300,9 +313,26 @@ export function conclude(
       error: "The probe is already concluded — probe_done fires exactly once.",
     };
   }
+  const checked = gate.evidence
+    ? conclusionEvidence(gate.evidence.entries, input, {
+        mutates: gate.evidence.mutates,
+      })
+    : undefined;
+  if (checked && !checked.ok) {
+    return checked;
+  }
+  const completion = checked?.ok ? checked.completion : undefined;
+  const assessment =
+    completion?.kind === "partial"
+      ? {
+          ...input.assessment,
+          forLearner: `${input.assessment.forLearner ?? ""}\n\nAssessment limits:\n${limitationText(completion)}`,
+        }
+      : input.assessment;
   return {
     event: {
-      assessment: input.assessment,
+      ...(completion ? { completion } : {}),
+      assessment,
       id: JSON.stringify([
         "probe-concluded",
         gate.source.assistantId,
@@ -330,12 +360,13 @@ const PROBE_DONE_DESCRIPTION =
   "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.";
 
 export function probeDoneTool(
-  readGate: (rawToolCallId: string) => ProbeGate
+  readGate: (rawToolCallId: string) => ProbeGate,
+  evidence = false
 ): AgentTool<TSchema, ProbeSuccessDetails | ProbeRefusalDetails> {
   return {
     description: PROBE_DONE_DESCRIPTION,
     execute: (toolCallId, input: unknown) => {
-      if (!Value.Check(probeDoneInputSchema, input)) {
+      if (!Value.Check(probeDoneSchema(evidence), input)) {
         const error = `Invalid tool input for tool "probe_done":\n${Value.Errors(
           probeDoneInputSchema,
           input
@@ -362,7 +393,7 @@ export function probeDoneTool(
     executionMode: "sequential",
     label: "probe_done",
     name: "probe_done",
-    parameters: probeDoneSchema(),
+    parameters: probeDoneSchema(evidence),
   };
 }
 
@@ -404,7 +435,8 @@ export function sourceGroundedProbeTurn(
   readGate: (id: string) => ProbeGate,
   prepareTools: readonly AgentTool<TSchema>[],
   fileTools: readonly AgentTool<TSchema>[],
-  prepared: boolean
+  prepared: boolean,
+  evidence = false
 ): PhaseTurn {
   const askOnly = questionTools(mechanics).filter(
     (tool) => tool.name === "ask_user_question"
@@ -418,7 +450,7 @@ export function sourceGroundedProbeTurn(
       ...askOnly,
       ...prepareTools,
       ...fileTools,
-      ...(prepared ? [probeDoneTool(readGate)] : []),
+      ...(prepared ? [probeDoneTool(readGate, evidence)] : []),
     ],
   };
 }

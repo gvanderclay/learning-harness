@@ -69,6 +69,7 @@ import { labIntroduction } from "./material.ts";
 import { pdfTool } from "./pdf.ts";
 import { PdfModelAcquisition } from "./pdf-model.ts";
 import { practiceTurn } from "./practice.ts";
+import { probeFinishTool } from "./probe-finish-tool.ts";
 import {
   probeCheckTool,
   probeGapTool,
@@ -638,6 +639,7 @@ export class Session {
         probePrepareTool(context),
         probeGapTool(context),
         ...(prepared ? [probeCheckTool(context)] : []),
+        ...(prepared && view.probeConclusionPolicy ? [probeFinishTool()] : []),
       ];
       return sourceGroundedProbeTurn(
         this.#prompts.probeSourceGrounded,
@@ -645,7 +647,8 @@ export class Session {
         gate,
         prepare,
         files,
-        prepared
+        prepared,
+        view.probeConclusionPolicy !== undefined
       );
     }
     return probeTurn(this.#prompts.probe, view.mechanics, gate, files);
