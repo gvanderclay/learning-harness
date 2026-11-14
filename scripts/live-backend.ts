@@ -3,9 +3,9 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CredentialFileStore,
-  chatgpt,
-  loginErrorMessage,
   type ModelRuntime,
+  ModelSettings,
+  type TaskRuntimes,
 } from "@learning-harness/models";
 import { type Server, serve } from "@learning-harness/server";
 import { Sessions } from "@learning-harness/session";
@@ -30,37 +30,22 @@ async function realLabs(path: string): Promise<string> {
     );
   }
 }
-async function realRuntime(config: BackendConfig): Promise<ModelRuntime> {
-  try {
-    return await chatgpt({
-      credentials: new CredentialFileStore(config.credentialsFile),
-      modelId: config.modelId,
-    });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === `Unknown ChatGPT model: ${config.modelId}`
-    ) {
-      throw new LaunchError(
-        "Unknown ChatGPT model. Choose an installed model with --model.",
-        { cause: error }
-      );
-    }
-    throw new LaunchError(
-      loginErrorMessage(
-        error,
-        "Cannot open ChatGPT credentials. Check the credential file and run just login.",
-        false
-      ),
-      { cause: error }
-    );
-  }
+function realRuntime(
+  config: BackendConfig
+): Promise<() => Promise<TaskRuntimes>> {
+  const settings = new ModelSettings(
+    config.modelsFile,
+    new CredentialFileStore(config.credentialsFile)
+  );
+  return Promise.resolve(() => settings.resolveOverride(config.modelOverride));
 }
 /** IPC supplies explicit configuration; the process itself has only allowedEnvironment.
  * The injected runtime and web client are offline test seams, never CLI/provider settings:
  * omitting `web` resolves the installed Ketch binary, `null` declares no web tools. */
 export function runBackend(
-  makeRuntime: (config: BackendConfig) => Promise<ModelRuntime> = realRuntime,
+  makeRuntime: (
+    config: BackendConfig
+  ) => Promise<ModelRuntime | (() => Promise<TaskRuntimes>)> = realRuntime,
   seams: { readonly web?: Parameters<typeof Sessions.start>[0]["web"] } = {}
 ): void {
   let server: Server | undefined;
@@ -109,6 +94,10 @@ export function runBackend(
             ? { debugCaptureDirectory: config.debugCaptureDirectory }
             : {}),
           labsDirectory,
+          modelSettings: new ModelSettings(
+            config.modelsFile,
+            new CredentialFileStore(config.credentialsFile)
+          ),
           models,
           ...(seams.web === undefined ? {} : { web: seams.web }),
           pdf: {
@@ -122,6 +111,7 @@ export function runBackend(
             protectedRoots: [
               dirname(config.credentialsFile),
               dirname(config.foldersFile),
+              dirname(config.modelsFile),
             ],
           },
         });

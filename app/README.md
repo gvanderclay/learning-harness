@@ -66,8 +66,7 @@ It is skipped during ordinary checks, which use background fixtures without UI.
 
 ## Headless live tutor checks
 
-`just live-drive` runs the same real backend and ChatGPT model as `app-live`
-without building or opening an app window. After `just login`:
+`just live-drive` runs the same real backend without building or opening an app window. Its scratch settings default to ChatGPT Luna. After `just login`:
 
 ```sh
 just live-drive start
@@ -90,7 +89,7 @@ immediately. Timeout leaves the backend running; use `wait` again or `abort`.
 `show [N]` defaults to the last eight items plus phase and recovery.
 
 The default Luna model and real app-owned credentials are reused; ambient
-`LH_*` overrides are not used. Only `allowedEnvironment` crosses the process
+`LH_*` overrides are not used. `just live-drive start PROVIDER/MODEL` explicitly overrides all three tasks for that scratch backend's runs without writing app Settings (for example `just live-drive start mistral/mistral-medium-latest`). Without an override, the scratch `models.json` follows the same validation/default rules as app Settings. Save a Mistral key through the app's Models settings first; never put a key in a command argument. Only `allowedEnvironment` crosses the process
 boundary. Labs, allowed folders, PDF text cache, state and debug captures are
 isolated under `.scratch/live-drive/`; no real course sessions are opened.
 Allowed folders start empty; edit only the scratch `allowed-folders.json` to
@@ -114,20 +113,13 @@ scripted pass/fail teaching benchmark or permission to operate the desktop.
 
 ## Live backend (probe plan step 3)
 
-After `just login`, `just app-live` builds the existing app and starts a separate
-ChatGPT backend process. Defaults: labs at `~/workspace/legacy-labs`,
-model `gpt-6-luna`, multiple-choice questions.
+`just app-live` builds the existing app and starts a separate backend process. Defaults: labs at `~/workspace/legacy-labs`, multiple-choice questions, and app-wide Models settings (ChatGPT `gpt-6-luna` when no choices have been saved). Launch needs no sign-in so Settings remains accessible; a reply using ChatGPT still needs `just login`.
 
 ```sh
-just app-live --labs "$HOME/workspace/legacy-labs" --model gpt-6-luna --mechanics recall
+just app-live --labs "$HOME/workspace/legacy-labs" --mechanics recall
 ```
 
-For the next approved owner-run goal-first trial, select Sol explicitly (the
-launcher default stays Luna):
-
-```sh
-just app-live --model gpt-6.1-sol --mechanics choice
-```
+Choose a different tutor model (including Sol) in **Settings → Models**, not with `--model`. The old flag now refuses with Settings guidance so there is one app-wide source of truth.
 
 This is a manual trial command, not part of offline checks or permission for the
 assistant to start live inference or operate the desktop.
@@ -135,7 +127,13 @@ assistant to start live inference or operate the desktop.
 Paths containing spaces are supported. `--mechanics` accepts `choice` or
 `recall`. `LH_CREDENTIALS_FILE`, when set, is resolved by the launcher and
 passed as explicit configuration; it is not inherited by the backend. Other
-ambient `LH_*` model/provider settings do not configure this launcher.
+ambient `LH_*` model/provider settings do not configure this launcher. `LH_MODELS_FILE` overrides the backend-owned non-secret choices file through explicit IPC, like `LH_ALLOWED_FOLDERS_FILE`. The default is `~/Library/Application Support/dev.learningharness.app/models.json`.
+
+**Tasks and credentials.** Models settings choose **Tutor** (learning, practice and long-conversation summary), **Question checker**, and **Reading and figures** (PDF reader/figure maker). Auxiliary tasks default to **Same as tutor**, including thinking. Explicit reading choices must accept images. The installed catalog supplies supported thinking levels. A change takes effect on the next reply in every open session, never midway through an active reply. Ketch web reading and the local PDF embedding model do not use these model choices.
+
+ChatGPT status uses the app-owned OAuth store and points to `just login` when signed out. Mistral keys are saved/removed over the authenticated loopback API in that same private credentials file, never returned to the app or saved with model choices; no environment key is needed. An unavailable selected provider fails honestly through the existing failed-reply recovery, naming Settings, instead of switching providers. A malformed choices file likewise blocks replies until repaired with a valid save. Existing Folders/PDF search-model settings remain independent.
+
+For an owner-run Mistral smoke check: save a key in Models settings, then in a terminal run `just live-drive start mistral/mistral-medium-latest`, `just live-drive new`, `just live-drive say .scratch/goal.txt`, `just live-drive wait`, inspect the saved record with `just debug-session`, then `just live-drive stop`. This spends API tokens; no live Mistral result is claimed without that check.
 
 The child starts with `allowedEnvironment` from `packages/models`, not the
 shell's provider, cache, proxy, debug or Node settings. Configuration and the

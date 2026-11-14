@@ -19,11 +19,10 @@ import { launchLive } from "./live-launch.ts";
 const root = resolve(import.meta.dirname, "..");
 const fauxBackend = join(import.meta.dirname, "fixtures/live-backend.ts");
 const fakeApp = join(import.meta.dirname, "fixtures/live-app.ts");
+const settingsError = /Settings/u;
 const optionError = /--labs.*--model.*--mechanics/u;
 const startupError = /labs directory/u;
 const appError = /app could not run/u;
-const safeAuthError = /ChatGPT|credentials/u;
-const unknownModel = /Unknown ChatGPT model/u;
 const timedOut = /timed out/u;
 const backendExited = /stopped unexpectedly/u;
 const noSuchProcess = { code: "ESRCH" };
@@ -45,7 +44,7 @@ async function fixture(t: TestContext) {
     foldersFile: join(directory, "allowed-folders.json"),
     labsDirectory: labs,
     mechanics: "recall",
-    modelId: "explicit-model",
+    modelsFile: join(directory, "models.json"),
     pdfModelDirectory: join(directory, "pdf-models"),
     pdfStoreDirectory: join(directory, "pdf-store"),
     promptsDirectory: join(root, "packages/phases/prompts"),
@@ -80,7 +79,13 @@ test("live command defaults and explicit settings; malformed settings are action
     defaults.labsDirectory,
     join(homedir(), "workspace/legacy-labs")
   );
-  assert.equal(defaults.modelId, "gpt-6-luna");
+  assert.equal(
+    defaults.modelsFile,
+    join(
+      homedir(),
+      "Library/Application Support/dev.learningharness.app/models.json"
+    )
+  );
   assert.equal(defaults.mechanics, "choice");
   assert.equal(
     defaults.foldersFile,
@@ -90,12 +95,15 @@ test("live command defaults and explicit settings; malformed settings are action
     )
   );
   const options = liveOptions(
-    ["--labs", ".scratch/tmp", "--model", "other", "--mechanics", "recall"],
+    ["--labs", ".scratch/tmp", "--mechanics", "recall"],
     root,
     { LH_CREDENTIALS_FILE: ".scratch/auth.json" }
   );
   assert.equal(options.labsDirectory, resolve(".scratch/tmp"));
-  assert.equal(options.modelId, "other");
+  assert.throws(
+    () => liveOptions(["--model", "other"], root, {}),
+    settingsError
+  );
   assert.equal(options.mechanics, "recall");
   assert.equal(options.credentialsFile, resolve(".scratch/auth.json"));
   for (const args of [
@@ -141,7 +149,7 @@ test("actual backend child is isolated, receives IPC config, authenticates app a
   }
   assert.ok(!JSON.stringify(child.argv).includes(f.config.token));
   assert.deepEqual(child.execArgv, []);
-  assert.equal(child.modelId, "explicit-model");
+  assert.equal(child.modelsFile, f.config.modelsFile);
   assert.equal(child.mechanics, "recall");
   assert.equal(app.labs.config.mechanics, "recall");
   assert.equal(app.labs.labs[0].goal, "A real lab goal.");
@@ -193,7 +201,7 @@ test("cancellation after app readiness stops both child processes", async (t) =>
   assert.throws(() => process.kill(app.pid, 0), noSuchProcess);
 });
 
-test("bad labs and app-owned missing/corrupt auth fail safely without launching an app", async (t) => {
+test("bad labs refuse startup; missing or corrupt credentials do not prevent opening Settings", async (t) => {
   const f = await fixture(t);
   await assert.rejects(
     launchLive({
@@ -206,37 +214,9 @@ test("bad labs and app-owned missing/corrupt auth fail safely without launching 
     ...f.input,
     backendModule: join(import.meta.dirname, "live-backend.ts"),
   };
-  await assert.rejects(launchLive(realInput), safeAuthError);
+  assert.equal(await launchLive(realInput), 0);
   await writeFile(f.config.credentialsFile, "SECRET truncated auth");
-  await assert.rejects(launchLive(realInput), (error: unknown) => {
-    assert.ok(error instanceof Error);
-    assert.ok(safeAuthError.test(error.message));
-    assert.ok(!error.message.includes("SECRET"));
-    return true;
-  });
-  await writeFile(
-    f.config.credentialsFile,
-    JSON.stringify({
-      credentials: {
-        openai: {
-          access: "offline-test",
-          expires: Date.now() + 3_600_000,
-          refresh: "offline-test",
-          type: "oauth",
-        },
-      },
-      deviceId: "offline",
-      version: 1,
-    })
-  );
-  await assert.rejects(
-    launchLive({
-      ...realInput,
-      config: { ...f.config, modelId: "unknown-offline-model" },
-    }),
-    unknownModel
-  );
-  await assert.rejects(readFile(f.output), { code: "ENOENT" });
+  assert.equal(await launchLive(realInput), 0);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -335,11 +315,7 @@ test("debug capture is explicit IPC configuration, never ambient environment", a
     liveOptions([], root, { LH_DEBUG_CAPTURE: "1" }).debugCaptureDirectory,
     undefined
   );
-  const options = liveOptions(
-    ["--debug-capture", "--model", "offline"],
-    root,
-    {}
-  );
+  const options = liveOptions(["--debug-capture"], root, {});
   assert.equal(
     options.debugCaptureDirectory,
     join(homedir(), "Library/Application Support/dev.learningharness.app/debug")

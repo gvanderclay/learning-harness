@@ -10,6 +10,7 @@ export function defaultAppPaths(home: string) {
     credentialsFile: join(appSupport, "credentials.json"),
     debugCaptureDirectory: join(appSupport, "debug"),
     foldersFile: join(appSupport, "allowed-folders.json"),
+    modelsFile: join(appSupport, "models.json"),
     pdfModelDirectory: join(appSupport, "pdf-models"),
     pdfStoreDirectory: join(appSupport, "pdf-store"),
   };

@@ -12,7 +12,16 @@ export const BackendConfigSchema = Type.Object(
     foldersFile: Type.String({ minLength: 1 }),
     labsDirectory: Type.String({ minLength: 1 }),
     mechanics: Type.Union([Type.Literal("choice"), Type.Literal("recall")]),
-    modelId: Type.String({ minLength: 1 }),
+    modelOverride: Type.Optional(
+      Type.Object(
+        {
+          id: Type.String({ minLength: 1 }),
+          provider: Type.String({ minLength: 1 }),
+        },
+        { additionalProperties: false }
+      )
+    ),
+    modelsFile: Type.String({ minLength: 1 }),
     pdfModelDirectory: Type.String({ minLength: 1 }),
     pdfStoreDirectory: Type.String({ minLength: 1 }),
     promptsDirectory: Type.String({ minLength: 1 }),
@@ -46,7 +55,7 @@ export function liveOptions(
     ),
     labsDirectory: join(homedir(), "workspace/legacy-labs"),
     mechanics: "choice" as "choice" | "recall",
-    modelId: "gpt-6-luna",
+    modelsFile: resolve(environment.LH_MODELS_FILE ?? defaults.modelsFile),
     pdfModelDirectory: defaults.pdfModelDirectory,
     pdfStoreDirectory: defaults.pdfStoreDirectory,
     promptsDirectory: join(root, "packages/phases/prompts"),
@@ -68,7 +77,9 @@ export function liveOptions(
     if (key === "--labs") {
       options.labsDirectory = resolve(value);
     } else if (key === "--model") {
-      options.modelId = value;
+      throw new LaunchError(
+        "Choose models in Models in Settings. --model is only supported by just live-drive start PROVIDER/MODEL."
+      );
     } else if (
       key === "--mechanics" &&
       (value === "choice" || value === "recall")

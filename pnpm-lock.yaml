@@ -182,6 +182,9 @@ importers:
       '@learning-harness/contract':
         specifier: workspace:*
         version: link:../contract
+      '@learning-harness/models':
+        specifier: workspace:*
+        version: link:../models
       '@learning-harness/review':
         specifier: workspace:*
         version: link:../review

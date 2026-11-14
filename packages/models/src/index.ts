@@ -10,6 +10,7 @@ import {
   type FauxResponseStep,
   fauxProvider,
 } from "@earendil-works/pi-ai/providers/faux";
+import { mistralProvider } from "@earendil-works/pi-ai/providers/mistral";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 import { CredentialFileStore } from "./credentials.ts";
@@ -22,6 +23,14 @@ export {
   debugCaptureDirectory,
 } from "./debug-capture.ts";
 export { loginErrorMessage } from "./login-error.ts";
+export {
+  type ModelChoices,
+  type ModelSelection,
+  ModelSettings,
+  ModelSettingsError,
+  type ModelsSettingsState,
+  type TaskRuntimes,
+} from "./settings.ts";
 
 export interface ModelRuntime {
   readonly model: Model<Api>;
@@ -29,8 +38,11 @@ export interface ModelRuntime {
   readonly thinking: ThinkingLevel;
 }
 
-function runtimeFor(models: Models, model: Model<Api>): ModelRuntime {
-  const thinking = defaultThinking(model);
+export function runtimeFor(
+  models: Models,
+  model: Model<Api>,
+  thinking = defaultThinking(model)
+): ModelRuntime {
   return {
     model,
     stream: (_model, context, options) => {
@@ -76,7 +88,7 @@ export async function opencodeGo(input: {
   return runtimeFor(models, model);
 }
 
-export function chatgptModels(credentials: CredentialFileStore): Models {
+export function appModels(credentials: CredentialFileStore): Models {
   const models = createModels({
     authContext: {
       env: () => Promise.resolve(undefined),
@@ -85,8 +97,12 @@ export function chatgptModels(credentials: CredentialFileStore): Models {
     credentials,
   });
   models.setProvider(openaiProvider());
+  models.setProvider(mistralProvider());
   return models;
 }
+
+/** Kept for the ChatGPT login and headless diagnostic clients. */
+export const chatgptModels = appModels;
 
 export async function chatgpt(
   input: {

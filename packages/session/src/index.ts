@@ -18,6 +18,9 @@ import {
   type DebugCapture,
   debugCapture,
   type ModelRuntime,
+  type ModelSettings,
+  ModelSettingsError,
+  type TaskRuntimes,
 } from "@learning-harness/models";
 import { PdfModelStore, PdfSemanticSearch } from "@learning-harness/pdf-search";
 import {
@@ -271,7 +274,7 @@ export class Session {
   readonly id: SessionId;
   readonly #record: RecordHandle;
   readonly #prompts: SessionPrompts;
-  readonly #models: ModelRuntime;
+  readonly #models: ModelRuntime | (() => Promise<TaskRuntimes>);
   readonly #debugCapture: DebugCapture | undefined;
   readonly #shutdown: AbortSignal;
   readonly #onClosed: (session: Session) => void;
@@ -284,7 +287,7 @@ export class Session {
   constructor(input: {
     readonly record: RecordHandle;
     readonly prompts: SessionPrompts;
-    readonly models: ModelRuntime;
+    readonly models: ModelRuntime | (() => Promise<TaskRuntimes>);
     readonly capture?: DebugCapture;
     readonly onClosed: (session: Session) => void;
     readonly shutdown: AbortSignal;
@@ -577,7 +580,7 @@ export class Session {
   /** A fresh agent per turn, rebuilt from saved state before every request: historical records
    * keep the baseline prober; stamped records get source-grounded preparation tools and only
    * expose graded probing plus probe_done after an accepted brief. */
-  #planFor(view: RecordView, run: Run): PhaseTurn {
+  #planFor(view: RecordView, run: Run, models: TaskRuntimes): PhaseTurn {
     const { course, sources, pdf } = this.#prompts;
     // A run keeps the agent it started with: after probe_done saves, the closing request in
     // the same run still speaks as the prober; only the next run becomes the teacher.
@@ -602,7 +605,7 @@ export class Session {
           return ordinal < 0 ? rawId : JSON.stringify([assistant.id, ordinal]);
         },
         library: pdf.library,
-        runtime: this.#models,
+        runtime: models.reading,
         semantic: pdf.semantic,
         turn: run.turn,
         ...(discoveredPdfPaths ? { discoveredPaths: true } : {}),
@@ -632,7 +635,7 @@ export class Session {
           ...courseTools(course),
           ...files,
           visualTool({
-            runtime: this.#models,
+            runtime: models.reading,
             turn: run.turn,
             ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
           }),
@@ -645,7 +648,7 @@ export class Session {
       const prepared = preparedTarget(view.entries);
       const context = {
         access: sources,
-        runtime: this.#models,
+        runtime: models.checker,
         turn: run.turn,
         view: () => this.#record.view(),
         ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
@@ -670,19 +673,29 @@ export class Session {
   }
 
   async #run(run: Run): Promise<void> {
-    const plan = this.#planFor(this.#record.view(), run);
-    run.agent = plan.kind;
-    const capture = this.#debugCapture?.run({
-      ctx: plan.kind === "probe" ? "prober" : plan.kind,
-      turn: run.turn,
-    });
-    capture?.note("run start");
-    const agent = this.#buildAgent(run, plan, capture);
-    run.stop.signal.addEventListener("abort", () => agent.abort(), {
-      once: true,
-    });
-    agent.subscribe((event) => this.#onAgentEvent(run, event));
+    let capture: ReturnType<DebugCapture["run"]> | undefined;
     try {
+      const models =
+        typeof this.#models === "function"
+          ? await this.#models()
+          : {
+              checker: this.#models,
+              reading: this.#models,
+              tutor: this.#models,
+            };
+      run.stop.signal.throwIfAborted();
+      const plan = this.#planFor(this.#record.view(), run, models);
+      run.agent = plan.kind;
+      capture = this.#debugCapture?.run({
+        ctx: plan.kind === "probe" ? "prober" : plan.kind,
+        turn: run.turn,
+      });
+      capture?.note("run start");
+      const agent = this.#buildAgent(run, plan, models, capture);
+      run.stop.signal.addEventListener("abort", () => agent.abort(), {
+        once: true,
+      });
+      agent.subscribe((event) => this.#onAgentEvent(run, event));
       await this.#deliverSteers(run, agent);
       if (
         !(run.stop.signal.aborted || this.#shutdown.aborted || this.#isClosed())
@@ -701,6 +714,7 @@ export class Session {
   #buildAgent(
     run: Run,
     plan: PhaseTurn,
+    models: TaskRuntimes,
     capture?: ReturnType<DebugCapture["run"]>
   ): Agent {
     const agent = new Agent({
@@ -721,8 +735,8 @@ export class Session {
       },
       initialState: {
         messages: agentMessages(plan, this.#record.view()),
-        model: this.#models.model,
-        thinkingLevel: this.#models.thinking,
+        model: models.tutor.model,
+        thinkingLevel: models.tutor.thinking,
         tools: [...plan.tools],
       },
       prepareRequest: async (current) => {
@@ -730,7 +744,7 @@ export class Session {
           preparePersistedRequest({
             committed: this.#record.view(),
             current,
-            plan: (view) => this.#planFor(view, run),
+            plan: (view) => this.#planFor(view, run, models),
             savedIds: run.savedIds,
           });
         const prepared = prepare();
@@ -741,7 +755,7 @@ export class Session {
               this.#commit(this.#rebaseCompaction(change, summarized))
             ),
           messages: prepared.context.messages,
-          runtime: this.#models,
+          runtime: models.tutor,
           signal: run.stop.signal,
           turn: run.turn,
           view: summarized,
@@ -752,7 +766,7 @@ export class Session {
       },
       sessionId: this.id,
       steeringMode: "all",
-      streamFn: capture?.stream(this.#models.stream) ?? this.#models.stream,
+      streamFn: capture?.stream(models.tutor.stream) ?? models.tutor.stream,
       toolExecution: "sequential",
     });
     return agent;
@@ -1129,7 +1143,9 @@ export class Session {
     if (run.failure) {
       this.#publish({
         message:
-          "The tutor could not finish the reply. Your saved input is kept.",
+          run.failure.error instanceof ModelSettingsError
+            ? run.failure.error.message
+            : "The tutor could not finish the reply. Your saved input is kept.",
         retryable: false,
         type: "error",
       });
@@ -1153,7 +1169,8 @@ export class Sessions {
   readonly #practicePrompt: string;
   readonly #web: WebClient | null | undefined;
   readonly #course: CourseReader;
-  readonly #models: ModelRuntime;
+  readonly #models: ModelRuntime | (() => Promise<TaskRuntimes>);
+  readonly modelSettings: ModelSettings | undefined;
   readonly #debugCaptureDirectory: string | undefined;
   /** The learner's app-wide allowed folders and the locations refused inside them. */
   readonly sources: SourceAccess;
@@ -1176,7 +1193,8 @@ export class Sessions {
     readonly teacherPartial: string;
     readonly teacherPrompt: string;
     readonly practicePrompt: string;
-    readonly models: ModelRuntime;
+    readonly models: ModelRuntime | (() => Promise<TaskRuntimes>);
+    readonly modelSettings?: ModelSettings;
     readonly debugCaptureDirectory?: string;
     readonly sources: SourceAccess;
     readonly pdf: {
@@ -1197,6 +1215,7 @@ export class Sessions {
     this.#web = input.web;
     this.#models = input.models;
     this.#debugCaptureDirectory = input.debugCaptureDirectory;
+    this.modelSettings = input.modelSettings;
     this.sources = input.sources;
     this.#pdf = input.pdf;
     this.pdfModel = input.pdfModel;
@@ -1212,7 +1231,8 @@ export class Sessions {
     options: SessionStorageOptions & {
       readonly labsDirectory: string;
       readonly promptsDirectory: string;
-      readonly models: ModelRuntime;
+      readonly models: ModelRuntime | (() => Promise<TaskRuntimes>);
+      readonly modelSettings?: ModelSettings;
       /** Injectable backend capability; null simulates an unavailable binary. */
       readonly web?: WebClient | null;
     }
@@ -1260,6 +1280,9 @@ export class Sessions {
       ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
       learningPrompt,
       models: options.models,
+      ...(options.modelSettings
+        ? { modelSettings: options.modelSettings }
+        : {}),
       pdf,
       pdfModel,
       practicePrompt,

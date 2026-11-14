@@ -9,6 +9,7 @@
     "@fastify/swagger": "9.9.2",
     "@fastify/type-provider-typebox": "6.3.0",
     "@learning-harness/contract": "workspace:*",
+    "@learning-harness/models": "workspace:*",
     "@learning-harness/review": "workspace:*",
     "@learning-harness/session": "workspace:*",
     "@learning-harness/sources": "workspace:*",

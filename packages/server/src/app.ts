@@ -11,6 +11,9 @@ import {
   CreateLearningSchema,
   HealthSchema,
   LabsSchema,
+  MistralKeySchema,
+  ModelChoicesSchema,
+  ModelsSettingsSchema,
   PdfModelCancelSchema,
   PdfModelSchema,
   PdfModelStartSchema,
@@ -24,6 +27,7 @@ import {
   StreamEventSchema,
   schemas,
 } from "@learning-harness/contract";
+import { ModelSettingsError } from "@learning-harness/models";
 import { ReviewError } from "@learning-harness/review";
 import {
   SessionAccessError,
@@ -156,6 +160,9 @@ export async function createServer(input: {
     }
   });
   app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ModelSettingsError) {
+      return reply.code(400).send({ code: "invalid", message: error.message });
+    }
     if (error instanceof ReviewError) {
       const status = {
         conflict: 409,
@@ -345,6 +352,57 @@ function registerRoutes(
       }
       return allowedFolders(describeFolders(saved, sources.protection));
     }
+  );
+  const modelSettings = () => {
+    const settings = readySessions().modelSettings;
+    if (!settings) {
+      throw new ModelSettingsError(
+        "Models settings are unavailable in this backend."
+      );
+    }
+    return settings;
+  };
+  routes.get(
+    "/v1/settings/models",
+    {
+      schema: {
+        operationId: "getModelsSettings",
+        response: { ...failureResponses, 200: ref(ModelsSettingsSchema) },
+      },
+    },
+    () => modelSettings().describe()
+  );
+  routes.put(
+    "/v1/settings/models",
+    {
+      schema: {
+        body: ref(ModelChoicesSchema),
+        operationId: "setModelsSettings",
+        response: { ...failureResponses, 200: ref(ModelsSettingsSchema) },
+      },
+    },
+    (request) => modelSettings().save(request.body)
+  );
+  routes.put(
+    "/v1/settings/models/mistral-key",
+    {
+      schema: {
+        body: ref(MistralKeySchema),
+        operationId: "setMistralKey",
+        response: { ...failureResponses, 200: ref(ModelsSettingsSchema) },
+      },
+    },
+    (request) => modelSettings().setMistralKey(request.body.key)
+  );
+  routes.delete(
+    "/v1/settings/models/mistral-key",
+    {
+      schema: {
+        operationId: "removeMistralKey",
+        response: { ...failureResponses, 200: ref(ModelsSettingsSchema) },
+      },
+    },
+    () => modelSettings().removeMistralKey()
   );
   routes.get(
     "/v1/settings/pdf-model",

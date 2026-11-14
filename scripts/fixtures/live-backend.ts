@@ -11,7 +11,8 @@ runBackend(async (config) => {
       environment: process.env,
       execArgv: process.execArgv,
       mechanics: config.mechanics,
-      modelId: config.modelId,
+      modelOverride: config.modelOverride,
+      modelsFile: config.modelsFile,
       pid: process.pid,
     })
   );

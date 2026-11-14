@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  CredentialFileStore,
+  ModelSettings,
+  ModelSettingsError,
+} from "./index.ts";
+
+const chatgptSettings = /ChatGPT.*Settings/u;
+const mistralSettings = /Mistral.*Settings/u;
+const settingsProblem = /Settings/u;
+const imageProblem = /image/u;
+
+test("model settings default, strict validation, atomic replacement and repair", async (t) => {
+  await mkdir(".scratch/tmp", { recursive: true });
+  const directory = await mkdtemp(".scratch/tmp/models-");
+  t.after(() => rm(directory, { force: true, recursive: true }));
+  const file = join(directory, "models.json");
+  const settings = new ModelSettings(
+    file,
+    new CredentialFileStore(join(directory, "credentials.json"))
+  );
+  const initial = await settings.describe();
+  assert.equal(initial.choices.tutor.provider, "openai");
+  assert.equal(initial.choices.tutor.id, "gpt-6-luna");
+  assert.equal(initial.choices.tutor.thinking, "medium");
+  assert.equal(initial.choices.checker, undefined);
+  assert.equal(initial.choices.reading, undefined);
+  assert.deepEqual(
+    initial.providers.map((p) => p.available),
+    [false, false]
+  );
+  await assert.rejects(settings.resolve(), chatgptSettings);
+  await assert.rejects(
+    settings.save({ tutor: { ...initial.choices.tutor, thinking: "made-up" } }),
+    ModelSettingsError
+  );
+  await assert.rejects(
+    settings.save({
+      tutor: { ...initial.choices.tutor, provider: "opencode-go" },
+    }),
+    ModelSettingsError
+  );
+  const text = initial.models.find((m) => !m.image);
+  assert.ok(text, "catalog contains a text-only model");
+  await assert.rejects(
+    settings.save({
+      ...initial.choices,
+      reading: {
+        id: text.id,
+        provider: text.provider,
+        thinking: text.thinking[0],
+      },
+    }),
+    imageProblem
+  );
+  await writeFile(file, "{broken");
+  assert.match((await settings.describe()).problem ?? "", settingsProblem);
+  await assert.rejects(settings.resolve(), settingsProblem);
+  await settings.save(initial.choices);
+  assert.equal((await settings.describe()).problem, undefined);
+  // biome-ignore lint/suspicious/noBitwiseOperators: isolate POSIX permission bits.
+  assert.equal((await stat(file)).mode & 0o777, 0o600);
+});
+
+test("Mistral key stays in credentials; task inheritance and explicit thinking resolve without environment auth", async (t) => {
+  await mkdir(".scratch/tmp", { recursive: true });
+  const directory = await mkdtemp(".scratch/tmp/mistral-");
+  t.after(() => rm(directory, { force: true, recursive: true }));
+  const credentials = new CredentialFileStore(
+    join(directory, "credentials.json")
+  );
+  const settings = new ModelSettings(
+    join(directory, "models.json"),
+    credentials
+  );
+  const key = "synthetic-private-key";
+  const state = await settings.setMistralKey(key);
+  assert.equal(JSON.stringify(state).includes(key), false);
+  assert.equal(
+    state.providers.find((p) => p.id === "mistral")?.available,
+    true
+  );
+  assert.deepEqual(await credentials.read("mistral"), { key, type: "api_key" });
+  const candidate = state.models.find(
+    (m) => m.provider === "mistral" && m.image
+  );
+  assert.ok(candidate);
+  const choice = {
+    id: candidate.id,
+    provider: candidate.provider,
+    thinking: candidate.thinking.at(-1),
+  };
+  await settings.save({ tutor: choice });
+  const inherited = await settings.resolve();
+  assert.equal(inherited.tutor, inherited.checker);
+  assert.equal(inherited.tutor, inherited.reading);
+  assert.equal(inherited.tutor.thinking, choice.thinking);
+  const saved = await readFile(join(directory, "models.json"), "utf8");
+  assert.equal(saved.includes(key), false);
+  await settings.removeMistralKey();
+  assert.equal(await credentials.read("mistral"), undefined);
+  await assert.rejects(settings.resolve(), mistralSettings);
+  // A run's already resolved model/thinking does not mutate with a later save.
+  assert.equal(inherited.tutor.model.id, candidate.id);
+});

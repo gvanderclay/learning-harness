@@ -39,7 +39,7 @@ const State = Type.Object({
 });
 type DriveState = import("typebox").Static<typeof State>;
 const usage =
-  "Usage: just live-drive start | new [choice|recall] | say FILE | answer FILE | continue | abort | wait [SECONDS] | show [N] | stop";
+  "Usage: just live-drive start [PROVIDER/MODEL] | new [choice|recall] | say FILE | answer FILE | continue | abort | wait [SECONDS] | show [N] | stop";
 
 function alive(pid: number): boolean {
   try {
@@ -91,7 +91,17 @@ async function privateDirectory(path: string): Promise<void> {
   }
   await chmod(path, 0o700);
 }
-async function start(directory: string, backendModule?: string): Promise<void> {
+async function start(
+  directory: string,
+  backendModule?: string,
+  override?: string
+): Promise<void> {
+  const slash = override?.indexOf("/") ?? -1;
+  if (override && (slash < 1 || slash === override.length - 1)) {
+    throw new LaunchError(
+      "Use just live-drive start PROVIDER/MODEL, for example mistral/mistral-medium-latest."
+    );
+  }
   await privateDirectory(directory);
   // Serialise startup so concurrent CLI invocations cannot create two backends.
   const lockPath = join(directory, "start.lock");
@@ -134,6 +144,15 @@ async function start(directory: string, backendModule?: string): Promise<void> {
       ...liveOptions([], root, {}),
       debugCaptureDirectory: join(directory, "debug"),
       foldersFile,
+      modelsFile: join(directory, "models.json"),
+      ...(override
+        ? {
+            modelOverride: {
+              id: override.slice(slash + 1),
+              provider: override.slice(0, slash),
+            },
+          }
+        : {}),
       labsDirectory: join(directory, "labs"),
       pdfStoreDirectory: join(directory, "pdf-store"),
       token: randomBytes(32).toString("hex"),
@@ -508,7 +527,7 @@ function validatedArgs(
   if (
     !command ||
     extra.length ||
-    (!["new", "say", "answer", "wait", "show"].includes(command) &&
+    (!["start", "new", "say", "answer", "wait", "show"].includes(command) &&
       arg !== undefined)
   ) {
     throw new LaunchError(usage);
@@ -524,7 +543,7 @@ export async function runLiveDrive(
   const directory = options.directory ?? join(root, ".scratch/live-drive");
   const [command, arg] = validatedArgs(args);
   if (command === "start") {
-    return start(directory, options.backendModule);
+    return start(directory, options.backendModule, arg);
   }
   const state = await loadState(directory);
   if (command === "stop") {

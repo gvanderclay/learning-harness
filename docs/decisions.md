@@ -175,8 +175,9 @@ Made while building tickets 01–08 and checked against `packages/` on 2026-11-0
 
 **Decision.** Keep `just app` as the faux demonstration. `just app-live` owns a
 minimal forked Node backend and directly spawns the existing app executable.
-The backend receives the existing environment allow-list only; labs, model,
+The backend receives the existing environment allow-list only; labs, model-settings path,
 mechanic, credential-file path and bearer token are explicit IPC configuration.
+Model choices now come from backend-owned Settings; a headless override is explicit IPC only (§46).
 Do not use environment filtering solely inside the auth context: Pi may still
 read `process.env`. No tokens in argv or logs. The app-owned credential format
 and refresh mechanism are unchanged.
@@ -931,9 +932,7 @@ books:
 - **Synchronous.** The tool runs the reader inside the turn and returns upstream's
   delivery text as its own result, because the background-job and wake machinery
   (spec §6.5) is unbuilt and turns already reject new input while running.
-- **Single model.** The reader uses the session's model, not upstream's vision
-  slot. On a model without image input, `pdf_render` is not offered and the reader
-  is told rendering is unavailable (owner default; upstream has no guard).
+- **Reading model (updated by §46).** Initially the reader used the session's model. It now uses the app-wide **Reading and figures** task, defaulting to **Same as tutor**. Explicit choices require image input. An inherited model without image input still omits `pdf_render` and is told rendering is unavailable (existing owner default; upstream has no guard).
 - **Book extensions** (owner, “A” then “B”):
   - The reader gets the PDF's outline (table of contents) with page numbers.
   - Each PDF's extracted text, triage signals, outline and passage vectors are
@@ -1758,7 +1757,7 @@ DeepTutor `60fb3bd` sources read in full: `deeptutor/services/practice/scheduler
 **Decision.** The teacher gets `visual {brief}`: one precise spatial figure where Mermaid auto-layout is inadequate. LearnHarness `a636647` is the copied starting point: `src/agent/subagents/visual-maker.ts` (full file, doctrine 71–111, tools 133–163, loop 226–394), `src/agent/tools/jobs.ts` (visual schema 54–68, description 120–126, dispatch 160–172), `src/agent/prompts/teacher/50-demos.md` (full file, visual/usage 9–23), `components/artifacts/visual-card.tsx`, `svg-image.tsx` and `lib/svg-image-source.ts` (full files). The maker sees only the brief, writes/edits an SVG, renders it to PNG, receives that image, and corrects it before finishing. Teach with its named elements, not decorative figures.
 
 **Adaptations and reasons.**
-- Follow the existing PDF step-4 lifecycle (§20): await the tool in the active turn; use the configured session model, auth/options wrapper, thinking level and Abort signal, with separate auxiliary usage. No jobs, polling, async wake, independent vision slot or new permissions.
+- Follow the existing PDF step-4 lifecycle (§20): await the tool in the active turn, with separate auxiliary usage. §46 replaces the single session model with the app-wide **Reading and figures** task, resolved once at run start with its own model/thinking and the same auth/options wrapper and run Abort signal. No jobs, polling, async wake or new permissions.
 - Check `runtime.model.input.includes("image")` exactly as the PDF reader does. A text-only model cannot perform the required look, so no maker request occurs and no SVG is delivered; report the gap and use prose/Mermaid. The PDF reader can still extract text; a spatial author has no equivalent honest nonvisual fallback.
 - Copy upstream’s native resvg rasterization (`headless.ts` 489–501), with the already copied `providerSafePng` and provider-specific image preprocessing. An initial attempt to reuse installed `@napi-rs/canvas` 1.1.0 SVG decoding omitted marker arrowheads in an inspected scratch image; the maintained pixel regression failed before the switch. The parent approved adding exact `@resvg/resvg-js` 2.6.2 in the rendering package, matching upstream’s supported version; its darwin-arm64 prebuilt installs and renders without a build step. Canvas remains only a PNG decoder in this package’s tests (and unchanged PDF runtime elsewhere). Inspect and display the same admitted SVG source. resvg’s inspection raster and WebKit’s display are different engines; identical fonts/pixels are not claimed.
 - Reject unsupported source before any rasterization, rather than removing content after the model inspects it. Static allowlisted tags/attributes only, no scripts/event handlers/CSS/animation/foreignObject/image/link/resource loading/entity-bearing attributes; only local paint references. Bound source to 128 KiB, 2048 elements, nesting and 1–1600 pixel sides; bound the teacher brief to 12000 characters. Unsupported source returns a repairable tool error. Exact-match editing remains; errors are concise rather than upstream’s fuzzy context snippets. Failed final notes begin `FAILED:` for deterministic non-delivery. The WebKit page independently checks parsed XML, then uses an SVG image document/data URL, never inline model markup. CSP permits data images only; network/file image loads remain denied.
@@ -2694,3 +2693,19 @@ The heavy commands (Node tests in `check` and `check-fast`, `swift test`, the `x
 **Tests.** Only failures that would let the gate pass wrongly or leave the lock stuck are tested. For the runner: the files found match what `node --test` runs, a failing test fails the run, and durations are saved. For the lock, in a temporary repository with a linked worktree: the exit status passes through, a second worktree waits, TERM is forwarded, and neither a killed wrapper nor a process left running keeps the lock. The start order itself is not tested, since a wrong order only costs time.
 
 **Not changed.** Same runner, process isolation, assertions and timeouts; no shards; Swift Testing parallelism unchanged. Focused runs (`node --test <files>`, `swift test --filter`) do not take the lock.
+
+## 46. Mistral and app-wide task models (owner request, 2026-11-14)
+
+**Request.** “Let's start with just adding mistral and also adding [a UI] for configuring models. Are there different tasks we can configure different models for?” Native layout is being designed separately with the owner; these backend choices implement the assigned task grouping.
+
+**Runtime and persistence.** Three tasks: Tutor (all conversation phases, practice and compaction), Question checker (exact-question verifier and its one structural repair), Reading and figures (PDF reader/figure maker). Each explicit choice includes model/provider and supported thinking. Auxiliary choices can be absent: **Same as tutor**, including thinking. Tutor defaults to ChatGPT `gpt-6-luna` and the existing first-supported thinking order. Explicit reading choices require image input; inherited text-only behaviour remains honest. Resolve once per run, not at backend launch or on each tool call. App-wide saves affect the next run of every open session; saved history is never migrated or rewritten.
+
+Non-secret `models.json` lives beside the existing allowed-folders file. `LH_MODELS_FILE` is resolved by the launcher into explicit IPC, not inherited. Authenticated `GET`/`PUT /v1/settings/models` exposes the installed catalog (image capability/supported thinking), provider credential presence/reasons and current choices. Missing files use defaults; invalid files refuse runs until valid choices are saved. No silent provider/model fallback.
+
+**Credentials.** Register pi-ai 1.4.0's built-in Mistral provider. The existing locked mode-0600 `CredentialFileStore` owns `mistral: {type:"api_key", key}`; authenticated `PUT`/`DELETE /v1/settings/models/mistral-key` saves/removes the key and returns presence only. No API key reaches model-choice files, response bodies or argv. No `MISTRAL_API_KEY` environment addition. ChatGPT keeps app-owned OAuth, never ambient OpenAI keys. Launching without ChatGPT sign-in must allow Settings to open; selected missing/unreadable credentials fail the run with the provider name and Settings recovery, preserving learner input.
+
+**CLI.** `just app-live --model` now refuses with Settings guidance. `just live-drive start [PROVIDER/MODEL]` keeps a headless override for all tasks in that backend's runs, without writing app-wide choices; no override retains the factory ChatGPT path in scratch storage. The optional terminal Mistral login shortcut is not implemented: use the native secure key field.
+
+**Copy rule.** LearnHarness `cb25c8e` `src/core/settings.ts` and `config.ts` were read in full. Strong maps to the conversation pair, vision to PDF/figure work; the cheap roles are absent here. Our exact-question checker warrants a separate task. Factory ChatGPT + Same as tutor avoids an all-three-slots setup gate, and app-wide next-run settings fit one learner's native Settings rather than per-session model ownership. These deviations are also in spec §11. Request defaults, prompt bytes, tool schemas, assessment limits, compaction policy and teaching mechanics stay unchanged.
+
+**Verification boundary.** File validation/repair, key privacy, authenticated routes, per-run snapshots, checker structural repair, effective auxiliary identity and failed-run recovery have offline coverage. Native appearance/interaction, ChatGPT live default and Mistral live calls are separate acceptance checks; no Mistral key was available during implementation.

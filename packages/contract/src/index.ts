@@ -776,6 +776,60 @@ export const AllowedFoldersUpdateSchema = named(
     { $id: "AllowedFoldersUpdate", additionalProperties: false }
   )
 );
+const ModelSelectionSchema = named(
+  Type.Object(
+    {
+      id: Type.String({ minLength: 1 }),
+      provider: Type.String({ minLength: 1 }),
+      thinking: Type.String({ minLength: 1 }),
+    },
+    { $id: "ModelSelection", additionalProperties: false }
+  )
+);
+export const ModelChoicesSchema = named(
+  Type.Object(
+    {
+      checker: Type.Optional(ref(ModelSelectionSchema)),
+      reading: Type.Optional(ref(ModelSelectionSchema)),
+      tutor: ref(ModelSelectionSchema),
+    },
+    { $id: "ModelChoices", additionalProperties: false }
+  )
+);
+export const ModelsSettingsSchema = named(
+  Type.Object(
+    {
+      choices: ref(ModelChoicesSchema),
+      models: Type.Array(
+        Type.Object({
+          id: Type.String(),
+          image: Type.Boolean(),
+          name: Type.String(),
+          provider: Type.String(),
+          thinking: Type.Array(Type.String()),
+        })
+      ),
+      problem: Type.Optional(Type.String()),
+      providers: Type.Array(
+        Type.Object({
+          available: Type.Boolean(),
+          id: Type.String(),
+          name: Type.String(),
+          reason: Type.Optional(Type.String()),
+        })
+      ),
+    },
+    { $id: "ModelsSettings" }
+  )
+);
+export const MistralKeySchema = named(
+  Type.Object(
+    {
+      key: Type.String({ minLength: 1 }),
+    },
+    { $id: "MistralKey", additionalProperties: false }
+  )
+);
 export const PdfModelSchema = named(
   Type.Object(
     {
