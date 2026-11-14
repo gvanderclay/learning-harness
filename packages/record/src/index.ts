@@ -69,12 +69,16 @@ export {
   type Preparation,
   preparationDetailsProblem,
   preparedTarget,
+  refusalMessage,
   savedGaps,
   savedPreparations,
   savedReceipts,
+  sourceGapCorrection,
   type Target,
   type TextEvidence,
   targetDetailsProblem,
+  usedReceipts,
+  type WebEvidence,
 } from "./probe-preparation.ts";
 export { canContinue, recordRecovery } from "./recovery.ts";
 export { repair } from "./repair.ts";

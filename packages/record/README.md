@@ -67,10 +67,90 @@ private transcript, including the prober's accepted `probe_prepare` and
 `probe_question_check` calls and results, so planning sees the canonical goal,
 scope, coverage and evidence. Public history/stream/snapshot projection remains
 the privacy boundary and omits draft keys, private criteria and checker packets.
-Snapshot authorization is current folder containment at explicit IO/checker
-boundaries, not a save-time Settings read or a re-hash of the original. See
+Local text/PDF snapshot authorization is current folder containment at explicit
+IO/checker boundaries, not a save-time Settings read or a re-hash of the original.
+
+Fetched web evidence adds `kind: "web"` to the private evidence union, without
+a record-version or probe-policy change. It stores the URL, fetch time, exact
+quoted span and SHA-256 of the full delivered `details.web.markdown` (UTF-8
+encoding). A web citation supplies only `handle` and a short exact `quote`:
+a sentence or a few, well under the existing 2,000-code-point span bound, not a
+whole section. The server finds the first character-equivalent occurrence in
+saved markdown and derives half-open UTF-16 markdown-relative `start`/`end`.
+Only HTML character references are equivalent: `&lt;`, `&gt;`, `&amp;`, `&quot;`,
+`&apos;`, `&nbsp;` and semicolon-terminated decimal/hex numeric references.
+Decoding is one pass; unknown/malformed or unusable numeric references stay
+literal. Case, whitespace and punctuation are not folded. Matching maps back
+to the raw markdown: the saved quote is the raw page substring, and the raw
+span still obeys the existing bound. The delivered text and full hash input
+are not decoded or rewritten. Optional supplied numbers are ignored:
+the quote wins even when they name a different passage. The title/URL wrapper
+cannot supply support. Missing, blank, absent and over-length quotes are refused;
+an absent quote gets correction instructions, the longest matching prefix count
+and a short escaped page preview at divergence when a prefix matches. Prefixes
+are diagnostic only; there is no fuzzy or whitespace-normalized acceptance.
+The stable identity remains `web:<handle>:<start>-<end>:<snapshotHash>`; URL
+and fetch time are metadata, not identity. Fetch time means when Ketch returned,
+not origin freshness or cache age. Old saved snapshots work without body
+metadata; existing evidence IDs and record bytes are not rewritten. No new page
+file is written: the transcript is the snapshot.
+
+Web handles have their own ordinal namespace, `wN`, so inserting web results
+never renumbers historical text/PDF `sN` identities. Successful searches join
+the `dN` discovery namespace; their snippets may anchor a gap but never support
+a criterion. Both fetch and search must already be saved before the citing
+assistant batch. Reopening derives the same handles from the full transcript.
+Existing evidence variants and unstamped-session admission are unchanged.
+
+No allowed-folder grant applies to web snapshots, and preparing or checking one
+does not consult folder settings, re-fetch a page, or rerun DNS/address checks.
+Mixed support still checks the grants of every selected local text/PDF source.
+This is saved-content identity, not a guarantee of the page's correctness or
+freshness; the checker sees the URL, span and selected quote, not the full page. See
 `docs/spec.md` §§4.2/6.3/11 and `docs/decisions.md` §28 for the approved
 limits.
+
+Preparation calls accept either `targetRevision` or `expectedRevision`;
+missing, conflicting or stale revisions are refused with the current value.
+The catalog gives action fields and code-issued references: `bN` briefs, `gN`
+gaps, `cN` saved consents and `rN` unused receipts. Preparation/check authoring
+accepts `briefId: "current"` or a `bN` handle and explicit replacement through
+`predecessor: "current"`, its `bN`, or the existing canonical id. Missing/null
+predecessors cannot replace a brief; stale concrete references still refuse.
+Handles derive from canonical saved results, without a new stored field or stamp.
+`cN` follows its `gN` ordinal, so answering an older gap cannot renumber a consent. Learner anchors accept a catalog `lN` followed by punctuation or space
+and an annotation; only the resolved learner identity is saved, not the prose.
+Source/discovery handles are not learner anchors.
+
+A consented-unsourced criterion may use `consent: "cN"` (or the consented `gN`
+or its canonical gap id) instead of `consentScope`. The server fills the exact
+saved scope in the existing canonical criterion shape; old verbatim scopes still
+work. This does not infer consent: only the existing fixed-card/answer predicate
+can authorize a reference. Errors list saved scopes verbatim with handles, or
+state that no consent is saved and only `probe_source_gap` can record it.
+
+`probe_source_gap.gapId` and graded `supportReceipt` stay **exact canonical
+strings**, not handles: record admission/consent re-read those raw arguments.
+Accepting a formerly refused `gN`/`rN` would change old replay. Their tool results
+put the value on a standalone line; refusals offer a current gap or an unused
+receipt matching the exact question, otherwise say which prerequisite is missing.
+The record admission conditions, parser and repair rules are unchanged. Replay
+regressions retain old refused aliases/handles and error text byte-for-byte.
+
+Refusals lead with the specific correction. The generic action-field list is
+reserved for malformed input. Exact repeated calls are marked; varied consecutive
+refusals that retain the same bad reference/scope also name that repeated field.
+Detection uses saved call/result occurrences, not raw call-id matching or a new
+counter. It changes new error copy, not saved result text or question admission.
+
+A question check may omit `evidence` to reuse its criterion's canonical accepted
+support, or select its 1-based positions, e.g. `evidence: [1, 2]`. These are
+call conveniences, not new stored evidence identities or a new record shape.
+Full references still work only when they resolve within that criterion's
+accepted support. Both the accepted-brief result and later catalogs list the
+positions; support refusals list choices and `predecessor: "current"` for
+explicitly replacing the brief. Selection never bypasses the six-span checker ceiling or current
+local text/PDF folder authorization. Existing per-criterion bounds are unchanged.
 
 ## Bounded lab use
 

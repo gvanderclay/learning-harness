@@ -1,9 +1,14 @@
 import {
   type FauxResponseFactory,
   fauxAssistantMessage,
+  fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import type { Session, Sessions } from "@learning-harness/session";
+import type {
+  Session,
+  SessionPrompts,
+  Sessions,
+} from "@learning-harness/session";
 import {
   type GroundedQuestion,
   groundedProbeResponse,
@@ -48,6 +53,46 @@ export function scrollQuestion(): GroundedQuestion {
   };
 }
 
+// Synthetic pages only: the scroll preview must never spend a real web call.
+const previewPages = [
+  {
+    title: "Preview: shared cache reads",
+    url: "https://example.com/preview/cache",
+  },
+  {
+    title: "Preview: following the waiters",
+    url: "https://example.com/preview/waiters",
+  },
+  {
+    title: "Preview: one fetched page",
+    url: "https://example.com/preview/check",
+  },
+] as const;
+
+export const scrollWebClient: NonNullable<SessionPrompts["web"]> = {
+  fetch: (url) => {
+    const page = previewPages.find((item) => item.url === url);
+    if (!page) {
+      return Promise.reject(new Error("Unknown synthetic preview page."));
+    }
+    return Promise.resolve({
+      ...page,
+      markdown: passages(page.title, 4),
+    });
+  },
+  search: (query) =>
+    Promise.resolve(
+      [
+        {
+          description:
+            "Synthetic search lead for the scroll preview, not a live result.",
+          title: previewPages[0].title,
+          url: previewPages[0].url,
+        },
+      ].filter(() => query === "shared cache reads preview")
+    ),
+};
+
 function scrollFor(context: Parameters<FauxResponseFactory>[0]) {
   const results = context.messages.filter(
     (message) => message.role === "toolResult" && !message.isError
@@ -78,7 +123,52 @@ function scrollFor(context: Parameters<FauxResponseFactory>[0]) {
   );
   if (teacher && !hasPassages) {
     return fauxAssistantMessage(
-      `${passages("Passage", 32)}\n\n${rendererSamples}`
+      [
+        fauxText(
+          `${passages("Passage", 32)}\n\n${rendererSamples}\n\n### Synthetic web reading\n\nThe next three rows show web-only, mixed file/web, and single-page deliveries.`
+        ),
+        fauxToolCall("web_search", { query: "shared cache reads preview" }),
+        fauxToolCall("web_fetch", { url: previewPages[0].url }),
+      ],
+      { stopReason: "toolUse" }
+    );
+  }
+  const fetched = results.filter(
+    (message) =>
+      message.role === "toolResult" && message.toolName === "web_fetch"
+  ).length;
+  if (teacher && fetched === 1) {
+    return fauxAssistantMessage(
+      [
+        fauxText(
+          "The next row mixes a local folder listing with a synthetic web page."
+        ),
+        fauxToolCall("ls", {}),
+        fauxToolCall("web_fetch", { url: previewPages[1].url }),
+      ],
+      { stopReason: "toolUse" }
+    );
+  }
+  if (teacher && fetched === 2) {
+    return fauxAssistantMessage(
+      [
+        fauxText(
+          "The final row is one fetched page, with its title on the disclosure."
+        ),
+        fauxToolCall("web_fetch", { url: previewPages[2].url }),
+      ],
+      { stopReason: "toolUse" }
+    );
+  }
+  const last = context.messages.at(-1);
+  if (
+    teacher &&
+    fetched === 3 &&
+    last?.role === "toolResult" &&
+    last.toolName === "web_fetch"
+  ) {
+    return fauxAssistantMessage(
+      "Synthetic web reading complete. These rows contain fixture text only; no public page was requested."
     );
   }
   const replies = context.messages.filter(

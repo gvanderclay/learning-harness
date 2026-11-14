@@ -122,6 +122,7 @@ public final class SessionModel {
   var progressMessage: String? { state.progressMessage }
   public var writingQuestion: Bool { state.writingQuestion }
   var readingSources: Bool { state.readingSources }
+  var sourceReadingStatus: String? { state.sourceReadingStatus }
   var streamingText: Bool { state.streamingText }
   public var isConnected: Bool { connected && state.initialized }
   /// An open (first, Reconnect, or the reopen after a command) is still in flight. Only a
@@ -448,7 +449,7 @@ public final class SessionModel {
     // These updates change only transient presentation state, never saved history or card
     // roles/results. Avoid rebuilding every entry (and restoring every card) on each delta.
     switch update {
-    case .progress, .writingQuestion, .queuedSteers: return
+    case .progress, .writingQuestion, .toolEnded, .queuedSteers: return
     default: break
     }
     guard let sessionID else { return }

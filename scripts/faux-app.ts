@@ -32,6 +32,7 @@ import {
   prepareScrollPreview,
   scrollJourneyResponse,
   scrollResponse,
+  scrollWebClient,
 } from "./faux-scroll.ts";
 import { measuredLabSpec } from "./faux-teaching.ts";
 import { previewControlPath, writePreviewControl } from "./preview-append.ts";
@@ -648,6 +649,7 @@ async function runFauxCommand(): Promise<void> {
     },
     promptsDirectory: join(root, "packages/phases/prompts"),
     sources: { folders, protectedRoots: [] },
+    web: mode === "scroll" ? scrollWebClient : null,
   });
   const token = randomBytes(32).toString("hex");
   const server = await serve({ bearerToken: token, sessions });

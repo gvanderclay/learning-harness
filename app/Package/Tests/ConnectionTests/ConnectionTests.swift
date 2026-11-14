@@ -300,13 +300,29 @@ struct ConnectionTests {
       #"{"type":"question","question":{"kind":"recall","id":"q","text":"recall"}}"#,
       #"{"type":"text_delta","turnId":"t","messageId":"m","text":"delta","mode":"replace"}"#,
       #"{"type":"tool_call_start","turnId":"t","occurrence":"q","name":"probe"}"#,
+      #"{"type":"tool_call_end","turnId":"t","occurrence":"q","messageId":"result","failed":true}"#,
     ]
     for json in events {
       let event = try JSONDecoder().decode(
         Components.Schemas.StreamEvent.self, from: Data(json.utf8))
       _ = try WireMapping.update(event)
     }
-    #expect(events.count == 7)
+    #expect(events.count == 8)
+  }
+
+  @Test(arguments: [false, true])
+  func toolCompletionPreservesOnlyIdentityAndFailure(failed: Bool) throws {
+    let json = #"{"type":"tool_call_end","turnId":"t","occurrence":"call","messageId":"result","failed":\#(failed)}"#
+    let event = try JSONDecoder().decode(Components.Schemas.StreamEvent.self, from: Data(json.utf8))
+    guard case .toolEnded(let turn, let occurrence, let message, let actualFailed) = try WireMapping
+      .update(event) else {
+      Issue.record("Expected tool completion.")
+      return
+    }
+    #expect(turn == TurnID("t"))
+    #expect(occurrence == "call")
+    #expect(message == "result")
+    #expect(actualFailed == failed)
   }
 
   @Test func questionAnswerRevealBoundary() throws {

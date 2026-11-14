@@ -11,7 +11,7 @@ import {
 import { faux } from "@learning-harness/models";
 import { MODEL } from "@learning-harness/pdf-search";
 import { sourceTools } from "@learning-harness/sources";
-import { Sessions } from "../src/index.ts";
+import type { Sessions } from "../src/index.ts";
 import { tinyPdf } from "./helpers/tiny-pdf.ts";
 import {
   historical,
@@ -19,6 +19,7 @@ import {
   labsDirectory,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 const denied = /protected|Access denied/u;
@@ -36,7 +37,7 @@ test("all configured PDF roots stay private through an allowed parent and symlin
     modelDirectory: join(root, "models"),
     storeDirectory: join(root, "store"),
   };
-  const manager = await Sessions.start({
+  const manager = await startSessions({
     labsDirectory: labs,
     models: faux([]).runtime,
     pdf,
@@ -72,7 +73,7 @@ test("all configured PDF roots stay private through an allowed parent and symlin
     })
   );
   await assert.rejects(
-    Sessions.start({
+    startSessions({
       labsDirectory: labs,
       models: faux([]).runtime,
       pdf: { ...pdf, modelDirectory: join(labs, "cache") },
@@ -82,7 +83,7 @@ test("all configured PDF roots stay private through an allowed parent and symlin
   );
   await symlink(labs, join(root, "course-alias"));
   await assert.rejects(
-    Sessions.start({
+    startSessions({
       labsDirectory: labs,
       models: faux([]).runtime,
       pdf: { ...pdf, storeDirectory: join(root, "course-alias", "cache") },
@@ -128,7 +129,7 @@ test("PDF directory admission refuses named and canonical aliases of synthetic s
         // biome-ignore lint/performance/noAwaitInLoops: each admission case closes any unexpectedly opened lease before the next.
         await t.test(`${sensitive}/${field}/${directory}`, async () => {
           await assert.rejects(async () => {
-            const manager = await Sessions.start({
+            const manager = await startSessions({
               labsDirectory: labs,
               models: faux([]).runtime,
               pdf: {
@@ -146,7 +147,7 @@ test("PDF directory admission refuses named and canonical aliases of synthetic s
   }
   const [ssh, agent] = roots;
   assert.ok(ssh && agent);
-  const manager = await Sessions.start({
+  const manager = await startSessions({
     labsDirectory: labs,
     models: faux([]).runtime,
     pdf: {
@@ -204,7 +205,7 @@ test("tutor Abort drains a nested reader but not independent consent; shutdown d
     modelDirectory: join(root, "models"),
     storeDirectory: join(root, "store"),
   };
-  const manager = await Sessions.start({
+  const manager = await startSessions({
     labsDirectory: labs,
     models,
     pdf,
@@ -228,7 +229,7 @@ test("tutor Abort drains a nested reader but not independent consent; shutdown d
   assert.equal(session.view().recovery.kind, "reply-aborted");
   await assert.rejects(manager.close(), Error);
   assert.equal(acquisitionSignal?.aborted, true);
-  const reopened = await Sessions.start({
+  const reopened = await startSessions({
     labsDirectory: labs,
     models: faux([]).runtime,
     pdf: {
@@ -262,7 +263,7 @@ test("a nested reader stops on current-policy revocation without another reader 
     },
     fauxAssistantMessage("The source is no longer allowed."),
   ]);
-  manager = await Sessions.start({
+  manager = await startSessions({
     labsDirectory: labs,
     models: models.runtime,
     pdf: {

@@ -240,6 +240,9 @@ importers:
       '@learning-harness/visual-maker':
         specifier: workspace:*
         version: link:../visual-maker
+      '@learning-harness/web':
+        specifier: workspace:*
+        version: link:../web
       typebox:
         specifier: 1.3.27
         version: 1.3.27
@@ -285,6 +288,12 @@ importers:
       '@napi-rs/canvas':
         specifier: 1.1.0
         version: 1.1.0
+
+  packages/web:
+    dependencies:
+      ketch-cli:
+        specifier: 0.21.1
+        version: 0.21.1
 
   spike/pdf-feasibility:
     dependencies:
@@ -586,6 +595,36 @@ packages:
   '@isaacs/fs-minipass@4.0.1':
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
     engines: {node: '>=18.0.0'}
+
+  '@ketch-cli/darwin-arm64@0.21.1':
+    resolution: {integrity: sha512-TDtf+aw3EfMgLImvTY2yGhj7wlQ38qwKSrJeX1kcSpcalVOL9CrO3pi9JItA8xxcyTmZrEoh++1hFe+f+ejalw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@ketch-cli/darwin-x64@0.21.1':
+    resolution: {integrity: sha512-Mtbq5cGowHPppswExGG2oRX1vy/A/2kE6L7Duf2E9GXnBo1tTeJqte3Qhssu5PmlIRfb/24OG6RO7EMoBe1CBA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@ketch-cli/linux-arm64@0.21.1':
+    resolution: {integrity: sha512-3o1MeoJt4oDX4wxm41CXmuvRvEgqxsLvJQ7v5p6WPvGag5K6Y1FjFnX59R/vuAZ/JAA3MzUzFxizkCqep0Cywg==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@ketch-cli/linux-x64@0.21.1':
+    resolution: {integrity: sha512-XI5KChllsDgCd8+NGP8S97QHG2uHTgBUyr1pPzWZxg+J46xQ8XKdusORnu0kG3s5+y5qDdKWjonZN8aJIr4Ypw==}
+    cpu: [x64]
+    os: [linux]
+
+  '@ketch-cli/win32-arm64@0.21.1':
+    resolution: {integrity: sha512-R0/L+oxS/6n7TP117movntRhBXy3juj5wwTXRIXvU5ifZiM7AkwE3dGqreayUTo6ADY1ZPbBdQY2laHecAFyKQ==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@ketch-cli/win32-x64@0.21.1':
+    resolution: {integrity: sha512-k8aSsLUcXYfeuDYmGc560PWiFWlTuZfSWNbb0BnJb9Rn7OClkPB4/LiHHJahNaBx9NdL6KYID4CAdeoZX4/L1w==}
+    cpu: [x64]
+    os: [win32]
 
   '@kwsites/file-exists@1.1.1':
     resolution: {integrity: sha512-m9/5YGR18lIwxSFDwfE3oA7bWuq9kdau6ugN4H2rJeyhFQZcG9AgSHkQtSD15a8WvTgfz9aikZMrKPHvbpqFiw==}
@@ -1740,6 +1779,11 @@ packages:
     resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
     hasBin: true
 
+  ketch-cli@0.21.1:
+    resolution: {integrity: sha512-hObZx28bb0zd6ardLWCAEDwsxdZITOj4DonrN1SLBGsTOc+hCM33sg1MXtk7nseNV4A/Sco1u5F+T6ePrsQbAg==}
+    engines: {node: '>=16'}
+    hasBin: true
+
   khroma@2.1.0:
     resolution: {integrity: sha512-Ls993zuzfayK269Svk9hzpeGUKob/sIgZzyHYdjQoAdQetRKpOLj+k/QQQ/6Qi0Yz65mlROrfd+Ev+1+7dz9Kw==}
 
@@ -2778,6 +2822,24 @@ snapshots:
   '@isaacs/fs-minipass@4.0.1':
     dependencies:
       minipass: 7.1.3
+
+  '@ketch-cli/darwin-arm64@0.21.1':
+    optional: true
+
+  '@ketch-cli/darwin-x64@0.21.1':
+    optional: true
+
+  '@ketch-cli/linux-arm64@0.21.1':
+    optional: true
+
+  '@ketch-cli/linux-x64@0.21.1':
+    optional: true
+
+  '@ketch-cli/win32-arm64@0.21.1':
+    optional: true
+
+  '@ketch-cli/win32-x64@0.21.1':
+    optional: true
 
   '@kwsites/file-exists@1.1.1':
     dependencies:
@@ -3870,6 +3932,15 @@ snapshots:
   katex@0.19.1:
     dependencies:
       commander: 15.0.0
+
+  ketch-cli@0.21.1:
+    optionalDependencies:
+      '@ketch-cli/darwin-arm64': 0.21.1
+      '@ketch-cli/darwin-x64': 0.21.1
+      '@ketch-cli/linux-arm64': 0.21.1
+      '@ketch-cli/linux-x64': 0.21.1
+      '@ketch-cli/win32-arm64': 0.21.1
+      '@ketch-cli/win32-x64': 0.21.1
 
   khroma@2.1.0: {}
 

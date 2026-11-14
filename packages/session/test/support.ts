@@ -31,6 +31,26 @@ import {
   type SessionFeed,
   Sessions,
 } from "../src/index.ts";
+import { WEB_PROMPT } from "../src/request.ts";
+
+// Every test opts into a client; the default declares tools but cannot contact the web.
+const missingWebFixture = () =>
+  Promise.reject(new Error("Provide an explicit test web fixture."));
+export const testWebClient: NonNullable<
+  Parameters<typeof Sessions.start>[0]["web"]
+> = {
+  fetch: missingWebFixture,
+  search: missingWebFixture,
+};
+export function startSessions(input: Parameters<typeof Sessions.start>[0]) {
+  return Sessions.start({
+    ...input,
+    web: input.web === undefined ? testWebClient : input.web,
+  });
+}
+export const expectedWebTools = ["web_search", "web_fetch"];
+export const withWebPrompt = (prompt: string) =>
+  `${prompt}\n\n---\n\n${WEB_PROMPT}`;
 
 export const lab = "cache-stampede";
 export const promptsDirectory = join(
@@ -115,7 +135,7 @@ export async function start(
   if (source) {
     await folders.write({ folders: [source] });
   }
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: directory,
     models: scripted.runtime,
     promptsDirectory,

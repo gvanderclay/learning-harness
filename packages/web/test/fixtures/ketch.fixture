@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+import { writeFileSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const [command] = args;
+const delimiter = args.indexOf("--");
+const input = delimiter < 0 ? args[1] : args[delimiter + 1];
+if (command === "--version") {
+  console.log("ketch v0.21.1 fixture");
+} else if (input?.startsWith("exit:")) {
+  console.error(`fixture failure ${input}`);
+  process.exit(Number(input.slice(5)));
+} else if (input?.startsWith("wait:")) {
+  const path = input.slice(5);
+  process.on("SIGTERM", () => {
+    writeFileSync(`${path}.terminated`, "SIGTERM");
+    process.exit(6);
+  });
+  writeFileSync(path, "ready");
+  setInterval(() => {
+    /* Wait for the test to cancel this subprocess. */
+  }, 1000);
+} else if (input === "invalid-json") {
+  console.log("{");
+} else if (input === "missing-field") {
+  console.log(
+    JSON.stringify([{ title: "Incomplete", url: "https://public.test/" }])
+  );
+} else if (command === "scrape" && input?.endsWith("/missing-field")) {
+  console.log(JSON.stringify({ url: input, title: "Incomplete" }));
+} else if (command === "search") {
+  if (input?.startsWith("-") && delimiter < 0) {
+    console.error("unknown option: " + input);
+    process.exit(1);
+  }
+  console.error("harmless warning");
+  console.log(
+    JSON.stringify([
+      {
+        args: process.argv.slice(2),
+        content: "extra",
+        description: input,
+        title: "Result",
+        url: "https://public.test/",
+      },
+    ])
+  );
+} else {
+  console.log(
+    JSON.stringify({
+      content_hash: "unused",
+      markdown: `full body\n${"x".repeat(1_100_000)}`,
+      title: "A page",
+      url: input,
+    })
+  );
+}

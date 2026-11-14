@@ -16,7 +16,6 @@ import {
   teachingResponse,
 } from "../../../scripts/faux-teaching.ts";
 import { history } from "../src/history.ts";
-import { Sessions } from "../src/index.ts";
 import {
   assessment,
   historical,
@@ -26,6 +25,7 @@ import {
   pending,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 const prediction =
@@ -87,7 +87,7 @@ for (const mechanics of ["choice", "recall"] as const) {
             : []),
           ...Array.from({ length: 64 }, () => teaching),
         ]);
-        const opened = await Sessions.start({
+        const opened = await startSessions({
           labsDirectory: labs,
           models: scripted.runtime,
           promptsDirectory,

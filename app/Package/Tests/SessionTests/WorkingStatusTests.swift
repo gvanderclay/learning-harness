@@ -39,6 +39,135 @@ struct WorkingStatusTests {
     #expect(status(model) == "Writing a question…")
   }
 
+  @Test(arguments: [
+    ("web_search", SourceRead.Tool.webSearch, "Searching the web…"),
+    ("web_fetch", .webFetch, "Reading a web page…"),
+    ("read", .read, "Reading your files…"),
+    ("pdf", .pdf, "Reading your files…"),
+  ])
+  func sourceWorkNamesTheLiveToolAndFinishesOnlyOnce(
+    name: String, tool: SourceRead.Tool, line: String
+  ) {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "first", name: name))
+    model.apply(.writingQuestion(occurrence: "second", name: name))
+    #expect(status(model) == line)
+    let first = ConversationItem.sourceRead(
+      id: "first", source: .init(tool: tool, target: "https://example.com", text: "Text")
+    )
+    model.apply(.saved(revision: 1, item: first))
+    model.apply(.saved(revision: 1, item: first))
+    #expect(status(model) == line)
+    model.apply(.saved(revision: 2, item: .interruptedTool(
+      id: "second", name: name, text: "Stopped"
+    )))
+    #expect(status(model) == "Working…")
+    model.apply(.ended(revision: 2, continuation: nil))
+    model.apply(.writingQuestion(occurrence: "stale", name: name))
+    #expect(model.readingSources == false)
+  }
+
+  @Test func mixedActiveReadsFallBackToRemainingWork() {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "file", name: "read"))
+    model.apply(.writingQuestion(occurrence: "search", name: "web_search"))
+    #expect(status(model) == "Searching the web…")
+    model.apply(.writingQuestion(occurrence: "fetch", name: "web_fetch"))
+    #expect(status(model) == "Reading a web page…")
+    model.apply(.saved(revision: 1, item: .sourceRead(
+      id: "fetch", source: .init(tool: .webFetch, target: "https://example.com", text: "Page")
+    )))
+    #expect(status(model) == "Searching the web…")
+    model.apply(.saved(revision: 2, item: .sourceRead(
+      id: "search", source: .init(tool: .webSearch, target: "query", text: "[]")
+    )))
+    #expect(status(model) == "Reading your files…")
+    model.apply(.progress(turn: turn, message: "reply", text: "Found it.", replace: false))
+    #expect(status(model) == "Writing the next step…")
+  }
+
+  @Test(arguments: ["web_search", "web_fetch"])
+  func absentCompletionStillUsesExistingProgressClearer(name: String) {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "failed", name: name))
+    // With no completion or visible delivery, preserve the existing progress fallback.
+    // Saved history alone cannot reconstruct whether this live call has finished.
+    model.apply(.writingQuestion(occurrence: "file", name: "read"))
+    #expect(status(model) == (name == "web_fetch" ? "Reading a web page…" : "Searching the web…"))
+    model.apply(.progress(turn: turn, message: "next", text: "Continuing", replace: false))
+    #expect(status(model) == "Writing the next step…")
+  }
+
+  @Test(arguments: ["web_fetch", "web_search", "read"])
+  func failedCallsClearExactlyTheirOccurrence(name: String) {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "file", name: "read"))
+    model.apply(.writingQuestion(occurrence: "search", name: "web_search"))
+    model.apply(.writingQuestion(occurrence: "fetch", name: "web_fetch"))
+    model.apply(.toolEnded(turn: turn, occurrence: "fetch", message: "r-fetch", failed: true))
+    #expect(status(model) == "Searching the web…")
+    model.apply(.toolEnded(turn: turn, occurrence: "search", message: "r-search", failed: true))
+    #expect(status(model) == "Reading your files…")
+    model.apply(.toolEnded(turn: turn, occurrence: "file", message: "r-file", failed: true))
+    #expect(status(model) == "Working…")
+    model.apply(.writingQuestion(occurrence: "alone", name: name))
+    model.apply(.toolEnded(turn: turn, occurrence: "unknown", message: "r-unknown", failed: true))
+    model.apply(.toolEnded(
+      turn: TurnID("stale"),
+      occurrence: "alone",
+      message: "r-stale",
+      failed: true
+    ))
+    #expect(model.readingSources)
+    model.apply(.toolEnded(turn: turn, occurrence: "alone", message: "r-alone", failed: true))
+    model.apply(.writingQuestion(occurrence: "next", name: name))
+    model.apply(.toolEnded(turn: turn, occurrence: "alone", message: "r-alone", failed: true))
+    #expect(model.readingSources, "Duplicate completion must not finish the next call.")
+  }
+
+  @Test func exactCompletionAndSavedDeliveryNeverFinishTwoParallelReads() {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "a", name: "web_fetch"))
+    model.apply(.writingQuestion(occurrence: "b", name: "web_fetch"))
+    model.apply(.toolEnded(turn: turn, occurrence: "b", message: "result-b", failed: false))
+    model.apply(.saved(revision: 1, item: .sourceRead(
+      id: "result-b", source: .init(tool: .webFetch, target: "https://example.com", text: "Page")
+    )))
+    #expect(status(model) == "Reading a web page…")
+    model.apply(.toolEnded(turn: turn, occurrence: "a", message: "result-a", failed: true))
+    #expect(status(model) == "Working…")
+  }
+
+  @Test func deliveryOfForgottenOccurrenceDoesNotFinishNewerWork() {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "old", name: "read"))
+    model.apply(.writingQuestion(occurrence: "other", name: "ls"))
+    model.apply(.writingQuestion(occurrence: "new", name: "read"))
+    model.apply(.toolEnded(turn: turn, occurrence: "old", message: "result-old", failed: false))
+    model.apply(.saved(revision: 1, item: .sourceRead(
+      id: "result-old", source: .init(tool: .read, target: "/old", text: "Old text")
+    )))
+    #expect(status(model) == "Reading your files…")
+    model.apply(.toolEnded(turn: turn, occurrence: "new", message: "result-new", failed: true))
+    #expect(status(model) == "Working…")
+  }
+
+  @Test func snapshotThenLiveCompletionDoesNotRestorePreReconnectActivity() {
+    let model = model()
+    model.apply(.writingQuestion(occurrence: "old", name: "web_fetch"))
+    model.apply(.connectionInterrupted(message: "Lost connection"))
+    model.apply(.restored(.init(
+      id: SessionID("saved"), revision: 1, history: [], phase: .probe, continuation: nil
+    )))
+    model.apply(.started(turn))
+    model.apply(.writingQuestion(occurrence: "old", name: "web_fetch"))
+    model.apply(.toolEnded(turn: turn, occurrence: "old", message: "result-old", failed: true))
+    #expect(status(model) == "Working…")
+    model.apply(.ended(revision: 2, continuation: nil))
+    model.apply(.toolEnded(turn: turn, occurrence: "old", message: "result-old", failed: true))
+    #expect(model.readingSources == false)
+  }
+
   @Test func finishedOrFailedTextIsNotStreamingProgress() {
     let model = model()
     model.apply(.progress(turn: turn, message: "m", text: "Prose", replace: false))
@@ -85,7 +214,8 @@ struct WorkingStatusTests {
     #expect(status(model) == "Working…")
   }
 
-  @Test func lifecycleErrorsAndReopenClearMissingDeliveries() {
+  @Test(arguments: ["read", "pdf", "web_search", "web_fetch"])
+  func lifecycleErrorsAndReopenClearMissingDeliveries(name: String) {
     let model = model()
     let clearers: [SessionUpdate] = [
       .ended(revision: 0, continuation: nil),
@@ -102,7 +232,7 @@ struct WorkingStatusTests {
     ]
     for update in clearers {
       model.apply(.started(turn))
-      model.apply(.writingQuestion(occurrence: "missing", name: "read"))
+      model.apply(.writingQuestion(occurrence: "missing", name: name))
       #expect(model.readingSources)
       model.apply(update)
       #expect(model.readingSources == false)

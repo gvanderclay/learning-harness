@@ -370,14 +370,20 @@ shadows are limited to the shell exception above.
 - Empty/whitespace-only successful tutor prose and whitespace-only progress
   create no section. This fixes the empty trailing author label at its projection
   source; failed empty replies retain their recovery marker.
-- File reads use one folder-icon disclosure row, "Looked through your files · N
-  steps", 14 pt review-secondary. Each step keeps its specific saved target label
-  inside, including a single step; count growth preserves the open disclosure,
-  output nodes and Show all state. A single PDF reader step keeps its neutral
-  "PDF reader result for <filename> in <folder>" target on that same row rather
-  than hiding it; long targets truncate in the middle, with the complete text in
-  help and the accessible name. Warnings/failures/pages remain in the saved
-  verbatim delivery, as before.
+- File and web reads share the existing folder-icon disclosure row, 14 pt
+  review-secondary. Files only: "Looked through your files · N steps"; web only:
+  "Looked on the web · N steps"; both: "Looked through your files and the web · N
+  steps" (singular "step" for one). Each step keeps its saved target label inside:
+  web searches say "Searched the web for “<query>”"; fetched pages say "Read <page
+  title>", falling back to the host when untitled. A single fetched page keeps
+  that title on the row, just as a single PDF reader keeps "PDF reader result for
+  <filename> in <folder>". Long labels truncate in the middle, retaining full help
+  and accessible names. Count growth preserves the open disclosure, output nodes
+  and Show all state. Deliveries stay verbatim plain text, not rendered Markdown,
+  with the unchanged 16 rem cap and per-step Show all / Show less. The working
+  line says "Searching the web…" during search, "Reading a web page…" during
+  fetch, and "Reading your files…" for read/PDF. Native-window visual acceptance
+  of these web rows remains pending; offline checks are not a running-app review.
 - **Review later** is a 13 pt review-secondary text button with a 14 pt bookmark,
   6 pt corners and a 6%-ink hover fill, not a web-blue link.
 - An empty interrupted tutor reply is one quiet “Reply didn't finish” history marker;
@@ -521,17 +527,25 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 - While any question is unresolved, the field and Send are hidden: the open
   question is the only input. They return after an authoritative answer or skip.
 - Status appears once above the field: **Writing a question…** for a known
-  question call; **Reading your files…** while a live `read` or `pdf` call is
-  awaiting a delivery; **Writing the next step…** while nonblank assistant text
-  streams; otherwise **Working…** during a run. `SessionState` tracks the
-  existing tool-start occurrences and saved source deliveries by tool kind,
-  deduplicating repeated starts/deliveries. Saved history never starts a status.
+  question call; **Reading a web page…** while a live `web_fetch` awaits delivery;
+  **Searching the web…** for `web_search`; **Reading your files…** for `read` or
+  `pdf`. Mixed active reads use fetch > search > files precedence, falling back
+  as calls finish, including failures. **Writing the next step…** while nonblank
+  assistant text streams; otherwise **Working…** during a run. `SessionState` tracks live
+  tool-start occurrences; `tool_call_end` clears exactly the matching occurrence.
+  Completion result IDs prevent a later saved delivery from finishing a sibling
+  twice. Saved source deliveries still clear by tool kind as a legacy fallback,
+  with repeated starts/deliveries deduplicated. Saved history never starts a status.
+  Reconnect replaces transient state and replays only still-outstanding live starts;
+  their subsequent completions clear normally. Unknown/duplicate completions do
+  not finish other work.
   Text or any non-read tool start, run end/recovery, errors, Abort, disconnect,
   close and reopen clear read activity. A tool start also ends text-stream
   status, even if that message still has partial prose. Connecting and
   Disconnected keep their existing rules. The line stays at
   the 14 pt quiet label rung. Only live work receives the dot/shimmer described
-  above. The placeholder says why sending is unavailable.
+  above. The placeholder says why sending is unavailable. Native-window visual
+  acceptance of the web working lines remains pending.
 - Jump to latest appears only when the existing reading policy has suspended
   following and newer content arrived or the tutor is running. It is a centred
   28 pt capsule with a down arrow and 13 pt name, composer fill/border/shadow.

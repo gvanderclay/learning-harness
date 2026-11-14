@@ -2,17 +2,43 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { FauxResponseFactory } from "@earendil-works/pi-ai/providers/faux";
+import { faux } from "@learning-harness/models";
+import { memoryFolders } from "@learning-harness/sources";
 import { sourceFolder } from "../packages/session/test/helpers/probe.ts";
-import { start } from "../packages/session/test/support.ts";
+import {
+  labsDirectory,
+  promptsDirectory,
+  startSessions,
+} from "../packages/session/test/support.ts";
 import { scrollPreviewDispatch } from "./faux-dispatch.ts";
 import { settlePreviewCommand } from "./faux-preview.ts";
 import {
   prepareScrollPreview,
   scrollJourneyResponse,
   scrollResponse,
+  scrollWebClient,
 } from "./faux-scroll.ts";
 
 const APPEND_PASSAGE = /Append \d+-08/u;
+
+async function startScroll(
+  t: Parameters<typeof labsDirectory>[0],
+  responses: readonly FauxResponseFactory[],
+  source: string
+) {
+  const scripted = faux(responses);
+  const folders = memoryFolders();
+  await folders.write({ folders: [source] });
+  const sessions = await startSessions({
+    labsDirectory: await labsDirectory(t),
+    models: scripted.runtime,
+    promptsDirectory,
+    sources: { folders, protectedRoots: [] },
+    web: scrollWebClient,
+  });
+  t.after(() => sessions.close());
+  return { scripted, sessions };
+}
 
 test("actual scroll-preview dispatch prepares and checks a stamped probe before scroll teaching", async (t) => {
   const source = await sourceFolder(t);
@@ -29,10 +55,9 @@ test("actual scroll-preview dispatch prepares and checks a stamped probe before 
       state,
       model
     );
-  const { sessions } = await start(
+  const { sessions } = await startScroll(
     t,
     Array.from({ length: 40 }, () => dispatch),
-    undefined,
     source
   );
   const id = await prepareScrollPreview(sessions);
@@ -66,6 +91,41 @@ test("actual scroll-preview dispatch prepares and checks a stamped probe before 
         const serialized = JSON.stringify(event.snapshot.history);
         assert.ok(serialized.includes("Passage-32"));
         assert.ok(serialized.includes("Explanation-12"));
+        const tail = event.snapshot.history.slice(-10);
+        const groups: string[][] = [];
+        for (const item of tail) {
+          if (item.kind === "source-read") {
+            const last = groups.at(-1);
+            if (last) {
+              last.push(item.tool);
+            } else {
+              groups.push([item.tool]);
+            }
+          } else if (groups.at(-1)?.length) {
+            groups.push([]);
+          }
+        }
+        assert.deepEqual(
+          groups.filter((group) => group.length),
+          [["web_search", "web_fetch"], ["ls", "web_fetch"], ["web_fetch"]]
+        );
+        const pages = tail.filter(
+          (item) => item.kind === "source-read" && item.tool === "web_fetch"
+        );
+        assert.equal(pages.length, 3);
+        assert.ok(
+          pages.every(
+            (page) =>
+              page.kind === "source-read" && page.title?.startsWith("Preview: ")
+          )
+        );
+        assert.ok(
+          tail.some(
+            (item) =>
+              item.kind === "text" &&
+              item.text.includes("Synthetic web reading complete")
+          )
+        );
         return;
       }
     }
@@ -81,10 +141,9 @@ test("scroll preview saves a reveal and long history; append uses an ordinary me
     path: join(source, "guide.md"),
     quote: "Single-flight collapses concurrent misses into one database read",
   });
-  const { sessions, scripted } = await start(
+  const { sessions, scripted } = await startScroll(
     t,
     Array.from({ length: 40 }, () => journey),
-    undefined,
     source
   );
   const id = await prepareScrollPreview(sessions);

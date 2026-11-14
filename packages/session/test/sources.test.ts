@@ -10,9 +10,9 @@ import {
 import { faux } from "@learning-harness/models";
 import { FolderFile } from "@learning-harness/sources";
 import { history } from "../src/history.ts";
-import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
+  expectedWebTools,
   historical,
   lab,
   labsDirectory,
@@ -20,6 +20,7 @@ import {
   probeArgs,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 const tool = (name: string, input: Parameters<typeof fauxToolCall>[1]) =>
@@ -52,6 +53,8 @@ test("the prober reads allowed learner files", async (t) => {
         "find",
         "grep",
         "pdf",
+        // Web tools join the shared reading list for every phase (plan §3).
+        ...expectedWebTools,
         "probe_done",
       ]);
       // A mixed batch: the read runs, the question stays pending and ends the turn.
@@ -66,7 +69,7 @@ test("the prober reads allowed learner files", async (t) => {
   ]);
   const folders = join(labs, "allowed.json");
   await writeFile(folders, JSON.stringify({ folders: [labs] }));
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: scripted.runtime,
     promptsDirectory,
@@ -123,7 +126,7 @@ test("the teacher reads allowed learner files; history shows exactly what it rec
   ]);
   const folders = join(labs, "allowed.json");
   await writeFile(folders, JSON.stringify({ folders: [labs] }));
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: scripted.runtime,
     promptsDirectory,
@@ -199,7 +202,7 @@ test("orphaned <lab>/sessions records stay closed to read and grep under an allo
   ]);
   const folders = join(labs, "allowed.json");
   await writeFile(folders, JSON.stringify({ folders: [labs] }));
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: scripted.runtime,
     promptsDirectory,
@@ -245,7 +248,7 @@ test("without a saved folder list the teacher's file tools exist but read nothin
       return fauxAssistantMessage("Please add the folder in Settings.");
     },
   ]);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: scripted.runtime,
     promptsDirectory,

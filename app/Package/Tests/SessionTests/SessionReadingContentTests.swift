@@ -193,6 +193,43 @@ struct SessionReadingContentTests {
   }
 
   @Test(arguments: [
+    ([SourceRead.Tool.read, .pdf], "Looked through your files · 2 steps"),
+    ([.webSearch, .webFetch], "Looked on the web · 2 steps"),
+    ([.find, .webFetch], "Looked through your files and the web · 2 steps"),
+    ([.webSearch], "Looked on the web · 1 step"),
+    ([.webFetch], "Read System Design Track"),
+  ])
+  func sourceSummaryNamesTheGroupContents(tools: [SourceRead.Tool], summary: String) {
+    let sources = tools.map {
+      SourceRead(tool: $0, target: "https://example.com/track", text: "**Literal**",
+                 title: "System Design Track")
+    }
+    let section = SessionReadingContent.sourceSection(id: "web", sources, expanded: false)
+    #expect(section.blocks.first?.text == summary)
+    #expect(section.blocks.first?.children.count == tools.count)
+    #expect(section.blocks.first?.children.allSatisfy { $0.kind == .output } == true)
+  }
+
+  @Test(arguments: [
+    (SourceRead.Tool.webSearch, "system design in practice", nil,
+     "searched the web for “system design in practice”"),
+    (.webFetch, "https://example.com/track", "  System Design Track  ", "read System Design Track"),
+    (.webFetch, "https://example.com/track", "", "read example.com"),
+    (.webFetch, "https://example.com/track", " \n ", "read example.com"),
+    (.webFetch, "https://example.com/track", nil, "read example.com"),
+  ])
+  func webStepLabelsUseTheSavedQueryOrPageTitle(
+    tool: SourceRead.Tool, target: String, title: String?, phrase: String
+  ) {
+    let source = SourceRead(tool: tool, target: target, text: "**Literal**", title: title)
+    #expect(SourceStep(source).phrase == phrase)
+    if tool == .webFetch {
+      let section = SessionReadingContent.sourceSection(id: "web", [source], expanded: false)
+      #expect(section.blocks.first?.text == SourceStep(source).title)
+    }
+  }
+
+  @Test(arguments: [
     (SourceRead.Tool.find, "*.md in ~/notes", "looked for files matching “*.md” in notes"),
     (.find, "*.md", "looked for files matching “*.md” in your allowed folders"),
     (.search, "join in clauses", "searched your allowed folders for “join in clauses”"),

@@ -15,8 +15,7 @@ import { join, relative, resolve } from "node:path";
 import { type TestContext, test } from "node:test";
 import { faux } from "@learning-harness/models";
 import { memoryFolders } from "@learning-harness/sources";
-import { Sessions } from "../src/index.ts";
-import { labsDirectory, promptsDirectory } from "./support.ts";
+import { labsDirectory, promptsDirectory, startSessions } from "./support.ts";
 
 async function fixture(t: TestContext) {
   await mkdir(resolve(".scratch/tmp"), { recursive: true });
@@ -39,7 +38,7 @@ test("Session startup protects default PDF/capture paths without creating them, 
     home,
     "Library/Application Support/dev.learningharness.app"
   );
-  const manager = await Sessions.start({
+  const manager = await startSessions({
     labsDirectory: labs,
     models: faux([]).runtime,
     promptsDirectory,
@@ -62,7 +61,7 @@ test("Session PDF overrides resolve relative paths and retain both default and e
   const storeDirectory = join(root, "custom-store");
   const modelDirectory = join(root, "custom-models");
   const captureDirectory = join(root, "custom-capture");
-  const manager = await Sessions.start({
+  const manager = await startSessions({
     debugCaptureDirectory: relative(process.cwd(), captureDirectory),
     labsDirectory: labs,
     models: faux([]).runtime,
@@ -119,13 +118,13 @@ test("Session startup preserves capture admission asymmetry, alias resolution an
   ]) {
     // biome-ignore lint/performance/noAwaitInLoops: serial public startup attempts avoid overlapping store leases.
     await assert.rejects(
-      Sessions.start({ ...options, debugCaptureDirectory: directory }),
+      startSessions({ ...options, debugCaptureDirectory: directory }),
       captureError
     );
   }
   // A course ancestor is currently admitted for capture (unlike PDF roots).
   const captureDirectory = await realpath(resolve(".scratch/tmp"));
-  const manager = await Sessions.start({
+  const manager = await startSessions({
     ...options,
     debugCaptureDirectory: captureDirectory,
   });
@@ -164,7 +163,7 @@ test("Session startup keeps absent/empty capture disabled and explicit empty PDF
   };
   for (const capture of [{}, { debugCaptureDirectory: "" }]) {
     // biome-ignore lint/performance/noAwaitInLoops: each manager releases the course lease.
-    const manager = await Sessions.start({ ...options, ...capture });
+    const manager = await startSessions({ ...options, ...capture });
     try {
       assert.deepEqual(await manager.sources.folders.read(), {
         folders: [],
@@ -180,7 +179,7 @@ test("Session startup keeps absent/empty capture disabled and explicit empty PDF
     // Empty PDF paths resolve to cwd, an ancestor of this synthetic course, not a default.
     // biome-ignore lint/performance/noAwaitInLoops: startup cases are serialized.
     await assert.rejects(
-      Sessions.start({
+      startSessions({
         ...options,
         pdf: {
           modelDirectory: join(root, "models"),
@@ -204,24 +203,24 @@ test("Session startup preserves prompt, canonical course, capture, PDF admission
     promptsDirectory,
   };
   await assert.rejects(
-    Sessions.start({ ...options, promptsDirectory: missing }),
+    startSessions({ ...options, promptsDirectory: missing }),
     (error: unknown) =>
       error instanceof Error && error.message.includes(missing)
   );
-  await assert.rejects(Sessions.start({ ...options, labsDirectory: missing }), {
+  await assert.rejects(startSessions({ ...options, labsDirectory: missing }), {
     code: "ENOENT",
   });
-  await assert.rejects(Sessions.start(options), captureError);
+  await assert.rejects(startSessions(options), captureError);
   // An occupied store must not hide admission failures.
-  const manager = await Sessions.start({
+  const manager = await startSessions({
     labsDirectory: labs,
     models: options.models,
     promptsDirectory,
   });
   try {
-    await assert.rejects(Sessions.start(options), captureError);
+    await assert.rejects(startSessions(options), captureError);
     await assert.rejects(
-      Sessions.start({ ...options, debugCaptureDirectory: "" }),
+      startSessions({ ...options, debugCaptureDirectory: "" }),
       pdfError
     );
   } finally {

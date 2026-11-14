@@ -11,7 +11,6 @@ import {
 import { faux } from "@learning-harness/models";
 import { debugSession } from "../src/debug-timeline.ts";
 import { history } from "../src/history.ts";
-import { Sessions } from "../src/index.ts";
 import { tinyPdf } from "./helpers/tiny-pdf.ts";
 import {
   askArgs,
@@ -19,6 +18,7 @@ import {
   labsDirectory,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 const settings = /Settings → PDF search by meaning/u;
@@ -79,7 +79,7 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
       return Promise.resolve(scripted.runtime.stream(...args));
     },
   };
-  let manager = await Sessions.start({
+  let manager = await startSessions({
     labsDirectory: labs,
     models,
     pdf: {
@@ -196,7 +196,7 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
   assert.ok(incomplete.includes("Foreground request association: unavailable"));
   assert.ok(timeline.includes(`Owning tool call: ${entry.message.toolCallId}`));
   await manager.close();
-  manager = await Sessions.start({
+  manager = await startSessions({
     labsDirectory: labs,
     models,
     pdf: {
@@ -220,7 +220,7 @@ test("denied PDF is an inspectable failed delivery, zero nested model calls", as
     ),
     fauxAssistantMessage("Please allow the folder."),
   ]);
-  const manager = await Sessions.start({
+  const manager = await startSessions({
     labsDirectory: labs,
     models: scripted.runtime,
     promptsDirectory,

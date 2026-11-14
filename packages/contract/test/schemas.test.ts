@@ -125,6 +125,22 @@ test("learning creation has no lab and rejects retired creation fields", () => {
   assert.ok(!context.SavedSession);
 });
 
+test("tool completion requires identities and failure, without output fields", () => {
+  const event = {
+    failed: true,
+    messageId: "result",
+    occurrence: '["assistant",0]',
+    turnId: "turn",
+    type: "tool_call_end",
+  };
+  assert.equal(Value.Check(context, StreamEventSchema, event), true);
+  for (const key of ["failed", "messageId", "occurrence", "turnId"]) {
+    const incomplete: Record<string, unknown> = { ...event };
+    delete incomplete[key];
+    assert.equal(Value.Check(context, StreamEventSchema, incomplete), false);
+  }
+});
+
 test("stream discriminants reject unknown variants and missing payloads", () => {
   assert.equal(
     Value.Check(context, StreamEventSchema, {

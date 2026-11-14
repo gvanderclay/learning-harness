@@ -3,7 +3,6 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
-import { Sessions } from "@learning-harness/session";
 import { createServer } from "../src/app.ts";
 import {
   command,
@@ -12,6 +11,7 @@ import {
   headers,
   promptsDirectory,
   settled,
+  startSessions,
   token,
 } from "./support.ts";
 
@@ -52,7 +52,7 @@ test("checking an exact command gives inert authoritative acceptance evidence an
   };
   await writeFile(path, JSON.stringify(file));
   await f.app.close();
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: f.labs,
     models: f.models,
     promptsDirectory,

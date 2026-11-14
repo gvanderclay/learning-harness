@@ -4,7 +4,6 @@ import type { StreamEvent } from "@learning-harness/contract";
 import { faux } from "@learning-harness/models";
 import { phase } from "@learning-harness/phases";
 import { history } from "../src/history.ts";
-import { Sessions } from "../src/index.ts";
 import { drive, journeyReusingCallIds } from "./journey.ts";
 import {
   assessment,
@@ -12,6 +11,7 @@ import {
   promptsDirectory,
   record,
   start,
+  startSessions,
 } from "./support.ts";
 
 function segments(events: readonly StreamEvent[]): StreamEvent[][] {
@@ -140,7 +140,7 @@ test("a faux journey probes, refuses then accepts probe_done, hands off to the t
   assert.deepEqual([...published.values()], [...history(view)]);
 
   await sessions.close();
-  const reopened = await Sessions.start({
+  const reopened = await startSessions({
     labsDirectory: labs,
     models: faux([]).runtime,
     promptsDirectory,

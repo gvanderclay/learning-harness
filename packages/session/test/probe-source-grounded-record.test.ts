@@ -18,7 +18,6 @@ import {
   savedReceipts,
 } from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
-import { Sessions } from "../src/index.ts";
 import {
   briefIdFrom,
   gapIdFrom,
@@ -35,6 +34,7 @@ import {
   promptsDirectory,
   send,
   sessionFile,
+  startSessions,
 } from "./support.ts";
 
 const toolUse = { stopReason: "toolUse" } as const;
@@ -1241,7 +1241,7 @@ async function startFrozen(
   labs: string,
   runtime: ModelRuntime
 ) {
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: runtime,
     pdf: await privatePdf(t),

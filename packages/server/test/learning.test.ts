@@ -5,7 +5,6 @@ import { test } from "node:test";
 import type { Context } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import type { LabsWire, SnapshotWire } from "@learning-harness/contract";
-import { Sessions } from "@learning-harness/session";
 import { memoryFolders } from "@learning-harness/sources";
 import { createServer } from "../src/app.ts";
 import { groundedServerJourney, serverQuestions } from "./grounded.ts";
@@ -19,6 +18,7 @@ import {
   snapshot as readSnapshot,
   settled,
   sourceFolder,
+  startSessions,
   command as submitCommand,
   token,
 } from "./support.ts";
@@ -113,6 +113,12 @@ for (const mechanics of ["choice", "recall"] as const) {
     const goal =
       "  I want to understand why cache misses fan out.\nNot a selected lab.  ";
     const source = await sourceFolder(t);
+    // Explicit offline web capability makes this exact registry assertion independent
+    // of installed optional platform binaries (web-reading-plan §3).
+    const web = {
+      fetch: () => Promise.reject(new Error("Unused web fetch fixture")),
+      search: () => Promise.reject(new Error("Unused web search fixture")),
+    };
     const teacher = (context: Context) => {
       const [system] = context.messages;
       assert.ok(
@@ -132,6 +138,8 @@ for (const mechanics of ["choice", "recall"] as const) {
           "find",
           "grep",
           "pdf",
+          "web_search",
+          "web_fetch",
           "visual",
         ]
       );
@@ -178,7 +186,8 @@ for (const mechanics of ["choice", "recall"] as const) {
       Array.from({ length: 12 }, () => guarded),
       {},
       undefined,
-      source
+      source,
+      web
     );
     await rm(join(f.labs, lab), { recursive: true });
     const base = await listen(f.app);
@@ -287,11 +296,12 @@ for (const mechanics of ["choice", "recall"] as const) {
     const before = await readFile(path, "utf8");
     const resumedFolders = memoryFolders();
     await resumedFolders.write({ folders: [source] });
-    const resumed = await Sessions.start({
+    const resumed = await startSessions({
       labsDirectory: f.labs,
       models: f.models,
       promptsDirectory,
       sources: { folders: resumedFolders, protectedRoots: [] },
+      web,
     });
     const app = await createServer({ bearerToken: token, sessions: resumed });
     t.after(() => app.close());

@@ -9,13 +9,13 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
-import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
   historical,
   labsDirectory,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 test("session wires capture hooks for prober and teacher, with saved turn correlation", async (t) => {
@@ -43,7 +43,7 @@ test("session wires capture hooks for prober and teacher, with saved turn correl
       return fauxAssistantMessage("This session has been paused.");
     },
   ]).runtime;
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     debugCaptureDirectory: root,
     labsDirectory: labs,
     models,
@@ -106,7 +106,7 @@ test("ordinary faux provider does not invoke either hook; disabled sessions crea
   await stream.result();
   assert.equal(called, false);
   const labs = await labsDirectory(t);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models: faux([
       (_context, options) => {
@@ -128,7 +128,7 @@ const outsideCourse = /outside the course/u;
 test("debug captures cannot be configured inside the course directory", async (t) => {
   const labs = await labsDirectory(t);
   await assert.rejects(
-    Sessions.start({
+    startSessions({
       debugCaptureDirectory: join(labs, "debug"),
       labsDirectory: labs,
       models: faux([]).runtime,

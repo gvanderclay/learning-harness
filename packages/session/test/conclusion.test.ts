@@ -26,6 +26,7 @@ import {
   afterEachSave,
   create,
   doneArgs,
+  expectedWebTools,
   failSave,
   id,
   invalidProbeArgs,
@@ -40,6 +41,7 @@ import {
   settled,
   start,
   unansweredCalls,
+  withWebPrompt,
 } from "./support.ts";
 
 const start1 = { kind: "message", text: "Start this lab." } as const;
@@ -466,7 +468,7 @@ test("a mixed valid and invalid question batch keeps the valid placeholder for t
 });
 
 test("every request is rebuilt from the committed record under one leading system message that is never saved", async (t) => {
-  const prompt = await loadLearningProbePrompt(promptsDirectory);
+  const prompt = withWebPrompt(await loadLearningProbePrompt(promptsDirectory));
   let session: Awaited<ReturnType<typeof create>> | undefined;
   const requests: { messages: unknown[]; committed: unknown[] }[] = [];
   const respond =
@@ -510,7 +512,17 @@ test("every request is rebuilt from the committed record under one leading syste
       "toolsAdded" in system &&
         Array.isArray(system.toolsAdded) &&
         system.toolsAdded.map((tool: { name: string }) => tool.name).join() ===
-          "probe,ask_user_question,read,ls,find,grep,pdf,probe_done"
+          [
+            "probe",
+            "ask_user_question",
+            "read",
+            "ls",
+            "find",
+            "grep",
+            "pdf",
+            ...expectedWebTools,
+            "probe_done",
+          ].join()
     );
     assert.deepEqual(rest, committed);
   }

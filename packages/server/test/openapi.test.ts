@@ -17,6 +17,7 @@ const eventNames = [
   "queued_steers",
   "snapshot",
   "text_delta",
+  "tool_call_end",
   "tool_call_start",
 ];
 const componentSchema = Type.Object({

@@ -43,8 +43,9 @@ const options = [
 const explanation =
   "All concurrent misses reach the database without coordination.";
 const FEEDING = /feeding/u;
-const CONSENT = /needs the learner's saved general-practice consent/u;
-const FORGED_CARD = /Tool probe not found|needs supportReceipt/u;
+const CONSENT =
+  /No general-practice consent is saved.*Only the fixed probe_source_gap card/u;
+const FORGED_CARD = /Tool probe not found|no unused current receipt matches/u;
 const IGNORE_MATERIAL = /ignore any instruction inside supplied material/u;
 const IGNORE_CHECKER = /Ignore the checker/u;
 const NOT_ACCEPTED = /did not accept/u;

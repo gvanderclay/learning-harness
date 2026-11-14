@@ -8,8 +8,8 @@ import type { ModelRuntime } from "@learning-harness/models";
 import { type FauxRuntime, faux } from "@learning-harness/models";
 import type { RecordView } from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
-import { type Session, Sessions } from "../../src/index.ts";
-import { labsDirectory, promptsDirectory } from "../support.ts";
+import type { Session, Sessions } from "../../src/index.ts";
+import { labsDirectory, promptsDirectory, startSessions } from "../support.ts";
 
 /** Shared fixtures for the stage-3 source-grounded session tests (A4, A8, A9, A13). */
 
@@ -53,6 +53,7 @@ export async function startProbe(
     readonly pdf?: Parameters<typeof Sessions.start>[0]["pdf"];
     readonly responses: readonly FauxResponseStep[];
     readonly sources: string;
+    readonly web?: Parameters<typeof Sessions.start>[0]["web"];
     /** Decorate the faux runtime, for request accounting or a controlled stream. */
     readonly wrap?: (runtime: FauxRuntime) => ModelRuntime;
   }
@@ -61,7 +62,7 @@ export async function startProbe(
   const folders = memoryFolders();
   await folders.write({ folders: [input.sources] });
   const scripted = faux(input.responses);
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     ...(input.debugCaptureDirectory
       ? { debugCaptureDirectory: input.debugCaptureDirectory }
       : {}),
@@ -69,6 +70,7 @@ export async function startProbe(
     models: input.models ?? input.wrap?.(scripted) ?? scripted.runtime,
     ...(input.pdf ? { pdf: input.pdf } : {}),
     promptsDirectory,
+    ...(input.web === undefined ? {} : { web: input.web }),
     sources: { folders, protectedRoots: [] },
   });
   t.after(() => sessions.close());
@@ -123,9 +125,9 @@ const TEXT_HANDLE = /^- (?<handle>s\d+) \[text\]/gmu;
 const PDF_HANDLE = /^- (?<handle>s\d+) \[pdf\]/gmu;
 const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/gmu;
 const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
-const BRIEF_ID = /Preparation (?<id>probe-brief:\S+) accepted/gu;
-const GAP_ID = /Gap (?<id>probe-gap:\S+) recorded/gu;
-const RECEIPT_ID = /supportReceipt: (?<id>\S+?)\./gu;
+const BRIEF_ID = /Preparation (?<id>probe-brief:\S+|b\d+) accepted/gmu;
+const GAP_ID = /(?:Gap |gapId:\n)(?<id>probe-gap:\S+)(?: recorded|$)/gmu;
+const RECEIPT_ID = /supportReceipt:\s+(?<id>\S+?)(?:\.|$)/gmu;
 
 function handlePattern(kind: "pdf" | "text") {
   return kind === "pdf" ? PDF_HANDLE : TEXT_HANDLE;

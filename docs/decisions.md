@@ -2196,3 +2196,323 @@ final gate. Existing native offscreen
 accessibility activation of Try again. Only a live run can show whether the
 teacher now asks a useful check promptly, closes goals appropriately, and
 avoids repeated stalls; no live provider or visible app run is claimed.
+
+## 42. Web reading through Ketch (owner, 2026-11-13)
+
+**Authority and evidence.** The owner chose Ketch, asked for the latest npm
+package (0.21.1), said “do not prematurely put in limits” and “let's build a
+local service guard that's fine.” After “Update the plan with what you
+recommend”, the five recommendations in `web-reading-plan.md` §10 were settled.
+“Use workers to execute the plan” approved the build.
+
+The plan records the failure: in `learning_04a990f1…` the tutor could not open
+the owner's GitHub roadmap and asked him to paste it; the owner did not trust
+the invented routes (“I wasn't convinced either of those plans were good or
+based on an actual track that would help me prepare for system design
+interviews.”). Finding sources is system logistics, not learner work
+(`teaching-methodology.md` §7a).
+
+Three read-only reports in the coordinating checkout's `.scratch/reports/`
+supply the technical evidence: `ketch-spike.md` (installation, CLI shapes,
+cache, redirects and guard gaps), `web-reading-backend-unknowns.md` (environment,
+prompt composition and all-session arming) and
+`web-reading-evidence-unknowns.md` (assessment support and native projection).
+These reports and the built code were read for this entry; the documentation
+pass did not repeat their external-source audit or live experiments.
+
+| Decision | Alternative not chosen | Evidence that would reopen it |
+|---|---|---|
+| Pin `ketch-cli@0.21.1`, resolve its optional platform dependency from the package and call the native binary directly. Keep owner config/keys/cache; no app credentials or environment additions. | LearnHarness's in-process web/search settings, Homebrew, or the Node wrapper/shim. The spike found no JS SDK, viable no-script installation and lower direct-launch overhead; HOME already passes. | A saved failure of resolution/execution or signed-bundle packaging, or a required Ketch capability unavailable through the CLI. Signed/notarized bundling remains unsolved, not presumed viable. |
+| Two direct awaited tools, `web_search` and `web_fetch`, on the shared source list in every phase and practice. | A background researcher returning a brief; its job store/delivery/wake machinery is unbuilt. | A saved session where page text crowds teaching, or fetches cause compaction at the spec §6.6 threshold, would justify a cap or researcher. |
+| Best-effort public-address/redirect pre-check, then Ketch fetches. DNS failure refuses; HTTP errors and post-address transport errors still reach Ketch unless aborted. | Backend fetch with a connection-level check piped to `ketch extract`; that loses JS rendering, PDF extraction and browser retry. | A saved local fetch getting through. DNS/redirect races (also during the pre-check), config rewrites, llms.txt, browser navigation/subresources and the missing verified landing URL are accepted gaps, not SSRF guarantees. |
+| Fetched markdown can support a new-policy diagnostic now as private `web` evidence, with no folder grant. Searches are discovery only. Keep the snapshot in the transcript and use separate `wN` handles. | Defer assessment support, pretend URLs are local paths, write a second page file, or use search snippets as support. The evidence report showed fetch-only would still fall through the local-path/grant gate. | A saved unsupported citation, identity/replay or privacy failure, or a demonstrated need for source revalidation. Local text/PDF grant rules stay unchanged. |
+| Use Ketch's cache; fetch time means tool-return time, not origin freshness/cache age. | Force `--no-cache` on each fetch. | A saved stale cached page causing a wrong question or lesson. |
+| Use the existing folder-icon/plain-text source row with web-only/mixed summaries, page titles and web working lines. | A new icon vocabulary or rendered Markdown page viewer. | The owner's native-window review showing the labels/output hard to use. Offline checks are not visual acceptance. |
+| Arm all sessions whenever the binary resolves/runs, with availability-specific request-time instructions. | A creation stamp or new-policy-only arming; an unconditional prompt claiming unavailable tools. PDF and §41 already changed historical sessions' next request. | A saved historical-session regression or a prompt/tool mismatch. Saved history, baseline probe admission and pending cards are not rewritten. |
+
+**Review corrections (2026-11-13).** The independent read-only review
+(`web-reading-review.md` in the coordinator's scratch reports) identified
+redirect cycles, hidden-field citation offsets, leading-dash query parsing and
+three omitted IPv6 ranges. Repeated checked URLs now return to Ketch without
+another pre-check request; this is cycle detection, not a hop cap or timeout.
+Search flags precede `--` and the one positional query; the installed 0.21.1
+binary accepted that arrangement on a local help path, without a live search.
+
+**Live correction: quote-only web citations (2026-11-13).** The first F2
+correction required delivered-text offsets plus an exact matching quote. Live
+session `learning_712128c872da72f48375774954b4f9f1` showed that asking a model
+to count into a long page does not work: its guessed numbers blocked the
+brief, and the run ended reply-stalled. The coordinator withdrew that requirement.
+
+A web citation now supplies only `handle` and a short exact `quote`: a sentence
+or a few, well under the unchanged 2,000-code-point span bound. The server uses
+the first verbatim occurrence in the saved markdown body, as learner evidence
+does, derives half-open UTF-16 markdown-relative start/end, and ignores optional
+supplied numbers. The title/URL wrapper is not support. Identity remains
+`web:<handle>:<start>-<end>:<snapshotHash>` with the full markdown as hash input;
+no saved evidence, record bytes or policy stamp is rewritten. Legacy snapshots
+need no body metadata.
+The coordinator explicitly accepted first occurrence without a later-occurrence compatibility exception: web briefs had not shipped before this branch.
+
+Checking the saved strings also corrected the initial reading of that trial:
+w1's 864-character quote is not verbatim (543 prefix characters match, then the
+model paraphrases and later uses literal backslash-n); w2's 2,203-character
+quote is verbatim at markdown offset 2,036 but exceeds the existing bound.
+Neither line-ending nor trailing-whitespace tolerance repairs w1. The original
+quotes remain refusals; shorter exact passages resolve without the guessed
+numbers. No fuzzy or whitespace-normalized matching is added. A not-found error
+now gives the longest matching prefix count and a short escaped page preview at
+divergence when available, otherwise says no prefix matches, and asks for a
+shorter passage copied exactly. A prefix is never accepted as evidence.
+Over-length errors likewise ask for a shorter quote. The prompt/catalog request
+short passages rather than sections; URL/span checker packets and local
+text/learner/PDF rules are unchanged. Plan §12 records the live evidence and
+the unrelated pre-branch revision/anchor refusals, which this fix does not change.
+
+The address list adds `::/96` (IPv4-compatible IPv6), `fec0::/10` (deprecated
+site-local) and `2001::/32` (Teredo) to LearnHarness's ranges. They are
+special-use/transition addresses, not ordinary public web destinations; in
+particular `::127.0.0.1` was previously accepted. No complete special-use audit
+or connection-level protection is claimed.
+
+Test startup now explicitly injects a non-network stub or null client; armed
+and unarmed registries/instructions are checked deterministically. The initial
+correction round confirmed F7 without changing the wire: failed web/read results
+have no visible source delivery, unlike failed PDFs.
+
+**F7 completion follow-up (owner-authorized, 2026-11-13).** After the live trial
+`learning_712128c872da72f48375774954b4f9f1`, the coordinator authorized fixing
+the separately characterized sticky working line (`3396110`). The live trial
+is broader session evidence, not a native-window observation of F7. Existing
+`message_end` cannot identify failed reads, and Pi's `tool_execution_end`
+precedes persistence and contains private output; forwarding it is not correct.
+Add `tool_call_end` only after persistence, with the same occurrence/turn plus
+`failed` and a result `messageId`, never arguments, output or error text.
+It precedes visible history delivery: the result ID is necessary to prevent that
+legacy by-tool clearing path from also finishing a sibling. Pending question
+placeholders remain unsaved; their already-committed card permits a runtime
+completion without changing answer ownership. Settlement emits completions for
+interrupted calls not executed after Abort. Reconnect initializes from snapshot
+then replays only outstanding live starts, so pre-reconnect work clears normally.
+The app ignores unknown/duplicate completions for activity, keeps fetch > search
+> files precedence and all existing delivery/progress/lifecycle clearing paths.
+No record version, migration, prompt or teaching method change is included.
+Red-first backend/native decoding tests and focused sibling checks establish the
+mechanics, not native-window appearance or a new live-model acceptance trial.
+
+**No premature limits.** No app character/result cap, call quota, domain list,
+fixed timeout, phase restriction or non-text refusal. Ketch's silent 20 MiB read
+and configured search default (five in the owner's spike config) still apply.
+Add a cap/researcher after crowding or fetch-driven compaction; a quota after
+search loops replace teaching; a timeout after a hung Ketch turn; domain rules
+after a poor source shapes a lesson; non-text refusal after binary garbage
+reaches a lesson. The spike already demonstrated binary garbage can return
+success; it did not demonstrate it harming a lesson.
+
+**Second live trial: call repair and accepted support (2026-11-13).** Saved
+session `learning_22d847191535dfde47e5ca1031124013` repeated preparation
+revision/anchor errors, then checked newly copied page passages outside its
+criterion's accepted evidence and ended after one graded question. The owner
+authorized correcting these mechanics and the request instructions, not a quota
+or a new stopping rule.
+
+Preparation exposes each action's required fields, the current revision,
+predecessor and learner handles. Either revision name is accepted by prepare
+and check; missing, conflicting or stale values remain refusals,
+never an implicit current-revision default. A learner handle followed by
+punctuation/space and prose is resolved as that handle; invalid entries are
+named and source/discovery handles still cannot anchor learner intent.
+Replacing an accepted brief keeps the explicit predecessor guard: target
+revision alone does not identify a same-goal brief revision. Refusals supply
+the exact current value to repeat rather than silently overwriting it.
+The separate source-gap card tool keeps targetRevision only: its admission
+replays raw assistant arguments, so accepting a formerly refused alias could
+retroactively admit an old card. Preparation/check folds instead consume saved
+canonical success details; a regression verifies their old refused calls still
+decode, repair and reopen with identical state, questions and file bytes.
+
+A check may omit evidence to reuse the criterion's canonical accepted support,
+or select its 1-based positions. Acceptance and catalogs list those choices.
+Full references remain supported and a passage that resolves on a source but
+is outside the accepted criterion still refuses, now with choices and a precise
+replacement call. There is no new stored evidence form, migration, wider
+support, higher bound or inherited local-file permission.
+
+The latency quote also used `<` where the page saved `&lt;`, so matching now
+decodes the six named references and numeric references once and maps back to
+raw markdown offsets/quote/hash. No case, space or punctuation folding is added.
+The original quote **also** lowercased the page's `The`; it remains a refusal.
+Inspection disproved the suspected first-occurrence diagnostic bug: the existing
+longest-prefix scan correctly reports 19 characters (32 with the preceding
+`For example, `). The coordinator confirmed leaving that algorithm unchanged;
+tests preserve the original refusals and accept a case-corrected, entity-only
+variant. Delivered tool text stays raw: this trial supports citation equivalence,
+not changing delivery rendering.
+
+The adapted prompt says to repair refused citations/checks/commits in the same
+turn and conclude only on the existing stopping doctrine; genuine interrupt,
+failure and stall handling are unchanged. Even a same-batch mutation refusal
+now asks for the next assistant tool-call batch in that turn, not its end.
+The record admission refusal for a preparation-plus-card batch makes the same
+copy correction. It changes neither the admission predicate nor saved error text;
+the replay regression preserves the old end-turn refusal verbatim.
+The short request-time web appendix asks to read a learner-named track/page's
+outline, plan from its units and name its source link when presenting the plan
+and teaching from it. The pinned upstream teacher planning fragment is unchanged.
+Offline checks establish mechanics and text contracts, not successful live
+bracketing or an actually track-based route; the owner retry remains pending.
+
+**Live correction: put track choice in planning (2026-11-13).** Saved session
+`learning_d1dc8a16ea73fa90d5d3ad1c38f5f169` named Hello Interview's track in
+the opening goal. The prober fetched the introduction, but after assessment
+the teacher immediately called `plan_init` with its own curriculum, read no
+outline and named no source. When the learner explicitly asked for the actual
+units, order and page attribution, the teacher searched, fetched five pages
+and replanned from the track units with a Sources line. The tools work; the
+request-time appendix alone did not win against own-knowledge scoping.
+
+Under spec §2's evidence rule, the sanctioned `- Scope the field` line in
+`teacher/10-planning.md` now makes a named published track/course/page the
+plan: when fetching is possible, read the outline and needed unit pages first,
+use its units in order and link the pages each part comes from when presenting,
+skipping/compressing units already held and saying so. The minimal tree applies
+within the track; add nothing off the path to the goal.
+The probe decides emphasis and pace within that track, not another curriculum.
+When it cannot be fetched, disclose that before own-knowledge planning.
+Without a named track, existing own-knowledge scoping stands. This rule lives
+in the teacher fragment whether or not web tools are armed. The web appendix
+now retains only teaching attribution from the duplicated sentence, and restores
+“Name the page's URL when using it” for every armed phase.
+
+The plan tool's “Call once right after the probe concludes” also contradicted
+source-first planning. Its description now waits for planning and necessary
+source reading; no upstream-parity test pins that description. The saved
+handoff's “plan the full teaching arc from my current understanding to the goal
+understanding” still applies the system methodology and waits until genuinely
+reasoned out: it does not require an immediate call, and is unchanged. The
+scoping line reconciles the named-track rule with the pinned minimal-tree and
+prune/restructure doctrine: the track supplies units/order/sources, assessment
+still prunes or compresses held units, and nothing off the goal path is added.
+Methodology §7b marks the same evidence-backed adaptation; §16 and spec §6.3
+retain general URL attribution.
+
+Red-first text contracts cover fetching/unavailable/ordinary branches, unit
+order, assessment's role, per-part attribution, tool timing and armed/unarmed
+teacher composition without weakening upstream parity. Exact final checks are
+reported with the commit; no live model or Ketch retry is authorized for this
+correction. Faithful route behavior and teaching attribution remain unverified
+on a fresh live trial. Records/captures remain under
+`.scratch/tmp/live-test/labs/.learning-harness/sessions/` and
+`.scratch/tmp/live-test/debug/`; no private transcript is added to fixtures.
+
+**Second-review bounded corrections (2026-11-13).** The coordinator also
+authorized the review's L1–L6 follow-up. Accepted-support choices stay inside
+the catalog data delimiter, JSON-escaped. New fetches omit unused body-offset
+metadata; old snapshots still decode without rewriting. Each evidence-resolution
+pass decodes a page once, reusing its character/boundary map for repeated refs.
+Multi-handle brief-anchor annotations keep all valid learner handles or refuse
+the original entry; the singular reopen anchor refuses multiple handles. Review L5's omitted-support overflow premise
+is inapplicable: accepted criteria allow at most three evidence items, below
+the six-span checker ceiling. The coordinator approved testing refusal of an
+invalid over-bound saved brief instead; bounds and guards remain unchanged.
+
+Settlement now completes starts whose assistant payload ended aborted/error
+before execution, with `failed: true` and the saved assistant's ID when no
+result exists. Installed Pi 1.4.0 skips execution of these payloads; this is
+runtime event cleanup only, not a change to transcript folding, saved-record
+repair/admission or wire shape. Server/spec documentation distinguishes that
+identity from normal result IDs. Red-first regressions and final checks are
+recorded in plan §12 and the completion report. The three informational notes
+(half-surrogate literal spans, shifted first occurrence under entity equivalence,
+and sticky refused-question status) remain known and unfixed as assigned.
+
+**Fourth live trial: refer to saved state, not opaque strings (2026-11-13).**
+Session `learning_1ecedf53c0a34c24c0e86729141480fc` accepted its web brief on
+the first try and published five positional-evidence questions. Inspection
+corrected the initial count: 21 pre-conclusion refusals comprise three semantic
+checker rejections, 12 scope mismatches, five brief/predecessor mistakes and one
+spliced receipt. Nine attempts reused the same nonmatching scope, but their full
+arguments varied; the coordinator confirmed these corrections. Two saved resume
+inputs follow the stalled runs. The three semantic judgments are not weakened.
+
+Authoring now uses deterministic `bN` brief, `gN` gap, `cN` consent and `rN`
+receipt labels derived from canonical saved results. `briefId` and `predecessor`
+also accept `"current"`; explicit replacement is still required, while stale
+concrete `bN`/canonical references refuse. This supersedes requiring an opaque
+predecessor echo, not the no-silent-replacement guard. Revision, earlier-batch,
+source authorization, receipt fingerprint and single-use guards remain.
+
+A criterion may name `consent: "cN"`, its consented `gN` or canonical gap id.
+The server writes the same exact `consentScope` in the existing criterion shape,
+without inferring a new grant or storing the shorthand. Legacy verbatim scopes
+continue to work. A mismatch lists saved consented scopes verbatim with handles,
+or says no consent is saved and only the fixed card can record one. `cN` follows
+`gN`'s ordinal rather than answer arrival, preventing later consent from changing
+an existing handle.
+
+**Strict parameters retained.** `probe_source_gap.gapId` and graded
+`supportReceipt` still take exact canonical strings. Raw question admission and
+consent re-read them, so accepting `gN`/`rN` could retroactively admit a saved
+refused call. Counterexample replay fixtures include a valid earlier gap/receipt;
+the refused short references remain card-less, and old error text/file bytes
+remain unchanged through decode, repair and cold reopen. Runtime preparation
+and checking instead fold canonical success details, so their authoring aliases
+do not reinterpret old failed calls. Their canonical ids and schemas are unchanged.
+
+Strict values appear on standalone result lines. Gap refusals give a current
+gap's exact value; receipt refusals suggest an unused current receipt whose
+fingerprint matches this question, otherwise ask for a check. New refusal copy
+leads with one specific correction; the generic action list is confined to
+malformed input. Exact repeated calls are labelled identical; consecutive same-
+tool refusals retaining the same bad field value name that field even when the
+goal/anchors/criteria/coverage differ. This follows the actual scope sequence,
+not a false claim that its nine calls were identical. Detection reads saved
+occurrences and adds no persisted retry counter or stop rule.
+
+Prompts/declarations/catalogs teach these references and use standalone strict
+result fields where compatibility forbids a shorthand. No ordinary ask can grant
+consent. The planning correction in `1b72f1a` is preserved. Offline regression
+and scripted cold-open checks do not establish successful live model compliance;
+no model/Ketch trial was authorized for this repair.
+
+**Fifth live trial: follow unit-page leads before a gap (2026-11-13).**
+Session `learning_fc8755495aa36e4eee14c3ed2c84b5e4`, saved under
+`.scratch/live-drive/labs/.learning-harness/sessions/` with captures in
+`.scratch/live-drive/debug/`, fetched only Hello Interview's introduction.
+After the learner chose system-design fundamentals, the prober committed
+support from that introduction, received a legitimate unsupported-question
+refusal and offered the fixed source-gap card without following the page's
+Core Concepts link. The teacher fetched Core Concepts and four other track
+pages in the very next turn. Finding those sources is system logistics
+(methodology §7a), not a decision to offload to the learner.
+
+The existing conditional web discovery bullet now asks for the page supporting
+the chosen scope: follow the fetched page's relevant unit links, or search and
+fetch, before judging coverage. Follow only the few most relevant leads within
+the existing bounds; a gap remains the path when support is still missing after
+that work, and it says which pages were read. The general discover/read and
+Gaps and consent rules stay unchanged. `report_gap` description/refusal copy
+and the missing-consent refusals likewise put available unread leads before
+the report/card, and identify `wN` fetched-page anchors. Only the fixed
+`probe_source_gap` card records consent; a model-authored card never does.
+This supersedes the earlier missing-consent correction's immediate “report
+the gap and offer that card first” wording. No predicate, schema, admission,
+state fold, replay or saved text changes; existing refused-call replay tests
+check decode/repair/cold-open outcomes and unchanged bytes.
+
+The same run concluded after two correct full-confidence graded answers under
+one consented criterion, without finding a ceiling. That departs from the
+existing bracket-every-strand/escalate-until-it-breaks doctrine, rather than
+following a two-question stopping rule. It is reported only; stopping prompts
+and mechanics are unchanged. Tests first pin the new discovery/refusal text;
+final checks are reported with the commit. No live model or Ketch call is made
+for this repair; the coordinator owns the fresh live-drive acceptance check.
+
+**Delivered boundary.** Commits `2466977`, `3f111dd` and `fc45434` add the
+backend tools, native mapping/rows/working lines and web assessment evidence.
+Search results are leads; fetched pages are reference material, never evidence
+of what the learner understands. Source-gap general-practice consent grants no
+web or other permission; web availability is independent. No background
+research, signed-in pages, crawl, course route, record-version change or saved
+history migration is included. Spec §11 records the copy-rule deviations;
+`web-reading-plan.md` §12 records verification and remaining acceptance work.

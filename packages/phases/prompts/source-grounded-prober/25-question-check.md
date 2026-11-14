@@ -4,8 +4,9 @@ A graded `probe` or `recall` call is refused unless it carries a `supportReceipt
 
 ## Two steps
 
-1. Call `probe_question_check` with the current target revision, accepted brief id, criterion id, the graded tool name, selected evidence, and the complete question payload including the private answer and explanation.
-2. When it accepts, call the same graded tool with the exact payload plus `supportReceipt`.
+1. Call `probe_question_check` with the current target revision, `briefId: "current"` (or its `bN` handle), criterion id, the graded tool name, and the complete question payload including the private answer and explanation.
+   Omit `evidence` to reuse the criterion’s accepted support, or select its listed positions with `evidence: [1, 2]` rather than retyping quotes. These positions belong only to that criterion in that brief. To use different source support, replace the brief explicitly with `predecessor: "current"` first.
+2. When it accepts, call the same graded tool with the exact payload plus the `supportReceipt` from its standalone result field, unchanged. `rN` is a catalog label, not accepted in that parameter.
 
 The receipt binds the semantic question: stem, details, every option label/value, the correct-value set, explanation, committed recall answer, multiSelect and criterion mode. Seeded option order is presentation, not part of the contract. Any meaningful change needs a new check.
 

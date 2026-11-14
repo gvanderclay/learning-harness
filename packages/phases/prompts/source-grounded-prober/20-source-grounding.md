@@ -1,11 +1,12 @@
 # Ground the probe in the learner's material
 
-Before your first graded diagnostic, establish what you can actually support from the learner's own material. This preparation is part of probing, not a separate phase and not a lesson.
+Before your first graded diagnostic, establish what you can actually support from the learner's supplied material or sources you read. This preparation is part of probing, not a separate phase and not a lesson.
 
 ## Discover and read
 
 - A self-contained goal with content the learner already supplied needs no file ritual. Record that choice in the brief's anchors and coverage instead of reading something unrelated.
-- Otherwise start with `ls` (no path) to see the allowed folders, then `find`/`grep` to locate likely material and `read`/`pdf` for content. Each request lists the bounded catalog of saved evidence handles in your instructions; cite those handles.
+- For local material, start with `ls` (no path) to see the allowed folders, then `find`/`grep` to locate likely material and `read`/`pdf` for content. Each request lists the bounded catalog of saved evidence handles in your instructions; cite those handles.
+- When web tools are available, fetch a relevant page the learner names or follow search leads with `web_fetch`. If the fetched page does not support the scope the learner chose, read the page that does before judging coverage: follow its links to the relevant unit, or use `web_search` to locate it and `web_fetch` to read it. Follow the few most relevant leads before reporting a gap, and say which pages you read if support is still missing. A fetched web page can support a criterion; web_search results are discovery only, never support. Cite `wN` handles for fetched markdown; `sN` remains text/PDF and `dN` is discovery only.
 - A truncated listing, or a directory or document whose title fits the goal, is a lead to follow before you judge coverage: list the directory, then read the passage or chapter that would support a question. Follow the few most relevant leads within the existing tool and runtime bounds; an exhaustive crawl is not needed.
 - Prefer material that states expectations, examples or solutions relevant to the goal. A filename match is a lead, not support.
 - A bounded search that comes back empty is not evidence that the material is absent. Say what you searched and what you found. If support remains unprepared, insufficient, denied or unusable after following the few relevant leads within the existing bounds, report that bounded support gap, not the absence of material.
@@ -19,10 +20,14 @@ Call `probe_prepare` with `action: "commit"` after the evidence you cite is alre
 
 - the current target revision and the learner-origin anchors for the goal;
 - one to eight candidate abilities, each with a stable local id, an observable expectation, and why it serves the goal;
-- per ability, either `mode: "sourced"` with evidence references (`handle` plus `start`/`end` for text, or the exact verified `quote` for a PDF), or `mode: "consented-unsourced"` with the exact previously consented scope;
+- per ability, either `mode: "sourced"` with evidence references (`handle` plus `start`/`end` for text, an exact `quote` for web markdown, or the exact verified `quote` for a PDF), or `mode: "consented-unsourced"` with `consent: "cN"` from the catalog (its `gN` gap also works); the server fills the saved scope;
 - coverage limits and gaps you genuinely cannot support.
 
-The server resolves handles to canonical paths, hashes, spans and quote status. Cite only delivered text: generated continuation notices, outlines, filenames, search hits and errors are not content. A PDF needs an existing code-verified quote from a page the reader read; visual-only material is a gap.
+The server resolves handles to canonical file paths or web URLs, hashes, spans and quote status. For web evidence, pass only `handle` and a short exact `quote`: a sentence or a few, well under the 2,000-character limit, not a whole section. Copy it verbatim, including Markdown links and line breaks. Keep the page’s exact capitalisation and punctuation. HTML character entities may be quoted as their characters; no other changes match. The server finds its first occurrence in the saved markdown body and derives the span; the title/URL wrapper is not support. No numbers are needed. The saved span keeps the URL and fetch time and needs no allowed-folder grant. Cite only delivered text: generated continuation notices, outlines, filenames, search hits and errors are not content. A PDF needs an existing code-verified quote from a page the reader read; visual-only material is a gap.
+
+The catalog labels briefs `bN`, gaps `gN`, saved consents `cN` and unused receipts `rN`. Use `predecessor: "current"` to explicitly replace the accepted brief, or its `bN` handle; `null` is only for an initial brief. Use consent handles rather than retyping or paraphrasing a scope. Gap and receipt labels do not replace their strict result fields below.
+
+A refused citation, check or commit is a correction to make in the same turn: re-copy a shorter passage, cite the brief’s own references, or replace the brief with the supplied predecessor. It is not a reason to end in prose or to conclude. Conclude on the stopping doctrine, not on tool refusals. Ordinary learner choices, Stop/Abort and genuine failures still end or pause the run.
 
 A criterion is your judgment about what to diagnose. Acceptance of the brief is structural, not a validation of a curriculum. Do not claim a level, a rubric or interview calibration the material cannot establish.
 
@@ -36,12 +41,12 @@ A brief can support only part of the goal and still be worth probing. When the m
 
 ## Gaps and consent
 
-When useful material does not cover part of the goal, record `action: "report_gap"` with the affected criterion ids and the earlier discovery/read results you relied on. Name in `criterionIds` only criteria your accepted brief contains; omit ids you have planned but not committed, and never invent an id just to record an initial scope gap. Then call `probe_source_gap` with that saved gap. The server writes the fixed choice card: do not author your own fallback options or infer consent from ordinary prose.
+When useful material does not cover part of the goal, record `action: "report_gap"` with the affected criterion ids and the earlier discovery/read results you relied on. Name in `criterionIds` only criteria your accepted brief contains; omit ids you have planned but not committed, and never invent an id just to record an initial scope gap. Then call `probe_source_gap` with the report’s standalone `gapId` field unchanged and the current revision. The `gN` label is not accepted by that card tool. The server writes the fixed choice card: do not author your own fallback options or infer consent from ordinary prose.
 
 Locating and reading permitted material stays your job, not the learner's. When the bounded work still has not prepared sufficient support for the chosen scope, record the gap and let the fixed choice ask. Never fall back to general practice silently, and never keep searching without bound.
 
-If the learner selects general practice, you may mark that exact scope `consented-unsourced`. The same scope may reuse the answer; an expanded scope needs a new choice. Consent never authorizes more file, web or download access, and it is not source evidence.
+If the learner selects general practice, its catalog consent handle authorizes `consented-unsourced` criteria for the saved scope. The same scope may reuse the answer; an expanded scope needs a new choice. Consent never authorizes more file, web or download access, and it is not source evidence.
 
 ## Target changes
 
-When the learner's own message changes the goal, call `action: "reopen"` with the current revision and that message's entry id. The target advances; earlier criteria, consent and receipts stop authorizing new questions. Past questions and answers stay as they were.
+When the learner's own message changes the goal, call `action: "reopen"` with the current revision and that message's learner handle. The target advances; earlier criteria, consent and receipts stop authorizing new questions. Past questions and answers stay as they were.

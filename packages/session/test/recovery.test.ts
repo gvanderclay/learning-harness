@@ -6,7 +6,6 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
 import { agentEnd, snapshot } from "../src/history.ts";
-import { Sessions } from "../src/index.ts";
 import {
   answer,
   doneArgs,
@@ -19,6 +18,7 @@ import {
   send,
   settled,
   start,
+  startSessions,
 } from "./support.ts";
 
 const privateText = /PRIVATE/u;
@@ -58,7 +58,7 @@ for (const failure of ["returned", "thrown"] as const) {
           return scripted.runtime.stream(...args);
         },
       };
-      const sessions = await Sessions.start({
+      const sessions = await startSessions({
         labsDirectory: labs,
         models,
         promptsDirectory,

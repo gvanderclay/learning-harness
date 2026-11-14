@@ -26,8 +26,8 @@ const question =
   "Why does a single-flight guard stop a cache stampede after expiry?";
 const guide =
   "Single-flight collapses concurrent misses into one database read; later readers wait for that read.\n";
-const RECEIPT_ID = /supportReceipt: (?<id>\S+?)\./u;
-const BRIEF_ID = /Preparation (?<id>probe-brief:\S+) accepted/u;
+const RECEIPT_ID = /supportReceipt:\s+(?<id>\S+?)(?:\.|$)/mu;
+const BRIEF_ID = /Preparation (?<id>probe-brief:\S+|b\d+) accepted/mu;
 const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/gmu;
 const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
 const CATALOG_HEADER = /Saved evidence handles/u;

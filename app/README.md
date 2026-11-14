@@ -232,11 +232,23 @@ The faux probe supplies both outputs.
 
 The working line uses only existing live state: question tool starts say
 “Writing a question…”, outstanding `read`/`pdf` starts say “Reading your files…”,
-and current nonblank assistant text deltas say “Writing the next step…”. Other
-work says “Working…”. Source deliveries finish one matching tool-kind start;
-repeated starts and saved deliveries are deduplicated. Text, another tool kind,
+`web_search` says “Searching the web…”, and `web_fetch` says “Reading a web page…”.
+A mixed active batch prefers fetch, then search, then file reading; finishing a
+web call restores the line for any remaining work. Current nonblank assistant text
+deltas say “Writing the next step…”. Other work says “Working…”.
+Tool completions, including failures, finish the exact start occurrence. Their
+result IDs prevent subsequent source deliveries from finishing another active call;
+deliveries without a completion keep the existing tool-kind fallback. Repeated
+starts, deliveries and completions are deduplicated. Reconnect replaces transient
+state and replays only outstanding live starts, not saved history. Text, a non-read tool kind,
 Abort, errors, run end/recovery and closing/reopening clear read status. Saved
 history does not replay it. Beat, shimmer and Reduce Motion behavior are unchanged.
+Saved web searches and page reads join the existing folder-icon disclosure groups:
+files only say “Looked through your files”, web only “Looked on the web”, and mixed
+groups “Looked through your files and the web”, followed by the step count. A single
+fetched page shows “Read <page title>”, with a host fallback for an empty title.
+Step labels preserve the search query or fetched title; output stays verbatim plain
+text behind the unchanged 16 rem cap and per-step Show all / Show less.
 Disabled Send composites its disc and arrow once at 25% opacity; a custom button
 style prevents native plain-style dimming from being multiplied in again.
 `WorkingStatusTests` and `ComposerActionButtonTests` pin these states and paint.

@@ -11,13 +11,14 @@ import {
   type ModelRuntime,
 } from "@learning-harness/models";
 import { debugSession } from "../src/debug-timeline.ts";
-import { Sessions } from "../src/index.ts";
 import {
   doneArgs,
+  expectedWebTools,
   historical,
   labsDirectory,
   promptsDirectory,
   send,
+  startSessions,
 } from "./support.ts";
 
 const PAUSED = "This session has been paused.";
@@ -29,6 +30,8 @@ const PROBER_TOOLS = [
   "find",
   "grep",
   "pdf",
+  // Plan §3 adds web tools to all phases, including captured wire declarations.
+  ...expectedWebTools,
   "probe_done",
 ];
 const TEACHER_TOOLS = [
@@ -42,6 +45,7 @@ const TEACHER_TOOLS = [
   "find",
   "grep",
   "pdf",
+  ...expectedWebTools,
   "visual",
 ];
 const SYNTHETIC_ACCESS = "offline-access-sentinel";
@@ -187,7 +191,7 @@ async function runAdapter(t: TestContext, captures: string | undefined) {
       });
     },
   };
-  const sessions = await Sessions.start({
+  const sessions = await startSessions({
     labsDirectory: labs,
     models,
     promptsDirectory,
