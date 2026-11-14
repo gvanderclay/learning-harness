@@ -930,3 +930,13 @@ record is no longer available; its quoted study evidence is used, not a claimed
 new replay. Run 7/8 all-correct/90 early conclusions remain a separate failure;
 no concluding gate, reading/retry quotas, retrieval agent or local/PDF expansion
 is part of this change.
+
+### Separate approved conclusion gate (decision §43; 2026-11-14)
+
+The earlier all-correct stopping failure is now addressed as a separate owner-approved slice, not by weakening the saved-page checker or changing reading. Newly created source-grounded choice sessions receive a separate answer-evidence creation stamp. A normal `probe_done` cites saved correct and wrong/don't-know diagnostics for each strand and accounts for the exact current brief's criteria. Confidence and counts never unlock it; replaced briefs transfer no answer evidence.
+
+The fixed `probe_finish_choice` ask gives explicit control when a bound cannot be measured: Continue diagnosis / Begin teaching with these limits / Pause here. Only the latest saved exact Begin teaching approval authorizes an unchanged partial proposal; source-gap consent does not authorize finishing. Teacher/compaction state carries missing-floor, missing-ceiling, omitted and superseded/not-assessed limits conservatively. Pause starts no new automatic tutor run. Public shapes and saved handoff bytes are unchanged; old sessions (including already source-grounded open sessions) and recall continue under their prior contract.
+
+The three saved runs `learning_b83b6416d83cf1dbfd2339ea7e9ab1a6`, `learning_6f414e087dca4dadffb94171fa964077` and `learning_748fc39d56fcbb5161805f65b752abf5` have six/four/five positives and zero ceilings before normal conclusions. Outcome-only fixtures retain those facts, and counterfactual normal completions refuse for every missing ceiling. Two copied-store cold opens per original preserve exact bytes, phase and handoff. This is not migration or a live rerun. The implementation report records red/green chronology and final checks. Some test expansion followed initial implementation; it is not represented as wholly red-first coverage.
+
+No live model, web or Ketch call is authorized for this worker. The coordinator must run live-drive and inspect the saved record, including all-correct continued escalation, repeated refusal recovery and learner partial/pause choices. Offline tests cannot establish calibrated difficulty, meaningful strands, reliable knowledge, model compliance, loop avoidance or acceptable cost/latency.

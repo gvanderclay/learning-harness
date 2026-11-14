@@ -43,6 +43,27 @@ Explicit learner input consumes a pending intent through the normal receipt
 lane. Same-current-turn complete settlement can be amended to aborted/failed
 when cancellation arrives during its fsync; an older turn cannot be rewritten.
 
+## Answer-evidence conclusion policy
+
+New source-grounded choice learning additionally stamps
+`probeConclusionPolicy: {kind:"answer-evidence",version:1}`. Absence preserves
+the original conclusion contract, including already-open source-grounded sessions;
+recall is unstamped. No migration/backfill occurs. Successful stamped
+`ProbeConcluded.completion` is optional private record state outside the public
+assessment: canonical brief/revision, strand-to-criterion rows, canonical saved
+question occurrence IDs for floor/ceiling, verified boolean outcomes, omissions,
+unmeasured/superseded limits and (for partial) the canonical approval occurrence.
+
+`conclusionEvidence` is the shared pure validator for execution, append and
+stamped saved-prefix invariants. It consumes admitted diagnostic answers and
+their exact publication receipts, not confidence or an answer count. Whole-batch
+preparation mutation refuses. The server-built `probe_finish_choice` ask binds
+an immutable proposed assessment/evidence/limit set; only its latest exact saved
+Begin teaching selection authorizes the unchanged partial conclusion. Pause
+saves no conclusion/handoff and starts no automatic tutor run. Compaction
+rebuilds evidence and approvals from the full record. Historical successful
+results remain authoritative without running this new check.
+
 ## Source-grounded probe policy
 
 New learning is stamped at creation with an immutable private
