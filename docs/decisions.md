@@ -2500,13 +2500,49 @@ the gap and offer that card first” wording. No predicate, schema, admission,
 state fold, replay or saved text changes; existing refused-call replay tests
 check decode/repair/cold-open outcomes and unchanged bytes.
 
-The same run concluded after two correct full-confidence graded answers under
-one consented criterion, without finding a ceiling. That departs from the
+The same run concluded after two correct graded answers under one consented
+criterion, without finding a ceiling. **Confidence correction:** the driver sent
+0.7 on the 0–100 scale, saved as 1; the earlier “full-confidence” description
+was wrong. Saved answers are not rewritten. That departs from the
 existing bracket-every-strand/escalate-until-it-breaks doctrine, rather than
 following a two-question stopping rule. It is reported only; stopping prompts
 and mechanics are unchanged. Tests first pin the new discovery/refusal text;
 final checks are reported with the commit. No live model or Ketch call is made
 for this repair; the coordinator owns the fresh live-drive acceptance check.
+
+**Seventh live trial: evidence depth before more fetching (2026-11-13).**
+The owner approved option (d) of the finished `probe-source-depth.md` study in
+the coordinator's scratch reports. Run 7
+(`learning_6f414e087dca4dadffb94171fa964077`) fetched Core Concepts but committed
+only three 65–152-character excerpts. The checker correctly refused four
+harder questions whose supporting distinctions were elsewhere in that same
+saved page. The prober did not replace the brief, fell back to easier/repeated
+questions and treated its committed excerpts as the source's limit. Run 6
+(`learning_0aecb10c0b2fcc951572e9424cf236fb`) corroborates that selection trap.
+This evidence supports passage alignment and ordered repair, not a mandatory
+new fetch for every strand or every refusal.
+
+Preparation now selects mechanism, trade-off or worked-case passages supporting
+each observable expectation at goal-appropriate difficulty. A missing-support
+refusal directs already-read inspection first, relevant deeper reading only
+when needed, an explicit replacement with predecessor `"current"` preserving
+the goal/other needed criteria, then a new check. The tool description makes
+its selected-accepted-quotes-only view explicit. Wrong keys and ambiguity still
+call for question correction; malformed/provider failures retain their existing
+repair/retry path. A support refusal is not learner-ceiling evidence and is
+not a reason to repeat an easier question answered confidently.
+
+This is text-only clarification of the existing source-grounded adaptation:
+no checker relaxation, quota, mandatory fetch, concluding gate, new consent
+card, schema, contract, record or replay change. If support stays unavailable,
+use the existing fixed gap choice, learner narrowing or pause. The study did
+not verify deeper destination bodies/access/premium status or prove that the
+overview can locate an expert's eventual ceiling. Red-first offline regressions
+cover the same-snapshot repair with no extra fetch, deeper-reading and
+no-progress branches, conditional non-support handling and preserved replay;
+plan §12 records verification. No live model, web or Ketch calls are authorized
+for this implementation; the coordinator runs live acceptance. Passage selection,
+faithful escalation, cost and actual ceiling measurement remain unverified.
 
 **Delivered boundary.** Commits `2466977`, `3f111dd` and `fc45434` add the
 backend tools, native mapping/rows/working lines and web assessment evidence.

@@ -6,7 +6,7 @@ Before your first graded diagnostic, establish what you can actually support fro
 
 - A self-contained goal with content the learner already supplied needs no file ritual. Record that choice in the brief's anchors and coverage instead of reading something unrelated.
 - For local material, start with `ls` (no path) to see the allowed folders, then `find`/`grep` to locate likely material and `read`/`pdf` for content. Each request lists the bounded catalog of saved evidence handles in your instructions; cite those handles.
-- When web tools are available, fetch a relevant page the learner names or follow search leads with `web_fetch`. If the fetched page does not support the scope the learner chose, read the page that does before judging coverage: follow its links to the relevant unit, or use `web_search` to locate it and `web_fetch` to read it. Follow the few most relevant leads before reporting a gap, and say which pages you read if support is still missing. A fetched web page can support a criterion; web_search results are discovery only, never support. Cite `wN` handles for fetched markdown; `sN` remains text/PDF and `dN` is discovery only.
+- When web tools are available, fetch a relevant page the learner names or follow search leads with `web_fetch`. Follow relevant unit, concept or technology links when the page does not support a needed strand or the next diagnostic difficulty. Use the most relevant leads for that support need, not an exhaustive crawl; if support is still missing, say which pages you read. A fetched web page can support a criterion; web_search results are discovery only, never support. Cite `wN` handles for fetched markdown; `sN` remains text/PDF and `dN` is discovery only.
 - A truncated listing, or a directory or document whose title fits the goal, is a lead to follow before you judge coverage: list the directory, then read the passage or chapter that would support a question. Follow the few most relevant leads within the existing tool and runtime bounds; an exhaustive crawl is not needed.
 - Prefer material that states expectations, examples or solutions relevant to the goal. A filename match is a lead, not support.
 - A bounded search that comes back empty is not evidence that the material is absent. Say what you searched and what you found. If support remains unprepared, insufficient, denied or unusable after following the few relevant leads within the existing bounds, report that bounded support gap, not the absence of material.
@@ -16,7 +16,11 @@ Before your first graded diagnostic, establish what you can actually support fro
 
 `probe_question_check`, `probe`, `recall` and `probe_done` are offered only after a `probe_prepare` commit is accepted. Their absence means commit the brief next, not that diagnostics are unavailable; never tell the learner that tools are missing.
 
-Call `probe_prepare` with `action: "commit"` after the evidence you cite is already saved in earlier turns. The brief holds:
+Call `probe_prepare` with `action: "commit"` after the evidence you cite is already saved in earlier turns.
+
+Reason out the needed strands before committing the brief. For each sourced criterion, select passages that support its observable expectation at the difficulty the goal needs: the mechanism, trade-off or worked case, not just a sentence naming the concept. Inspect the material already read first. When it lacks that depth and web tools are available, follow the relevant concept or technology links, or search and fetch suitable support. An overview can be sufficient; a page count is not the test.
+
+The brief holds:
 
 - the current target revision and the learner-origin anchors for the goal;
 - one to eight candidate abilities, each with a stable local id, an observable expectation, and why it serves the goal;

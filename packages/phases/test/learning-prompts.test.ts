@@ -108,9 +108,9 @@ const boundedLead =
 const boundedAbsence =
   "A bounded search that comes back empty is not evidence that the material is absent.";
 const webScopeReading =
-  "If the fetched page does not support the scope the learner chose, read the page that does before judging coverage: follow its links to the relevant unit, or use `web_search` to locate it and `web_fetch` to read it.";
+  "Follow relevant unit, concept or technology links when the page does not support a needed strand or the next diagnostic difficulty.";
 const webGapAfterReading =
-  "Follow the few most relevant leads before reporting a gap, and say which pages you read if support is still missing.";
+  "Use the most relevant leads for that support need, not an exhaustive crawl; if support is still missing, say which pages you read.";
 const partialHeading = "## Partial coverage";
 const partialClaim =
   "a missing level rubric, certification benchmark or whole-goal map limits the claim and the conclusion";
@@ -130,6 +130,9 @@ const staleQuotaInstructions = [
   /stop and end the turn/u,
   /At most three checker requests/u,
 ];
+const mandatoryFetch = /one (?:page|fetch) per strand/iu;
+const readingRetryCap =
+  /(?:at most|maximum of) \d+ (?:pages|fetches|retries)/iu;
 const historicalQuota = /\bquota\b|\bbudget\b/iu;
 const staleWebOffsets =
   /bodyStart|catalog gives the body range|counting|start\/end are UTF-16/u;
@@ -223,6 +226,45 @@ test("the new-policy prompt explains the brief gate and the next action when too
   for (const line of [gate, next]) {
     assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
     assert.equal(historical.includes(line), false);
+  }
+});
+
+test("evidence depth and support repair follow diagnostic need without changing copied bracketing (text contract, not behavioral proof)", async () => {
+  const grounded = await loadSourceGroundedProbePrompt(directory);
+  const historical = await loadLearningProbePrompt(directory);
+  const depth = "Reason out the needed strands before committing the brief.";
+  const fields = "The brief holds:";
+  assert.ok(grounded.indexOf(depth) < grounded.indexOf(fields));
+  for (const line of [
+    depth,
+    "For each sourced criterion, select passages that support its observable expectation at the difficulty the goal needs: the mechanism, trade-off or worked case, not just a sentence naming the concept.",
+    "Inspect the material already read first.",
+    "When it lacks that depth and web tools are available, follow the relevant concept or technology links, or search and fetch suitable support.",
+    "An overview can be sufficient; a page count is not the test.",
+    "For an incorrect or ambiguous question, correct the question.",
+    "For missing source support, inspect the read source for the omitted principle first; if it is not there, follow relevant deeper links or search and read supporting material with the available tools.",
+    'Add the supporting passages by committing a revised brief with `predecessor: "current"`, preserving the goal and other needed criteria, then check the question against that accepted brief.',
+    "Rechecking the same unsupported packet is not a repair.",
+    "A support refusal is not evidence of the learner's ceiling and is not a reason to repeat an easier question the learner already answered confidently.",
+    "If support remains unavailable, use the existing gap and consent path, narrow the target with the learner, or pause.",
+    "A malformed reply or provider failure also issues no receipt; correct the input or retry the failed check rather than claiming acceptance.",
+  ]) {
+    assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
+    assert.ok(!historical.includes(line), `changed historical prompt: ${line}`);
+  }
+  // Remove only the two added source-grounded fragments: all baseline/shared bytes survive.
+  const baselineParts = historical.split("\n\n---\n\n");
+  const groundedParts = grounded.split("\n\n---\n\n");
+  assert.deepEqual(
+    groundedParts.filter((_, index) => index !== 2 && index !== 3),
+    baselineParts
+  );
+  for (const pattern of [
+    mandatoryFetch,
+    readingRetryCap,
+    ...staleQuotaInstructions,
+  ]) {
+    assert.doesNotMatch(grounded, pattern);
   }
 });
 

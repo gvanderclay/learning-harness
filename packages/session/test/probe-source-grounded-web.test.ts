@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Context } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import { faux } from "@learning-harness/models";
 import { pdfDeliveryText } from "@learning-harness/pdf-reader";
 import {
   type RecordView,
@@ -22,6 +25,7 @@ import {
 import { liveCitations } from "./fixtures/web-live-citations.ts";
 import {
   briefIdFrom,
+  gapIdFrom,
   learnerHandleFrom,
   probeSession,
   receiptFrom,
@@ -29,7 +33,7 @@ import {
   sourceFolder,
   systemPrompt,
 } from "./helpers/probe.ts";
-import { pending, send } from "./support.ts";
+import { pending, promptsDirectory, send, startSessions } from "./support.ts";
 
 const url = "https://example.com/guide";
 const markdown = "# Shared work\n\nLater callers wait for the shared result.\n";
@@ -659,6 +663,520 @@ test("a same-batch fetch cannot be added as support to an earlier accepted crite
   assert.ok(
     refusalTexts(record, "probe_question_check").some((text) =>
       text.includes("names no saved result")
+    )
+  );
+});
+
+const cacheHeadline = "Cache-aside is common.";
+const cacheMechanism =
+  "On a read, check the cache first. On a miss, query the database, store the result with a TTL, and return it.";
+const cacheFailure =
+  "A TTL bounds staleness but does not invalidate a cached value immediately after a write. If the cache is down, every read reaches the database.";
+const cacheUnitUrl = "https://example.com/cache";
+const cacheCandidate = {
+  correctAnswer: "database",
+  explanation: "On a miss, query the database and fill the cache with a TTL.",
+  options: [
+    {
+      label: "Read the database, then fill the cache with a TTL",
+      value: "database",
+    },
+    { label: "Return nothing without reading the database", value: "nothing" },
+  ],
+  question: "With cache-aside, how is a cache miss served?",
+};
+const cacheCheck = () =>
+  fauxAssistantMessage(
+    fauxToolCall("probe_question_check", {
+      ...cacheCandidate,
+      briefId: "current",
+      criterionId: "cache",
+      targetRevision: 1,
+      tool: "probe",
+    }),
+    toolUse
+  );
+function cacheBrief(handle: string, quotes: readonly string[]) {
+  return {
+    anchors: ["l1"],
+    coverage: {},
+    criteria: [
+      {
+        ability: "Explain cache mechanics and failure modes",
+        evidence: quotes.map((quote) => ({ handle, quote })),
+        expectation:
+          "Trace a miss and explain TTL staleness and cache outage load",
+        id: "cache",
+        mode: "sourced",
+      },
+      {
+        ability: "Identify the named pattern",
+        evidence: [{ handle: "w1", quote: cacheHeadline }],
+        expectation: "Names cache-aside",
+        id: "pattern",
+        mode: "sourced",
+      },
+    ],
+    goal: "Understand caching.",
+  };
+}
+function commitCache(
+  handle: string,
+  quotes: readonly string[],
+  predecessor: string | null
+) {
+  return fauxToolCall("probe_prepare", {
+    action: "commit",
+    brief: cacheBrief(handle, quotes),
+    predecessor,
+    targetRevision: 1,
+  });
+}
+function cacheVerdict(accept: boolean) {
+  return fauxAssistantMessage(
+    JSON.stringify({
+      reason: accept
+        ? "The selected passages support the miss flow"
+        : "The headline does not support the miss flow",
+      support: accept ? [1] : [],
+      verdict: accept ? "accept" : "uncertain",
+    })
+  );
+}
+function packetSupport(context: Context) {
+  const content = context.messages.at(-1)?.content;
+  assert.equal(typeof content, "string");
+  assert.ok(typeof content === "string");
+  return (
+    JSON.parse(content) as {
+      support: { index: number; kind: string; quote: string; source: string }[];
+    }
+  ).support;
+}
+
+for (const deeper of [false, true]) {
+  test(
+    deeper
+      ? "support repair reads a deeper unit only when the overview lacks the mechanism, then replaces/checks/publishes in later batches"
+      : "support repair replaces headline evidence from the same saved page with no extra fetch, then publishes one exact card",
+    async (t) => {
+      const sources = await sourceFolder(t, {});
+      const body = deeper
+        ? `# Caching\n\n${cacheHeadline}\n\n[Details](${cacheUnitUrl})`
+        : `# Caching\n\n${cacheHeadline}\n\n${cacheMechanism}\n\n${cacheFailure}`;
+      const unit = `# Cache details\n\n${cacheMechanism}\n\n${cacheFailure}`;
+      const supportBody = deeper ? unit : body;
+      const supportUrl = deeper ? cacheUnitUrl : url;
+      const supportHandle = deeper ? "w2" : "w1";
+      const fetches: string[] = [];
+      let frozenEntries = "";
+      let frozenCount = 0;
+      const started = await probeSession(t, {
+        responses: [
+          fauxAssistantMessage(fauxToolCall("web_fetch", { url }), toolUse),
+          fauxAssistantMessage(
+            commitCache("w1", [cacheHeadline], null),
+            toolUse
+          ),
+          cacheCheck(),
+          (ctx) => {
+            assert.deepEqual(packetSupport(ctx), [
+              {
+                index: 1,
+                kind: "web",
+                quote: cacheHeadline,
+                source:
+                  url +
+                  " [" +
+                  body.indexOf(cacheHeadline) +
+                  "," +
+                  (body.indexOf(cacheHeadline) + cacheHeadline.length) +
+                  ")",
+              },
+            ]);
+            return cacheVerdict(false);
+          },
+          () => {
+            const { record } = started.session.view();
+            assert.equal(savedReceipts(record.entries).length, 0);
+            assert.equal(record.questions.length, 0);
+            const refusal =
+              refusalTexts(record, "probe_question_check").at(-1) ?? "";
+            assert.ok(
+              refusal.includes('targetRevision: 1, predecessor: "current"'),
+              refusal
+            );
+            assert.ok(
+              refusal.includes('before checking criterion "cache" again'),
+              refusal
+            );
+            assert.ok(
+              refusal.includes(
+                "No receipt was issued and no card will be shown."
+              ),
+              refusal
+            );
+            frozenCount = record.entries.length;
+            frozenEntries = JSON.stringify(record.entries);
+            return deeper
+              ? fauxAssistantMessage(
+                  fauxToolCall("web_fetch", { url: cacheUnitUrl }),
+                  toolUse
+                )
+              : fauxAssistantMessage(
+                  commitCache(
+                    supportHandle,
+                    [cacheMechanism, cacheFailure],
+                    "current"
+                  ),
+                  toolUse
+                );
+          },
+          ...(deeper
+            ? [
+                // A fetched page alone is not accepted criterion support.
+                fauxAssistantMessage(
+                  fauxToolCall("probe_question_check", {
+                    ...cacheCandidate,
+                    briefId: "current",
+                    criterionId: "cache",
+                    evidence: [{ handle: "w2", quote: cacheMechanism }],
+                    targetRevision: 1,
+                    tool: "probe",
+                  }),
+                  toolUse
+                ),
+                () => {
+                  const { record } = started.session.view();
+                  assert.equal(savedReceipts(record.entries).length, 0);
+                  assert.ok(
+                    refusalTexts(record, "probe_question_check").some((text) =>
+                      text.includes(
+                        "not part of this criterion's accepted support"
+                      )
+                    )
+                  );
+                  // Preparation and publication in one batch cannot create a card.
+                  return fauxAssistantMessage(
+                    [
+                      commitCache(
+                        supportHandle,
+                        [cacheMechanism, cacheFailure],
+                        "current"
+                      ),
+                      fauxToolCall("probe", {
+                        ...cacheCandidate,
+                        supportReceipt: "not-a-receipt",
+                      }),
+                    ],
+                    toolUse
+                  );
+                },
+              ]
+            : []),
+          () => {
+            const { record } = started.session.view();
+            assert.equal(record.questions.length, 0);
+            assert.equal(savedPreparations(record.entries).length, 2);
+            return cacheCheck();
+          },
+          (ctx) => {
+            assert.deepEqual(
+              packetSupport(ctx),
+              [cacheMechanism, cacheFailure].map((quote, index) => ({
+                index: index + 1,
+                kind: "web",
+                quote,
+                source:
+                  supportUrl +
+                  " [" +
+                  supportBody.indexOf(quote) +
+                  "," +
+                  (supportBody.indexOf(quote) + quote.length) +
+                  ")",
+              }))
+            );
+            return cacheVerdict(true);
+          },
+          (ctx) =>
+            fauxAssistantMessage(
+              fauxToolCall("probe", {
+                ...cacheCandidate,
+                supportReceipt: receiptFrom(ctx),
+              }),
+              toolUse
+            ),
+        ],
+        sources,
+        web: {
+          fetch: (requested) => {
+            fetches.push(requested);
+            return Promise.resolve({
+              markdown: requested === url ? body : unit,
+              title: "Caching",
+              url: requested,
+            });
+          },
+          search: async () => [],
+        },
+      });
+      await send(started.session, "goal", {
+        kind: "message",
+        text: "Understand caching.",
+      });
+      const { record } = started.session.view();
+      assert.equal(started.scripted.remainingResponses(), 0);
+      assert.deepEqual(fetches, deeper ? [url, cacheUnitUrl] : [url]);
+      assert.equal(
+        JSON.stringify(record.entries.slice(0, frozenCount)),
+        frozenEntries
+      );
+      const [oldBrief, repaired] = savedPreparations(record.entries);
+      assert.ok(oldBrief && repaired);
+      assert.equal(repaired.goal, oldBrief.goal);
+      assert.deepEqual(repaired.anchors, oldBrief.anchors);
+      assert.deepEqual(
+        repaired.criteria[1],
+        oldBrief.criteria[1],
+        "other needed criteria survive replacement"
+      );
+      const hash = createHash("sha256").update(supportBody).digest("hex");
+      assert.deepEqual(
+        repaired.criteria[0]?.evidence.map((evidence) => evidence.id),
+        [cacheMechanism, cacheFailure].map(
+          (quote) =>
+            "web:" +
+            supportHandle +
+            ":" +
+            supportBody.indexOf(quote) +
+            "-" +
+            (supportBody.indexOf(quote) + quote.length) +
+            ":" +
+            hash
+        )
+      );
+      assert.equal(savedReceipts(record.entries).length, 1);
+      assert.equal(record.questions.length, 1);
+      assert.equal(
+        record.questions[0]?.entry.face.text,
+        cacheCandidate.question
+      );
+      assert.equal(pending(record).length, 1);
+      const path = join(
+        started.labs,
+        ".learning-harness",
+        "sessions",
+        `${started.session.id}.json`
+      );
+      const bytes = await readFile(path, "utf8");
+      await started.sessions.close();
+      const cold = await startSessions({
+        labsDirectory: started.labs,
+        models: faux([]).runtime,
+        promptsDirectory,
+        sources: { folders: started.folders, protectedRoots: [] },
+        web: null,
+      });
+      t.after(() => cold.close());
+      const reopened = (await cold.open(started.session.id)).view().record;
+      assert.deepEqual(reopened.entries, record.entries);
+      assert.deepEqual(savedPreparations(reopened.entries), [
+        oldBrief,
+        repaired,
+      ]);
+      assert.equal(pending(reopened).length, 1);
+      assert.equal(
+        await readFile(path, "utf8"),
+        bytes,
+        "cold open never rewrites refused calls or saved snapshots"
+      );
+    }
+  );
+}
+
+test("unavailable deeper material keeps the fixed gap choice as the only consent path", async (suite) => {
+  await Promise.all(
+    ["general-practice", "other", "skip", "ordinary-ask"].map((choice) =>
+      suite.test(choice, async (t) => {
+        const sources = await sourceFolder(t, {});
+        const unhelpfulUrl = "https://example.com/summary";
+        const fetches: string[] = [];
+        const started = await probeSession(t, {
+          responses: [
+            fauxAssistantMessage(fauxToolCall("web_fetch", { url }), toolUse),
+            fauxAssistantMessage(
+              commitCache("w1", [cacheHeadline], null),
+              toolUse
+            ),
+            cacheCheck(),
+            cacheVerdict(false),
+            fauxAssistantMessage(
+              fauxToolCall("web_fetch", { url: cacheUnitUrl }),
+              toolUse
+            ),
+            fauxAssistantMessage(
+              fauxToolCall("web_fetch", { url: unhelpfulUrl }),
+              toolUse
+            ),
+            fauxAssistantMessage(
+              fauxToolCall("probe_prepare", {
+                action: "report_gap",
+                criterionIds: ["cache"],
+                note: "The unit was inaccessible and the summary adds no mechanism.",
+                priorAnchors: ["w1", "w2"],
+                scope: "cache miss mechanics",
+                targetRevision: 1,
+              }),
+              toolUse
+            ),
+            (ctx) =>
+              fauxAssistantMessage(
+                choice === "ordinary-ask"
+                  ? fauxToolCall("ask_user_question", {
+                      options: [
+                        {
+                          label: "General practice",
+                          value: "general-practice",
+                        },
+                      ],
+                      question: "Use general practice?",
+                    })
+                  : fauxToolCall("probe_source_gap", {
+                      gapId: gapIdFrom(ctx),
+                      targetRevision: 1,
+                    }),
+                toolUse
+              ),
+            fauxAssistantMessage(
+              fauxToolCall("probe_prepare", {
+                action: "commit",
+                brief: {
+                  ...cacheBrief("w1", [cacheHeadline]),
+                  criteria: [
+                    {
+                      ability: "Explain cache miss mechanics",
+                      consent: "c1",
+                      expectation: "Traces a miss",
+                      id: "cache",
+                      mode: "consented-unsourced",
+                    },
+                  ],
+                },
+                predecessor: "current",
+                targetRevision: 1,
+              }),
+              toolUse
+            ),
+            ...(choice === "general-practice"
+              ? [
+                  cacheCheck(),
+                  (ctx: Context) => {
+                    assert.deepEqual(packetSupport(ctx), []);
+                    return fauxAssistantMessage(
+                      JSON.stringify({
+                        reason: "General knowledge, not page support",
+                        support: [],
+                        verdict: "accept",
+                      })
+                    );
+                  },
+                  (ctx: Context) =>
+                    fauxAssistantMessage(
+                      fauxToolCall("probe", {
+                        ...cacheCandidate,
+                        supportReceipt: receiptFrom(ctx),
+                      }),
+                      toolUse
+                    ),
+                ]
+              : [
+                  fauxAssistantMessage(
+                    fauxToolCall("ask_user_question", {
+                      question: "Pause here?",
+                    }),
+                    toolUse
+                  ),
+                ]),
+          ],
+          sources,
+          web: {
+            fetch: (requested) => {
+              fetches.push(requested);
+              if (requested === cacheUnitUrl) {
+                return Promise.reject(
+                  new Error("Premium unit is inaccessible")
+                );
+              }
+              return Promise.resolve({
+                markdown:
+                  requested === url
+                    ? `${cacheHeadline}\n[Unit](${cacheUnitUrl})`
+                    : "A summary with no cache mechanism.",
+                title: "Overview",
+                url: requested,
+              });
+            },
+            search: async () => [],
+          },
+        });
+        await send(started.session, "goal", {
+          kind: "message",
+          text: "Understand caching.",
+        });
+        const before = started.session.view().record;
+        assert.equal(savedReceipts(before.entries).length, 0);
+        assert.equal(
+          before.questions.filter((q) => q.entry.face.kind === "probe").length,
+          0
+        );
+        assert.deepEqual(fetches, [url, cacheUnitUrl, unhelpfulUrl]);
+        assert.equal(savedGaps(before.entries).length, 1);
+        const [card] = pending(before);
+        assert.ok(card);
+        await send(started.session, "choice", {
+          answer:
+            choice === "skip"
+              ? { kind: "skip" }
+              : {
+                  kind: "submit",
+                  values: ["general-practice"],
+                  ...(choice === "other" ? { other: "Something else" } : {}),
+                },
+          kind: "answer",
+          question: card,
+        });
+        const after = started.session.view().record;
+        assert.equal(started.scripted.remainingResponses(), 0);
+        assert.equal(
+          savedReceipts(after.entries).length,
+          choice === "general-practice" ? 1 : 0
+        );
+        assert.equal(
+          after.questions.filter((q) => q.entry.face.kind === "probe").length,
+          choice === "general-practice" ? 1 : 0
+        );
+        const preparations = savedPreparations(after.entries);
+        assert.equal(
+          preparations.length,
+          choice === "general-practice" ? 2 : 1
+        );
+        if (choice === "general-practice") {
+          assert.equal(
+            preparations[1]?.criteria[0]?.consentScope,
+            "cache miss mechanics"
+          );
+          assert.equal(
+            preparations[1]?.criteria[0]?.mode,
+            "consented-unsourced"
+          );
+        } else {
+          assert.ok(
+            refusalTexts(after, "probe_prepare").some((text) =>
+              text.includes("No general-practice consent is saved")
+            )
+          );
+        }
+      })
     )
   );
 });
