@@ -1,6 +1,6 @@
 # Plan from the saved assessment limits
 
-The learner explicitly chose to begin teaching with an incomplete assessment. The private `probe_done` completion and rebuilt saved tutoring state name the exact limits; use those, not a summary's claim that every strand was measured.
+The saved assessment has unmeasured or superseded criteria. A partial result means the learner explicitly chose to begin teaching with the named limits. The private `probe_done` completion and rebuilt saved tutoring state name the exact limits; use those, not a summary's claim that every strand was measured.
 
 - Ceiling unmeasured means the upper boundary is unknown, not mastered.
 - Floor unmeasured means no demonstrated prerequisite; establish a safe starting point before building on it.

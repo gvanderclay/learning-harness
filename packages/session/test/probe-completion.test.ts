@@ -5,9 +5,10 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { phase } from "@learning-harness/phases";
+import { conclude, phase } from "@learning-harness/phases";
 import { compactionState } from "../src/compaction-state.ts";
 import { history } from "../src/history.ts";
+import { readGate } from "../src/request.ts";
 import { groundedProbeResponse } from "./helpers/grounded-probe.ts";
 import { sourceFolder, startProbe } from "./helpers/probe.ts";
 import { pending, send } from "./support.ts";
@@ -110,6 +111,41 @@ for (const selected of ["begin-teaching", "continue", "pause"] as const) {
     const before = session.view().record;
     assert.equal(before.phaseEvents.length, 0);
     assert.equal(before.teacherHandoff.kind, "none");
+    // The live gate reads every call in the executing batch, independent of execution order.
+    const complete = {
+      ...input,
+      completion: { ...completion, kind: "complete" },
+    };
+    for (const order of ["prepare-first", "done-first"] as const) {
+      const prepare = fauxToolCall(
+        "probe_prepare",
+        { action: "commit" },
+        { id: "prepare" }
+      );
+      const done = fauxToolCall("probe_done", complete, { id: "done" });
+      const owner = {
+        id: "ordering",
+        kind: "assistant" as const,
+        message: fauxAssistantMessage(
+          order === "prepare-first" ? [prepare, done] : [done, prepare],
+          use
+        ),
+        questions: [],
+        turn: "turn:ordering" as import("@learning-harness/record").TurnId,
+      };
+      const view = {
+        ...before,
+        entries: [...before.entries, owner],
+        questions: [],
+      };
+      const refusedMutation = conclude(complete, readGate(view, "done"));
+      assert.equal(refusedMutation.ok, false);
+      if (!refusedMutation.ok) {
+        assert.ok(
+          refusedMutation.error.includes("batch containing probe_prepare")
+        );
+      }
+    }
     const refused = before.entries.find(
       (entry) =>
         entry.kind === "tool" && entry.message.toolName === "probe_done"

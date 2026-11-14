@@ -107,6 +107,36 @@ function briefLabel(entries: readonly TranscriptEntry[], id: string): string {
   );
   return index < 0 ? id : `b${index + 1}`;
 }
+/** Repeated semantic refusals are saved with ok:false, not isError:true. Keep their diagnosis
+ * occurrence-scoped without altering the older preparation/receipt refusal detector. */
+export function conclusionRetryMessage(
+  entries: readonly TranscriptEntry[],
+  input: unknown,
+  error: string
+): string {
+  const previous = entries.findLast(
+    (entry) => entry.kind === "tool" && entry.message.toolName === "probe_done"
+  );
+  if (
+    previous?.kind !== "tool" ||
+    (previous.message.details as { ok?: boolean } | undefined)?.ok !== false
+  ) {
+    return error;
+  }
+  const owner = entries.find(
+    (entry) => entry.id === previous.source.assistantId
+  );
+  const call =
+    owner?.kind === "assistant"
+      ? toolCalls(owner.message)[previous.source.ordinal]
+      : undefined;
+  if (!call) {
+    return error;
+  }
+  return isDeepStrictEqual(call.arguments, input)
+    ? `This repeats the same refused probe_done arguments; collect the missing evidence or offer the fixed choice instead.\n${error}`
+    : error;
+}
 type Checked =
   | { ok: true; completion: CompletionEvidence }
   | { ok: false; error: string };
@@ -469,6 +499,23 @@ export function finishChoices(entries: readonly TranscriptEntry[]) {
       proposal: true,
     });
     if (!checked.ok) {
+      return [];
+    }
+    const admitted = finishChoiceAdmission({
+      askedAt: state.entry.askedAt,
+      before: entries.slice(0, at),
+      call,
+      mutates:
+        owner?.kind === "assistant" &&
+        toolCalls(owner.message).some((item) => item.name === "probe_prepare"),
+      source: state.entry.source,
+    });
+    if (
+      !(
+        "question" in admitted &&
+        isDeepStrictEqual(admitted.question, state.entry)
+      )
+    ) {
       return [];
     }
     const answer =

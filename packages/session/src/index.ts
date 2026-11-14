@@ -255,7 +255,9 @@ function proberPrompt(prompts: SessionPrompts, view: RecordView): string {
     : prompts.probeSourceGrounded;
 }
 function planningPrompt(prompts: SessionPrompts, view: RecordView): string {
-  return view.phaseEvents.some((event) => event.completion?.kind === "partial")
+  return view.phaseEvents.some(
+    (event) => (event.completion?.limits.length ?? 0) > 0
+  )
     ? (prompts.teacherPartial ?? prompts.teacher)
     : prompts.teacher;
 }

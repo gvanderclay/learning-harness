@@ -12,6 +12,7 @@ import {
 } from "@learning-harness/questions";
 import {
   conclusionEvidence,
+  conclusionRetryMessage,
   learningPhase,
   limitationText,
   type ProbeAssessment,
@@ -342,7 +343,14 @@ export function conclude(
       })
     : undefined;
   if (checked && !checked.ok) {
-    return checked;
+    return {
+      ok: false,
+      error: conclusionRetryMessage(
+        gate.evidence?.entries ?? [],
+        input,
+        checked.error
+      ),
+    };
   }
   const completion = checked?.ok ? checked.completion : undefined;
   const assessment =
