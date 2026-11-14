@@ -10,6 +10,7 @@ check:
     mise exec -- pnpm exec biome check {{renderer_resources}}
     mise exec -- pnpm exec tsc -p tsconfig.json
     mise exec -- node scripts/check-import-boundaries.ts
+    mise exec -- node scripts/check-test-conventions.ts
     mise exec -- node --test
     mise exec -- node packages/server/scripts/contract.ts check
     just app-test
