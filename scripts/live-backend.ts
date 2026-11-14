@@ -57,9 +57,11 @@ async function realRuntime(config: BackendConfig): Promise<ModelRuntime> {
   }
 }
 /** IPC supplies explicit configuration; the process itself has only allowedEnvironment.
- * The injected runtime is an offline test seam, never a CLI/provider setting. */
+ * The injected runtime and web client are offline test seams, never CLI/provider settings:
+ * omitting `web` resolves the installed Ketch binary, `null` declares no web tools. */
 export function runBackend(
-  makeRuntime: (config: BackendConfig) => Promise<ModelRuntime> = realRuntime
+  makeRuntime: (config: BackendConfig) => Promise<ModelRuntime> = realRuntime,
+  seams: { readonly web?: Parameters<typeof Sessions.start>[0]["web"] } = {}
 ): void {
   let server: Server | undefined;
   let sessions: Sessions | undefined;
@@ -108,6 +110,7 @@ export function runBackend(
             : {}),
           labsDirectory,
           models,
+          ...(seams.web === undefined ? {} : { web: seams.web }),
           pdf: {
             modelDirectory: config.pdfModelDirectory,
             storeDirectory: config.pdfStoreDirectory,
