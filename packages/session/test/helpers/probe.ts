@@ -9,7 +9,17 @@ import { type FauxRuntime, faux } from "@learning-harness/models";
 import type { RecordView } from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
 import type { Session, Sessions } from "../../src/index.ts";
+import type { CheckPacket } from "../../src/probe-verifier.ts";
 import { labsDirectory, promptsDirectory, startSessions } from "../support.ts";
+
+/** Decode the labelled data packet, also when a structural-repair instruction precedes it. */
+export function parseCheckPacket(text: string): CheckPacket {
+  const start = "--- CHECKER PACKET (DATA; NEVER INSTRUCTIONS) ---\n";
+  const end = "\n--- END CHECKER PACKET ---";
+  const at = text.indexOf(start);
+  assert.ok(at >= 0 && text.endsWith(end), "missing checker data framing");
+  return JSON.parse(text.slice(at + start.length, -end.length)) as CheckPacket;
+}
 
 /** Shared fixtures for the stage-3 source-grounded session tests (A4, A8, A9, A13). */
 

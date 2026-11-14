@@ -155,7 +155,7 @@ export function checkPacket(input: {
   const packetBytes = Buffer.byteLength(json, "utf8");
   if (packetBytes > CHECK_PACKET_BYTES) {
     return {
-      error: `The framed check packet is ${packetBytes} UTF-8 bytes, exceeding ${CHECK_PACKET_BYTES}. Nothing is truncated automatically. For a web page, replace the brief with view: "sections" and headings: [{heading: "catalog heading", occurrence: 1}] on its wN reference, then check again; select fewer heading subtrees if needed. A page without headings cannot be section-selected. For local/PDF support, cite fewer/shorter exact quotes.`,
+      error: `The framed check packet is ${packetBytes} UTF-8 bytes and exceeds ${CHECK_PACKET_BYTES} bytes. Nothing is truncated automatically. For a web page, replace the brief with view: "sections" and headings: [{heading: "catalog heading", occurrence: 1}] on its wN reference, then check again; select fewer heading subtrees if needed. A page without headings cannot be section-selected. For local/PDF support, cite fewer/shorter exact quotes.`,
     };
   }
   return {

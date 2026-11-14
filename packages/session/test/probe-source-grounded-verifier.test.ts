@@ -23,6 +23,7 @@ import { checkPacket, runVerifier } from "../src/probe-verifier.ts";
 import {
   briefIdFrom,
   learnerHandleFrom,
+  parseCheckPacket,
   probeSession,
   receiptFrom,
   refusalTexts,
@@ -746,9 +747,9 @@ async function supportCase(t: TestContext, selected: number) {
       },
       (context: Context) => {
         const last = context.messages.at(-1);
-        const packet = JSON.parse(
-          typeof last?.content === "string" ? last.content : "{}"
-        ) as { support?: unknown[] };
+        const packet = parseCheckPacket(
+          typeof last?.content === "string" ? last.content : ""
+        );
         delivered = packet.support?.length;
         return verdict([Math.max(1, selected)]);
       },

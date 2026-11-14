@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -1064,10 +1065,10 @@ test("checks reuse accepted support when omitted or selected by position for eve
       end: 5,
       fetchedAt: "now",
       handle: "w1",
-      id: "web:w1:0-5:hash",
+      id: `web:w1:0-5:${createHash("sha256").update("Learn").digest("hex")}`,
       kind: "web",
       quote: "Learn",
-      snapshotHash: "hash",
+      snapshotHash: createHash("sha256").update("Learn").digest("hex"),
       start: 0,
       target: "https://example.com/",
       url: "https://example.com/",
@@ -1077,6 +1078,24 @@ test("checks reuse accepted support when omitted or selected by position for eve
     all.flatMap((item) => [undefined, [1]].map((refs) => ({ item, refs }))),
     async ({ item, refs }) => {
       const ctx = await context(t, [item]);
+      if (item.kind === "web") {
+        const fetched = saved({
+          ok: true,
+          source: { text: "Learn", tool: "web_fetch" },
+          web: {
+            fetchedAt: "now",
+            markdown: "Learn",
+            title: "Guide",
+            url: item.url,
+          },
+        });
+        assert.ok(fetched.kind === "tool");
+        ctx.entries.unshift({
+          ...fetched,
+          id: "fetch",
+          message: { ...fetched.message, toolName: "web_fetch" },
+        });
+      }
       const before = structuredClone(ctx.entries);
       // Authorize the saved canonical snapshot's folder, not a reread of its contents.
       await ctx.access.folders.write({ folders: [seed.root] });
