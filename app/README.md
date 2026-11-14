@@ -688,6 +688,32 @@ consumer. Questions' bundled-page/navigation fixture stays in
 quiet-geometry polling stay in `Tests/SessionTests/OffscreenReadingHost.swift`,
 separate from callback settlement.
 
+The never-finishing-script deadline test asserts the deadline-specific error, not
+an upper wall-clock bound on the test caller resuming. Main-actor scheduling is
+not hard real time: a controlled six-second runner suspension reproduces the old
+five-second assertion failure while the native deadline still settles correctly.
+Cancellation, late callbacks and first-settlement behavior have separate tests.
+
+Native screenshot OCR uses Vision's async `RecognizeTextRequest` through
+`Tests/WebKitTestSupport/TextRecognition.swift`, explicitly off the main actor.
+Synchronous OCR blocked other offscreen fixtures' view tasks and deadlines under
+CPU load. The answer-typeface comparison captures once its fragment layers have
+fully arrived, then recognizes that immutable image once. It previously compared
+the first recognizable (sometimes very faint) frame and could either miss the
+label entirely or compare OCR boxes from different fade phases. The original
+font-width and leading-inset assertions and their tolerances are unchanged.
+
+A separate diagnostic caught Vision returning widths 91.9 and 99.2 pt for
+pixel-identical 16 pt native labels (after a 1 pt row-y translation). Repeating
+Vision on each saved full PNG produced stable results, both alone and under CPU
+load: its boxes depend on image context, not only the label's glyph pixels.
+The typeface comparison therefore uses Vision only to locate the text, then
+`Tests/WebKitTestSupport/TextInkBounds.swift` measures actual non-background ink.
+It uses the same 3% contrast cutoff as the existing native leading-edge test,
+rejects empty or horizontally clipped locators, and keeps both 5 pt comparisons.
+Synthetic locator-padding tests and a 13 pt font mutation protect the measurement
+and the original regression independently.
+
 `swift test --package-path app/Package --filter OffscreenReadingTests` hosts the
 production SessionView and real WebView with an in-memory session feed. It creates
 an NSWindow but never orders it onscreen, makes it key, or activates the app.
@@ -726,6 +752,17 @@ the one-second failed-fragment fallback, ready-triggered fade, 4 pt render-only
 rise and unchanged layout, including instant Reduce Motion. It passes the motion
 preference directly to the production modifier: the public SwiftUI accessibility
 preference is read-only, and tests must not change the owner's system setting.
+
+Neither test now requires a sampled mid-fade frame: async DOM probes and runner
+suspension can span the whole fade while it still paints correctly. Instead,
+`ReadyQuestionArrivalClockTests` wraps the real arrival site's animation using an
+internal identity-default transform and public `CustomAnimation`, holding its
+start/middle/end times explicitly. It asserts the actual intermediate opacity,
+the system curve and the Reduce Motion bypass, not merely a policy constant.
+Removing the scoped animation at that site or ignoring Reduce Motion makes the
+binding test fail. The original hidden-until-ready, final-visible, rise and
+unchanged-layout checks remain; no private hosting clock, delay or tolerance was
+added to production.
 
 `answerHandoffTimeline` keeps exact fragment and spinner footprint checks in the
 native scroll document's coordinates. Bottom-follow can move the clip view after

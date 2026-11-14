@@ -59,26 +59,33 @@ struct AnswerTypefaceTests {
       let deadline = ContinuousClock.now + .seconds(10)
       while ContinuousClock.now < deadline {
         host.layoutSubtreeIfNeeded()
+        CATransaction.flush()
+        let fragments = webViews(in: host)
+        // A recognizable first frame can still be mostly transparent. Compare the settled
+        // native labels, not OCR's different estimates for two arbitrary arrival frames.
+        guard fragments.count == 4, fragments.allSatisfy(fullyArrived) else {
+          try await Task.sleep(for: .milliseconds(50))
+          continue
+        }
         let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-        for observation in request.results ?? [] {
+        let observations = try await recognizeText(in: #require(bitmap.cgImage))
+        for observation in observations {
           guard let text = observation.topCandidates(1).first,
                 let range = text.string.range(of: "I don't know"),
-                let box = try text.boundingBox(for: range)
+                let box = text.boundingBox(for: range)
           else { continue }
-          return box.boundingBox.applying(CGAffineTransform(scaleX: width, y: 700))
+          return try textInkBounds(in: bitmap, near: box.boundingBox.cgRect,
+                                   pointSize: host.bounds.size)
         }
-        try await Task.sleep(for: .milliseconds(50))
+        throw WebKitWaitFailed(description: "Native I don't know label absent from settled capture")
       }
-      throw WebKitWaitFailed(description: "Native I don't know label did not render")
+      throw WebKitWaitFailed(description: "Native answer rows did not finish their arrival")
     }
     let single = try await label(multi: false)
     let multi = try await label(multi: true)
-    // Vision's boxes vary by a few points (and can include part of the radio). Its height
-    // is especially unstable; width distinguishes the old 13 pt label by about 16 pt.
+    // Vision locates the text, but its bounds differ even for pixel-identical labels.
+    // Measure the actual ink: the old 13 pt label is about 16 pt narrower than the 16 pt one.
     #expect(abs(single.width - multi.width) < 5, "single \(single), multi \(multi)")
     #expect(abs(single.minX - multi.minX) < 5, "single \(single), multi \(multi)")
   }
@@ -212,6 +219,17 @@ struct AnswerTypefaceTests {
     #expect(why[2].hasPrefix("ui-serif"))
     let measured = try #require(values["width"] as? Double)
     #expect(abs(measured - Self.nativeWidth) < 1, "web \(measured) vs native \(Self.nativeWidth)")
+  }
+
+  private func fullyArrived(_ view: NSView) -> Bool {
+    guard !view.isHiddenOrHasHiddenAncestor, let first = view.layer else { return false }
+    var opacity: Float = 1
+    var ancestor: CALayer? = first
+    while let layer = ancestor {
+      opacity *= (layer.presentation() ?? layer).opacity
+      ancestor = layer.superlayer
+    }
+    return opacity > 0.999
   }
 
   private func webViews(in view: NSView) -> [WKWebView] {

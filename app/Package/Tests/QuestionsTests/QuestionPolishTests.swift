@@ -97,12 +97,10 @@ struct QuestionPolishTests {
       }
       let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
       host.cacheDisplay(in: host.bounds, to: bitmap)
-      let request = VNRecognizeTextRequest()
-      request.recognitionLevel = .accurate
-      try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-      choice = request.results?.first {
+      let observations = try await recognizeText(in: #require(bitmap.cgImage))
+      choice = observations.first {
         $0.topCandidates(1).first?.string.contains("First caller fetches") == true
-      }?.boundingBox
+      }?.boundingBox.cgRect
       if choice != nil { captured = bitmap; break }
       try await Task.sleep(for: .milliseconds(50))
     }

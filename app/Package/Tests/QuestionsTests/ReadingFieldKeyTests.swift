@@ -4,6 +4,7 @@ import Testing
 import Vision
 
 @testable import Questions
+@testable import WebKitTestSupport
 
 /// Real AppKit key events through an unshown window: no desktop input, no ordered window.
 @Suite(.serialized)
@@ -32,19 +33,16 @@ struct ReadingFieldKeyTests {
       window.close()
     }
     _ = try await readingField(in: host)
-    func capture() throws -> (NSBitmapImageRep, [VNRecognizedTextObservation]) {
+    func capture() async throws -> (NSBitmapImageRep, [RecognizedTextObservation]) {
       host.layoutSubtreeIfNeeded()
       let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
       host.cacheDisplay(in: host.bounds, to: bitmap)
-      let request = VNRecognizeTextRequest()
-      request.recognitionLevel = .accurate
-      try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-      return (bitmap, request.results ?? [])
+      return (bitmap, try await recognizeText(in: #require(bitmap.cgImage)))
     }
-    func bounds(_ text: String, in observations: [VNRecognizedTextObservation]) throws -> CGRect {
+    func bounds(_ text: String, in observations: [RecognizedTextObservation]) throws -> CGRect {
       try #require(observations.first {
         $0.topCandidates(1).first?.string.contains(text) == true
-      }).boundingBox
+      }).boundingBox.cgRect
     }
     // The first drawn pixel along row `y`, before `limit` (a fraction of the width), in points.
     // Vision only finds the row: its boxes vary by a few points between runs and appearances.
@@ -60,7 +58,7 @@ struct ReadingFieldKeyTests {
       else { return nil }
       return Double(firstPixel) * width / Double(bitmap.pixelsWide)
     }
-    let (closed, observations) = try capture()
+    let (closed, observations) = try await capture()
     let title = try bounds("Check your understanding", in: observations)
     let teaser = try bounds("Which scope", in: observations)
     let y = Int((1 - (title.midY + teaser.midY) / 2) * Double(closed.pixelsHigh))
@@ -79,10 +77,10 @@ struct ReadingFieldKeyTests {
     let deadline = ContinuousClock.now + .seconds(20)
     while openEdge == nil {
       let last = ContinuousClock.now >= deadline
-      let (bitmap, found) = try capture()
+      let (bitmap, found) = try await capture()
       if let label = found.first(where: { $0.topCandidates(1).first?.string == "Check" }) {
-        openEdge = leadingEdge(bitmap, y: Int((1 - label.boundingBox.midY) * Double(bitmap
-            .pixelsHigh)), before: label.boundingBox.maxX)
+        openEdge = leadingEdge(bitmap, y: Int((1 - label.boundingBox.cgRect.midY) * Double(bitmap
+            .pixelsHigh)), before: label.boundingBox.cgRect.maxX)
       }
       if openEdge == nil {
         if last { break }
@@ -116,16 +114,14 @@ struct ReadingFieldKeyTests {
     _ = try await readingField(in: host)
     let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
     host.cacheDisplay(in: host.bounds, to: bitmap)
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
+    let observations = try await recognizeText(in: #require(bitmap.cgImage))
     func bounds(of text: String) throws -> CGRect {
-      for observation in request.results ?? [] {
+      for observation in observations {
         guard let candidate = observation.topCandidates(1).first,
               let range = candidate.string.range(of: text)
         else { continue }
-        let box = try candidate.boundingBox(for: range)
-        return try #require(box).boundingBox
+        let box = candidate.boundingBox(for: range)
+        return try #require(box).boundingBox.cgRect
       }
       throw NSError(domain: "ReadingFieldKeyTests", code: 2, userInfo: [
         NSLocalizedDescriptionKey: "No visible \(text)",
@@ -451,7 +447,7 @@ struct ReadingFieldKeyTests {
     card.draft.thinking = "Because"
     host.layoutSubtreeIfNeeded()
     #expect(field.stringValue == "Because")
-    let texts = try visibleTexts(in: host)
+    let texts = try await visibleTexts(in: host)
     #expect(texts.contains("Your thinking"), "the label stays once the field has text: \(texts)")
     #expect(!texts.contains { $0.localizedCaseInsensitiveContains("optional") })
   }
@@ -478,7 +474,7 @@ struct ReadingFieldKeyTests {
     card.draft.text = "The read"
     host.layoutSubtreeIfNeeded()
     #expect(field.stringValue == "The read")
-    let texts = try visibleTexts(in: host)
+    let texts = try await visibleTexts(in: host)
     #expect(texts.contains("Your answer"), "the label stays once the field has text: \(texts)")
   }
 
@@ -535,15 +531,12 @@ struct ReadingFieldKeyTests {
 
   /// The text drawn in `host`, read back with Vision from an offscreen render: what a learner
   /// would see, without showing the window.
-  private func visibleTexts(in host: NSView) throws -> [String] {
+  private func visibleTexts(in host: NSView) async throws -> [String] {
     host.layoutSubtreeIfNeeded()
     let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
     host.cacheDisplay(in: host.bounds, to: bitmap)
     let image = try #require(bitmap.cgImage)
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    try VNImageRequestHandler(cgImage: image).perform([request])
-    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    return try await recognizeText(in: image).compactMap { $0.topCandidates(1).first?.string }
   }
 
   private func readingField(in host: NSView) async throws -> NSTextField {

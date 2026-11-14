@@ -6,15 +6,18 @@ import SwiftUI
 struct ReadyQuestionArrival: ViewModifier {
   let ready: Bool
   let reduceMotion: Bool
+  // Internal identity-default seam: tests wrap the real curve with an explicit animation clock.
+  var animationTransform: (Animation) -> Animation = { $0 }
   @State private var visible = false
 
   static let timeout: Duration = .seconds(1)
 
   func body(content: Content) -> some View {
     content
-      .animation(Motion.arrivalAnimation(reduceMotion: reduceMotion)) { view in
-        view.opacity(visible ? 1 : 0)
-          .offset(y: visible || reduceMotion ? 0 : Motion.rise)
+      .animation(Motion.arrivalAnimation(reduceMotion: reduceMotion)
+        .map(animationTransform)) { view in
+          view.opacity(visible ? 1 : 0)
+            .offset(y: visible || reduceMotion ? 0 : Motion.rise)
       }
       .transition(.identity)
       .disabled(!visible)
