@@ -1033,7 +1033,7 @@ function reopen(input: {
 
 export function probePrepareTool(context: ToolContext): AgentTool<TSchema> {
   return {
-    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace explicitly with predecessor: "current" or the current bN handle; null is only for an initial brief. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. report_gap records support still missing after bounded reading, not an unread lead; note names the pages read. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
+    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace explicitly with predecessor: "current" or the current bN handle; null is only for an initial brief. For web evidence cite {handle: "wN", view: "page"} without a quote; use view: "sections" with headings: [{heading, occurrence}] if the checker packet is too large. Local text/PDF references keep their exact-quote rules. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. report_gap records support still missing after bounded reading, not an unread lead; note names the pages read. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(prepareInputSchema, params)) {
@@ -1334,7 +1334,7 @@ async function runVerdict(input: {
     return {
       content: [
         {
-          text: `The checker did not accept this question (${verdict.verdict.verdict}): ${verdict.verdict.reason}. No receipt was issued and no card will be shown. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(input.criterion.id)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`,
+          text: `The checker did not accept this question (${verdict.verdict.verdict}): ${verdict.verdict.reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text/PDF support is quote-only. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(input.criterion.id)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`,
           type: "text",
         },
       ],
@@ -1496,7 +1496,7 @@ async function runCheck(input: {
 export function probeCheckTool(context: ToolContext): AgentTool<TSchema> {
   return {
     description:
-      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. The checker sees only the selected accepted quotes, not the rest of a fetched page. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
+      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. The checker sees the cited saved web page (or selected heading subtrees), including for legacy web quotes; local text/PDF support stays exact-quote only. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(checkInputSchema, params)) {

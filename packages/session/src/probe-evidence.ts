@@ -22,7 +22,7 @@ import { Value } from "typebox/value";
 import { savedPdf } from "./pdf.ts";
 import { briefHandle, referenceCatalog } from "./probe-references.ts";
 import { webCharacters } from "./probe-web-entities.ts";
-import { selectWebSections } from "./probe-web-sections.ts";
+import { selectWebSections, webSections } from "./probe-web-sections.ts";
 
 /** Saved-evidence catalog and citation resolution (execution plan §4 evidence identity). */
 
@@ -44,6 +44,10 @@ export interface CatalogItem {
   /** The saved transcript entry this stable handle names; never shown as a model-facing id. */
   readonly entryId: string;
   readonly handle: string;
+  readonly headings?: readonly {
+    readonly heading: string;
+    readonly occurrence: number;
+  }[];
   readonly kind: "discovery" | "learner" | "material" | "pdf" | "text" | "web";
   readonly label: string;
   readonly target: string;
@@ -292,8 +296,12 @@ function toolCatalogItem(
       active: active.has(handle),
       entryId: entry.id,
       handle,
+      headings: webSections(web.markdown).map(({ heading, occurrence }) => ({
+        heading,
+        occurrence,
+      })),
       kind: "web",
-      label: `${web.title || "web page"}; quote a sentence or a few, well under ${PROBE_BOUNDS.spanChars} characters, copied exactly from the markdown body; fetched ${web.fetchedAt}`,
+      label: `${web.title || "web page"}; cite {handle: "${handle}", view: "page"}; the checker receives saved markdown, not an authored quote; fetched ${web.fetchedAt}`,
       target: web.url,
     };
   }
@@ -417,6 +425,7 @@ export function catalogText(view: RecordView): string {
     (item) =>
       `- ${item.handle} [${item.kind}] ${JSON.stringify({
         active: item.active,
+        ...(item.headings === undefined ? {} : { headings: item.headings }),
         label: item.label,
         target: item.target,
       })}`

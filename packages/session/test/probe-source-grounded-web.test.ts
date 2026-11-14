@@ -47,8 +47,8 @@ const webNotVerbatim = /does not occur verbatim in the saved markdown body/u;
 const shorterVerbatimQuote = /Quote a shorter passage copied exactly/u;
 const noMatchingPrefix = /No prefix of the quote matches/u;
 const notVerbatim = /does not occur verbatim/u;
-const shortCatalogQuote =
-  /quote a sentence or a few, well under 2000 characters/u;
+const pageCatalogReference =
+  /the checker receives saved markdown, not an authored quote/u;
 const staleCatalogOffsets = /delivered body|bodyStart|start\/end|UTF-16/u;
 const liveMatchingPrefix = /543 prefix characters match/u;
 const unicodeMatchingPrefix = /14 prefix characters match/u;
@@ -1283,9 +1283,12 @@ test("legacy web snapshots need neither body metadata nor counted offsets", () =
   assert.deepEqual(withMetadata, legacy);
 });
 
-test("the web catalog asks for short exact quotes, not counted offsets", () => {
+test("the web catalog supplies page references and headings, not counted offsets", () => {
   const text = catalogText(view(tool("web_fetch", details)));
-  assert.match(text, shortCatalogQuote);
+  assert.match(text, pageCatalogReference);
+  assert.ok(
+    text.includes('"headings":[{"heading":"Shared work","occurrence":1}]')
+  );
   assert.doesNotMatch(text, staleCatalogOffsets);
 });
 
