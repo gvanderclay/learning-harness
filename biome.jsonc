@@ -16,6 +16,17 @@
   },
   "overrides": [
     {
+      "includes": ["**/test/**", "**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noFocusedTests": "error",
+            "noSkippedTests": "error"
+          }
+        }
+      }
+    },
+    {
       // The copied LearnHarness visual-maker loop owns sequential write/render/image ordering.
       "includes": ["packages/visual-maker/src/index.ts"],
       "linter": {
