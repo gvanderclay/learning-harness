@@ -121,6 +121,8 @@ test("headless live-drive survives command exit and drives the real backend offl
   assert.equal(child.environment.OPENAI_API_KEY, undefined);
   assert.equal(child.environment.LH_ALLOWED_FOLDERS_FILE, undefined);
   assert.equal(child.foldersFile, join(directory, "allowed-folders.json"));
+  assert.equal(child.modelsFile, join(directory, "models.json"));
+  assert.equal(child.modelOverride, undefined);
   assert.equal(child.labsDirectory, join(directory, "labs"));
   assert.equal(child.debugCaptureDirectory, join(directory, "debug"));
   assert.deepEqual(JSON.parse(await readFile(child.foldersFile, "utf8")), {
@@ -145,6 +147,17 @@ test("headless live-drive survives command exit and drives the real backend offl
   await assert.rejects(readFile(join(directory, "state.json")), {
     code: "ENOENT",
   });
-  assert.match(await command("start"), patterns.restarted);
+  assert.match(
+    await command("start", "mistral/mistral-medium-latest"),
+    patterns.restarted
+  );
+  const overridden = JSON.parse(
+    await readFile(join(directory, "child.json"), "utf8")
+  );
+  assert.deepEqual(overridden.modelOverride, {
+    id: "mistral-medium-latest",
+    provider: "mistral",
+  });
+  assert.equal(overridden.modelsFile, join(directory, "models.json"));
   assert.match(await command("stop"), patterns.stopped);
 });

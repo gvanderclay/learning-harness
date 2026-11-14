@@ -1,0 +1,116 @@
+import API
+import Foundation
+
+extension BackendConnection {
+  public func modelsSettings() async throws -> ModelsSettings {
+    switch try await client.getModelsSettings(.init()) {
+    case .ok(let response): return Self.modelsSettings(try response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .internalServerError(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  public func setModelsSettings(_ choices: ModelsSettings.Choices) async throws -> ModelsSettings {
+    switch try await client.setModelsSettings(.init(body: .json(.init(
+      checker: choices.checker.map(Self.wireSelection),
+      reading: choices.reading.map(Self.wireSelection),
+      tutor: Self.wireSelection(choices.tutor)
+    )))) {
+    case .ok(let response): return Self.modelsSettings(try response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .internalServerError(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  public func setMistralKey(_ key: String) async throws -> ModelsSettings {
+    switch try await client.setMistralKey(.init(body: .json(.init(key: key)))) {
+    case .ok(let response): return Self.modelsSettings(try response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .internalServerError(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  public func removeMistralKey() async throws -> ModelsSettings {
+    switch try await client.removeMistralKey(.init()) {
+    case .ok(let response): return Self.modelsSettings(try response.body.json)
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .internalServerError(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  private static func wireSelection(_ selection: ModelsSettings.Selection) -> Components.Schemas
+    .ModelSelection {
+    .init(id: selection.id, provider: selection.provider, thinking: selection.thinking)
+  }
+
+  private static func modelsSettings(_ wire: Components.Schemas.ModelsSettings) -> ModelsSettings {
+    func selection(_ value: Components.Schemas.ModelSelection) -> ModelsSettings.Selection {
+      .init(provider: value.provider, id: value.id, thinking: value.thinking)
+    }
+    return ModelsSettings(
+      choices: .init(
+        tutor: selection(wire.choices.tutor),
+        checker: wire.choices.checker.map { .init(
+          provider: $0.provider,
+          id: $0.id,
+          thinking: $0.thinking
+        ) },
+        reading: wire.choices.reading.map { .init(
+          provider: $0.provider,
+          id: $0.id,
+          thinking: $0.thinking
+        ) }
+      ),
+      providers: wire.providers.map { .init(
+        id: $0.id,
+        name: $0.name,
+        available: $0.available,
+        reason: $0.reason
+      ) },
+      models: wire.models.map { .init(
+        provider: $0.provider,
+        id: $0.id,
+        name: $0.name,
+        image: $0.image,
+        thinking: $0.thinking
+      ) },
+      problem: wire.problem
+    )
+  }
+}

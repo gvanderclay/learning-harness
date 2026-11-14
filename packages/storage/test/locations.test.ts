@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultAppPaths } from "../src/index.ts";
 
-test("default app paths use only the explicit synthetic home for all five locations", () => {
+test("default app paths use only the explicit synthetic home for all six locations", () => {
   assert.deepEqual(defaultAppPaths("/synthetic/home"), {
     credentialsFile:
       "/synthetic/home/Library/Application Support/dev.learningharness.app/credentials.json",
@@ -10,6 +10,8 @@ test("default app paths use only the explicit synthetic home for all five locati
       "/synthetic/home/Library/Application Support/dev.learningharness.app/debug",
     foldersFile:
       "/synthetic/home/Library/Application Support/dev.learningharness.app/allowed-folders.json",
+    modelsFile:
+      "/synthetic/home/Library/Application Support/dev.learningharness.app/models.json",
     pdfModelDirectory:
       "/synthetic/home/Library/Application Support/dev.learningharness.app/pdf-models",
     pdfStoreDirectory:

@@ -2406,16 +2406,16 @@
       "ModelSelection": {
         "type": "object",
         "required": [
-          "provider",
           "id",
+          "provider",
           "thinking"
         ],
         "properties": {
-          "provider": {
+          "id": {
             "type": "string",
             "minLength": 1
           },
-          "id": {
+          "provider": {
             "type": "string",
             "minLength": 1
           },
@@ -2432,13 +2432,13 @@
           "tutor"
         ],
         "properties": {
-          "tutor": {
-            "$ref": "#/components/schemas/ModelSelection"
-          },
           "checker": {
             "$ref": "#/components/schemas/ModelSelection"
           },
           "reading": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "tutor": {
             "$ref": "#/components/schemas/ModelSelection"
           }
         },
@@ -2448,12 +2448,45 @@
         "type": "object",
         "required": [
           "choices",
-          "providers",
-          "models"
+          "models",
+          "providers"
         ],
         "properties": {
           "choices": {
             "$ref": "#/components/schemas/ModelChoices"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "image",
+                "name",
+                "provider",
+                "thinking"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "image": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "thinking": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           },
           "problem": {
             "type": "string"
@@ -2463,55 +2496,22 @@
             "items": {
               "type": "object",
               "required": [
+                "available",
                 "id",
-                "name",
-                "available"
+                "name"
               ],
               "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
                 "available": {
                   "type": "boolean"
                 },
-                "reason": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "models": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "provider",
-                "id",
-                "name",
-                "image",
-                "thinking"
-              ],
-              "properties": {
-                "provider": {
-                  "type": "string"
-                },
                 "id": {
                   "type": "string"
                 },
                 "name": {
                   "type": "string"
                 },
-                "image": {
-                  "type": "boolean"
-                },
-                "thinking": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
+                "reason": {
+                  "type": "string"
                 }
               }
             }

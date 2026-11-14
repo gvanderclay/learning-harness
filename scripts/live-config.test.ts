@@ -32,6 +32,16 @@ test("live options preserve all private defaults, opt-in capture and injected en
     defaults.pdfStoreDirectory,
     "/synthetic/home/Library/Application Support/dev.learningharness.app/pdf-store"
   );
+  assert.equal(
+    defaults.modelsFile,
+    "/synthetic/home/Library/Application Support/dev.learningharness.app/models.json"
+  );
+  assert.equal(
+    liveOptions([], "/synthetic/repo", {
+      LH_MODELS_FILE: "relative/models.json",
+    }).modelsFile,
+    resolve("relative/models.json")
+  );
   assert.equal(defaults.debugCaptureDirectory, undefined);
   assert.equal(
     liveOptions(["--debug-capture"], "/synthetic/repo", {})

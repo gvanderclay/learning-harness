@@ -31,6 +31,8 @@ public final class SessionModel {
   public private(set) var savedStatusChanges = 0
   private var state = SessionState()
   private var connected = false
+  private var modelSettingsFailure: String?
+  private var replyFailureMessage: String { modelSettingsFailure ?? ReplyFailureMessage.generic }
   private var observation: Task<Void, Never>?
   private var opening: CheckedContinuation<Void, any Error>?
   private var generation = UUID()
@@ -175,6 +177,7 @@ public final class SessionModel {
     sessionID = session
     connected = false
     if changed {
+      modelSettingsFailure = nil
       state = SessionState()
       entries = []
       draft = drafts[session] ?? ""
@@ -401,7 +404,7 @@ public final class SessionModel {
     do {
       try await open(session, request: reconnect)
       guard generation == reconnect, !Task.isCancelled else { return }
-      error = replyFailed ? "The tutor could not finish the reply. Your saved input is kept." : nil
+      error = replyFailed ? replyFailureMessage : nil
     } catch {
       guard generation == reconnect, !Task.isCancelled else { return }
       self.error = "Command accepted. Reconnect to restore its saved result."
@@ -429,19 +432,23 @@ public final class SessionModel {
       }
     }
     state.apply(update)
-    if case .failed = update {
-      error = "The tutor could not finish the reply. Your saved input is kept."
+    if case .failed(let message) = update {
+      modelSettingsFailure = ReplyFailureMessage.settings(message)
+      error = replyFailureMessage
     }
     if case .connectionInterrupted(let message) = update {
       error = message
       connected = false
     }
     if case .restored = update { connected = true }
-    if case .started = update { connected = true }
+    if case .started = update {
+      modelSettingsFailure = nil
+      connected = true
+    }
     if case .ended = update {
       connected = true
       if replyFailed {
-        error = "The tutor could not finish the reply. Your saved input is kept."
+        error = replyFailureMessage
       } else if !hasPendingCommand {
         error = nil
       }

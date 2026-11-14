@@ -58,6 +58,8 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
     "/v1/sessions/{id}/commands/check",
     "/v1/sessions/{id}/events",
     "/v1/settings/allowed-folders",
+    "/v1/settings/models",
+    "/v1/settings/models/mistral-key",
     "/v1/settings/pdf-model",
     "/v1/settings/pdf-model/cancel",
   ]);
