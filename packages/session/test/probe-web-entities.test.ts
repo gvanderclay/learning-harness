@@ -90,7 +90,10 @@ test("named and numeric entities match their characters and retain raw quotes, s
           `web:w1:${at}-${end}:${createHash("sha256").update(markdown).digest("hex")}`,
         ]
       );
-      assert.equal(r.evidence.evidence[0]?.quote, `A${raw}B`);
+      const [item] = r.evidence.evidence;
+      assert.equal(item?.kind, "web");
+      assert.ok(item && item.kind === "web");
+      assert.equal(item.quote, `A${raw}B`);
     }
   }
 });
@@ -128,8 +131,7 @@ test("run-2 capitalization errors stay refusals; entity-only variants resolve to
   assert.ok(full.error.includes("32 prefix characters match"));
   const corrected = resolve(markdown, quote.replace('"the', '"The'));
   assert.ok("evidence" in corrected);
-  assert.equal(
-    corrected.evidence.evidence[0]?.quote,
-    markdown.slice(markdown.indexOf('"The'))
-  );
+  const [item] = corrected.evidence.evidence;
+  assert.ok(item && item.kind === "web");
+  assert.equal(item.quote, markdown.slice(markdown.indexOf('"The')));
 });

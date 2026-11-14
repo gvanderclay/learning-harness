@@ -2544,6 +2544,69 @@ plan §12 records verification. No live model, web or Ketch calls are authorized
 for this implementation; the coordinator runs live acceptance. Passage selection,
 faithful escalation, cost and actual ceiling measurement remain unverified.
 
+**Saved-page checker view (owner-approved, 2026-11-13).** The completed
+`checker-evidence-window.md` study supersedes the quote-only checker view,
+not exact support or adaptive probing. Runs 7
+(`learning_6f414e087dca4dadffb94171fa964077`) and 8
+(`learning_e711d3624b569ba4a0f37f7c8c833e0d`) supplied headline-sized quotes;
+run 8 still omitted cache miss/fill, copied-name updates and eventual
+convergence after the prompt-only source-depth change. Its E/F capitalization
+errors and G false denormalization definition show why fuzzy quotations are
+not a safe repair. Source text must come from the server, not a model-authored
+quotation attached to a valid pointer.
+
+Settled implementation choices (coordinator decisions, not open questions):
+- Web only: `{handle: "wN", view: "page"}` resolves an earlier successful
+  structured fetch. A distinct private `web-page` variant stores server-derived
+  URL/hash/entry identity and selection, with no quote field. Existing web
+  quote evidence retains exact matching and its IDs; every future check against
+  it supplies that saved page. Text/PDF stay quote-only with current local grants,
+  including structural repair of mixed checks.
+- Deduplicate by URL plus full-markdown SHA-256, union overlapping selected
+  ranges and retain each cited entry/handle/evidence ID in the manifest.
+  Support indices refer to the actual delivered set, not authored reference
+  positions. Full-record assembly survives compaction without network, file
+  or Settings reads for web snapshots.
+- The checker remains tool-less and keeps its system instruction to ignore
+  supplied instructions. Its packet now uses labelled catalog-style data
+  delimiters and JSON escaping, so embedded page newlines cannot close the
+  framing. This also frames local/PDF packets; their verdict handling, support
+  counts, access and accounting are unchanged.
+- Keep 32,768 bytes, measured as UTF-8 including JSON and packet framing.
+  Never silently truncate. Oversize checks ask for explicit brief replacement
+  using `view: "sections", headings: [{heading, occurrence}]`. Whole cited
+  pages are sent when they fit; sections are not an automatic retrieval policy.
+  Marked 18.1.3 is the workspace's existing pinned version; lexer raw offsets
+  map back to CRLF originals. Duplicate headings use 1-based occurrences,
+  subtrees end before the next same/higher heading and overlaps are unioned.
+  Fenced code/raw HTML headings are excluded; a heading-free page has no
+  section fallback. A single selected subtree may itself be too large.
+- Save private `evidenceView` version 1 / policy `saved-web-pages-v1` with
+  every sent check result and accepted receipt. It hashes the exact framed
+  packet, not the checker system prompt or structural-repair instruction
+  outside it. This does not alter candidate fingerprints or exact single-use
+  receipt admission. Old results/refusals/receipts replay as saved, a missing
+  manifest is valid, and a pre-change unused receipt remains usable unchanged.
+  No record version, policy stamp, public wire, OpenAPI or native change.
+
+Measured offline with the real saved run 7 Core Concepts snapshot and five
+authored checks (entries 11/15/19/25/31): framed packet bytes are
+29,527 / 29,465 / 29,421 / 29,337 / 29,261 respectively, leaving
+3,241–3,507 bytes below the unchanged bound. These are actual renderer byte
+counts, not token or live-cost estimates. Two cold opens of a copied run 7
+store preserve all 535,539 original bytes and five legacy receipts without
+manifests. The implementation report records the hash and exact commands.
+
+Wider page exposure can change bad verdicts as well as useful support.
+Offline synthetic injection/framing tests do not prove live robustness or
+entailment. No live model/web/Ketch calls are authorized here; the coordinator
+runs live-drive and inspects its saved record. Useful harder questions,
+unsupported/wrong-key refusals, continued escalation, injection robustness and
+cost/latency remain acceptance work. No concluding gate, reading/retry cap,
+retrieval agent or local/PDF widening is authorized. The early all-correct/90
+conclusions in runs 7/8 are reported, not repaired or described as measured
+ceilings.
+
 **Delivered boundary.** Commits `2466977`, `3f111dd` and `fc45434` add the
 backend tools, native mapping/rows/working lines and web assessment evidence.
 Search results are leads; fetched pages are reference material, never evidence

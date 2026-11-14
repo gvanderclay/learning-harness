@@ -21,6 +21,7 @@ import {
   guide,
   handleFrom,
   learnerHandleFrom,
+  parseCheckPacket,
   probeSession,
   receiptFrom,
   refusalTexts,
@@ -295,9 +296,9 @@ test("A9: a changed reread keeps the earlier snapshot, hash and quote authoritat
       checkStep(),
       (context: Context) => {
         const content = context.messages.at(-1)?.content;
-        const packet = JSON.parse(
-          typeof content === "string" ? content : "{}"
-        ) as { support?: readonly { quote?: string }[] };
+        const packet = parseCheckPacket(
+          typeof content === "string" ? content : ""
+        );
         packetQuote = packet.support?.[0]?.quote ?? "";
         return accept();
       },

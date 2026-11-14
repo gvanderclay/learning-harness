@@ -24,6 +24,7 @@ import {
   handleFrom,
   handlesFrom,
   learnerHandleFrom,
+  parseCheckPacket,
   probeSession,
   receiptFrom,
   refusalTexts,
@@ -59,12 +60,7 @@ function readStep(path: string, id = "read") {
 
 function checkPacket(context: Context) {
   const content = context.messages.at(-1)?.content;
-  return JSON.parse(typeof content === "string" ? content : "{}") as {
-    candidate?: { mode?: string; tool?: string };
-    consentScope?: string;
-    criterion?: { id?: string };
-    support?: readonly { quote?: string }[];
-  };
+  return parseCheckPacket(typeof content === "string" ? content : "");
 }
 
 function accept(support: readonly number[]) {
@@ -692,13 +688,13 @@ test("A6: one accepted brief mixes a sourced and a consented-unsourced criterion
       ),
     (context: Context) => {
       const packet = checkPacket(context);
-      assert.equal(packet.candidate?.mode, "sourced");
+      assert.equal(packet.candidate.mode, "sourced");
       assert.equal(packet.support?.length, 1);
       return accept([1]);
     },
     (context: Context) => {
       const packet = checkPacket(context);
-      assert.equal(packet.candidate?.mode, "consented-unsourced");
+      assert.equal(packet.candidate.mode, "consented-unsourced");
       assert.equal(packet.consentScope, scope);
       assert.equal(packet.support?.length, 0);
       return accept([]);

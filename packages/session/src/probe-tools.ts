@@ -13,6 +13,7 @@ import {
   currentPreparation,
   currentTarget,
   type Evidence,
+  type EvidenceViewManifest,
   gapDetailsProblem,
   PROBE_BOUNDS,
   type Preparation,
@@ -58,9 +59,23 @@ import {
 const evidenceRefSchema = Type.Object({
   end: Type.Optional(Type.Integer({ minimum: 0 })),
   handle: Type.String({ minLength: 1 }),
+  headings: Type.Optional(
+    Type.Array(
+      Type.Object({
+        heading: Type.String(),
+        occurrence: Type.Optional(Type.Integer({ minimum: 1 })),
+      })
+    )
+  ),
   page: Type.Optional(Type.Integer({ minimum: 1 })),
   quote: Type.Optional(Type.String()),
   start: Type.Optional(Type.Integer({ minimum: 0 })),
+  view: Type.Optional(
+    Type.Union([Type.Literal("page"), Type.Literal("sections")], {
+      description:
+        'Web only: "page" supplies the saved markdown; "sections" supplies selected heading subtrees.',
+    })
+  ),
 });
 const criterionInputSchema = Type.Object({
   ability: Type.String(),
@@ -280,11 +295,16 @@ function checkerRefusal(input: {
   readonly calls: readonly Usage[];
   readonly context: ToolContext;
   readonly text: string;
+  readonly evidenceView: EvidenceViewManifest;
 }): AgentToolResult<unknown> {
   const value = accounting(input.context, input.calls);
   return {
     content: [{ text: input.text, type: "text" }],
-    details: { ...refusalDetails(input.text), ...value },
+    details: {
+      ...refusalDetails(input.text),
+      ...value,
+      evidenceView: input.evidenceView,
+    },
     isError: true,
   };
 }
@@ -1013,7 +1033,7 @@ function reopen(input: {
 
 export function probePrepareTool(context: ToolContext): AgentTool<TSchema> {
   return {
-    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace explicitly with predecessor: "current" or the current bN handle; null is only for an initial brief. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. report_gap records support still missing after bounded reading, not an unread lead; note names the pages read. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
+    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace explicitly with predecessor: "current" or the current bN handle; null is only for an initial brief. For web evidence cite {handle: "wN", view: "page"} without a quote; use view: "sections" with headings: [{heading, occurrence}] if the checker packet is too large. Local text/PDF references keep their exact-quote rules. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. report_gap records support still missing after bounded reading, not an unread lead; note names the pages read. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(prepareInputSchema, params)) {
@@ -1219,7 +1239,8 @@ async function criterionSupport(input: {
   ];
   // Reusing accepted identities does not reuse permissions. Check every selected local grant.
   const authorized =
-    paths.length === 0 && evidence.some((item) => item.kind === "web")
+    paths.length === 0 &&
+    evidence.some((item) => item.kind === "web" || item.kind === "web-page")
       ? { ok: true as const }
       : await currentGrant(input.context.access, paths);
   return authorized.ok
@@ -1240,7 +1261,10 @@ async function runVerdict(input: {
   readonly evidencePaths: readonly string[];
   readonly id: string;
   readonly live: RecordView;
-  readonly packet: { readonly json: string };
+  readonly packet: {
+    readonly json: string;
+    readonly manifest: EvidenceViewManifest;
+  };
   readonly preparation: Preparation;
   readonly signal: AbortSignal | undefined;
   readonly supportCount: number;
@@ -1282,6 +1306,7 @@ async function runVerdict(input: {
     return checkerRefusal({
       calls,
       context: input.context,
+      evidenceView: input.packet.manifest,
       text: `The checker request failed: ${error instanceof Error ? error.message : String(error)}. No receipt was issued; you may retry the check in this run.`,
     });
   }
@@ -1292,6 +1317,7 @@ async function runVerdict(input: {
     return checkerRefusal({
       calls,
       context: input.context,
+      evidenceView: input.packet.manifest,
       text: verdict.error,
     });
   }
@@ -1300,6 +1326,7 @@ async function runVerdict(input: {
     return checkerRefusal({
       calls,
       context: input.context,
+      evidenceView: input.packet.manifest,
       text: "The run was aborted before a receipt could be issued, so this check is unfinished. No receipt was issued; check the question again in a later run.",
     });
   }
@@ -1307,13 +1334,14 @@ async function runVerdict(input: {
     return {
       content: [
         {
-          text: `The checker did not accept this question (${verdict.verdict.verdict}): ${verdict.verdict.reason}. No receipt was issued and no card will be shown. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(input.criterion.id)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`,
+          text: `The checker did not accept this question (${verdict.verdict.verdict}): ${verdict.verdict.reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text/PDF support is quote-only. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(input.criterion.id)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`,
           type: "text",
         },
       ],
       details: {
         ...accounting(input.context, calls),
         error: verdict.verdict.reason,
+        evidenceView: input.packet.manifest,
         kind: "probe-prepare-refusal",
         ok: false,
         verdict: verdict.verdict.verdict,
@@ -1323,6 +1351,7 @@ async function runVerdict(input: {
   }
   const receipt = {
     briefId: input.preparation.id,
+    evidenceView: input.packet.manifest,
     ...(input.criterion.consentScope === undefined
       ? {}
       : { consentScope: input.criterion.consentScope }),
@@ -1348,6 +1377,7 @@ async function runVerdict(input: {
     ],
     details: {
       ...accounting(input.context, calls),
+      evidenceView: input.packet.manifest,
       kind: "probe-question-check",
       ok: true,
       receipt,
@@ -1434,6 +1464,7 @@ async function runCheck(input: {
   input.signal?.throwIfAborted();
   const { evidence, evidencePaths } = support;
   const packet = checkPacket({
+    view,
     ...(criterion.consentScope === undefined
       ? {}
       : { consentScope: criterion.consentScope }),
@@ -1465,7 +1496,7 @@ async function runCheck(input: {
 export function probeCheckTool(context: ToolContext): AgentTool<TSchema> {
   return {
     description:
-      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. The checker sees only the selected accepted quotes, not the rest of a fetched page. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
+      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. The checker sees the cited saved web page (or selected heading subtrees), including for legacy web quotes; local text/PDF support stays exact-quote only. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(checkInputSchema, params)) {

@@ -10,6 +10,7 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import { parseCheckPacket } from "./probe.ts";
 
 /**
  * Shared scripted source-grounded probe fixture for faux integration journeys.
@@ -272,20 +273,7 @@ function toolOf(context: Context): "probe" | "recall" {
 function checkerReply(context: Context): AssistantMessage {
   const last = context.messages.at(-1);
   const packet = last ? textOf(last) : "";
-  let support = 1;
-  try {
-    const parsed: unknown = JSON.parse(packet.slice(packet.indexOf("{")));
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      Array.isArray(Reflect.get(parsed, "support"))
-    ) {
-      support = Reflect.get(parsed, "support").length > 0 ? 1 : 0;
-    }
-  } catch {
-    // A malformed fixture packet still gets an accept with no support.
-    support = 0;
-  }
+  const support = parseCheckPacket(packet).support.length;
   return fauxAssistantMessage(
     JSON.stringify({
       reason:

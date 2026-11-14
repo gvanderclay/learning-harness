@@ -60,6 +60,7 @@ export {
   currentPreparation,
   currentTarget,
   type Evidence,
+  type EvidenceViewManifest,
   type GapReport,
   gapDetailsProblem,
   type LearnerEvidence,
@@ -79,6 +80,7 @@ export {
   targetDetailsProblem,
   usedReceipts,
   type WebEvidence,
+  type WebPageEvidence,
 } from "./probe-preparation.ts";
 export { canContinue, recordRecovery } from "./recovery.ts";
 export { repair } from "./repair.ts";

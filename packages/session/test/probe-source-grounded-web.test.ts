@@ -27,6 +27,7 @@ import {
   briefIdFrom,
   gapIdFrom,
   learnerHandleFrom,
+  parseCheckPacket,
   probeSession,
   receiptFrom,
   refusalTexts,
@@ -46,8 +47,8 @@ const webNotVerbatim = /does not occur verbatim in the saved markdown body/u;
 const shorterVerbatimQuote = /Quote a shorter passage copied exactly/u;
 const noMatchingPrefix = /No prefix of the quote matches/u;
 const notVerbatim = /does not occur verbatim/u;
-const shortCatalogQuote =
-  /quote a sentence or a few, well under 2000 characters/u;
+const pageCatalogReference =
+  /the checker receives saved markdown, not an authored quote/u;
 const staleCatalogOffsets = /delivered body|bodyStart|start\/end|UTF-16/u;
 const liveMatchingPrefix = /543 prefix characters match/u;
 const unicodeMatchingPrefix = /14 prefix characters match/u;
@@ -408,13 +409,13 @@ test("a fetched page supports a durable brief and an exact question check withou
       (context: Context) => {
         const repair = String(context.messages.at(-1)?.content);
         assert.ok(repair.startsWith("Your previous reply could not be used:"));
-        const packet = JSON.parse(repair.slice(repair.indexOf("{")));
+        const packet = parseCheckPacket(repair);
         assert.deepEqual(packet.support, [
           {
             index: 1,
-            kind: "web",
-            quote: markdown.slice(start, end),
-            source: `${url} [${start},${end})`,
+            kind: "web-page",
+            quote: markdown,
+            source: url,
           },
         ]);
         return fauxAssistantMessage(
@@ -747,11 +748,7 @@ function packetSupport(context: Context) {
   const content = context.messages.at(-1)?.content;
   assert.equal(typeof content, "string");
   assert.ok(typeof content === "string");
-  return (
-    JSON.parse(content) as {
-      support: { index: number; kind: string; quote: string; source: string }[];
-    }
-  ).support;
+  return parseCheckPacket(content).support;
 }
 
 for (const deeper of [false, true]) {
@@ -783,15 +780,9 @@ for (const deeper of [false, true]) {
             assert.deepEqual(packetSupport(ctx), [
               {
                 index: 1,
-                kind: "web",
-                quote: cacheHeadline,
-                source:
-                  url +
-                  " [" +
-                  body.indexOf(cacheHeadline) +
-                  "," +
-                  (body.indexOf(cacheHeadline) + cacheHeadline.length) +
-                  ")",
+                kind: "web-page",
+                quote: body,
+                source: url,
               },
             ]);
             return cacheVerdict(false);
@@ -881,21 +872,14 @@ for (const deeper of [false, true]) {
             return cacheCheck();
           },
           (ctx) => {
-            assert.deepEqual(
-              packetSupport(ctx),
-              [cacheMechanism, cacheFailure].map((quote, index) => ({
-                index: index + 1,
-                kind: "web",
-                quote,
-                source:
-                  supportUrl +
-                  " [" +
-                  supportBody.indexOf(quote) +
-                  "," +
-                  (supportBody.indexOf(quote) + quote.length) +
-                  ")",
-              }))
-            );
+            assert.deepEqual(packetSupport(ctx), [
+              {
+                index: 1,
+                kind: "web-page",
+                quote: supportBody,
+                source: supportUrl,
+              },
+            ]);
             return cacheVerdict(true);
           },
           (ctx) =>
@@ -1299,9 +1283,12 @@ test("legacy web snapshots need neither body metadata nor counted offsets", () =
   assert.deepEqual(withMetadata, legacy);
 });
 
-test("the web catalog asks for short exact quotes, not counted offsets", () => {
+test("the web catalog supplies page references and headings, not counted offsets", () => {
   const text = catalogText(view(tool("web_fetch", details)));
-  assert.match(text, shortCatalogQuote);
+  assert.match(text, pageCatalogReference);
+  assert.ok(
+    text.includes('"headings":[{"heading":"Shared work","occurrence":1}]')
+  );
   assert.doesNotMatch(text, staleCatalogOffsets);
 });
 

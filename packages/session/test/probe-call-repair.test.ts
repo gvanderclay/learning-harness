@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -517,11 +518,11 @@ test("catalog exposes short operational references inside the data block", async
   );
 });
 
-test("checker description explains selected-quote visibility", async (t) => {
+test("checker description explains saved web page and local quote visibility", async (t) => {
   const ctx = await context(t, [learner]);
   assert.ok(
     probeCheckTool(ctx).description.includes(
-      "The checker sees only the selected accepted quotes, not the rest of a fetched page."
+      "The checker sees the cited saved web page (or selected heading subtrees), including for legacy web quotes; local text/PDF support stays exact-quote only."
     )
   );
 });
@@ -567,7 +568,7 @@ test("semantic refusals preserve verdict/accounting and give conditional support
       assert.equal(result.isError, true);
       assert.equal(
         text(result),
-        `The checker did not accept this question (${verdict}): ${reason}. No receipt was issued and no card will be shown. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: 1, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(criterionId)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`
+        `The checker did not accept this question (${verdict}): ${reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text/PDF support is quote-only. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: 1, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(criterionId)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`
       );
       const details = result.details as {
         calls: unknown[];
@@ -1064,10 +1065,10 @@ test("checks reuse accepted support when omitted or selected by position for eve
       end: 5,
       fetchedAt: "now",
       handle: "w1",
-      id: "web:w1:0-5:hash",
+      id: `web:w1:0-5:${createHash("sha256").update("Learn").digest("hex")}`,
       kind: "web",
       quote: "Learn",
-      snapshotHash: "hash",
+      snapshotHash: createHash("sha256").update("Learn").digest("hex"),
       start: 0,
       target: "https://example.com/",
       url: "https://example.com/",
@@ -1077,6 +1078,24 @@ test("checks reuse accepted support when omitted or selected by position for eve
     all.flatMap((item) => [undefined, [1]].map((refs) => ({ item, refs }))),
     async ({ item, refs }) => {
       const ctx = await context(t, [item]);
+      if (item.kind === "web") {
+        const fetched = saved({
+          ok: true,
+          source: { text: "Learn", tool: "web_fetch" },
+          web: {
+            fetchedAt: "now",
+            markdown: "Learn",
+            title: "Guide",
+            url: item.url,
+          },
+        });
+        assert.ok(fetched.kind === "tool");
+        ctx.entries.unshift({
+          ...fetched,
+          id: "fetch",
+          message: { ...fetched.message, toolName: "web_fetch" },
+        });
+      }
       const before = structuredClone(ctx.entries);
       // Authorize the saved canonical snapshot's folder, not a reread of its contents.
       await ctx.access.folders.write({ folders: [seed.root] });
