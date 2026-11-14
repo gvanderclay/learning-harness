@@ -775,6 +775,53 @@ reproduces that translation synchronously and still detects a one-point control
 move or resize. Card retention, spinner presence, and column collapse/overshoot
 checks remain unchanged; no timing delay or tolerance was added.
 
+### Scroller-style coverage and known handoff defect
+
+The reader's native viewport is not always the window width. With overlay scrollers,
+480 pt minus the two 28 pt gutters leaves a 424 pt page. A visible legacy scroller
+uses AppKit's style-specific width (17 pt on the current SDK), leaving 407 pt.
+The 980 pt column cap still applies. PDF and web-result presentation tests exercise
+both styles, both appearances and narrow/wide windows; width expectations use
+`NSScrollView.contentSize(forFrameSize:…scrollerStyle:)`, not the measured page or a
+hard-coded scrollbar allowance. The original wrapping, clipping, contrast, retained
+bytes and disclosure assertions remain.
+
+`OffscreenReadingHost.setScrollerStyle` sets only the mounted reader's public
+`NSScrollView.scrollerStyle`. SwiftUI reassigns the preferred style on later updates,
+so a test-only KVO observer reasserts the requested style synchronously. A one-shot
+setter was accepted but silently reverted overlay tests to legacy before Submit.
+The observer is released on host teardown; neither the owner's preference nor any
+process-wide defaults are changed. Tests assert the actual style, and
+`readerUsesNativeViewportWidthInBothScrollerStyles` covers fitting → overflowing →
+fitting content at 480, 1036 and 1200 pt. Overlay keeps the same width throughout.
+The minimum-window question test checks wrapped stems/options and native radio,
+checkbox, confidence and field containment at 480 × 420 pt with either style.
+Native offscreen captures are `scroller-{overlay,legacy}-480-{short,long}.png` in
+`.scratch/tmp/ui-validation/`; PDF captures also name their scroller style.
+
+**Known app defect, not flaky timing:** in `answerHandoffTimeline`'s single-question
+legacy case, the message composer returns on the authoritative result and shortens
+the viewport before the measured review handoff. The legacy scroller appears;
+held native fragments become one native gutter narrower while their origins,
+heights and pending spinner stay unchanged. This violates the existing hold-size
+contract in `DESIGN.md` Motion. Only the exact gutter-width loss is a known issue:
+all other footprint changes still fail normally, as do removal-before-measurement,
+collapse/overshoot and every overlay/batch assertion. `withKnownIssue` expects this
+one legacy failure and reports an unexpected pass if it is repaired; it is not an
+intermittent allowance, disabled test or widened tolerance.
+
+A persistent legacy gutter (`autohidesScrollers = false`) was investigated but is
+**not shipped**: the clip narrowed immediately while SwiftUI kept its first,
+wider content proposal until the next model update, so the handoff still resized.
+Earlier attachment and explicit hosted-document layout invalidation did not fix
+it. `scrollIndicators(.visible)` still autohides a fitting legacy scroller; content
+margins configure insets, not a style-aware stable gutter. A stable-gutter repair
+needs further native layout work and an owner choice: an always-present legacy
+track versus autohiding with the visible resize, or a separately implemented
+reservation-only layout. The fixed composer is also wider than the scrolling
+column while a legacy scroller is present; that alignment choice is separate and
+unchanged. No running window, physical mouse/trackpad or live model was exercised.
+
 ## Scroll-follow diagnostic trace
 
 To trace reading-surface scrolling, quit the old preview and launch:

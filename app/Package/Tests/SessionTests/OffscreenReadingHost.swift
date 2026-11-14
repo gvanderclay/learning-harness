@@ -13,6 +13,7 @@ final class OffscreenReadingHost {
   let host: NSHostingView<AnyView>
   let sink: AsyncThrowingStream<SessionUpdate, any Error>.Continuation
   var geometries: [ScrollGeometry] = []
+  private var scrollerStyleObservation: NSKeyValueObservation?
   /// Runs inside the geometry callback, so a test can act at an exact point in SwiftUI's update.
   var geometryChanged: ((ScrollGeometry) -> Void)?
 
@@ -45,6 +46,40 @@ final class OffscreenReadingHost {
     )
   }
 
+  /// Sets only this host's native reader; never changes the owner's scroll-bar preference.
+  /// Call after the session reader mounts: opening a session replaces the initial reader.
+  /// SwiftUI reassigns its preferred style during updates, so observe the public property
+  /// and reassert the test's style synchronously, before the setter's next layout. A one-shot
+  /// assignment silently tested legacy twice on a mouse-configured runner (see app/README.md).
+  func setScrollerStyle(_ style: NSScroller.Style) async throws {
+    try await wait("Native reader must mount before configuring its scrollers") {
+      !descendants(of: NSScrollView.self).isEmpty
+    }
+    if let scroll = descendants(of: NSScrollView.self).first {
+      scrollerStyleObservation = scroll.observe(\.scrollerStyle) { scroll, _ in
+        // NSView mutations and their synchronous KVO delivery are main-actor confined.
+        MainActor.assumeIsolated {
+          if scroll.scrollerStyle != style { scroll.scrollerStyle = style }
+        }
+      }
+      scroll.scrollerStyle = style
+    }
+    host.layoutSubtreeIfNeeded()
+  }
+
+  /// Predicts the page width from AppKit's style-specific metrics, not the observed clip or
+  /// web width. A legacy scroller consumes width only while present; an overlay consumes none.
+  func expectedReadingWidth(scrollerStyle: NSScroller.Style) -> CGFloat? {
+    guard let scroll = descendants(of: NSScrollView.self).first else { return nil }
+    let vertical = scroll.hasVerticalScroller && scroll.verticalScroller?.isHidden == false
+    let viewport = NSScrollView.contentSize(
+      forFrameSize: host.bounds.size, horizontalScrollerClass: nil,
+      verticalScrollerClass: vertical ? NSScroller.self : nil,
+      borderType: .noBorder, controlSize: .regular, scrollerStyle: scrollerStyle
+    )
+    return min(980, viewport.width - 56)
+  }
+
   func open(
     history: [ConversationItem]? = nil, phase: SessionSnapshot.Phase = .probe
   ) async throws {
@@ -64,6 +99,7 @@ final class OffscreenReadingHost {
   }
 
   func close() {
+    scrollerStyleObservation = nil
     model.close()
     sink.finish()
     for web in descendants(of: WKWebView.self) { web.stopLoading() }

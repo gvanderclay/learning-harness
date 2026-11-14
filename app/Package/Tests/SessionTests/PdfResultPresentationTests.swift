@@ -10,8 +10,10 @@ import WebKit
 // Extend the serialized hidden-window suite: use its production SessionView, snapshot feed,
 // renderer, disclosure bridge and native layout rather than a parallel presentation fixture.
 extension OffscreenReadingTests {
-  @Test(.timeLimit(.minutes(1)), arguments: PdfPresentationSample.matrix)
-  func savedPdfResultPresentation(sample: PdfPresentationSample) async throws {
+  @Test(.timeLimit(.minutes(1)), arguments: PdfPresentationSample.matrix,
+        [NSScroller.Style.overlay, .legacy])
+  func savedPdfResultPresentation(sample: PdfPresentationSample,
+                                  scrollerStyle: NSScroller.Style) async throws {
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
     fixture.window.setContentSize(NSSize(width: sample.width, height: 800))
@@ -24,6 +26,7 @@ extension OffscreenReadingTests {
     try await fixture.wait("Saved PDF reader must exist") {
       !fixture.descendants(of: WKWebView.self).isEmpty
     }
+    try await fixture.setScrollerStyle(scrollerStyle)
     let web = try #require(fixture.descendants(of: WKWebView.self).first)
     try await waitForPdfDOM(web, fixture: fixture, predicate:
       "document.querySelector('.process-row') && document.querySelector('details')")
@@ -54,7 +57,7 @@ extension OffscreenReadingTests {
       #expect(rowText.count < PdfPresentationSample.label.count)
     }
     #expect(collapsed["closed"] as? Bool == true, "\(collapsed)")
-    try await savePdfRender(web, sample: sample, state: "-collapsed")
+    try await savePdfRender(web, sample: sample, scrollerStyle: scrollerStyle, state: "-collapsed")
     #expect(fixture.model.expandedDisclosures.isEmpty)
 
     _ = try await web.boundedEvaluateJavaScript("document.querySelector('summary').click(); null;")
@@ -104,9 +107,13 @@ extension OffscreenReadingTests {
     #expect((metrics["outputContrast"] as? Double ?? 0) >= 4.5)
     #expect((metrics["controlContrast"] as? Double ?? 0) >= 4.5)
     #expect((metrics["toggleContrast"] as? Double ?? 0) >= 4.5)
-    // A 480pt content window includes both 28pt gutters: test the actual 424pt document,
-    // not a 480pt web page standing in for the narrowest supported native content width.
-    #expect(abs(web.frame.width - Double(sample.width - 56)) < 1)
+    // Both 28pt gutters remain inside the native viewport. At a 480pt window the page is
+    // 424pt for overlay, or 407pt when the legacy scroller occupies its native 17pt gutter.
+    // Use the SDK's metrics, not a literal scroller width or the measured web/clip width.
+    let native = try #require(fixture.descendants(of: NSScrollView.self).first)
+    #expect(native.scrollerStyle == scrollerStyle)
+    let expectedWidth = try #require(fixture.expectedReadingWidth(scrollerStyle: scrollerStyle))
+    #expect(abs(web.frame.width - expectedWidth) < 1)
     #expect(abs(fixture.host.frame.width - Double(sample.width)) < 1)
     if sample.width == 480 {
       #expect((metrics["labelLines"] as? Int ?? 0) > 1)
@@ -130,7 +137,7 @@ extension OffscreenReadingTests {
           $0.contentSize.width <= $0.containerSize.width + 1
         } == true
     }
-    try await savePdfRender(web, sample: sample)
+    try await savePdfRender(web, sample: sample, scrollerStyle: scrollerStyle)
 
     // Show less and the outer disclosure are distinct controls; both must still work
     // after fully revealing a delivery, and neither may discard any saved bytes.
@@ -171,7 +178,8 @@ extension OffscreenReadingTests {
   }
 
   private func savePdfRender(
-    _ web: WKWebView, sample: PdfPresentationSample, state: String = ""
+    _ web: WKWebView, sample: PdfPresentationSample, scrollerStyle: NSScroller.Style,
+    state: String = ""
   ) async throws {
     // Same WebKit snapshot/PNG path as LessonContentTests; capture the full production
     // document, not just the native viewport. These are disposable evidence, not goldens.
@@ -190,7 +198,7 @@ extension OffscreenReadingTests {
       .standardizedFileURL
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     try png.write(to: directory.appendingPathComponent(
-      "pdf-result-\(sample.kind.rawValue)-\(sample.dark ? "darkAqua" : "aqua")-\(sample.width)\(state).png"))
+      "pdf-result-\(sample.kind.rawValue)-\(sample.dark ? "darkAqua" : "aqua")-\(sample.width)-\(scrollerStyle == .legacy ? "legacy" : "overlay")\(state).png"))
   }
 
   private static let pdfPresentationMetrics = """
