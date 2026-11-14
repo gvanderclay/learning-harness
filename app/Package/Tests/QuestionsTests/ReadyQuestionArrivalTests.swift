@@ -40,7 +40,6 @@ struct ReadyQuestionArrivalTests {
     #expect(marker.frame.size == .init(width: 80, height: 40))
     if !timeout { host.rootView = content(ready: true) }
 
-    var sawPartial = false
     // A liveness bound, not the product's timing: under the full parallel `just check` the main
     // actor stalls (a 10 ms sleep resumed after up to 1.5 s, .scratch/arrival-check-probe.log),
     // so a tight wall-clock ceiling measured the runner. The timing floor is asserted below; the
@@ -51,14 +50,13 @@ struct ReadyQuestionArrivalTests {
       host.layoutSubtreeIfNeeded()
       CATransaction.flush()
       let value = opacity(of: marker)
-      sawPartial = sawPartial || value > 0.01 && value < 0.99
       if reduced { #expect(value < 0.01 || value > 0.99) }
       #expect(host.fittingSize == waitingSize)
       try await Task.sleep(for: .milliseconds(10))
     }
     let releasedOrigin = marker.convert(NSPoint.zero, to: host)
     #expect(abs(abs(waitingOrigin.y - releasedOrigin.y) - (reduced ? 0 : Motion.rise)) < 0.1)
-    if !reduced { #expect(sawPartial) }
+    // Intermediate paint is held at an explicit time by ReadyQuestionArrivalClockTests.
     if timeout {
       #expect(start.duration(to: .now) >= ReadyQuestionArrival.timeout)
     }

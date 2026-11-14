@@ -60,7 +60,6 @@ extension OffscreenReadingTests {
       !old.contains(ObjectIdentifier($0))
     }
     let insertion = ContinuousClock.now
-    var sawPartial = false
     var finalOpacity: [Float] = []
     for ms in [0, 50, 100, 150, 250, 500, 750] {
       let target = insertion + .milliseconds(ms)
@@ -85,13 +84,12 @@ extension OffscreenReadingTests {
       }
       if reduced {
         #expect(opacity.allSatisfy { $0 < 0.01 || $0 > 0.99 })
-      } else {
-        sawPartial = sawPartial || opacity.contains { $0 > 0.01 && $0 < 0.99 }
       }
       finalOpacity = opacity
     }
     #expect(finalOpacity.allSatisfy { $0 > 0.99 })
-    if !reduced { #expect(sawPartial, "Ready content must actually fade, not flash in") }
+    // ReadyQuestionArrivalClockTests drives the actual arrival site's curve explicitly;
+    // six async DOM probes between samples can span the entire fade under runner load.
     #expect(!fixture.window.isVisible)
     #expect(!fixture.window.isKeyWindow)
   }

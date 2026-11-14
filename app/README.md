@@ -742,6 +742,17 @@ rise and unchanged layout, including instant Reduce Motion. It passes the motion
 preference directly to the production modifier: the public SwiftUI accessibility
 preference is read-only, and tests must not change the owner's system setting.
 
+Neither test now requires a sampled mid-fade frame: async DOM probes and runner
+suspension can span the whole fade while it still paints correctly. Instead,
+`ReadyQuestionArrivalClockTests` wraps the real arrival site's animation using an
+internal identity-default transform and public `CustomAnimation`, holding its
+start/middle/end times explicitly. It asserts the actual intermediate opacity,
+the system curve and the Reduce Motion bypass, not merely a policy constant.
+Removing the scoped animation at that site or ignoring Reduce Motion makes the
+binding test fail. The original hidden-until-ready, final-visible, rise and
+unchanged-layout checks remain; no private hosting clock, delay or tolerance was
+added to production.
+
 `answerHandoffTimeline` keeps exact fragment and spinner footprint checks in the
 native scroll document's coordinates. Bottom-follow can move the clip view after
 SwiftUI reports the next column geometry but before AppKit installs the page's
