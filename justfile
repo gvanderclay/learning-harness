@@ -4,6 +4,8 @@ v1_swift := "app/App app/Package/Package.swift app/Package/Sources app/Package/T
 # Gated Biome paths, shared by check and fmt; add new top-level source directories here.
 biome_paths := "package.json tsconfig.json biome.jsonc packages scripts"
 renderer_resources := "app/Package/Sources/Questions/Resources/diagrams.js app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css"
+# Heavy commands take turns across worktrees (scripts/heavy-lock.ts); an absolute path, since app-build runs in app/.
+heavy := "mise exec -- node " + justfile_directory() + "/scripts/heavy-lock.ts"
 
 check:
     mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
@@ -11,7 +13,7 @@ check:
     mise exec -- pnpm exec tsc -p tsconfig.json
     mise exec -- node scripts/check-import-boundaries.ts
     mise exec -- node scripts/check-test-conventions.ts
-    mise exec -- node --test
+    {{heavy}} node scripts/test-node.ts
     mise exec -- node packages/server/scripts/contract.ts check
     just app-test
     mise exec -- swiftformat --cache ignore --lint {{v1_swift}}
@@ -23,7 +25,7 @@ check-fast:
     mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
     mise exec -- pnpm exec biome check {{renderer_resources}}
     mise exec -- pnpm exec tsc -p tsconfig.json
-    mise exec -- node --test
+    {{heavy}} node scripts/test-node.ts
 
 # Apply Biome's safe fixes and SwiftFormat to authored sources.
 fmt:
@@ -54,16 +56,16 @@ app-resources:
     mise exec -- node scripts/app-resources.ts
 
 app-test: app-resources
-    swift test --package-path app/Package
+    {{heavy}} swift test --package-path app/Package
 
 app-xcodeproj:
     cd app && xcodegen generate --quiet
 
 app-build: app-resources app-xcodeproj
-    cd app && xcodebuild -project LearningHarness.xcodeproj -scheme LearningHarnessApp -configuration Debug -derivedDataPath .build/xcode -destination platform=macOS -skipPackagePluginValidation -quiet build
+    cd app && {{heavy}} xcodebuild -project LearningHarness.xcodeproj -scheme LearningHarnessApp -configuration Debug -derivedDataPath .build/xcode -destination platform=macOS -skipPackagePluginValidation -quiet build
 
 app-integration: app-resources
-    mise exec -- node scripts/faux-app.ts --test
+    {{heavy}} node scripts/faux-app.ts --test
 
 [positional-arguments]
 app *args: app-build
