@@ -75,7 +75,8 @@ struct AnswerTypefaceTests {
                 let range = text.string.range(of: "I don't know"),
                 let box = text.boundingBox(for: range)
           else { continue }
-          return box.boundingBox.cgRect.applying(CGAffineTransform(scaleX: width, y: 700))
+          return try textInkBounds(in: bitmap, near: box.boundingBox.cgRect,
+                                   pointSize: host.bounds.size)
         }
         throw WebKitWaitFailed(description: "Native I don't know label absent from settled capture")
       }
@@ -83,8 +84,8 @@ struct AnswerTypefaceTests {
     }
     let single = try await label(multi: false)
     let multi = try await label(multi: true)
-    // Vision's boxes vary by a few points (and can include part of the radio). Its height
-    // is especially unstable; width distinguishes the old 13 pt label by about 16 pt.
+    // Vision locates the text, but its bounds differ even for pixel-identical labels.
+    // Measure the actual ink: the old 13 pt label is about 16 pt narrower than the 16 pt one.
     #expect(abs(single.width - multi.width) < 5, "single \(single), multi \(multi)")
     #expect(abs(single.minX - multi.minX) < 5, "single \(single), multi \(multi)")
   }

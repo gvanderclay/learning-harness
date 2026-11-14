@@ -703,6 +703,17 @@ the first recognizable (sometimes very faint) frame and could either miss the
 label entirely or compare OCR boxes from different fade phases. The original
 font-width and leading-inset assertions and their tolerances are unchanged.
 
+A separate diagnostic caught Vision returning widths 91.9 and 99.2 pt for
+pixel-identical 16 pt native labels (after a 1 pt row-y translation). Repeating
+Vision on each saved full PNG produced stable results, both alone and under CPU
+load: its boxes depend on image context, not only the label's glyph pixels.
+The typeface comparison therefore uses Vision only to locate the text, then
+`Tests/WebKitTestSupport/TextInkBounds.swift` measures actual non-background ink.
+It uses the same 3% contrast cutoff as the existing native leading-edge test,
+rejects empty or horizontally clipped locators, and keeps both 5 pt comparisons.
+Synthetic locator-padding tests and a 13 pt font mutation protect the measurement
+and the original regression independently.
+
 `swift test --package-path app/Package --filter OffscreenReadingTests` hosts the
 production SessionView and real WebView with an in-memory session feed. It creates
 an NSWindow but never orders it onscreen, makes it key, or activates the app.
