@@ -15,6 +15,7 @@ const limitSchema = Type.Object({
   ]),
   briefId: Type.String(),
   criterionId: Type.String(),
+  label: Type.Optional(Type.String()),
   reason: Type.Optional(Type.String()),
   strand: Type.Optional(Type.String()),
   strandIndex: Type.Optional(Type.Integer({ minimum: 0 })),

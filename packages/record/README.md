@@ -53,6 +53,10 @@ recall is unstamped. No migration/backfill occurs. Successful stamped
 assessment: canonical brief/revision, strand-to-criterion rows, canonical saved
 question occurrence IDs for floor/ceiling, verified boolean outcomes, omissions,
 unmeasured/superseded limits and (for partial) the canonical approval occurrence.
+Omitted and superseded limits have a canonical human `label` copied only from
+the criterion ability. Public limitation prose uses that label, never a private
+criterion ID, expectation, evidence/quote or answer key. Ability text is not
+semantically filtered and may itself hint at the skill or answer being tested.
 
 `conclusionEvidence` is the shared pure validator for execution, append and
 stamped saved-prefix invariants. It consumes admitted diagnostic answers and

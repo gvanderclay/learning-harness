@@ -165,6 +165,7 @@ function supersededLimits(
         bound: "superseded" as const,
         briefId: previous.id,
         criterionId: criterion.id,
+        label: criterion.ability,
       }))
     );
 }
@@ -325,6 +326,10 @@ class EvidenceCheck {
         bound: "omitted",
         briefId: this.brief.id,
         criterionId: row.criterionId,
+        label:
+          this.brief.criteria.find(
+            (criterion) => criterion.id === row.criterionId
+          )?.ability ?? "Unmeasured area",
         reason: row.reason,
       });
     }
@@ -430,7 +435,7 @@ export function conclusionEvidence(
 export function limitationText(completion: CompletionEvidence): string {
   return completion.limits
     .map((limit) => {
-      const name = limit.strand ?? limit.criterionId;
+      const name = limit.label ?? limit.strand ?? "Unmeasured area";
       const labels = {
         ceiling: "upper boundary unmeasured (not mastered)",
         floor: "starting point unmeasured (no demonstrated prerequisite)",
