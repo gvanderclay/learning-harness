@@ -13,6 +13,7 @@ import {
   currentPreparation,
   currentTarget,
   type Evidence,
+  type EvidenceViewManifest,
   gapDetailsProblem,
   PROBE_BOUNDS,
   type Preparation,
@@ -58,9 +59,23 @@ import {
 const evidenceRefSchema = Type.Object({
   end: Type.Optional(Type.Integer({ minimum: 0 })),
   handle: Type.String({ minLength: 1 }),
+  headings: Type.Optional(
+    Type.Array(
+      Type.Object({
+        heading: Type.String(),
+        occurrence: Type.Optional(Type.Integer({ minimum: 1 })),
+      })
+    )
+  ),
   page: Type.Optional(Type.Integer({ minimum: 1 })),
   quote: Type.Optional(Type.String()),
   start: Type.Optional(Type.Integer({ minimum: 0 })),
+  view: Type.Optional(
+    Type.Union([Type.Literal("page"), Type.Literal("sections")], {
+      description:
+        'Web only: "page" supplies the saved markdown; "sections" supplies selected heading subtrees.',
+    })
+  ),
 });
 const criterionInputSchema = Type.Object({
   ability: Type.String(),
@@ -280,11 +295,16 @@ function checkerRefusal(input: {
   readonly calls: readonly Usage[];
   readonly context: ToolContext;
   readonly text: string;
+  readonly evidenceView: EvidenceViewManifest;
 }): AgentToolResult<unknown> {
   const value = accounting(input.context, input.calls);
   return {
     content: [{ text: input.text, type: "text" }],
-    details: { ...refusalDetails(input.text), ...value },
+    details: {
+      ...refusalDetails(input.text),
+      ...value,
+      evidenceView: input.evidenceView,
+    },
     isError: true,
   };
 }
@@ -1219,7 +1239,8 @@ async function criterionSupport(input: {
   ];
   // Reusing accepted identities does not reuse permissions. Check every selected local grant.
   const authorized =
-    paths.length === 0 && evidence.some((item) => item.kind === "web")
+    paths.length === 0 &&
+    evidence.some((item) => item.kind === "web" || item.kind === "web-page")
       ? { ok: true as const }
       : await currentGrant(input.context.access, paths);
   return authorized.ok
@@ -1240,7 +1261,10 @@ async function runVerdict(input: {
   readonly evidencePaths: readonly string[];
   readonly id: string;
   readonly live: RecordView;
-  readonly packet: { readonly json: string };
+  readonly packet: {
+    readonly json: string;
+    readonly manifest: EvidenceViewManifest;
+  };
   readonly preparation: Preparation;
   readonly signal: AbortSignal | undefined;
   readonly supportCount: number;
@@ -1282,6 +1306,7 @@ async function runVerdict(input: {
     return checkerRefusal({
       calls,
       context: input.context,
+      evidenceView: input.packet.manifest,
       text: `The checker request failed: ${error instanceof Error ? error.message : String(error)}. No receipt was issued; you may retry the check in this run.`,
     });
   }
@@ -1292,6 +1317,7 @@ async function runVerdict(input: {
     return checkerRefusal({
       calls,
       context: input.context,
+      evidenceView: input.packet.manifest,
       text: verdict.error,
     });
   }
@@ -1300,6 +1326,7 @@ async function runVerdict(input: {
     return checkerRefusal({
       calls,
       context: input.context,
+      evidenceView: input.packet.manifest,
       text: "The run was aborted before a receipt could be issued, so this check is unfinished. No receipt was issued; check the question again in a later run.",
     });
   }
@@ -1314,6 +1341,7 @@ async function runVerdict(input: {
       details: {
         ...accounting(input.context, calls),
         error: verdict.verdict.reason,
+        evidenceView: input.packet.manifest,
         kind: "probe-prepare-refusal",
         ok: false,
         verdict: verdict.verdict.verdict,
@@ -1323,6 +1351,7 @@ async function runVerdict(input: {
   }
   const receipt = {
     briefId: input.preparation.id,
+    evidenceView: input.packet.manifest,
     ...(input.criterion.consentScope === undefined
       ? {}
       : { consentScope: input.criterion.consentScope }),
@@ -1348,6 +1377,7 @@ async function runVerdict(input: {
     ],
     details: {
       ...accounting(input.context, calls),
+      evidenceView: input.packet.manifest,
       kind: "probe-question-check",
       ok: true,
       receipt,
@@ -1434,6 +1464,7 @@ async function runCheck(input: {
   input.signal?.throwIfAborted();
   const { evidence, evidencePaths } = support;
   const packet = checkPacket({
+    view,
     ...(criterion.consentScope === undefined
       ? {}
       : { consentScope: criterion.consentScope }),
