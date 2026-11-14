@@ -694,6 +694,15 @@ not hard real time: a controlled six-second runner suspension reproduces the old
 five-second assertion failure while the native deadline still settles correctly.
 Cancellation, late callbacks and first-settlement behavior have separate tests.
 
+Native screenshot OCR uses Vision's async `RecognizeTextRequest` through
+`Tests/WebKitTestSupport/TextRecognition.swift`, explicitly off the main actor.
+Synchronous OCR blocked other offscreen fixtures' view tasks and deadlines under
+CPU load. The answer-typeface comparison captures once its fragment layers have
+fully arrived, then recognizes that immutable image once. It previously compared
+the first recognizable (sometimes very faint) frame and could either miss the
+label entirely or compare OCR boxes from different fade phases. The original
+font-width and leading-inset assertions and their tolerances are unchanged.
+
 `swift test --package-path app/Package --filter OffscreenReadingTests` hosts the
 production SessionView and real WebView with an in-memory session feed. It creates
 an NSWindow but never orders it onscreen, makes it key, or activates the app.
