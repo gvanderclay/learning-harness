@@ -2426,6 +2426,55 @@ recorded in plan §12 and the completion report. The three informational notes
 (half-surrogate literal spans, shifted first occurrence under entity equivalence,
 and sticky refused-question status) remain known and unfixed as assigned.
 
+**Fourth live trial: refer to saved state, not opaque strings (2026-11-13).**
+Session `learning_1ecedf53c0a34c24c0e86729141480fc` accepted its web brief on
+the first try and published five positional-evidence questions. Inspection
+corrected the initial count: 21 pre-conclusion refusals comprise three semantic
+checker rejections, 12 scope mismatches, five brief/predecessor mistakes and one
+spliced receipt. Nine attempts reused the same nonmatching scope, but their full
+arguments varied; the coordinator confirmed these corrections. Two saved resume
+inputs follow the stalled runs. The three semantic judgments are not weakened.
+
+Authoring now uses deterministic `bN` brief, `gN` gap, `cN` consent and `rN`
+receipt labels derived from canonical saved results. `briefId` and `predecessor`
+also accept `"current"`; explicit replacement is still required, while stale
+concrete `bN`/canonical references refuse. This supersedes requiring an opaque
+predecessor echo, not the no-silent-replacement guard. Revision, earlier-batch,
+source authorization, receipt fingerprint and single-use guards remain.
+
+A criterion may name `consent: "cN"`, its consented `gN` or canonical gap id.
+The server writes the same exact `consentScope` in the existing criterion shape,
+without inferring a new grant or storing the shorthand. Legacy verbatim scopes
+continue to work. A mismatch lists saved consented scopes verbatim with handles,
+or says no consent is saved and only the fixed card can record one. `cN` follows
+`gN`'s ordinal rather than answer arrival, preventing later consent from changing
+an existing handle.
+
+**Strict parameters retained.** `probe_source_gap.gapId` and graded
+`supportReceipt` still take exact canonical strings. Raw question admission and
+consent re-read them, so accepting `gN`/`rN` could retroactively admit a saved
+refused call. Counterexample replay fixtures include a valid earlier gap/receipt;
+the refused short references remain card-less, and old error text/file bytes
+remain unchanged through decode, repair and cold reopen. Runtime preparation
+and checking instead fold canonical success details, so their authoring aliases
+do not reinterpret old failed calls. Their canonical ids and schemas are unchanged.
+
+Strict values appear on standalone result lines. Gap refusals give a current
+gap's exact value; receipt refusals suggest an unused current receipt whose
+fingerprint matches this question, otherwise ask for a check. New refusal copy
+leads with one specific correction; the generic action list is confined to
+malformed input. Exact repeated calls are labelled identical; consecutive same-
+tool refusals retaining the same bad field value name that field even when the
+goal/anchors/criteria/coverage differ. This follows the actual scope sequence,
+not a false claim that its nine calls were identical. Detection reads saved
+occurrences and adds no persisted retry counter or stop rule.
+
+Prompts/declarations/catalogs teach these references and use standalone strict
+result fields where compatibility forbids a shorthand. No ordinary ask can grant
+consent. The planning correction in `1b72f1a` is preserved. Offline regression
+and scripted cold-open checks do not establish successful live model compliance;
+no model/Ketch trial was authorized for this repair.
+
 **Delivered boundary.** Commits `2466977`, `3f111dd` and `fc45434` add the
 backend tools, native mapping/rows/working lines and web assessment evidence.
 Search results are leads; fetched pages are reference material, never evidence

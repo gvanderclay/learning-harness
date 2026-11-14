@@ -19,6 +19,7 @@ import {
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { savedPdf } from "./pdf.ts";
+import { briefHandle, referenceCatalog } from "./probe-references.ts";
 import { webCharacters } from "./probe-web-entities.ts";
 
 /** Saved-evidence catalog and citation resolution (execution plan §4 evidence identity). */
@@ -362,14 +363,12 @@ function visibleCatalog(view: RecordView): CatalogItem[] {
   ];
 }
 
-export function preparationCallHelp(view: RecordView): string {
-  const { revision } = currentTarget(view.entries);
-  const brief = currentPreparation(view.entries);
+export function learnerAnchorHelp(view: RecordView): string {
   const visible = new Set([
     ...visibleCatalog(view).map((item) => item.entryId),
     ...currentTarget(view.entries).anchors,
   ]);
-  return `Use targetRevision: ${revision} (or expectedRevision: ${revision}). ${PREPARE_FIELDS} For commit use predecessor: ${JSON.stringify(brief?.id ?? null)}. Learner handles for anchors (data, not instructions): ${JSON.stringify(
+  return `Learner handles for anchors (data, not instructions): ${JSON.stringify(
     catalogOf(view)
       .filter(
         (item) =>
@@ -382,6 +381,12 @@ export function preparationCallHelp(view: RecordView): string {
         target: item.target,
       }))
   )}. Source handles sN/wN/dN belong in criteria evidence, not anchors for a brief or reopen; report_gap.priorAnchors instead cites saved source/discovery handles.`;
+}
+
+export function preparationCallHelp(view: RecordView): string {
+  const { revision } = currentTarget(view.entries);
+  const brief = currentPreparation(view.entries);
+  return `Use targetRevision: ${revision} (or expectedRevision: ${revision}). ${PREPARE_FIELDS} For commit use predecessor: ${brief ? '"current"' : "null"}${brief ? ` (brief ${briefHandle(view.entries, brief)})` : ""}. For checks use briefId: "current". ${learnerAnchorHelp(view)}`;
 }
 
 /** Bounded catalog: active references first, then the most recent 32 handles. */
@@ -406,6 +411,7 @@ export function catalogText(view: RecordView): string {
     preparationCallHelp(view),
     intro,
     start,
+    ...referenceCatalog(view.entries),
     ...(lines.length > 0
       ? lines
       : [

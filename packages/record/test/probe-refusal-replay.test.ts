@@ -114,6 +114,7 @@ test("pre-alias refused preparation/check calls and end-turn copy replay without
       { expectedRevision: 1, gapId: "gap:earlier" },
       "gap-question"
     ),
+    call("probe_source_gap", { gapId: "g1", targetRevision: 1 }, "gap-handle"),
     call("probe", {}, "graded"),
   ];
   const oldEndTurn =

@@ -125,9 +125,9 @@ const TEXT_HANDLE = /^- (?<handle>s\d+) \[text\]/gmu;
 const PDF_HANDLE = /^- (?<handle>s\d+) \[pdf\]/gmu;
 const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/gmu;
 const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
-const BRIEF_ID = /Preparation (?<id>probe-brief:\S+) accepted/gu;
-const GAP_ID = /Gap (?<id>probe-gap:\S+) recorded/gu;
-const RECEIPT_ID = /supportReceipt: (?<id>\S+?)\./gu;
+const BRIEF_ID = /Preparation (?<id>probe-brief:\S+|b\d+) accepted/gmu;
+const GAP_ID = /(?:Gap |gapId:\n)(?<id>probe-gap:\S+)(?: recorded|$)/gmu;
+const RECEIPT_ID = /supportReceipt:\s+(?<id>\S+?)(?:\.|$)/gmu;
 
 function handlePattern(kind: "pdf" | "text") {
   return kind === "pdf" ? PDF_HANDLE : TEXT_HANDLE;

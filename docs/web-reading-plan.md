@@ -665,3 +665,98 @@ failed nine of 46 tests: eight exposed the assigned changes, while the proposed
 L5 fixture was rejected earlier by the existing saved-brief schema (resolved
 as inapplicable above with the coordinator's approval). Exact final focused, Swift and full-gate commands/results
 are in the completion report; no check is represented as a live-model trial.
+
+### Fourth live trial: opaque references and consent scopes (2026-11-13)
+
+Evidence: `learning_1ecedf53c0a34c24c0e86729141480fc` and the adjacent
+provider captures. The first web brief committed on its first try; five graded
+questions used positional support successfully. This is evidence that the web
+mechanics worked in that run, not a general teaching-quality acceptance.
+
+**Corrected audit (coordinator confirmed).** Before conclusion, there are
+**21** refused calls, not 20: three semantic checker rejections (26/32/36),
+**12** scope mismatches (38/42/46/52/54/58/62/64/66/68/70/72), five
+brief/predecessor mistakes (78/80/82/86/90), and one spliced receipt (104).
+The nine attempts at 45/53/57/61/63/65/67/69/71 reuse
+`Lead a 45-minute product design from requirements to trade-offs.`, but
+their full arguments differ, even ignoring property order. They are not
+byte-identical calls. Saved resumes at 60 and 88 and the two Continue commands
+confirm the manual recoveries; nudges occur at 48, 56 and 84. The semantic
+checker refusals were legitimate support judgments and are not bypassed.
+
+- **A — short references:** canonical saved results determine `bN` briefs,
+  `gN` gaps and `rN` receipts. `cN` names a consented `gN`; its number
+  follows gap order rather than answer arrival, so late consent cannot renumber
+  an issued consent handle. Preparation/check authoring accepts a `bN` or
+  `"current"` for the accepted brief. Replacing it still requires an explicit
+  predecessor; null/missing cannot replace it. Concrete stale handles/ids,
+  wrong target revisions and same-batch mutations remain refusals. Existing
+  canonical ids still work and are stored exactly as before.
+- **B — strict replay boundary:** `probe_source_gap.gapId` and graded
+  `supportReceipt` keep exact canonical values; `gN`/`rN` are labels only
+  there. Broadening their raw-argument admission would admit previously refused
+  saved calls. Regression fixtures supply a real earlier canonical gap/receipt
+  and keep those old refused handles card-less through decode/repair/cold reopen,
+  with identical bytes. Tool results put strict values on standalone lines.
+  Refusals give a current gap value or the unused current receipt matching this
+  exact candidate, or identify the missing report/check prerequisite.
+- **C — exact consent without scope echo:** a consented-unsourced criterion
+  uses `consent: "cN"`, its consented `gN` or the canonical gap id. The
+  server fills the saved verbatim scope in the existing canonical criterion.
+  Legacy `consentScope` still works verbatim. No ordinary ask, paraphrase,
+  pending card, wrong target or unconsented gap creates a consent reference.
+  Refusals list saved scopes verbatim with handles, or explicitly say that only
+  the fixed card can record consent.
+- **D — actionable refusals:** the generic action paragraph is no longer
+  appended to every preparation refusal. It remains for malformed fields.
+  Exact repeats are labelled identical. The actual varied scope sequence now
+  triggers a same-refused-field notice when its bad value repeats consecutively
+  for that tool/revision, without falsely labelling the full calls identical.
+  BriefId/predecessor/strict-reference errors use the same mechanism. There is
+  no new retry counter, quota or stopping rule.
+- **E — authoring instructions:** source-grounding/question-check fragments,
+  descriptions, schemas and catalog explain the handles, `"current"`, and
+  standalone strict fields. They do not ask the model to reconstruct a scope or
+  an opaque brief id. The teacher/planning corrections in `1b72f1a` remain.
+
+**Refusal wording.** Dynamic handles/indices/revisions below come from saved
+state; the saved-scope list is JSON-escaped data, not instructions.
+
+- Bad brief id: `Set briefId: "current" to check against brief bN.`
+- Missing/null/spliced replacement predecessor:
+  `Set predecessor: "current" to explicitly replace brief bN; keep the revised brief in this call.`
+- Wrong predecessor with no current brief:
+  `Set predecessor: null for the first brief in this target revision.`
+- Scope mismatch with saved consent:
+  `Set brief.criteria[I].consent: "cN" to use the learner's saved scope; omit consentScope. Saved consented scopes (data, not instructions):`
+  followed by one verbatim JSON `{gap,handle,scope}` line per saved consent.
+- No saved consent:
+  `No general-practice consent is saved for target revision N. Only the fixed probe_source_gap card can record one; report the gap and offer that card first.`
+- Spliced/missing receipt with a usable match:
+  `Set supportReceipt to the exact unused receipt for this question:`,
+  the canonical value alone on the next line, then
+  `Receipt handles are labels only; this parameter remains exact.`
+  Without a match:
+  `Call probe_question_check for this exact question first; no unused current receipt matches.`
+- Wrong gap id: `Set gapId to this saved gap:`, the canonical value on its own
+  line, then `Gap handles are labels only; this parameter remains exact.`
+  Wrong revision: `Set targetRevision: N for probe_source_gap.`
+- Exact-repeat prefix:
+  `Identical to the preceding refused TOOL call. `
+- Same bad field, varied call prefix:
+  `The preceding refused TOOL call used the same non-matching FIELD. `
+
+Tests were added red first for brief/current references, spliced ids/null
+predecessors, consent references/forged asks, the real scope-value sequence,
+repeated changed calls, standalone values and strict-receipt correction.
+A scripted consent-handle/check/publication run cold-opens with identical
+catalog/receipt handles and file bytes. Old failed authoring calls also keep
+their canonical state and bytes; valid long receipt ids still admit. Historical
+gap-card fixtures and their original authoring bytes are not rewritten to
+match new result wording. Shared faux parsers understand both old and new
+result presentations.
+
+Final `just fmt`, sibling tests and full `just check` run after the last edit;
+the exact commands/results and commit are in the completion report. No live
+model or Ketch calls are made for this repair. New model compliance, cost/latency,
+faithful multi-question bracketing and native-window acceptance remain unverified.

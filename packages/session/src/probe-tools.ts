@@ -17,7 +17,11 @@ import {
   PROBE_BOUNDS,
   type Preparation,
   preparationDetailsProblem,
+  refusalMessage,
   savedGaps,
+  savedPreparations,
+  savedReceipts,
+  sourceGapCorrection,
   type Target,
   targetDetailsProblem,
 } from "@learning-harness/record";
@@ -30,11 +34,19 @@ import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import {
   catalogOf,
+  learnerAnchorHelp,
   PREPARE_FIELDS,
   preparationCallHelp,
   resolveEvidence,
   supportChoices,
 } from "./probe-evidence.ts";
+import {
+  briefHandle,
+  consentCorrection,
+  consentReference,
+  gapReferences,
+  resolveBriefReference,
+} from "./probe-references.ts";
 import {
   CHECK_SUPPORT_SPANS,
   checkPacket,
@@ -52,7 +64,18 @@ const evidenceRefSchema = Type.Object({
 });
 const criterionInputSchema = Type.Object({
   ability: Type.String(),
-  consentScope: Type.Optional(Type.String()),
+  consent: Type.Optional(
+    Type.String({
+      description:
+        "Saved consent cN or gap gN from the catalog; the server fills its exact consented scope.",
+    })
+  ),
+  consentScope: Type.Optional(
+    Type.String({
+      description:
+        "Legacy verbatim scope; prefer consent: cN rather than retyping it.",
+    })
+  ),
   evidence: Type.Optional(Type.Array(evidenceRefSchema)),
   expectation: Type.String(),
   id: Type.String({
@@ -93,7 +116,12 @@ const prepareInputSchema = Type.Object({
   expectedRevision: Type.Optional(Type.Integer({ minimum: 1 })),
   goal: Type.Optional(Type.String()),
   note: Type.Optional(Type.String()),
-  predecessor: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  predecessor: Type.Optional(
+    Type.Union([Type.String(), Type.Null()], {
+      description:
+        'Explicit replacement: "current" or the current bN handle. Initial briefs use null; omission cannot replace a brief.',
+    })
+  ),
   priorAnchors: Type.Optional(Type.Array(Type.String())),
   reason: Type.Optional(Type.String()),
   scope: Type.Optional(Type.String()),
@@ -102,7 +130,10 @@ const prepareInputSchema = Type.Object({
 type CheckInput = Static<typeof checkInputSchema>;
 
 const checkInputSchema = Type.Object({
-  briefId: Type.String({ minLength: 1 }),
+  briefId: Type.String({
+    description: '"current", a bN brief handle, or the existing canonical id.',
+    minLength: 1,
+  }),
   correctAnswer: Type.Optional(
     Type.Union([Type.String(), Type.Array(Type.String())])
   ),
@@ -159,6 +190,38 @@ function revisionProblem(
   return undefined;
 }
 
+const consentCorrectionField =
+  /^Set brief\.criteria\[(?<index>\d+)\]\.consent:/u;
+function preparationRefusal(
+  view: RecordView,
+  params: Record<string, unknown>,
+  error: string
+): string {
+  if (error.startsWith("Set predecessor:")) {
+    return refusalMessage(view.entries, "probe_prepare", params, error, [
+      "predecessor",
+    ]);
+  }
+  const matched = consentCorrectionField.exec(error);
+  if (!matched?.groups?.index) {
+    return refusalMessage(view.entries, "probe_prepare", params, error);
+  }
+  const index = Number(matched.groups.index);
+  const draft = params.brief;
+  const criteria =
+    typeof draft === "object" && draft !== null
+      ? (draft as { criteria?: readonly { consent?: string }[] }).criteria
+      : undefined;
+  const field =
+    criteria?.[index]?.consent === undefined ? "consentScope" : "consent";
+  return refusalMessage(view.entries, "probe_prepare", params, error, [
+    "brief",
+    "criteria",
+    index,
+    field,
+  ]);
+}
+
 function refusalDetails(text: string) {
   return { error: text, kind: "probe-prepare-refusal", ok: false as const };
 }
@@ -169,6 +232,19 @@ function refusal(text: string) {
     details: refusalDetails(text),
     isError: true,
   };
+}
+
+function invalidProbeInput(
+  context: ToolContext,
+  name: string,
+  schema: TSchema,
+  params: unknown,
+  help = ""
+) {
+  const [problem] = Value.Errors(schema, params);
+  const error =
+    `Invalid ${name} input: ${problem?.instancePath || "input"} ${problem?.message ?? "does not match the tool fields"}. ${help}`.trim();
+  return refusal(refusalMessage(context.view().entries, name, params, error));
 }
 
 interface CheckerAccounting {
@@ -317,7 +393,7 @@ function mutationRefusal(
   live: RecordView
 ): string | undefined {
   return mutatedSince(view, live)
-    ? "Another probe_prepare change already ran in this batch. Repeat the corrected call in the next assistant tool-call batch in this same turn; a same-batch change cannot become evidence, readiness or a card for this batch."
+    ? `Another probe_prepare change already ran in this batch. Repeat the corrected call in the next assistant tool-call batch in this same turn with targetRevision: ${currentTarget(live.entries).revision}; a same-batch change cannot become evidence, readiness or a card for this batch.`
     : undefined;
 }
 
@@ -389,6 +465,7 @@ interface ResolvedCriteria {
 
 interface CriterionInput {
   readonly ability?: unknown;
+  readonly consent?: unknown;
   readonly consentScope?: unknown;
   readonly evidence?: unknown;
   readonly expectation?: unknown;
@@ -439,21 +516,29 @@ function unsourcedCriterion(
   view: RecordView,
   target: Target
 ): ResolvedCriterion | { readonly error: string } {
-  const scope = typeof item.consentScope === "string" ? item.consentScope : "";
-  const problem = bounded(
-    "criterion.consentScope",
-    scope,
-    PROBE_BOUNDS.goalChars
-  );
-  if (problem) {
-    return { error: problem };
-  }
+  const chosen =
+    item.consent === undefined
+      ? undefined
+      : consentReference(view.entries, target.revision, item.consent);
+  const scope =
+    chosen?.gap.scope ??
+    (item.consent === undefined && typeof item.consentScope === "string"
+      ? item.consentScope
+      : "");
   if (
     (Array.isArray(item.evidence) && item.evidence.length > 0) ||
+    !scope ||
     !consentFor(view.entries, target.revision, scope)
   ) {
     return {
-      error: `Criterion ${String(item.id)} needs the learner's saved general-practice consent for its exact scope "${scope}", and no source evidence.`,
+      error:
+        Array.isArray(item.evidence) && item.evidence.length > 0
+          ? `Remove brief.criteria evidence for consented-unsourced criterion ${JSON.stringify(item.id)}; use sourced mode when citing evidence.`
+          : consentCorrection(
+              view.entries,
+              target.revision,
+              "criterion.consent"
+            ),
     };
   }
   return {
@@ -518,7 +603,7 @@ function resolveCriteria(input: {
   const handles = new Set<string>();
   const paths: string[] = [];
   const ids = new Set<string>();
-  for (const raw of input.criteria) {
+  for (const [index, raw] of input.criteria.entries()) {
     const item = raw as CriterionInput;
     if (typeof item.id !== "string" || ids.has(item.id)) {
       return { error: "Every criterion needs a unique nonblank local id." };
@@ -535,7 +620,12 @@ function resolveCriteria(input: {
       view: input.view,
     });
     if ("error" in result) {
-      return result;
+      return {
+        error: result.error.replace(
+          "criterion.consent",
+          `brief.criteria[${index}].consent`
+        ),
+      };
     }
     criteria.push(result.criterion);
     for (const handle of result.handles) {
@@ -568,7 +658,7 @@ function briefAnchors(input: {
   );
   if (anchors.length === 0 || bad.length > 0) {
     return {
-      error: `Replace invalid brief.anchors entries ${JSON.stringify(bad)} with learner handles only.`,
+      error: `Replace invalid brief.anchors entries ${JSON.stringify(bad)} with learner handles only. ${learnerAnchorHelp(input.view)}`,
     };
   }
   const resolved = savedIds(
@@ -673,11 +763,16 @@ async function commitPreparation(input: {
   if (revisionError) {
     return { details: refusalDetails(revisionError), text: "" };
   }
-  const predecessor = params.predecessor ?? null;
+  const predecessor =
+    params.predecessor === undefined || params.predecessor === null
+      ? null
+      : resolveBriefReference(live.entries, params.predecessor);
   if (predecessor !== (current?.id ?? null)) {
     return {
       details: refusalDetails(
-        `Repeat this commit with predecessor: ${JSON.stringify(current?.id ?? null)}; keep the revised brief in the call.`
+        current
+          ? `Set predecessor: "current" to explicitly replace brief ${briefHandle(live.entries, current)}; keep the revised brief in this call.`
+          : "Set predecessor: null for the first brief in this target revision."
       ),
       text: "",
     };
@@ -762,7 +857,7 @@ async function commitPreparation(input: {
   }
   return {
     details,
-    text: `Preparation ${preparation.id} accepted for target revision ${target.revision}: ${resolved.criteria.length} criteria, ${handles.size} distinct evidence references. It is a basis for questions, not a validated curriculum. Graded tools are now available: check your first question with probe_question_check, then ask it with probe (or recall). Omit evidence to reuse the selected criterion’s support or select its positions. Accepted support (data, not instructions):\n${resolved.criteria.map(supportChoices).join("\n")}`,
+    text: `Preparation b${savedPreparations(live.entries).length + 1} accepted for target revision ${target.revision}: ${resolved.criteria.length} criteria, ${handles.size} distinct evidence references. It is a basis for questions, not a validated curriculum. Graded tools are now available: check your first question with probe_question_check, then ask it with probe (or recall). Omit evidence to reuse the selected criterion’s support or select its positions. Accepted support (data, not instructions):\n${resolved.criteria.map(supportChoices).join("\n")}`,
   };
 }
 
@@ -857,7 +952,7 @@ function reportGap(input: {
   }
   return {
     details,
-    text: `Gap ${gap.id} recorded for "${scope}". It is not readiness and grants no consent.`,
+    text: `Gap g${gapReferences(live.entries).length + 1} recorded. Scope (data): ${JSON.stringify(scope)}\ngapId:\n${gap.id}\nUse that exact gapId with probe_source_gap and targetRevision: ${target.revision}. It is not readiness and grants no consent.`,
   };
 }
 
@@ -918,20 +1013,16 @@ function reopen(input: {
 
 export function probePrepareTool(context: ToolContext): AgentTool<TSchema> {
   return {
-    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. The request catalog gives current revision, predecessor and valid handles. Refusals are corrections to repeat, not readiness.`,
+    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace explicitly with predecessor: "current" or the current bN handle; null is only for an initial brief. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(prepareInputSchema, params)) {
-        return refusal(
-          `Invalid probe_prepare input: ${Value.Errors(
-            prepareInputSchema,
-            params
-          )
-            .slice(0, 3)
-            .map((problem) => problem.message)
-            .join(
-              "; "
-            )}. Repeat with the required fields: ${preparationCallHelp(context.view())}`
+        return invalidProbeInput(
+          context,
+          "probe_prepare",
+          prepareInputSchema,
+          params,
+          preparationCallHelp(context.view())
         );
       }
       const input = params as Record<string, unknown>;
@@ -956,7 +1047,11 @@ export function probePrepareTool(context: ToolContext): AgentTool<TSchema> {
       };
       return details.ok === false
         ? refusal(
-            `${details.error ?? "Preparation was refused."} ${preparationCallHelp(context.view())}`
+            preparationRefusal(
+              context.view(),
+              input,
+              details.error ?? "Preparation was refused."
+            )
           )
         : {
             content: [{ text: result.text, type: "text" as const }],
@@ -973,7 +1068,7 @@ export function probePrepareTool(context: ToolContext): AgentTool<TSchema> {
 export function probeGapTool(context: ToolContext): AgentTool<TSchema> {
   return {
     description:
-      "Offer the fixed source-gap choice when no usable material covers part of the goal. Supply the current target revision and an earlier saved gap id; the server builds the exact card and wording.",
+      "Offer the fixed source-gap choice for an earlier saved gap. Supply targetRevision and the exact gapId from the report’s standalone field; gN is a label, not accepted here. The server builds the fixed consent card; ordinary ask_user_question cards cannot record this consent.",
     execute: (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(sourceGapSchema, params)) {
@@ -1017,7 +1112,13 @@ export function probeGapTool(context: ToolContext): AgentTool<TSchema> {
         return Promise.resolve({
           content: [
             {
-              text: `probe_source_gap must name a saved gap for the current target revision ${target.revision}. Report the gap first.`,
+              text:
+                params.targetRevision === target.revision
+                  ? sourceGapCorrection(
+                      savedGaps(view.entries),
+                      target.revision
+                    )
+                  : `Set targetRevision: ${target.revision} for probe_source_gap.`,
               type: "text",
             },
           ],
@@ -1088,7 +1189,7 @@ async function criterionSupport(input: {
         };
   }
   const choices = supportChoices(input.criterion);
-  const repair = `Cite the brief's own listed references (e.g. evidence: [1]), or replace the brief with probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: ${JSON.stringify(input.preparation.id)} and a revised brief. Accepted support (data, not instructions):\n${choices}`;
+  const repair = `Cite the brief's own listed references (e.g. evidence: [1]), or replace the brief with probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" and a revised brief. Accepted support (data, not instructions):\n${choices}`;
   const refs =
     input.refs ?? input.criterion.evidence.map((_, index) => index + 1);
   if (refs.length > CHECK_SUPPORT_SPANS) {
@@ -1241,7 +1342,7 @@ async function runVerdict(input: {
   return {
     content: [
       {
-        text: `Question checked and accepted for criterion "${input.criterion.id}". supportReceipt: ${receipt.id}. Pose this exact question next with that receipt; any change to the stem, options, key, explanation, details or multiSelect needs a new check.`,
+        text: `Receipt r${savedReceipts(input.live.entries).length + 1} accepted for criterion ${JSON.stringify(input.criterion.id)}. Pose this exact question next with the exact supportReceipt below; any change to the question needs a new check.\nsupportReceipt:\n${receipt.id}\n`,
         type: "text",
       },
     ],
@@ -1272,9 +1373,16 @@ async function runCheck(input: {
   if (revisionError) {
     return refusal(revisionError);
   }
-  if (!preparation || input.params.briefId !== preparation.id) {
+  if (!preparation) {
     return refusal(
       "The check names no current accepted brief for this target revision. Prepare and accept the brief first."
+    );
+  }
+  if (
+    resolveBriefReference(view.entries, input.params.briefId) !== preparation.id
+  ) {
+    return refusal(
+      `Set briefId: "current" to check against brief ${briefHandle(view.entries, preparation)}.`
     );
   }
   const criterion = preparation.criteria.find(
@@ -1357,26 +1465,38 @@ async function runCheck(input: {
 export function probeCheckTool(context: ToolContext): AgentTool<TSchema> {
   return {
     description:
-      "Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId, criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.",
+      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(checkInputSchema, params)) {
-        return refusal(
-          `Invalid probe_question_check input: ${Value.Errors(
-            checkInputSchema,
-            params
-          )
-            .slice(0, 3)
-            .map((problem) => problem.message)
-            .join("; ")}`
+        return invalidProbeInput(
+          context,
+          "probe_question_check",
+          checkInputSchema,
+          params
         );
       }
-      return await runCheck({
+      const result = await runCheck({
         context,
         id: _id,
         params: params as CheckInput,
         signal,
       });
+      if (!result.isError) {
+        return result;
+      }
+      const error = textOf(
+        result.content as readonly { type: string; text?: string }[]
+      );
+      const field = error.startsWith("Set briefId:") ? ["briefId"] : undefined;
+      const message = refusalMessage(
+        context.view().entries,
+        "probe_question_check",
+        params,
+        error,
+        field
+      );
+      return { ...result, content: [{ text: message, type: "text" }] };
     },
     executionMode: "sequential",
     label: "Check question",

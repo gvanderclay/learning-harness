@@ -517,7 +517,7 @@ export function consentFor(
  * card consumes one: an incidental receipt-looking extra on an ordinary ask, a source-gap
  * card or a teacher question is not a publication and never spends diagnostic authority.
  */
-function usedReceipts(entries: readonly TranscriptEntry[]): Set<string> {
+export function usedReceipts(entries: readonly TranscriptEntry[]): Set<string> {
   const used = new Set<string>();
   for (const entry of entries) {
     if (entry.kind !== "assistant") {
@@ -540,6 +540,94 @@ function usedReceipts(entries: readonly TranscriptEntry[]): Set<string> {
     }
   }
   return used;
+}
+
+/** Compare the saved JSON arguments of the latest completed call of this tool, not similar prose. */
+function repeatedRefusal(
+  entries: readonly TranscriptEntry[],
+  name: string,
+  args: unknown,
+  field?: readonly (string | number)[]
+): boolean {
+  const previous = entries.findLast(
+    (entry) => entry.kind === "tool" && entry.message.toolName === name
+  );
+  if (previous?.kind !== "tool" || !previous.message.isError) {
+    return false;
+  }
+  const assistant = entries.find(
+    (entry) => entry.id === previous.source.assistantId
+  );
+  if (assistant?.kind !== "assistant") {
+    return false;
+  }
+  const call = assistant.message.content.filter(
+    (block) => block.type === "toolCall"
+  )[previous.source.ordinal];
+  if (call?.name !== name) {
+    return false;
+  }
+  if (!field) {
+    return JSON.stringify(call.arguments) === JSON.stringify(args);
+  }
+  const valueAt = (input: unknown) =>
+    field.reduce<unknown>(
+      (value, key) =>
+        value !== null && typeof value === "object"
+          ? (value as Record<string | number, unknown>)[key]
+          : undefined,
+      input
+    );
+  const current = valueAt(args);
+  const revision = (input: unknown) => {
+    if (typeof input !== "object" || input === null) {
+      return;
+    }
+    const value = input as {
+      targetRevision?: unknown;
+      expectedRevision?: unknown;
+    };
+    return value.targetRevision ?? value.expectedRevision;
+  };
+  return (
+    current !== undefined &&
+    revision(call.arguments) === revision(args) &&
+    JSON.stringify(valueAt(call.arguments)) === JSON.stringify(current)
+  );
+}
+
+function correctionField(error: string): readonly string[] | undefined {
+  const fields = [
+    ["Set supportReceipt ", "supportReceipt"],
+    ["Set gapId ", "gapId"],
+    ["Set targetRevision:", "targetRevision"],
+    ["Set briefId:", "briefId"],
+    ["Set predecessor:", "predecessor"],
+  ] as const;
+  const selected = fields.find(([prefix]) => error.startsWith(prefix));
+  return selected ? [selected[1]] : undefined;
+}
+
+export function refusalMessage(
+  entries: readonly TranscriptEntry[],
+  name: string,
+  args: unknown,
+  error: string,
+  field: readonly (string | number)[] | undefined = correctionField(error)
+): string {
+  if (repeatedRefusal(entries, name, args)) {
+    return `Identical to the preceding refused ${name} call. ${error}`;
+  }
+  if (!(field && repeatedRefusal(entries, name, args, field))) {
+    return error;
+  }
+  const label = field.reduce<string>((path, key) => {
+    if (typeof key === "number") {
+      return `${path}[${key}]`;
+    }
+    return path ? `${path}.${key}` : key;
+  }, "");
+  return `The preceding refused ${name} call used the same non-matching ${label}. ${error}`;
 }
 
 export interface Admission {
@@ -573,6 +661,16 @@ function askAdmission(
       };
 }
 
+export function sourceGapCorrection(
+  gaps: readonly GapReport[],
+  revision: number
+): string {
+  const gap = gaps.findLast((item) => item.targetRevision === revision);
+  return gap
+    ? `Set gapId to this saved gap:\n${gap.id}\nGap handles are labels only; this parameter remains exact.`
+    : `Report a gap with probe_prepare action: "report_gap" first; no saved gap exists for target revision ${revision}.`;
+}
+
 function gapAdmission(input: {
   readonly askedAt: number;
   readonly call: ToolCall;
@@ -602,8 +700,52 @@ function gapAdmission(input: {
       }
     : {
         refusal:
-          "probe_source_gap must name the current target revision and an earlier saved gap report; the server builds the card.",
+          args.targetRevision === input.target.revision
+            ? sourceGapCorrection(input.gaps, input.target.revision)
+            : `Set targetRevision: ${input.target.revision} for probe_source_gap.`,
       };
+}
+
+/** Error guidance only: admission below still compares the exact saved receipt id. */
+function receiptCorrection(input: {
+  readonly call: ToolCall;
+  readonly preparation: Preparation | null;
+  readonly target: Target;
+  readonly receipts: readonly CheckReceipt[];
+  readonly used: ReadonlySet<string>;
+  readonly before: readonly TranscriptEntry[];
+}): string {
+  const built = candidateOf(input.call.name, input.call.arguments);
+  if (
+    !("candidate" in built && input.preparation) ||
+    input.preparation.targetRevision !== input.target.revision
+  ) {
+    return "Call probe_question_check for this exact question first; no unused current receipt matches.";
+  }
+  const fingerprint = candidateFingerprint(built.candidate);
+  const matching = input.receipts.findLast(
+    (receipt) =>
+      !input.used.has(receipt.id) &&
+      receipt.briefId === input.preparation?.id &&
+      receipt.targetRevision === input.target.revision &&
+      receipt.fingerprint === fingerprint &&
+      input.preparation.criteria.some(
+        (criterion) =>
+          criterion.id === receipt.criterionId &&
+          criterion.mode === receipt.mode &&
+          (criterion.mode === "sourced" ||
+            (criterion.consentScope !== undefined &&
+              criterion.consentScope === receipt.consentScope &&
+              consentFor(
+                input.before,
+                input.target.revision,
+                criterion.consentScope
+              )))
+      )
+  );
+  return matching
+    ? `Set supportReceipt to the exact unused receipt for this question:\n${matching.id}\nReceipt handles are labels only; this parameter remains exact.`
+    : "Call probe_question_check for this exact question first; no unused current receipt matches.";
 }
 
 function gradedAdmission(input: {
@@ -626,19 +768,18 @@ function gradedAdmission(input: {
   const receiptId = supportReceiptOf(input.call.arguments);
   if (!receiptId) {
     return {
-      refusal:
-        "A graded question needs supportReceipt from a successful probe_question_check for this exact question. No card is shown without it.",
+      refusal: receiptCorrection(input),
     };
   }
   const receipt = input.receipts.find((item) => item.id === receiptId);
   if (!receipt) {
     return {
-      refusal: `Receipt ${receiptId} is not an earlier accepted probe_question_check result. Check the question first; a check from the same batch cannot be used.`,
+      refusal: receiptCorrection(input),
     };
   }
   if (input.used.has(receipt.id)) {
     return {
-      refusal: `Receipt ${receipt.id} was already used for another card. Each accepted check authorizes exactly one question.`,
+      refusal: `${receiptCorrection(input)} The supplied receipt was already used for another card. Each accepted check authorizes exactly one question.`,
     };
   }
   const { preparation } = input;
@@ -648,8 +789,7 @@ function gradedAdmission(input: {
     preparation.targetRevision !== input.target.revision
   ) {
     return {
-      refusal:
-        "The receipt names a stale preparation or target revision. Re-prepare for the current goal before posing a graded question.",
+      refusal: `${receiptCorrection(input)} The supplied receipt names a stale preparation or target revision.`,
     };
   }
   const criterion = preparation.criteria.find(
@@ -687,8 +827,7 @@ function gradedAdmission(input: {
   }
   if (candidateFingerprint(built.candidate) !== receipt.fingerprint) {
     return {
-      refusal:
-        "The question differs from the one the receipt approved. Re-check the exact stem, details, options, answer key, explanation, multiSelect or mode.",
+      refusal: `${receiptCorrection(input)} The question differs from the one the receipt approved.`,
     };
   }
   input.used.add(receipt.id);
@@ -749,7 +888,11 @@ export function admitSourceGrounded(input: {
       return;
     }
     if ("refusal" in result) {
-      invalid(refusals, ordinal, result.refusal);
+      invalid(
+        refusals,
+        ordinal,
+        refusalMessage(before, call.name, call.arguments, result.refusal)
+      );
     } else {
       questions.push(result.question);
     }

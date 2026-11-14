@@ -25,8 +25,8 @@ const FOLDER_LINE = /^\/\S/u;
 const TEXT_HANDLE = /^- (?<handle>s\d+) \[text\]/mu;
 const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/mu;
 const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
-const BRIEF_ID = /Preparation (?<id>probe-brief:\S+) accepted/gu;
-const RECEIPT_ID = /supportReceipt: (?<id>\S+?)\./gu;
+const BRIEF_ID = /Preparation (?<id>probe-brief:\S+|b\d+) accepted/gmu;
+const RECEIPT_ID = /supportReceipt:\s+(?<id>\S+?)(?:\.|$)/gmu;
 
 export interface GroundedQuestion {
   readonly correctAnswer: string | readonly string[];

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import {
@@ -6,6 +7,7 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { faux } from "@learning-harness/models";
+import { sourceGapQuestion } from "@learning-harness/questions";
 import type {
   Evidence,
   Preparation,
@@ -19,10 +21,21 @@ import {
 } from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
 import { catalogText } from "../src/probe-evidence.ts";
+import {
+  consentReferences,
+  receiptReferences,
+} from "../src/probe-references.ts";
 import { probeCheckTool, probePrepareTool } from "../src/probe-tools.ts";
 import { CHECK_SUPPORT_SPANS } from "../src/probe-verifier.ts";
 import { WEB_PROMPT } from "../src/request.ts";
-import { sourceFolder } from "./helpers/probe.ts";
+import {
+  gapIdFrom,
+  probeSession,
+  receiptFrom,
+  sourceFolder,
+  systemPrompt,
+} from "./helpers/probe.ts";
+import { pending, promptsDirectory, send, startSessions } from "./support.ts";
 
 async function cases<T>(
   values: readonly T[],
@@ -30,6 +43,12 @@ async function cases<T>(
 ) {
   await Promise.all(values.map(run));
 }
+const liveScope =
+  "Technical excellence at senior level: choosing between plausible technologies using explicit tradeoff reasoning, operational costs, and requirements. The introductory page mentions applying technologies but does not provide enough support to assess specific tradeoff criteria.";
+const paraphrasedScope =
+  "Lead a 45-minute product design from requirements to trade-offs.";
+const splicedBrief =
+  "probe-brief:turn:c87d6676-9a95-4728-a625-28cb7f7d66c3:1:0";
 const goal = "Learn shared work.";
 const learner: Evidence = {
   handle: "l1",
@@ -128,6 +147,59 @@ async function context(t: TestContext, evidence?: readonly Evidence[]) {
     view: () => view,
   };
 }
+function consentEntries(
+  scope = liveScope,
+  name = "probe_source_gap"
+): TranscriptEntry[] {
+  const gapId = "probe-gap:earlier:0";
+  const question = sourceGapQuestion(
+    scope,
+    { assistantId: "gap-call", ordinal: 0 },
+    1,
+    2
+  );
+  return [
+    saved({
+      gap: {
+        at: 1,
+        criterionIds: [],
+        id: gapId,
+        note: "",
+        presentationRevision: 2,
+        priorAnchors: [],
+        scope,
+        targetRevision: 1,
+      },
+      kind: "probe-gap",
+      ok: true,
+    }),
+    {
+      id: "gap-call",
+      kind: "assistant",
+      message: fauxAssistantMessage(
+        fauxToolCall(name, { gapId, targetRevision: 1 })
+      ),
+      questions: [question],
+      turn: "old",
+    },
+    {
+      id: "answer",
+      kind: "tool",
+      message: {
+        content: [],
+        details: {
+          answer: { kind: "ask", values: ["general-practice"] },
+          kind: "learner-answer",
+          question: question.id,
+        },
+        isError: false,
+        toolName: name,
+      },
+      source: { assistantId: "gap-call", ordinal: 0 },
+      turn: "old",
+    },
+  ] as unknown as TranscriptEntry[];
+}
 function brief(anchors = ["l1"]) {
   return {
     anchors,
@@ -162,6 +234,523 @@ function check(extra: Record<string, unknown> = {}) {
 }
 const text = (r: { content: readonly { type: string; text?: string }[] }) =>
   r.content.map((c) => c.text ?? "").join("\n");
+
+test("brief handles and current avoid echoing ids, while replacement stays explicit", async (t) => {
+  await cases(["current", "b1", "brief:old"], async (reference) => {
+    const ctx = await context(t, [learner]);
+    const checked = await probeCheckTool(ctx).execute(
+      "call",
+      check({ briefId: reference })
+    );
+    assert.equal(checked.isError, undefined, text(checked));
+    const committed = await probePrepareTool(ctx).execute("call", {
+      action: "commit",
+      brief: brief(),
+      predecessor: reference,
+      targetRevision: 1,
+    });
+    assert.equal(committed.isError, undefined, text(committed));
+    assert.ok(
+      text(committed).includes("Preparation b2 accepted"),
+      text(committed)
+    );
+  });
+});
+
+test("spliced brief ids and null or omitted predecessors give one short correction", async (t) => {
+  const ctx = await context(t, [learner]);
+  const checked = await probeCheckTool(ctx).execute(
+    "call",
+    check({ briefId: splicedBrief })
+  );
+  assert.equal(checked.isError, true);
+  assert.equal(
+    text(checked),
+    'Set briefId: "current" to check against brief b1.'
+  );
+  await cases(
+    [{}, { predecessor: null }, { predecessor: splicedBrief }],
+    async (extra) => {
+      const r = await probePrepareTool(ctx).execute("call", {
+        action: "commit",
+        brief: brief(),
+        targetRevision: 1,
+        ...extra,
+      });
+      assert.equal(r.isError, true);
+      assert.equal(
+        text(r),
+        'Set predecessor: "current" to explicitly replace brief b1; keep the revised brief in this call.'
+      );
+      assert.ok(!text(r).includes("commit requires"));
+    }
+  );
+});
+
+test("consent handles fill the exact scope without inferring consent from an ordinary ask", async (t) => {
+  await cases(["c1", "g1"], async (consent) => {
+    const ctx = await context(t);
+    ctx.entries.splice(1, 0, ...consentEntries());
+    const draft = {
+      ...brief(),
+      criteria: [
+        {
+          ability: "Explain tradeoffs",
+          consent,
+          expectation: "Explains",
+          id: "tradeoffs",
+          mode: "consented-unsourced",
+        },
+      ],
+    };
+    const r = await probePrepareTool(ctx).execute("call", {
+      action: "commit",
+      brief: draft,
+      targetRevision: 1,
+    });
+    assert.equal(r.isError, undefined, text(r));
+    const details = r.details as { preparation: Preparation };
+    assert.equal(details.preparation.criteria[0]?.consentScope, liveScope);
+    assert.ok(!("consent" in (details.preparation.criteria[0] ?? {})));
+  });
+  const ctx = await context(t);
+  ctx.entries.splice(1, 0, ...consentEntries(liveScope, "ask_user_question"));
+  const r = await probePrepareTool(ctx).execute("call", {
+    action: "commit",
+    brief: {
+      ...brief(),
+      criteria: [
+        {
+          ability: "Explain",
+          consent: "c1",
+          expectation: "Explains",
+          id: "tradeoffs",
+          mode: "consented-unsourced",
+        },
+      ],
+    },
+    targetRevision: 1,
+  });
+  assert.equal(r.isError, true);
+  assert.ok(text(r).includes("No general-practice consent is saved"), text(r));
+  assert.ok(text(r).includes("Only the fixed probe_source_gap card"), text(r));
+});
+
+test("paraphrased consent errors show the exact saved choice and repeated refused calls name the field", async (t) => {
+  const ctx = await context(t);
+  ctx.entries.splice(1, 0, ...consentEntries());
+  const input = {
+    action: "commit",
+    brief: {
+      ...brief(),
+      criteria: [
+        {
+          ability: "Explain",
+          consentScope: paraphrasedScope,
+          expectation: "Explains",
+          id: "tradeoffs",
+          mode: "consented-unsourced",
+        },
+      ],
+    },
+    targetRevision: 1,
+  };
+  const run = async (index: number) => {
+    const at = ctx.entries.length - 1;
+    ctx.entries[at] = {
+      ...ctx.entries[at],
+      id: `repeat-${index}`,
+      message: fauxAssistantMessage(
+        fauxToolCall("probe_prepare", input, { id: "call" })
+      ),
+    } as TranscriptEntry;
+    const r = await probePrepareTool(ctx).execute("call", input);
+    assert.equal(r.isError, true);
+    assert.ok(text(r).includes('brief.criteria[0].consent: "c1"'), text(r));
+    assert.ok(text(r).includes(JSON.stringify(liveScope)), text(r));
+    assert.ok(!text(r).includes("commit requires"), text(r));
+    assert.equal(
+      text(r).startsWith(
+        "Identical to the preceding refused probe_prepare call."
+      ),
+      index > 0
+    );
+    const assistantId = `repeat-${index}`;
+    ctx.entries.push({
+      ...saved(r.details),
+      id: `refusal-${index}`,
+      message: {
+        content: r.content,
+        details: r.details,
+        isError: true,
+        toolName: "probe_prepare",
+      },
+      source: { assistantId, ordinal: 0 },
+    } as TranscriptEntry);
+    ctx.entries.push({
+      id: "next",
+      kind: "assistant",
+      message: fauxAssistantMessage(
+        fauxToolCall("probe_prepare", input, { id: "call" })
+      ),
+      questions: [],
+      turn: "now",
+    } as unknown as TranscriptEntry);
+  };
+  // Nine repetitions of the real failed scope, kept sequential to model separate saved batches.
+  await Array.from({ length: 9 }, (_, i) => i).reduce(async (prior, i) => {
+    await prior;
+    await run(i);
+  }, Promise.resolve());
+});
+
+test("run-4 varied calls repeat the same refused consentScope field, not identical full calls", async (t) => {
+  const ctx = await context(t);
+  ctx.entries.splice(1, 0, ...consentEntries());
+  const general =
+    "General-practice system-design technology tradeoff reasoning: compare plausible designs against requirements and relevant tradeoffs.";
+  const failures = [
+    [38, general],
+    [42, general],
+    [46, paraphrasedScope],
+    [52, general],
+    [54, paraphrasedScope],
+    [58, paraphrasedScope],
+    [62, paraphrasedScope],
+    [64, paraphrasedScope],
+    [66, paraphrasedScope],
+    [68, paraphrasedScope],
+    [70, paraphrasedScope],
+    [72, paraphrasedScope],
+  ] as const;
+  // Keep the real failed values/order; synthesize the unrelated permitted fields, which varied live.
+  await failures.reduce(async (previous, [entry, scope], index) => {
+    await previous;
+    const draft = brief();
+    const input = {
+      action: "commit",
+      brief: {
+        ...draft,
+        criteria: [
+          ...draft.criteria,
+          { ...draft.criteria[0], id: "c2" },
+          {
+            ability: `Explain at entry ${entry}`,
+            consentScope: scope,
+            expectation: "Explains",
+            id: "tradeoffs",
+            mode: "consented-unsourced",
+          },
+        ],
+        goal: `Learn shared work (${entry})`,
+      },
+      targetRevision: 1,
+    };
+    const assistantId = `live-${entry}`;
+    ctx.entries[ctx.entries.length - 1] = {
+      id: assistantId,
+      kind: "assistant",
+      message: fauxAssistantMessage(
+        fauxToolCall("probe_prepare", input, { id: "call" })
+      ),
+      questions: [],
+      turn: "now",
+    } as unknown as TranscriptEntry;
+    const r = await probePrepareTool(ctx).execute("call", input);
+    assert.equal(r.isError, true);
+    const repeated = index > 0 && scope === failures[index - 1]?.[1];
+    assert.equal(
+      text(r).startsWith(
+        "The preceding refused probe_prepare call used the same non-matching brief.criteria[2].consentScope."
+      ),
+      repeated,
+      text(r)
+    );
+    assert.ok(text(r).includes('Set brief.criteria[2].consent: "c1"'), text(r));
+    assert.ok(!text(r).startsWith("Identical"), text(r));
+    ctx.entries.push({
+      ...saved(r.details),
+      id: `result-${entry}`,
+      message: {
+        content: r.content,
+        details: r.details,
+        isError: true,
+        toolName: "probe_prepare",
+      },
+      source: { assistantId, ordinal: 0 },
+    } as TranscriptEntry);
+    ctx.entries.push({
+      id: "next",
+      kind: "assistant",
+      message: fauxAssistantMessage(
+        fauxToolCall("probe_prepare", input, { id: "call" })
+      ),
+      questions: [],
+      turn: "now",
+    } as unknown as TranscriptEntry);
+  }, Promise.resolve());
+});
+
+test("catalog exposes short operational references inside the data block", async (t) => {
+  const ctx = await context(t, [learner]);
+  ctx.entries.splice(1, 0, ...consentEntries());
+  const catalog = catalogText(ctx.view());
+  assert.ok(catalog.includes('"handle":"b1"'), catalog);
+  assert.ok(catalog.includes('"handle":"g1"'), catalog);
+  assert.ok(catalog.includes('"handle":"c1"'), catalog);
+  assert.ok(
+    catalog.indexOf('"handle":"c1"') <
+      catalog.indexOf("--- END SAVED EVIDENCE CATALOG ---")
+  );
+});
+
+test("successful checks put the strict receipt value on its own line", async (t) => {
+  const ctx = await context(t, [learner]);
+  const r = await probeCheckTool(ctx).execute("call", check());
+  assert.equal(r.isError, undefined, text(r));
+  assert.ok(
+    text(r).includes("supportReceipt:\nprobe-receipt:batch:0\n"),
+    text(r)
+  );
+});
+
+test("varied checks and replacements also flag the repeated refused identifier field", async (t) => {
+  await cases(["probe_prepare", "probe_question_check"], async (name) => {
+    const ctx = await context(t, [learner]);
+    const first =
+      name === "probe_prepare"
+        ? {
+            action: "commit",
+            brief: brief(),
+            predecessor: null,
+            targetRevision: 1,
+          }
+        : check({ briefId: splicedBrief });
+    const tool =
+      name === "probe_prepare" ? probePrepareTool(ctx) : probeCheckTool(ctx);
+    const refused = await tool.execute("call", first);
+    ctx.entries.splice(
+      ctx.entries.length - 1,
+      0,
+      {
+        id: "previous",
+        kind: "assistant",
+        message: fauxAssistantMessage(fauxToolCall(name, first)),
+        questions: [],
+        turn: "old",
+      } as unknown as TranscriptEntry,
+      {
+        ...saved(refused.details),
+        id: "previous-refusal",
+        message: { content: refused.content, isError: true, toolName: name },
+        source: { assistantId: "previous", ordinal: 0 },
+      } as unknown as TranscriptEntry
+    );
+    const varied =
+      name === "probe_prepare"
+        ? { ...first, brief: { ...brief(), goal: "Learn more shared work" } }
+        : { ...first, question: "A different question" };
+    const r = await tool.execute("call", varied);
+    const field = name === "probe_prepare" ? "predecessor" : "briefId";
+    assert.ok(
+      text(r).startsWith(
+        `The preceding refused ${name} call used the same non-matching ${field}.`
+      ),
+      text(r)
+    );
+  });
+});
+
+test("consent handles stay stable when an older gap receives consent later", async (t) => {
+  const ctx = await context(t);
+  const later = consentEntries("A different saved scope").map((entry) => {
+    if (entry.kind === "tool" && entry.message.toolName === "probe_prepare") {
+      const details = entry.message.details as { gap: Record<string, unknown> };
+      return {
+        ...entry,
+        id: "later-gap",
+        message: {
+          ...entry.message,
+          details: { ...details, gap: { ...details.gap, id: "gap:later" } },
+        },
+      };
+    }
+    return entry;
+  });
+  const [gap] = later;
+  assert.ok(gap);
+  ctx.entries.splice(1, 0, gap, ...consentEntries());
+  assert.deepEqual(
+    consentReferences(ctx.entries, 1).map((item) => item.consent),
+    ["c2"]
+  );
+  const laterQuestion = sourceGapQuestion(
+    "A different saved scope",
+    { assistantId: "later-card", ordinal: 0 },
+    1,
+    2
+  );
+  ctx.entries.splice(
+    ctx.entries.length - 1,
+    0,
+    {
+      id: "later-card",
+      kind: "assistant",
+      message: fauxAssistantMessage(
+        fauxToolCall("probe_source_gap", {
+          gapId: "gap:later",
+          targetRevision: 1,
+        })
+      ),
+      questions: [laterQuestion],
+      turn: "old",
+    } as unknown as TranscriptEntry,
+    {
+      id: "later-answer",
+      kind: "tool",
+      message: {
+        content: [],
+        details: {
+          answer: { kind: "ask", values: ["general-practice"] },
+          kind: "learner-answer",
+          question: laterQuestion.id,
+        },
+        toolName: "probe_source_gap",
+      },
+      source: { assistantId: "later-card", ordinal: 0 },
+      turn: "old",
+    } as unknown as TranscriptEntry
+  );
+  assert.deepEqual(
+    consentReferences(ctx.entries, 1).map((item) => item.consent),
+    ["c1", "c2"]
+  );
+});
+
+test("a scripted consent-handle check publishes with a strict receipt and cold-opens with identical handles and bytes", async (t) => {
+  const source = await sourceFolder(t, {});
+  const candidate = {
+    correctAnswer: "a",
+    explanation: "Waiting shares work",
+    options: [
+      { label: "Wait", value: "a" },
+      { label: "Duplicate", value: "b" },
+    ],
+    question: "How do readers share work?",
+  };
+  const toolUse = { stopReason: "toolUse" } as const;
+  let beforePublication = "";
+  const started = await probeSession(t, {
+    responses: [
+      fauxAssistantMessage(fauxToolCall("find", { pattern: "*" }), toolUse),
+      fauxAssistantMessage(
+        fauxToolCall("probe_prepare", {
+          action: "report_gap",
+          priorAnchors: ["d1"],
+          scope: liveScope,
+          targetRevision: 1,
+        }),
+        toolUse
+      ),
+      (ctx) =>
+        fauxAssistantMessage(
+          fauxToolCall("probe_source_gap", {
+            gapId: gapIdFrom(ctx),
+            targetRevision: 1,
+          }),
+          toolUse
+        ),
+      fauxAssistantMessage(
+        fauxToolCall("probe_prepare", {
+          action: "commit",
+          brief: {
+            anchors: ["l1"],
+            coverage: {},
+            criteria: [
+              {
+                ability: "Explain",
+                consent: "c1",
+                expectation: "Explains",
+                id: "tradeoffs",
+                mode: "consented-unsourced",
+              },
+            ],
+            goal,
+          },
+          predecessor: null,
+          targetRevision: 1,
+        }),
+        toolUse
+      ),
+      fauxAssistantMessage(
+        fauxToolCall("probe_question_check", {
+          ...candidate,
+          briefId: "current",
+          criterionId: "tradeoffs",
+          targetRevision: 1,
+          tool: "probe",
+        }),
+        toolUse
+      ),
+      fauxAssistantMessage(
+        JSON.stringify({
+          reason: "General practice",
+          support: [],
+          verdict: "accept",
+        })
+      ),
+      (ctx) => {
+        beforePublication = systemPrompt(ctx);
+        return fauxAssistantMessage(
+          fauxToolCall("probe", {
+            ...candidate,
+            supportReceipt: receiptFrom(ctx),
+          }),
+          toolUse
+        );
+      },
+    ],
+    sources: source,
+  });
+  await send(started.session, "goal", { kind: "message", text: goal });
+  const [consentCard] = pending(started.session.view().record);
+  assert.ok(consentCard);
+  await send(started.session, "consent", {
+    answer: { kind: "submit", values: ["general-practice"] },
+    kind: "answer",
+    question: consentCard,
+  });
+  const { record } = started.session.view();
+  const [question] = pending(record);
+  assert.ok(question);
+  assert.ok(beforePublication.includes('"handle":"r1"'));
+  assert.equal(
+    currentPreparation(record.entries)?.criteria[0]?.consentScope,
+    liveScope
+  );
+  const handles = receiptReferences(record.entries);
+  assert.equal(handles[0]?.used, true);
+  const catalog = catalogText(record);
+  const path = join(
+    started.labs,
+    ".learning-harness",
+    "sessions",
+    `${started.session.id}.json`
+  );
+  const bytes = await readFile(path, "utf8");
+  await started.sessions.close();
+  const cold = await startSessions({
+    labsDirectory: started.labs,
+    models: faux([]).runtime,
+    promptsDirectory,
+    sources: { folders: started.folders, protectedRoots: [] },
+  });
+  t.after(() => cold.close());
+  const reopened = await cold.open(started.session.id);
+  assert.equal(catalogText(reopened.view().record), catalog);
+  assert.deepEqual(receiptReferences(reopened.view().record.entries), handles);
+  assert.equal(await readFile(path, "utf8"), bytes);
+});
 
 test("prepare accepts either revision name for commit, gap and reopen, and diagnoses missing/conflicting/stale values", async (t) => {
   await cases(["targetRevision", "expectedRevision"], async (alias) => {
@@ -254,8 +843,10 @@ test("replacement remains explicit and tells the model the exact predecessor to 
     targetRevision: 1,
   });
   assert.equal(refused.isError, true);
-  assert.ok(text(refused).includes('predecessor: "brief:old"'), text(refused));
-  assert.ok(text(refused).includes("Repeat"), text(refused));
+  assert.equal(
+    text(refused),
+    'Set predecessor: "current" to explicitly replace brief b1; keep the revised brief in this call.'
+  );
   const accepted = await tool.execute("call", {
     action: "commit",
     brief: brief(),
@@ -272,7 +863,7 @@ test("request catalog and declarations state each action's required fields and c
     "targetRevision: 1",
     "commit",
     "brief",
-    'predecessor: "brief:old"',
+    'predecessor: "current"',
     "report_gap",
     "priorAnchors",
     "reopen",
@@ -376,7 +967,7 @@ test("check revision aliases and support correction choices are actionable", asy
   await cases([[2], [{ handle: "l1", quote: "shared" }]], async (evidence) => {
     const r = await tool.execute("call", check({ evidence }));
     assert.equal(r.isError, true);
-    for (const value of ["evidence: [1]", 'predecessor: "brief:old"']) {
+    for (const value of ["evidence: [1]", 'predecessor: "current"']) {
       assert.ok(text(r).includes(value), text(r));
     }
   });

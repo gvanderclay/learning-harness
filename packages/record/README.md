@@ -112,19 +112,44 @@ limits.
 
 Preparation calls accept either `targetRevision` or `expectedRevision`;
 missing, conflicting or stale revisions are refused with the current value.
-The catalog and refusal give action-specific fields and the current predecessor.
-A replacement still requires that exact predecessor, independently of the target
-revision. Learner anchors accept a catalog `lN` followed by punctuation or space
+The catalog gives action fields and code-issued references: `bN` briefs, `gN`
+gaps, `cN` saved consents and `rN` unused receipts. Preparation/check authoring
+accepts `briefId: "current"` or a `bN` handle and explicit replacement through
+`predecessor: "current"`, its `bN`, or the existing canonical id. Missing/null
+predecessors cannot replace a brief; stale concrete references still refuse.
+Handles derive from canonical saved results, without a new stored field or stamp.
+`cN` follows its `gN` ordinal, so answering an older gap cannot renumber a consent. Learner anchors accept a catalog `lN` followed by punctuation or space
 and an annotation; only the resolved learner identity is saved, not the prose.
 Source/discovery handles are not learner anchors.
+
+A consented-unsourced criterion may use `consent: "cN"` (or the consented `gN`
+or its canonical gap id) instead of `consentScope`. The server fills the exact
+saved scope in the existing canonical criterion shape; old verbatim scopes still
+work. This does not infer consent: only the existing fixed-card/answer predicate
+can authorize a reference. Errors list saved scopes verbatim with handles, or
+state that no consent is saved and only `probe_source_gap` can record it.
+
+`probe_source_gap.gapId` and graded `supportReceipt` stay **exact canonical
+strings**, not handles: record admission/consent re-read those raw arguments.
+Accepting a formerly refused `gN`/`rN` would change old replay. Their tool results
+put the value on a standalone line; refusals offer a current gap or an unused
+receipt matching the exact question, otherwise say which prerequisite is missing.
+The record admission conditions, parser and repair rules are unchanged. Replay
+regressions retain old refused aliases/handles and error text byte-for-byte.
+
+Refusals lead with the specific correction. The generic action-field list is
+reserved for malformed input. Exact repeated calls are marked; varied consecutive
+refusals that retain the same bad reference/scope also name that repeated field.
+Detection uses saved call/result occurrences, not raw call-id matching or a new
+counter. It changes new error copy, not saved result text or question admission.
 
 A question check may omit `evidence` to reuse its criterion's canonical accepted
 support, or select its 1-based positions, e.g. `evidence: [1, 2]`. These are
 call conveniences, not new stored evidence identities or a new record shape.
 Full references still work only when they resolve within that criterion's
 accepted support. Both the accepted-brief result and later catalogs list the
-positions; support refusals list choices and the exact predecessor for replacing
-the brief. Selection never bypasses the six-span checker ceiling or current
+positions; support refusals list choices and `predecessor: "current"` for
+explicitly replacing the brief. Selection never bypasses the six-span checker ceiling or current
 local text/PDF folder authorization. Existing per-criterion bounds are unchanged.
 
 ## Bounded lab use

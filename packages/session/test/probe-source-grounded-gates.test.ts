@@ -32,9 +32,9 @@ import {
 } from "./support.ts";
 
 const toolUse = { stopReason: "toolUse" } as const;
-const BRIEF_ID = /Preparation (?<id>probe-brief:\S+) accepted/u;
-const GAP_ID = /Gap (?<id>probe-gap:\S+) recorded/u;
-const RECEIPT_ID = /supportReceipt: (?<id>\S+?)\./u;
+const BRIEF_ID = /Preparation (?<id>probe-brief:\S+|b\d+) accepted/mu;
+const GAP_ID = /(?:Gap |gapId:\n)(?<id>probe-gap:\S+)(?: recorded|$)/mu;
+const RECEIPT_ID = /supportReceipt:\s+(?<id>\S+?)(?:\.|$)/mu;
 const TEXT_HANDLE = /^- (?<handle>s\d+) \[text\]/mu;
 const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/gmu;
 const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
@@ -44,7 +44,7 @@ const STALE_PREPARATION = /stale preparation or target revision/u;
 const DELIVERED_BODY = /inside the delivered body/u;
 const DELIVERED_SPAN = /does not match the saved delivered span/u;
 const RECEIPT_FINGERPRINT = /differs from the one the receipt approved/u;
-const GENERAL_PRACTICE = /needs the learner's saved general-practice consent/u;
+const GENERAL_PRACTICE = /No general-practice consent is saved/u;
 const CHECKER_PROMPT = /You check one proposed diagnostic question/u;
 const PACKET_OVERSIZE = /exceeds 32768 bytes/u;
 const SAME_BATCH_MUTATOR = /already ran in this batch/u;
