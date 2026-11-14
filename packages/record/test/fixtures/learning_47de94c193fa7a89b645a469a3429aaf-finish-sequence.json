@@ -1,0 +1,214 @@
+{
+  "sourceSession": "learning_47de94c193fa7a89b645a469a3429aaf",
+  "diagnostics": [
+    {
+      "criterionId": "c2",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c2",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c2",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c1",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c1",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c3",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c3",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c3",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c1",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c1",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c3",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c2",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c1",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c1",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c2",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c3",
+      "correct": true,
+      "dontKnow": false
+    },
+    {
+      "criterionId": "c1",
+      "correct": true,
+      "dontKnow": false
+    }
+  ],
+  "strands": [
+    {
+      "criterionId": "c1",
+      "floor": ["q4"],
+      "ceiling": [],
+      "strandIndex": 0
+    },
+    {
+      "criterionId": "c2",
+      "floor": ["q1"],
+      "ceiling": [],
+      "strandIndex": 1
+    },
+    {
+      "criterionId": "c3",
+      "floor": ["q6"],
+      "ceiling": [],
+      "strandIndex": 2
+    }
+  ],
+  "cards": [
+    {
+      "afterDiagnostics": 16,
+      "selected": "continue",
+      "assessmentRevision": 0
+    },
+    {
+      "afterDiagnostics": 17,
+      "selected": "begin-teaching",
+      "assessmentRevision": 1
+    },
+    {
+      "afterDiagnostics": 17,
+      "selected": "begin-teaching",
+      "assessmentRevision": 2
+    },
+    {
+      "afterDiagnostics": 17,
+      "selected": "begin-teaching",
+      "assessmentRevision": 3
+    }
+  ],
+  "conclusions": [
+    {
+      "afterCard": 2,
+      "partialChoice": "f3",
+      "assessmentRevision": 1,
+      "acceptedOriginally": false
+    },
+    {
+      "afterCard": 3,
+      "partialChoice": "f4",
+      "assessmentRevision": 3,
+      "acceptedOriginally": false
+    },
+    {
+      "afterCard": 4,
+      "partialChoice": "f4",
+      "assessmentRevision": 3,
+      "acceptedOriginally": true
+    }
+  ],
+  "requests": [
+    {
+      "request": "a7236ddc-a6d7-4763-9925-ec51db14af9d",
+      "catalog": [
+        {
+          "handle": "f1",
+          "selected": "continue",
+          "state": "answered"
+        },
+        {
+          "handle": "f2",
+          "selected": "begin-teaching",
+          "state": "answered"
+        }
+      ]
+    },
+    {
+      "request": "90e9b780-fe01-4b5f-a8d6-1af9346c1f11",
+      "catalog": [
+        {
+          "handle": "f1",
+          "selected": "continue",
+          "state": "answered"
+        },
+        {
+          "handle": "f2",
+          "selected": "begin-teaching",
+          "state": "answered"
+        },
+        {
+          "handle": "f3",
+          "selected": "begin-teaching",
+          "state": "answered"
+        }
+      ]
+    },
+    {
+      "request": "4ab0dab0-595f-4f03-86df-a1f7d1ef3a97",
+      "catalog": [
+        {
+          "handle": "f1",
+          "selected": "continue",
+          "state": "answered"
+        },
+        {
+          "handle": "f2",
+          "selected": "begin-teaching",
+          "state": "answered"
+        },
+        {
+          "handle": "f3",
+          "selected": "begin-teaching",
+          "state": "answered"
+        },
+        {
+          "handle": "f4",
+          "selected": "begin-teaching",
+          "state": "answered"
+        }
+      ]
+    }
+  ]
+}

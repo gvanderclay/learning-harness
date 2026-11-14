@@ -43,6 +43,38 @@ Explicit learner input consumes a pending intent through the normal receipt
 lane. Same-current-turn complete settlement can be amended to aborted/failed
 when cancellation arrives during its fsync; an older turn cannot be rewritten.
 
+## Answer-evidence conclusion policy
+
+New source-grounded choice learning additionally stamps
+`probeConclusionPolicy: {kind:"answer-evidence",version:1}`. Absence preserves
+the original conclusion contract, including already-open source-grounded sessions;
+recall is unstamped. No migration/backfill occurs. Successful stamped
+`ProbeConcluded.completion` is optional private record state outside the public
+assessment: canonical brief/revision, strand-to-criterion rows, canonical saved
+question occurrence IDs for floor/ceiling, verified boolean outcomes, omissions,
+unmeasured/superseded limits and (for partial) the canonical approval occurrence.
+Omitted and superseded limits have a canonical human `label` copied only from
+the criterion ability. Public limitation prose uses that label, never a private
+criterion ID, expectation, evidence/quote or answer key. Ability text is not
+semantically filtered and may itself hint at the skill or answer being tested.
+
+`conclusionEvidence` is the shared pure validator for execution, append and
+stamped saved-prefix invariants. It consumes admitted diagnostic answers and
+their exact publication receipts, not confidence or an answer count. Whole-batch
+preparation mutation refuses. The server-built `probe_finish_choice` ask binds
+an immutable limit set. The server resolves its latest exact saved Begin teaching
+selection; authoring may omit or mistype `partialChoice`, while the saved success
+always names the actual canonical approval occurrence. Approval binds the current
+brief/revision, strand names/criterion mapping, missing sides and omitted/superseded
+criteria (including reasons/labels), not assessment prose or which valid saved
+answers demonstrate a measured side. All cited evidence is independently checked.
+A newer pending card, Continue/Pause, invalid answer or changed limits blocks finishing;
+refusals identify that state or list approved/requested differences. Begin teaching
+returns an explicit instruction to call `probe_done` now with the same completion. Pause
+saves no conclusion/handoff and starts no automatic tutor run. Compaction
+rebuilds evidence and approvals from the full record. Historical successful
+results remain authoritative without running this new check.
+
 ## Source-grounded probe policy
 
 New learning is stamped at creation with an immutable private

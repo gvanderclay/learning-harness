@@ -15,6 +15,7 @@ import {
   isGroundedProbeRequest,
 } from "../packages/session/test/helpers/grounded-probe.ts";
 import {
+  approvePreviewLimits,
   prepareQuestionPreview,
   settlePreviewCommand,
 } from "./faux-preview.ts";
@@ -201,6 +202,7 @@ export function scrollJourneyResponse(input: {
       ],
     },
     closingText: "The scroll fixture is saved.",
+    completion: "saved-bounds",
     expectation: "Names concurrent misses and the shared read.",
     goal: "Understand cache stampedes.",
     guidance: {
@@ -231,6 +233,7 @@ export async function prepareScrollPreview(
     kind: "answer",
     question: question.entry.id,
   });
+  await approvePreviewLimits(session);
   if (session.view().record.questions.some((item) => item.kind === "pending")) {
     throw new Error("Scroll preview must start with its composer available.");
   }

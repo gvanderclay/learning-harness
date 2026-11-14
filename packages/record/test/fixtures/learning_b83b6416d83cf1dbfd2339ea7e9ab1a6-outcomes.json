@@ -1,0 +1,65 @@
+{
+  "session": "learning_b83b6416d83cf1dbfd2339ea7e9ab1a6",
+  "criteria": [
+    {
+      "id": "cache",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "shard",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "consistency",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "numbers",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    }
+  ]
+}

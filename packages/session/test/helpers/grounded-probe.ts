@@ -62,6 +62,8 @@ export interface GroundedProbeOptions {
     readonly summary?: string;
   };
   readonly closingText?: string;
+  /** Preview-only opt-in; refusal tests deliberately keep the earlier bare conclusion. */
+  readonly completion?: "saved-bounds";
   readonly expectation: string;
   readonly goal: string;
   /** File mode discovers/reads the synthetic reference; learner mode quotes the opening goal. */
@@ -397,6 +399,74 @@ function gradedMessage(
   );
 }
 
+/** Read code-issued saved bounds, rather than inventing negative learner evidence for previews. */
+function fixtureCompletion(context: Context, options: GroundedProbeOptions) {
+  const line = systemText(context)
+    .split("\n")
+    .find((item) => item.startsWith("Bounds (data): "));
+  if (!line) {
+    throw new Error("Evidence-policy fixture has no saved bounds");
+  }
+  const bounds = JSON.parse(line.slice("Bounds (data): ".length)) as {
+    criterionId: string;
+    floor: string[];
+    ceiling: string[];
+  };
+  return {
+    briefId: "current",
+    kind:
+      bounds.floor.length > 0 && bounds.ceiling.length > 0
+        ? "complete"
+        : "partial",
+    omittedCriteria: [],
+    strands: options.assessment.strands.map((_, strandIndex) => ({
+      ceiling: bounds.ceiling,
+      criterionId: bounds.criterionId,
+      floor: bounds.floor,
+      strandIndex,
+    })),
+    targetRevision: targetRevisionFrom(context),
+    version: 1,
+  };
+}
+function finishResponse(
+  context: Context,
+  options: GroundedProbeOptions
+): AssistantMessage {
+  if (
+    options.completion !== "saved-bounds" ||
+    !declaredTools(context).includes("probe_finish_choice")
+  ) {
+    return fauxAssistantMessage(
+      fauxToolCall(
+        "probe_done",
+        { assessment: options.assessment },
+        { id: "done" }
+      ),
+      toolUse
+    );
+  }
+  const completion = fixtureCompletion(context, options);
+  const selected = successful(resultsOf(context)).some(
+    (message) => message.toolName === "probe_finish_choice"
+  );
+  return fauxAssistantMessage(
+    fauxToolCall(
+      completion.kind === "partial" && !selected
+        ? "probe_finish_choice"
+        : "probe_done",
+      {
+        assessment: options.assessment,
+        completion: {
+          ...completion,
+          ...(selected ? { partialChoice: "f1" } : {}),
+        },
+      },
+      { id: selected ? "partial-done" : "finish" }
+    ),
+    toolUse
+  );
+}
 /** A stateless faux step. Queue the same function for every expected request. */
 export function groundedProbeResponse(options: GroundedProbeOptions) {
   return (context: Context): AssistantMessage => {
@@ -404,7 +474,13 @@ export function groundedProbeResponse(options: GroundedProbeOptions) {
       return checkerReply(context);
     }
     const results = successful(resultsOf(context));
-    if (results.some((message) => message.toolName === "probe_done")) {
+    if (
+      results.some(
+        (message) =>
+          message.toolName === "probe_done" &&
+          (message.details as { ok?: boolean } | undefined)?.ok === true
+      )
+    ) {
       return fauxAssistantMessage(
         options.closingText ?? "Your starting point is saved."
       );
@@ -430,14 +506,7 @@ export function groundedProbeResponse(options: GroundedProbeOptions) {
       );
     }
     if (answered === options.questions.length) {
-      return fauxAssistantMessage(
-        fauxToolCall(
-          "probe_done",
-          { assessment: options.assessment },
-          { id: "done" }
-        ),
-        toolUse
-      );
+      return finishResponse(context, options);
     }
     return checks === answered
       ? checkMessage(options, context, answered)

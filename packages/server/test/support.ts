@@ -95,6 +95,36 @@ export async function historicalSession(
   return id;
 }
 
+/** Explicit source-grounded record created before the answer-evidence creation stamp. */
+export async function preGateLearning(
+  labs: string,
+  createId: string,
+  mechanics: "choice" | "recall"
+): Promise<void> {
+  const id = `learning_${createHash("sha256")
+    .update(JSON.stringify(["learning", createId]))
+    .digest("hex")
+    .slice(0, 32)}`;
+  const now = Date.now();
+  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await writeFile(
+    join(labs, ".learning-harness", "sessions", `${id}.json`),
+    JSON.stringify({
+      commands: [],
+      createdAt: now,
+      createId,
+      entries: [],
+      id,
+      kind: "learning",
+      mechanics,
+      probePolicy: { kind: "source-grounded", version: 1 },
+      revision: 1,
+      turn: { kind: "none" },
+      updatedAt: now,
+      version: 2,
+    })
+  );
+}
 export async function fixture(
   t: TestContext,
   responses: FauxResponseStep[] = [],

@@ -31,6 +31,7 @@ export interface SessionFile {
   readonly kind: "learning" | "practice";
   readonly mechanics: Mechanics;
   readonly practice?: import("./practice.ts").PracticeMaterial;
+  readonly probeConclusionPolicy?: import("./probe-conclusion-schema.ts").ConclusionPolicy;
   readonly probePolicy?: {
     readonly kind: "source-grounded";
     readonly version: 1;

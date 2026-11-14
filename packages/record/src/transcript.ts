@@ -97,6 +97,7 @@ export function questionsIn(input: {
   readonly before: readonly TranscriptEntry[];
   readonly mechanics: Mechanics;
   readonly message: AssistantMessage;
+  readonly probeConclusionPolicy?: import("./probe-conclusion-schema.ts").ConclusionPolicy;
   readonly probePolicy?: "source-grounded" | "historical";
 }): QuestionEntry[] {
   if (!runsTools(input.message) || input.message.stopReason === "length") {
@@ -108,6 +109,7 @@ export function questionsIn(input: {
   if (input.probePolicy === "source-grounded" && !teaching) {
     return [
       ...admitSourceGrounded({
+        allowFinish: input.probeConclusionPolicy !== undefined,
         askedAt: input.askedAt,
         assistantId: input.assistantId,
         before: input.before,
@@ -210,6 +212,7 @@ export function questionRefusal(
     (candidate) => candidate.id === call.id
   );
   return admitSourceGrounded({
+    allowFinish: view.probeConclusionPolicy !== undefined,
     askedAt: batch.message.timestamp,
     assistantId,
     before: view.entries.slice(0, index),
@@ -434,6 +437,9 @@ export function toView(file: SessionFile): RecordView {
     ...(file.association ? { lab: file.association.lab } : {}),
     mechanics: file.mechanics,
     phaseEvents: conclusions(file.entries),
+    ...(file.probeConclusionPolicy
+      ? { probeConclusionPolicy: file.probeConclusionPolicy }
+      : {}),
     probePolicy: file.probePolicy ? "source-grounded" : "historical",
     questions: questionStates(file.entries),
     queuedSteers: file.queuedSteers ?? [],

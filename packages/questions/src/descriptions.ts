@@ -103,6 +103,8 @@ function explainDescription(
 }
 
 export const descriptions = {
+  probe_finish_choice:
+    "Offer the fixed saved assessment-limits choice; the server builds its card.",
   quiz: quizDescription({ name: "quiz", nodeId: true, types: true }),
   explain: explainDescription("explain", true),
   probe: probeDescription,

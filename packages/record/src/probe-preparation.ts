@@ -14,6 +14,7 @@ import {
 import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { TranscriptEntry } from "./index.ts";
+import { finishChoiceAdmission } from "./probe-conclusion.ts";
 
 /** Source-grounded probing contracts (execution plan §4). Private to the record/tools. */
 export const PROBE_POLICY = "source-grounded";
@@ -923,6 +924,7 @@ function gradedAdmission(input: {
  * pre-assistant prefix, so a result saved in the same batch can never bootstrap permission.
  */
 export function admitSourceGrounded(input: {
+  readonly allowFinish?: boolean;
   readonly askedAt: number;
   readonly assistantId: string;
   readonly before: readonly TranscriptEntry[];
@@ -951,7 +953,15 @@ export function admitSourceGrounded(input: {
   calls.forEach((call, ordinal) => {
     const source: CallRef = { assistantId, ordinal };
     let result: AdmissionResult | undefined;
-    if (call.name === "ask_user_question") {
+    if (call.name === "probe_finish_choice" && input.allowFinish) {
+      result = finishChoiceAdmission({
+        askedAt,
+        before,
+        call,
+        mutates,
+        source,
+      });
+    } else if (call.name === "ask_user_question") {
       result = askAdmission(call, source, askedAt);
     } else if (call.name === "probe_source_gap") {
       result = gapAdmission({ askedAt, call, gaps, source, target });

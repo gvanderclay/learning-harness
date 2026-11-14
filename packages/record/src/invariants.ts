@@ -11,6 +11,7 @@ import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
 import { associatedLabMaterial } from "./lab-material.ts";
 import { planFromMermaid, savedPlans } from "./plan.ts";
+import { conclusionEvidence, limitationText } from "./probe-conclusion.ts";
 import { admitSourceGrounded, preparedTarget } from "./probe-preparation.ts";
 import {
   answerDetailsSchema,
@@ -34,6 +35,7 @@ const faceKinds: Record<string, QuestionEntry["face"]["kind"]> = {
   ask_user_question: "ask",
   explain: "recall",
   probe: "probe",
+  probe_finish_choice: "ask",
   probe_source_gap: "ask",
   quiz: "probe",
   recall: "recall",
@@ -48,7 +50,8 @@ function admissionProblems(
   entry: AssistantEntry,
   before: readonly TranscriptEntry[],
   policy: "source-grounded" | "historical",
-  mechanics: SessionFile["mechanics"]
+  mechanics: SessionFile["mechanics"],
+  allowFinish = false
 ): string[] {
   if (
     policy !== "source-grounded" ||
@@ -57,6 +60,7 @@ function admissionProblems(
     return [];
   }
   const admitted = admitSourceGrounded({
+    allowFinish,
     askedAt: entry.message.timestamp,
     assistantId: entry.id,
     before,
@@ -74,7 +78,8 @@ function questionProblems(
   entry: AssistantEntry,
   before: readonly TranscriptEntry[],
   policy: "source-grounded" | "historical",
-  mechanics: SessionFile["mechanics"]
+  mechanics: SessionFile["mechanics"],
+  allowFinish = false
 ): string[] {
   const calls = toolCalls(entry.message);
   if (
@@ -86,7 +91,9 @@ function questionProblems(
   const problems = duplicates(
     entry.questions.map((question) => String(question.source.ordinal))
   ).map((ordinal) => `${entry.id} has two questions for call ${ordinal}`);
-  problems.push(...admissionProblems(entry, before, policy, mechanics));
+  problems.push(
+    ...admissionProblems(entry, before, policy, mechanics, allowFinish)
+  );
   for (const question of entry.questions) {
     const call = calls[question.source.ordinal];
     const expectedId = JSON.stringify([entry.id, question.source.ordinal]);
@@ -330,9 +337,63 @@ function steerProblems(file: SessionFile): string[] {
   return problems;
 }
 
+function conclusionProblems(file: SessionFile): string[] {
+  if (!file.probeConclusionPolicy) {
+    return [];
+  }
+  return file.entries.flatMap((entry, index) => {
+    if (
+      entry.kind !== "tool" ||
+      entry.message.toolName !== PROBE_DONE ||
+      entry.message.isError ||
+      !Value.Check(probeSuccessSchema, entry.message.details)
+    ) {
+      return [];
+    }
+    const prefix = file.entries.slice(0, index);
+    const batch = batches(prefix).at(-1);
+    const call = batch?.calls.find((item) =>
+      sameRef(item.ref, entry.source)
+    )?.call;
+    if (!call) {
+      return ["completion has no owning call"];
+    }
+    const input = call.arguments as unknown as {
+      assessment: import("./index.ts").ProbeAssessment;
+      completion?: unknown;
+    };
+    const checked = conclusionEvidence(prefix, input, {
+      mutates:
+        batch?.calls.some((item) => item.call.name === "probe_prepare") ??
+        false,
+    });
+    if (!checked.ok) {
+      return [checked.error];
+    }
+    const expected =
+      checked.completion.kind === "partial"
+        ? {
+            ...input.assessment,
+            forLearner: `${input.assessment.forLearner ?? ""}\n\nAssessment limits:\n${limitationText(checked.completion)}`,
+          }
+        : input.assessment;
+    return isDeepStrictEqual(
+      checked.completion,
+      entry.message.details.event.completion
+    ) && isDeepStrictEqual(expected, entry.message.details.event.assessment)
+      ? []
+      : ["conclusion differs from its canonical completion and limits"];
+  });
+}
 export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
+    ...(file.probeConclusionPolicy &&
+    (file.mechanics !== "choice" ||
+      !file.probePolicy ||
+      file.kind !== "learning")
+      ? ["answer-evidence policy requires source-grounded choice learning"]
+      : []),
     ...steerProblems(file),
     ...compactionProblems(entries, file.compactions),
     ...((file.kind === "practice") !== (file.practice !== undefined) ||
@@ -357,7 +418,8 @@ export function fileProblems(file: SessionFile): string[] {
           entry,
           entries.slice(0, index),
           file.probePolicy ? "source-grounded" : "historical",
-          file.mechanics
+          file.mechanics,
+          file.probeConclusionPolicy !== undefined
         );
       }
       const problem =
@@ -375,6 +437,7 @@ export function fileProblems(file: SessionFile): string[] {
         ? ["a source-grounded conclusion has no accepted preparation"]
         : []
     ),
+    ...conclusionProblems(file),
     ...handoffProblems(entries),
     ...teachingProblems(file),
     ...duplicates(file.commands.map((command) => command.receipt.id)).map(

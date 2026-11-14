@@ -8,6 +8,7 @@ import type {
   TranscriptEntry,
 } from "@learning-harness/record";
 import {
+  completionCatalog,
   currentPreparation,
   currentTarget,
   type LearnerEvidence,
@@ -436,6 +437,7 @@ export function catalogText(view: RecordView): string {
     intro,
     start,
     ...referenceCatalog(view.entries),
+    ...(view.probeConclusionPolicy ? completionCatalog(view.entries) : []),
     ...(lines.length > 0
       ? lines
       : [

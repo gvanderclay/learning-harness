@@ -82,6 +82,17 @@ export function readGate(view: RecordView, rawToolCallId: string): ProbeGate {
   }
   const current = phase(view);
   return {
+    ...(view.probeConclusionPolicy
+      ? {
+          evidence: {
+            entries: view.entries,
+            mutates: batch.message.content.some(
+              (block) =>
+                block.type === "toolCall" && block.name === "probe_prepare"
+            ),
+          },
+        }
+      : {}),
     conclusion: current.kind === "probe" ? null : current.conclusion,
     pendingQuestions: view.questions.filter((state) => state.kind === "pending")
       .length,

@@ -13,6 +13,10 @@ import { type TSchema, Type } from "typebox";
 import type { CommandId, SessionId, TurnId } from "./index.ts";
 
 import { practiceMaterialSchema } from "./practice.ts";
+import {
+  completionSchema,
+  conclusionPolicySchema,
+} from "./probe-conclusion-schema.ts";
 
 const literals = <const T extends string>(values: readonly T[]) =>
   Type.Union(values.map((value) => Type.Literal(value)));
@@ -203,6 +207,7 @@ export const probeSuccessSchema = Type.Object({
       ),
       summary: Type.Optional(Type.String()),
     }),
+    completion: Type.Optional(completionSchema),
     id: Type.String(),
     source: callRef,
     type: Type.Literal("probe-concluded"),
@@ -330,6 +335,7 @@ export const fileSchema = Type.Object(
     ),
     kind: literals(["learning", "practice"]),
     practice: Type.Optional(practiceMaterialSchema),
+    probeConclusionPolicy: Type.Optional(conclusionPolicySchema),
     probePolicy: Type.Optional(
       Type.Object({
         kind: Type.Literal("source-grounded"),

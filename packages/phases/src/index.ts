@@ -4,13 +4,17 @@ import type { AgentTool, FinishTurn } from "@earendil-works/pi-agent-core";
 import type { Message } from "@earendil-works/pi-ai";
 import {
   type CallRef,
+  completionInputSchema,
   gradedQuestionTools,
   type Mechanics,
   questionStopper,
   questionTools,
 } from "@learning-harness/questions";
 import {
+  conclusionEvidence,
+  conclusionRetryMessage,
   learningPhase,
+  limitationText,
   type ProbeAssessment,
   type ProbeConcluded,
   type ProbeRefusalDetails,
@@ -171,7 +175,8 @@ async function learningShared(
 /** New-policy prober: the copied baseline doctrine plus the approved source-preparation and
  * exact-question-check additions. Historical sessions keep the baseline composition. */
 export async function loadSourceGroundedProbePrompt(
-  directory: string
+  directory: string,
+  evidence = false
 ): Promise<string> {
   const [base, baseline, grounded, numberedShared] = await Promise.all([
     readFile(join(directory, "system-prompt.md"), "utf8"),
@@ -184,7 +189,15 @@ export async function loadSourceGroundedProbePrompt(
   ]);
   return compose({
     base,
-    numberedPhase: [...baseline, ...grounded],
+    numberedPhase: [
+      ...baseline,
+      ...grounded,
+      ...(evidence
+        ? await readFragments(join(directory, "completion-prober"), [
+            "30-concluding.md",
+          ])
+        : []),
+    ],
     numberedShared,
   });
 }
@@ -213,17 +226,35 @@ export async function loadPracticePrompt(directory: string): Promise<string> {
   });
 }
 
-export async function loadTeacherPrompt(directory: string): Promise<string> {
+export async function loadTeacherPrompt(
+  directory: string,
+  partial = false
+): Promise<string> {
   const [base, numberedPhase, numberedShared] = await Promise.all([
     readFile(join(directory, "system-prompt.md"), "utf8"),
     readFragments(join(directory, "teacher"), REQUIRED_TEACHER),
     learningShared(directory, "teacher-shared"),
   ]);
-  return compose({ base, numberedPhase, numberedShared });
+  return compose({
+    base,
+    numberedPhase: [
+      ...numberedPhase,
+      ...(partial
+        ? await readFragments(join(directory, "partial-teacher"), [
+            "10-limits.md",
+          ])
+        : []),
+    ],
+    numberedShared,
+  });
 }
 
 export interface ProbeGate {
   readonly conclusion: ProbeConcluded | null;
+  readonly evidence?: {
+    readonly entries: readonly import("@learning-harness/record").TranscriptEntry[];
+    readonly mutates: boolean;
+  };
   readonly pendingQuestions: number;
   /** Source-grounded runs cannot conclude before an accepted brief; undefined keeps historical
    * sessions exactly as they were. */
@@ -267,12 +298,18 @@ const probeDoneInputSchema = Type.Object({
   ),
 });
 
-export function probeDoneSchema() {
-  return probeDoneInputSchema;
+export function probeDoneSchema(evidence = false) {
+  return evidence
+    ? Type.Object({
+        ...probeDoneInputSchema.properties,
+        completion: Type.Optional(completionInputSchema),
+      })
+    : probeDoneInputSchema;
 }
 
 export interface ProbeDoneInput {
   readonly assessment: ProbeAssessment;
+  readonly completion?: unknown;
 }
 
 export function conclude(
@@ -300,9 +337,33 @@ export function conclude(
       error: "The probe is already concluded — probe_done fires exactly once.",
     };
   }
+  const checked = gate.evidence
+    ? conclusionEvidence(gate.evidence.entries, input, {
+        mutates: gate.evidence.mutates,
+      })
+    : undefined;
+  if (checked && !checked.ok) {
+    return {
+      ok: false,
+      error: conclusionRetryMessage(
+        gate.evidence?.entries ?? [],
+        input,
+        checked.error
+      ),
+    };
+  }
+  const completion = checked?.ok ? checked.completion : undefined;
+  const assessment =
+    completion?.kind === "partial"
+      ? {
+          ...input.assessment,
+          forLearner: `${input.assessment.forLearner ?? ""}\n\nAssessment limits:\n${limitationText(completion)}`,
+        }
+      : input.assessment;
   return {
     event: {
-      assessment: input.assessment,
+      ...(completion ? { completion } : {}),
+      assessment,
       id: JSON.stringify([
         "probe-concluded",
         gate.source.assistantId,
@@ -330,17 +391,23 @@ const PROBE_DONE_DESCRIPTION =
   "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.";
 
 export function probeDoneTool(
-  readGate: (rawToolCallId: string) => ProbeGate
+  readGate: (rawToolCallId: string) => ProbeGate,
+  evidence = false
 ): AgentTool<TSchema, ProbeSuccessDetails | ProbeRefusalDetails> {
   return {
-    description: PROBE_DONE_DESCRIPTION,
+    description: evidence
+      ? `${PROBE_DONE_DESCRIPTION} In this session supply completion saved-answer references. A learner-approved partial assessment is the separate exception: first offer probe_finish_choice for the exact limits, after Begin teaching call probe_done with the same completion and kind: "partial", omitting partialChoice; the server resolves saved approval for these limits; never claim the missing bounds are measured.`
+      : PROBE_DONE_DESCRIPTION,
     execute: (toolCallId, input: unknown) => {
-      if (!Value.Check(probeDoneInputSchema, input)) {
+      if (!Value.Check(probeDoneSchema(evidence), input)) {
         const error = `Invalid tool input for tool "probe_done":\n${Value.Errors(
-          probeDoneInputSchema,
+          probeDoneSchema(evidence),
           input
         )
-          .map((problem) => `- ${problem.message}`)
+          .map(
+            (problem) =>
+              `- ${evidence ? `${problem.instancePath || "/"} ` : ""}${problem.message}`
+          )
           .join("\n")}`;
         return Promise.resolve({
           content: [{ text: error, type: "text" }],
@@ -362,7 +429,7 @@ export function probeDoneTool(
     executionMode: "sequential",
     label: "probe_done",
     name: "probe_done",
-    parameters: probeDoneSchema(),
+    parameters: probeDoneSchema(evidence),
   };
 }
 
@@ -404,7 +471,8 @@ export function sourceGroundedProbeTurn(
   readGate: (id: string) => ProbeGate,
   prepareTools: readonly AgentTool<TSchema>[],
   fileTools: readonly AgentTool<TSchema>[],
-  prepared: boolean
+  prepared: boolean,
+  evidence = false
 ): PhaseTurn {
   const askOnly = questionTools(mechanics).filter(
     (tool) => tool.name === "ask_user_question"
@@ -418,7 +486,7 @@ export function sourceGroundedProbeTurn(
       ...askOnly,
       ...prepareTools,
       ...fileTools,
-      ...(prepared ? [probeDoneTool(readGate)] : []),
+      ...(prepared ? [probeDoneTool(readGate, evidence)] : []),
     ],
   };
 }

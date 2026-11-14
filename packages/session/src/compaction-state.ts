@@ -1,9 +1,11 @@
 import { planPosition } from "@learning-harness/phases";
 import {
   activeCompaction,
+  completionCatalog,
   consentFor,
   currentPreparation,
   currentTarget,
+  finishChoices,
   type RecordView,
   savedGaps,
   savedReceipts,
@@ -95,6 +97,13 @@ export function compactionState(view: RecordView): string {
   const state = {
     assessment: view.phaseEvents.map((event) => event.assessment),
     checkedCandidates,
+    ...(view.probeConclusionPolicy
+      ? {
+          completion: view.phaseEvents.map((event) => event.completion),
+          completionCatalog: completionCatalog(view.entries),
+          finishChoices: finishChoices(view.entries),
+        }
+      : {}),
     consent: scopes.filter((scope) =>
       consentFor(view.entries, target.revision, scope)
     ),

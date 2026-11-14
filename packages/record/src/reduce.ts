@@ -24,6 +24,7 @@ import type {
 } from "./index.ts";
 import { associatedLabMaterial } from "./lab-material.ts";
 import { planFromMermaid } from "./plan.ts";
+import { conclusionEvidence, limitationText } from "./probe-conclusion.ts";
 import { preparedTarget } from "./probe-preparation.ts";
 import { resumableTurn } from "./recovery.ts";
 import {
@@ -186,7 +187,22 @@ function planAnswer(
     question: question.id,
   };
   const message: ToolResultMessage<AnswerDetails> = {
-    content: [{ text: compactForModel(learnerAnswer), type: "text" }],
+    content: [
+      {
+        text:
+          compactForModel(learnerAnswer) +
+          (file.probeConclusionPolicy &&
+          target.call.call.name === "probe_finish_choice" &&
+          learnerAnswer.kind === "ask" &&
+          learnerAnswer.values.length === 1 &&
+          learnerAnswer.values[0] === "begin-teaching" &&
+          !learnerAnswer.dontKnow &&
+          !learnerAnswer.other?.trim()
+            ? '\nCall probe_done now with kind: "partial" and the same completion; omit partialChoice. The server resolves this saved Begin teaching approval. Do not offer another finish card for these limits.'
+            : ""),
+        type: "text",
+      },
+    ],
     details,
     isError: false,
     role: "toolResult",
@@ -205,7 +221,16 @@ function planAnswer(
   return {
     entries,
     kind: "append",
-    startsTurn: !hasPendingQuestion(entries),
+    startsTurn: !(
+      hasPendingQuestion(entries) ||
+      (file.probeConclusionPolicy &&
+        target.call.call.name === "probe_finish_choice" &&
+        learnerAnswer.kind === "ask" &&
+        learnerAnswer.values.length === 1 &&
+        learnerAnswer.values[0] === "pause" &&
+        !learnerAnswer.dontKnow &&
+        !learnerAnswer.other?.trim())
+    ),
   };
 }
 
@@ -458,6 +483,9 @@ function appendAssistant(
             before: superseded.entries,
             mechanics: file.mechanics,
             message,
+            ...(file.probeConclusionPolicy
+              ? { probeConclusionPolicy: file.probeConclusionPolicy }
+              : {}),
             probePolicy: file.probePolicy ? "source-grounded" : "historical",
           }),
           turn: change.turn,
@@ -479,7 +507,7 @@ function isPlaceholder(message: ToolResultMessage): boolean {
 
 function assertResultAllowed(
   file: SessionFile,
-  { question, ref }: Call,
+  { call, question, ref }: Call,
   message: ToolResultMessage
 ): void {
   if (message.isError) {
@@ -514,6 +542,51 @@ function assertResultAllowed(
   }
   if (hasPendingQuestion(file.entries)) {
     throw new Error("The probe cannot conclude while a question is open.");
+  }
+  assertEvidenceResult(file, call, message.details.event);
+}
+
+function assertEvidenceResult(
+  file: SessionFile,
+  call: Call["call"],
+  event: import("./index.ts").ProbeConcluded
+): void {
+  if (file.probeConclusionPolicy) {
+    const batch = batches(file.entries).at(-1);
+    const checked = conclusionEvidence(
+      file.entries,
+      call.arguments as unknown as {
+        assessment: import("./index.ts").ProbeAssessment;
+        completion?: unknown;
+      },
+      {
+        mutates:
+          batch?.calls.some((item) => item.call.name === "probe_prepare") ??
+          false,
+      }
+    );
+    if (!checked.ok) {
+      throw new Error(checked.error);
+    }
+    if (!isDeepStrictEqual(checked.completion, event.completion)) {
+      throw new Error(
+        "The conclusion does not contain its validated canonical completion evidence."
+      );
+    }
+    const inputAssessment = call.arguments
+      .assessment as unknown as import("./index.ts").ProbeAssessment;
+    const expectedAssessment =
+      checked.completion.kind === "partial"
+        ? {
+            ...inputAssessment,
+            forLearner: `${inputAssessment.forLearner ?? ""}\n\nAssessment limits:\n${limitationText(checked.completion)}`,
+          }
+        : inputAssessment;
+    if (!isDeepStrictEqual(expectedAssessment, event.assessment)) {
+      throw new Error(
+        "The conclusion does not contain its assessment and exact learner-facing limits."
+      );
+    }
   }
 }
 
