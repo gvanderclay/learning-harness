@@ -904,10 +904,9 @@ test("B8: learner quotes and coverage gaps share their code-point bounds", async
     emojiSession.session.view().record.entries
   );
   assert.equal(emojiPreparations.length, 1);
-  assert.equal(
-    [...(emojiPreparations[0]?.criteria[0]?.evidence[0]?.quote ?? "")].length,
-    2000
-  );
+  const emojiEvidence = emojiPreparations[0]?.criteria[0]?.evidence[0];
+  assert.ok(emojiEvidence && emojiEvidence.kind === "learner");
+  assert.equal([...emojiEvidence.quote].length, 2000);
 
   const gapSource = await sourceFolder(t);
   const gapSession = await probeSession(t, {

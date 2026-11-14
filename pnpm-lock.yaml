@@ -243,6 +243,9 @@ importers:
       '@learning-harness/web':
         specifier: workspace:*
         version: link:../web
+      marked:
+        specifier: 18.1.3
+        version: 18.1.3
       typebox:
         specifier: 1.3.27
         version: 1.3.27

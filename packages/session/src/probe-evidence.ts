@@ -15,21 +15,28 @@ import {
   PROBE_BOUNDS,
   type TextEvidence,
   type WebEvidence,
+  type WebPageEvidence,
 } from "@learning-harness/record";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { savedPdf } from "./pdf.ts";
 import { briefHandle, referenceCatalog } from "./probe-references.ts";
 import { webCharacters } from "./probe-web-entities.ts";
+import { selectWebSections } from "./probe-web-sections.ts";
 
 /** Saved-evidence catalog and citation resolution (execution plan §4 evidence identity). */
 
 export interface EvidenceRefInput {
   readonly end?: number;
   readonly handle?: string;
+  readonly headings?: readonly {
+    readonly heading: string;
+    readonly occurrence?: number;
+  }[];
   readonly page?: number;
   readonly quote?: string;
   readonly start?: number;
+  readonly view?: "page" | "sections";
 }
 
 export interface CatalogItem {
@@ -83,7 +90,7 @@ function discovery(entry: ToolEntry): boolean {
 }
 
 /** A transcript-ordinal handle: stable across reload, never a raw provider call id. */
-function handlesOf(view: RecordView): Map<string, string> {
+export function handlesOf(view: RecordView): Map<string, string> {
   const handles = new Map<string, string>();
   const asks = asksOf(view);
   let sources = 0;
@@ -197,7 +204,7 @@ const webSuccessSchema = Type.Object({
 });
 
 /** Only structured successful fetches are snapshots; search snippets are never content. */
-function webSuccess(entry: ToolEntry) {
+export function webSuccess(entry: ToolEntry) {
   const { details, isError, toolName } = entry.message;
   if (
     isError ||
@@ -344,7 +351,15 @@ export function supportChoices(criterion: Criterion): string {
           criterionId: criterion.id,
           handle: item.handle,
           kind: item.kind,
-          quote: [...item.quote].slice(0, 120).join(""),
+          ...(item.kind === "web-page"
+            ? {
+                headings: item.sections.map(({ heading, occurrence }) => ({
+                  heading,
+                  occurrence,
+                })),
+                view: item.view,
+              }
+            : { quote: [...item.quote].slice(0, 120).join("") }),
           source: item.target,
           supportRef: index + 1,
         })}`
@@ -617,6 +632,37 @@ function webEvidence(
   };
 }
 
+function pageEvidence(
+  web: NonNullable<ReturnType<typeof webSuccess>>,
+  entryId: string,
+  ref: EvidenceRefInput,
+  handle: string
+): { readonly evidence: WebPageEvidence } | { readonly error: string } {
+  const selected = selectWebSections(
+    web.markdown,
+    ref.view ?? "page",
+    ref.headings
+  );
+  if ("error" in selected) {
+    return selected;
+  }
+  const snapshotHash = createHash("sha256").update(web.markdown).digest("hex");
+  return {
+    evidence: {
+      entryId,
+      fetchedAt: web.fetchedAt,
+      handle,
+      id: `web-page:${handle}:${snapshotHash}:${JSON.stringify(selected.sections.map(({ start, end }) => [start, end]))}`,
+      kind: "web-page",
+      sections: selected.sections,
+      snapshotHash,
+      target: web.url,
+      url: web.url,
+      view: ref.view ?? "page",
+    },
+  };
+}
+
 function pdfEvidence(
   pdf: PdfSuccess,
   ref: EvidenceRefInput,
@@ -669,6 +715,9 @@ function evidenceForRef(
   const source: TranscriptEntry | undefined = view.entries.find(
     (entry) => handles.get(entry.id) === handle
   );
+  if (source?.kind === "user" && ref.view !== undefined) {
+    return bad("Page references apply only to saved web_fetch results.");
+  }
   if (source?.kind === "user") {
     return learnerEvidence(source, ref, handle);
   }
@@ -681,6 +730,24 @@ function evidenceForRef(
     return bad(
       `Learner answer handle ${handle} anchors a goal or gap but is not a quotable source span.`
     );
+  }
+  if (ref.view !== undefined) {
+    const page = webSuccess(source);
+    if (
+      !page ||
+      ref.quote !== undefined ||
+      ref.start !== undefined ||
+      ref.end !== undefined ||
+      ref.page !== undefined
+    ) {
+      return bad(
+        "Page references need a saved web_fetch handle and no authored quote, offsets or PDF page."
+      );
+    }
+    return pageEvidence(page, source.id, ref, handle);
+  }
+  if (ref.headings !== undefined) {
+    return bad('headings require view: "sections".');
   }
   const read = readSuccess(source);
   if (read) {

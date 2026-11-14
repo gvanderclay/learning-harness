@@ -72,11 +72,49 @@ export interface WebEvidence {
   readonly target: string;
   readonly url: string;
 }
+/** Web-only pointer: text is supplied by the server from the saved fetch, never authored. */
+export interface WebPageEvidence {
+  readonly entryId: string;
+  readonly fetchedAt: string;
+  readonly handle: string;
+  readonly id: string;
+  readonly kind: "web-page";
+  readonly sections: readonly {
+    readonly heading: string;
+    readonly occurrence: number;
+    readonly start: number;
+    readonly end: number;
+  }[];
+  readonly snapshotHash: string;
+  readonly target: string;
+  readonly url: string;
+  readonly view: "page" | "sections";
+}
+
+/** Private attestation of the framed packet, not a change to candidate identity. */
+export interface EvidenceViewManifest {
+  readonly packetBytes: number;
+  readonly packetHash: string;
+  readonly policy: "saved-web-pages-v1";
+  readonly sources: readonly {
+    readonly index: number;
+    readonly kind: string;
+    readonly evidenceIds: readonly string[];
+    readonly entries: readonly {
+      readonly entryId: string;
+      readonly handle: string;
+    }[];
+    readonly snapshotHash?: string;
+    readonly spans: readonly { readonly start: number; readonly end: number }[];
+  }[];
+  readonly version: 1;
+}
 export type Evidence =
   | TextEvidence
   | LearnerEvidence
   | PdfEvidence
-  | WebEvidence;
+  | WebEvidence
+  | WebPageEvidence;
 
 export interface Criterion {
   readonly ability: string;
@@ -124,6 +162,7 @@ export interface CheckReceipt {
   readonly briefId: string;
   readonly consentScope?: string;
   readonly criterionId: string;
+  readonly evidenceView?: EvidenceViewManifest;
   readonly fingerprint: string;
   readonly id: string;
   readonly issuedAt: number;
@@ -178,11 +217,54 @@ const webEvidenceSchema = Type.Object({
   target: Type.String(),
   url: Type.String(),
 });
+const webPageEvidenceSchema = Type.Object({
+  entryId: Type.String(),
+  fetchedAt: Type.String(),
+  handle: Type.String(),
+  id: Type.String(),
+  kind: Type.Literal("web-page"),
+  sections: Type.Array(
+    Type.Object({
+      end: Type.Integer({ minimum: 0 }),
+      heading: Type.String(),
+      occurrence: Type.Integer({ minimum: 1 }),
+      start: Type.Integer({ minimum: 0 }),
+    })
+  ),
+  snapshotHash: Type.String(),
+  target: Type.String(),
+  url: Type.String(),
+  view: Type.Union([Type.Literal("page"), Type.Literal("sections")]),
+});
+const evidenceViewSchema = Type.Object({
+  packetBytes: Type.Integer({ minimum: 0 }),
+  packetHash: Type.String({ pattern: "^[a-f0-9]{64}$" }),
+  policy: Type.Literal("saved-web-pages-v1"),
+  sources: Type.Array(
+    Type.Object({
+      entries: Type.Array(
+        Type.Object({ entryId: Type.String(), handle: Type.String() })
+      ),
+      evidenceIds: Type.Array(Type.String()),
+      index: Type.Integer({ minimum: 1 }),
+      kind: Type.String(),
+      snapshotHash: Type.Optional(Type.String()),
+      spans: Type.Array(
+        Type.Object({
+          end: Type.Integer({ minimum: 0 }),
+          start: Type.Integer({ minimum: 0 }),
+        })
+      ),
+    })
+  ),
+  version: Type.Literal(1),
+});
 const evidenceSchema = Type.Union([
   textEvidenceSchema,
   learnerEvidenceSchema,
   pdfEvidenceSchema,
   webEvidenceSchema,
+  webPageEvidenceSchema,
 ]);
 const criterionSchema = Type.Object({
   ability: Type.String({ maxLength: PROBE_BOUNDS.criterionChars }),
@@ -240,6 +322,7 @@ const receiptSchema = Type.Object({
   briefId: Type.String(),
   consentScope: Type.Optional(Type.String()),
   criterionId: Type.String(),
+  evidenceView: Type.Optional(evidenceViewSchema),
   fingerprint: Type.String(),
   id: Type.String(),
   issuedAt: Type.Number(),
@@ -272,6 +355,7 @@ export const targetDetailsSchema = Type.Object({
   target: targetSchema,
 });
 export const receiptDetailsSchema = Type.Object({
+  evidenceView: Type.Optional(evidenceViewSchema),
   kind: Type.Literal("probe-question-check"),
   ok: Type.Literal(true),
   receipt: receiptSchema,
