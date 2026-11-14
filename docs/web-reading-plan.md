@@ -866,3 +866,67 @@ run and saved-record inspection required by AGENTS.md. Model passage selection,
 continued escalation after correct/90 answers, real ceiling measurement,
 no-progress behavior and cost/latency remain live acceptance criteria, not claims
 proved by scripted tests.
+
+### Saved-page checker evidence (2026-11-13)
+
+The owner-approved `checker-evidence-window.md` study follows runs 7
+(`learning_6f414e087dca4dadffb94171fa964077`) and 8
+(`learning_e711d3624b569ba4a0f37f7c8c833e0d`). The source-depth prompt-only
+repair still left short/mistyped quotations and refused harder questions whose
+support was elsewhere on the same saved Core Concepts page. This step replaces
+web transcription, not exact checking, adaptive bracketing or stopping.
+
+- Cite `{handle:"wN", view:"page"}`; a distinct private `web-page` reference
+  stores server-derived fetch entry, URL, snapshot hash and selection without a
+  quote. Only an earlier successful structured fetch qualifies. Search, errors,
+  wrappers, unknown and same-batch handles remain ineligible. Legacy web quotes
+  retain exact matching/IDs (including E/F/G refusals) but widen on future checks.
+- The pure resolver reads the full saved record only. Deduplicate by URL/hash,
+  union selected spans and retain provenance for actual delivered support
+  indices. No web request, local file read or Settings access is introduced.
+  Mixed support retains every selected local grant, including structural repair;
+  text/PDF never widen beyond exact quotes.
+- Keep the 32,768-byte packet bound and count framed UTF-8 JSON, not JS length.
+  Whole pages fit or refuse; no silent truncation. Replace the brief with
+  `view:"sections", headings:[{heading:"Caching", occurrence:1}]` if needed.
+  The catalog lists heading text and 1-based duplicate occurrence. Marked 18.1.3
+  raw tokens map to original CRLF offsets; only document-level headings are
+  selectable, not fenced code/raw HTML. Subtrees and overlapping selections
+  union; a large selected subtree still refuses and a heading-free page has no
+  section fallback.
+- The tool-less checker keeps its ignore-instructions system rule; explicit
+  labelled data delimiters plus JSON escaping now surround every packet,
+  including local/PDF checks. This bounds delimiter spoofing, not injection
+  susceptibility. Synthetic saved pages contain direct checker instructions;
+  offline tests do not prove live robustness.
+- New sent checks persist private `evidenceView` version 1 /
+  `saved-web-pages-v1` manifest and framed-packet hash, also on accepted
+  receipts. Public projections omit it. Existing candidate fingerprints,
+  exact single-use receipts, consent, gap cards and `probe_done` are unchanged.
+  Old results/refusals replay verbatim; missing manifests validate and old unused
+  receipts remain valid. No migration/public wire/native changes.
+- The actual run 7 Core Concepts check packets for entries 11/15/19/25/31
+  render to 29,527 / 29,465 / 29,421 / 29,337 / 29,261 bytes against 32,768.
+  A copied run 7 store cold-opens twice with identical 535,539 bytes, 58 entries,
+  five manifest-free receipts, seven saved questions and one assessment.
+  Exact commands/hashes and red/green logs are in the implementation report.
+
+Tests first: pure-resolver tests fail before the module exists; integration
+tests expose absent attestations; prompt/description/refusal contracts fail
+before the wording change. Focused tests cover raw page/section inclusion,
+legacy matching, false authored quotations, Unicode/framing bounds,
+deduplication/index mapping, same-batch exclusion, no-settings web reuse,
+mixed-grant repair, accounting and private byte-identical cold-open state.
+Sibling tests retain local/PDF verdict and exact receipt behavior. Final format
+and full-gate output are recorded in
+`.scratch/reports/checker-page-view-implementation.md` in the coordinating
+checkout, not represented as a live-model trial.
+
+No live model, web or Ketch call is authorized here. The coordinator must run
+live-drive and inspect the record: harder useful questions, legitimate negative
+verdicts, no repeat of confidently held easy questions, continuing escalation,
+injection robustness and actual token/cost/latency remain unchecked. Run 8's
+record is no longer available; its quoted study evidence is used, not a claimed
+new replay. Run 7/8 all-correct/90 early conclusions remain a separate failure;
+no concluding gate, reading/retry quotas, retrieval agent or local/PDF expansion
+is part of this change.

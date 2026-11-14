@@ -70,10 +70,10 @@ the privacy boundary and omits draft keys, private criteria and checker packets.
 Local text/PDF snapshot authorization is current folder containment at explicit
 IO/checker boundaries, not a save-time Settings read or a re-hash of the original.
 
-Fetched web evidence adds `kind: "web"` to the private evidence union, without
+Legacy fetched web quote evidence uses `kind: "web"` to the private evidence union, without
 a record-version or probe-policy change. It stores the URL, fetch time, exact
 quoted span and SHA-256 of the full delivered `details.web.markdown` (UTF-8
-encoding). A web citation supplies only `handle` and a short exact `quote`:
+encoding). A legacy web quote citation supplies only `handle` and a short exact `quote`:
 a sentence or a few, well under the existing 2,000-code-point span bound, not a
 whole section. The server finds the first character-equivalent occurrence in
 saved markdown and derives half-open UTF-16 markdown-relative `start`/`end`.
@@ -106,9 +106,40 @@ No allowed-folder grant applies to web snapshots, and preparing or checking one
 does not consult folder settings, re-fetch a page, or rerun DNS/address checks.
 Mixed support still checks the grants of every selected local text/PDF source.
 This is saved-content identity, not a guarantee of the page's correctness or
-freshness; the checker sees the URL, span and selected quote, not the full page. See
+freshness. Future checks now see the cited saved page (or explicit heading selection), as described below. See
 `docs/spec.md` §§4.2/6.3/11 and `docs/decisions.md` §28 for the approved
 limits.
+
+New web references use `{handle:"wN", view:"page"}` or
+`{handle:"wN", view:"sections", headings:[{heading:"Caching", occurrence:1}]}`.
+The additive private `WebPageEvidence` stores `kind:"web-page"`, saved
+`entryId`, `handle`, `url`/`target`, `fetchedAt`, full `snapshotHash`,
+`view` and `sections` (heading, 1-based occurrence and raw UTF-16 start/end).
+It has no authored quote. Whole-page sections are empty; sections select heading
+subtrees. IDs are `web-page:<handle>:<hash>:<JSON span pairs>`; legacy quote IDs
+are unchanged. Refs cannot mix a pointer with an authored quote/offset/PDF page.
+Only earlier structured successful fetches qualify. New checks widen legacy web
+quotes too; saved historical results and old unused exact receipts are untouched.
+
+The pure session resolver uses the full record, deduplicates URL/hash snapshots,
+unions overlapping ranges and retains each entry/handle/evidence ID. Packet
+support indices name delivered items, not pre-deduplication reference positions.
+Local text/PDF remain exact-quote only. The unchanged 32,768 UTF-8 byte bound
+includes JSON and labelled/escaped packet framing; oversized checks refuse and
+request explicit heading selection, never silently truncate. Marked 18.1.3
+document-level heading tokens supply raw offsets (mapped back through CRLF);
+fenced code and raw HTML are not sections. Duplicate headings need occurrence;
+an oversized heading-free page has no section fallback.
+
+New private check results and accepted receipts carry optional `evidenceView`:
+`{version:1, policy:"saved-web-pages-v1", packetHash, packetBytes, sources}`.
+Sources record delivered index/kind, evidence IDs, entry/handle identities,
+snapshot hash and unioned raw spans. Hash input is the exact framed packet,
+excluding the system prompt and structural-repair instruction outside it.
+The packet's render policy is versioned; historical manifests are never
+reconstructed under new rules, and an absent manifest remains valid.
+Public history/snapshots/events/errors do not expose it. This attests delivered
+identity, not entailment, source truth or prompt-injection robustness.
 
 Preparation calls accept either `targetRevision` or `expectedRevision`;
 missing, conflicting or stale revisions are refused with the current value.
