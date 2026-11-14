@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import {
   candidateFingerprint,
@@ -21,30 +22,29 @@ export function evidenceFixture(
   outcomes: readonly (boolean | "dontKnow" | "skip" | "pending")[] = [
     true,
     false,
-  ]
+  ],
+  criterionIds: readonly string[] = outcomes.map(() => "c1")
 ) {
   const entries: TranscriptEntry[] = [];
   const prep = {
     acceptedAt: 1,
     anchors: ["goal"],
     coverage: { gaps: [], notes: [], supported: [] },
-    criteria: [
-      {
-        ability: "Explain",
-        evidence: [
-          {
-            handle: "l1",
-            id: "learner:goal",
-            kind: "learner",
-            quote: "Learn",
-            target: "learner message",
-          },
-        ],
-        expectation: "Explains",
-        id: "c1",
-        mode: "sourced",
-      },
-    ],
+    criteria: [...new Set(criterionIds)].map((id) => ({
+      ability: "Explain",
+      evidence: [
+        {
+          handle: "l1",
+          id: "learner:goal",
+          kind: "learner",
+          quote: "Learn",
+          target: "learner message",
+        },
+      ],
+      expectation: "Explains",
+      id,
+      mode: "sourced",
+    })),
     goal: "Learn",
     id: "brief:1",
     protocol: 1,
@@ -71,7 +71,7 @@ export function evidenceFixture(
     assert.ok("candidate" in candidate);
     const receipt = {
       briefId: prep.id,
-      criterionId: "c1",
+      criterionId: criterionIds[index] ?? "c1",
       fingerprint: candidateFingerprint(candidate.candidate),
       id: `receipt:${index}`,
       issuedAt: 1,
@@ -134,6 +134,67 @@ export function evidenceFixture(
     }
   }
   return entries;
+}
+for (const [session, count] of [
+  ["learning_b83b6416d83cf1dbfd2339ea7e9ab1a6", 6],
+  ["learning_6f414e087dca4dadffb94171fa964077", 4],
+  ["learning_748fc39d56fcbb5161805f65b752abf5", 5],
+] as const) {
+  test(`trimmed saved ${session}: ${count} positives, zero ceilings, normal conclusion refused`, async () => {
+    const fixture = JSON.parse(
+      await readFile(
+        new URL(`./fixtures/${session}-outcomes.json`, import.meta.url),
+        "utf8"
+      )
+    ) as {
+      criteria: {
+        id: string;
+        outcomes: { correct: boolean; dontKnow: boolean; confidence: number }[];
+      }[];
+    };
+    const saved = fixture.criteria.flatMap((criterion) =>
+      criterion.outcomes.map((outcome) => ({
+        ...outcome,
+        criterionId: criterion.id,
+      }))
+    );
+    assert.equal(saved.length, count);
+    assert.equal(
+      saved.filter((outcome) => !outcome.correct || outcome.dontKnow).length,
+      0
+    );
+    const entries = evidenceFixture(
+      saved.map((outcome) => outcome.correct),
+      saved.map((outcome) => outcome.criterionId)
+    );
+    const strands = fixture.criteria.map((criterion, strandIndex) => ({
+      ceiling: [],
+      criterionId: criterion.id,
+      floor: saved.flatMap((outcome, index) =>
+        outcome.criterionId === criterion.id ? [`q${index + 1}`] : []
+      ),
+      strandIndex,
+    }));
+    const checked = conclusionEvidence(entries, {
+      assessment: {
+        strands: fixture.criteria.map((criterion) => ({
+          assessment: "Trimmed",
+          strand: criterion.id,
+        })),
+      },
+      completion: { ...proposal().completion, strands },
+    });
+    assert.equal(checked.ok, false);
+    if (!checked.ok) {
+      for (const criterion of fixture.criteria) {
+        assert.ok(
+          checked.error.includes(
+            `criterion ${JSON.stringify(criterion.id)}) has no answered wrong or don't-know`
+          )
+        );
+      }
+    }
+  });
 }
 const assessment = {
   forLearner: "- Start with reasoning.",
@@ -231,6 +292,143 @@ test("no payload omission, stale target/brief, omitted or duplicate rows can byp
       false
     );
   }
+});
+function withChoice(
+  entries: TranscriptEntry[],
+  input: ReturnType<typeof proposal>,
+  answer: Record<string, unknown>,
+  name = "probe_finish_choice",
+  id = "finish"
+): TranscriptEntry[] {
+  const source = { assistantId: id, ordinal: 0 };
+  const finish = call(name, input, id);
+  const admitted = finishChoiceAdmission({
+    askedAt: 10,
+    before: entries,
+    call: finish,
+    source,
+  });
+  assert.ok("question" in admitted);
+  return [
+    ...entries,
+    {
+      id,
+      kind: "assistant",
+      message: assistant([finish]),
+      questions: [admitted.question],
+      turn,
+    },
+    {
+      id: `answer:${id}`,
+      kind: "tool",
+      message: result(finish, {
+        details: JSON.parse(
+          JSON.stringify({
+            answer: {
+              answeredAt: 20,
+              answers: [],
+              dontKnow: false,
+              kind: "ask",
+              values: ["begin-teaching"],
+              ...answer,
+            },
+            kind: "learner-answer",
+            question: admitted.question.id,
+          })
+        ),
+      }),
+      source,
+      turn,
+    },
+  ];
+}
+test("partial approval is exact, latest, current and bound to a fixed occurrence", () => {
+  const entries = evidenceFixture([true]);
+  const input = proposal(["q1"], []);
+  input.completion.kind = "partial";
+  const approved = withChoice(entries, input, {});
+  const finalInput = {
+    ...input,
+    completion: { ...input.completion, partialChoice: "f1" },
+  };
+  const checked = conclusionEvidence(approved, finalInput);
+  assert.equal(checked.ok, true);
+  if (checked.ok) {
+    assert.equal(checked.completion.partialChoice, '["finish",0]');
+    assert.equal(checked.completion.limits[0]?.bound, "ceiling");
+  }
+  for (const answer of [
+    { values: ["continue"] },
+    { values: ["pause"] },
+    { dontKnow: true },
+    { other: "yes" },
+    { kind: "skipped", questionKind: "ask" },
+    { values: ["begin-teaching", "pause"] },
+  ]) {
+    assert.equal(
+      conclusionEvidence(withChoice(entries, input, answer), finalInput).ok,
+      false
+    );
+  }
+  assert.equal(
+    conclusionEvidence(
+      withChoice(entries, input, {}, "ask_user_question"),
+      finalInput
+    ).ok,
+    false
+  );
+  assert.equal(
+    conclusionEvidence(
+      withChoice(entries, input, {}, "probe_source_gap"),
+      finalInput
+    ).ok,
+    false
+  );
+  assert.equal(conclusionEvidence(approved.slice(0, -1), finalInput).ok, false);
+  assert.equal(
+    conclusionEvidence(approved, {
+      ...finalInput,
+      assessment: { ...assessment, forLearner: "edited" },
+    }).ok,
+    false
+  );
+  const changed = withChoice(
+    approved,
+    input,
+    { values: ["pause"] },
+    "probe_finish_choice",
+    "later"
+  );
+  assert.equal(conclusionEvidence(changed, finalInput).ok, false);
+});
+test("same-batch preparation and replaced briefs cannot use previous answers or approvals", () => {
+  const entries = evidenceFixture();
+  assert.equal(
+    conclusionEvidence(entries, proposal(), { mutates: true }).ok,
+    false
+  );
+  const [, old] = entries;
+  assert.ok(old?.kind === "tool");
+  const details = old.message.details as {
+    preparation: Record<string, unknown>;
+  };
+  const replacement: TranscriptEntry = {
+    ...old,
+    id: "replacement",
+    message: {
+      ...old.message,
+      details: JSON.parse(
+        JSON.stringify({
+          ...(old.message.details as object),
+          preparation: { ...details.preparation, id: "brief:2" },
+        })
+      ),
+    },
+  };
+  assert.equal(
+    conclusionEvidence([...entries, replacement], proposal()).ok,
+    false
+  );
 });
 test("partial requires an exact saved fixed-card approval, never a self-authored reason", () => {
   const entries = evidenceFixture([true]);

@@ -16,6 +16,7 @@ import type { Session, Sessions } from "../src/index.ts";
 import {
   labsDirectory,
   pending,
+  preConclusionGate,
   promptsDirectory,
   savedText,
   send,
@@ -154,10 +155,13 @@ async function newSession(
     sources: { folders, protectedRoots: [] },
   });
   t.after(() => sessions.close());
-  const session = await sessions.createLearning({
-    createId: "source-grounded",
-    mechanics,
-  });
+  // Preserve this preparation-era fixture's conclusion policy; new-gate tests create normally.
+  const session = await preConclusionGate(
+    sessions,
+    labs,
+    "source-grounded",
+    mechanics
+  );
   return { labs, scripted, session, sessions };
 }
 

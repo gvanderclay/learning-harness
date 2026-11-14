@@ -1,0 +1,40 @@
+{
+  "session": "learning_6f414e087dca4dadffb94171fa964077",
+  "criteria": [
+    {
+      "id": "tradeoffs",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "scaling",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        },
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "cache",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    }
+  ]
+}

@@ -10,7 +10,12 @@ import type { RecordView } from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
 import type { Session, Sessions } from "../../src/index.ts";
 import type { CheckPacket } from "../../src/probe-verifier.ts";
-import { labsDirectory, promptsDirectory, startSessions } from "../support.ts";
+import {
+  labsDirectory,
+  preConclusionGate,
+  promptsDirectory,
+  startSessions,
+} from "../support.ts";
 
 /** Decode the labelled data packet, also when a structural-repair instruction precedes it. */
 export function parseCheckPacket(text: string): CheckPacket {
@@ -92,10 +97,13 @@ export async function probeSession(
   input: Parameters<typeof startProbe>[1]
 ): Promise<RunningProbe> {
   const started = await startProbe(t, input);
-  const session = await started.sessions.createLearning({
-    createId: "source-grounded-stage3",
-    mechanics: input.mechanics ?? "choice",
-  });
+  // Stage-3 preparation fixtures predate the separate conclusion-evidence creation stamp.
+  const session = await preConclusionGate(
+    started.sessions,
+    started.labs,
+    "source-grounded-stage3",
+    input.mechanics ?? "choice"
+  );
   return { ...started, session };
 }
 

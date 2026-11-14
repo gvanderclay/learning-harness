@@ -174,7 +174,8 @@ async function learningShared(
 /** New-policy prober: the copied baseline doctrine plus the approved source-preparation and
  * exact-question-check additions. Historical sessions keep the baseline composition. */
 export async function loadSourceGroundedProbePrompt(
-  directory: string
+  directory: string,
+  evidence = false
 ): Promise<string> {
   const [base, baseline, grounded, numberedShared] = await Promise.all([
     readFile(join(directory, "system-prompt.md"), "utf8"),
@@ -187,7 +188,15 @@ export async function loadSourceGroundedProbePrompt(
   ]);
   return compose({
     base,
-    numberedPhase: [...baseline, ...grounded],
+    numberedPhase: [
+      ...baseline,
+      ...grounded,
+      ...(evidence
+        ? await readFragments(join(directory, "completion-prober"), [
+            "30-concluding.md",
+          ])
+        : []),
+    ],
     numberedShared,
   });
 }
@@ -216,13 +225,27 @@ export async function loadPracticePrompt(directory: string): Promise<string> {
   });
 }
 
-export async function loadTeacherPrompt(directory: string): Promise<string> {
+export async function loadTeacherPrompt(
+  directory: string,
+  partial = false
+): Promise<string> {
   const [base, numberedPhase, numberedShared] = await Promise.all([
     readFile(join(directory, "system-prompt.md"), "utf8"),
     readFragments(join(directory, "teacher"), REQUIRED_TEACHER),
     learningShared(directory, "teacher-shared"),
   ]);
-  return compose({ base, numberedPhase, numberedShared });
+  return compose({
+    base,
+    numberedPhase: [
+      ...numberedPhase,
+      ...(partial
+        ? await readFragments(join(directory, "partial-teacher"), [
+            "10-limits.md",
+          ])
+        : []),
+    ],
+    numberedShared,
+  });
 }
 
 export interface ProbeGate {

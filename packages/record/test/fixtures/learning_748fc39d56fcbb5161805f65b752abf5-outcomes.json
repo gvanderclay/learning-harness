@@ -1,0 +1,50 @@
+{
+  "session": "learning_748fc39d56fcbb5161805f65b752abf5",
+  "criteria": [
+    {
+      "id": "interview-navigation",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        },
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "architecture-reasoning",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "senior-depth",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    },
+    {
+      "id": "communication",
+      "outcomes": [
+        {
+          "correct": true,
+          "dontKnow": false,
+          "confidence": 90
+        }
+      ]
+    }
+  ]
+}

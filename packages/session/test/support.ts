@@ -194,6 +194,36 @@ export async function historical(
   return await sessions.open(sessionId);
 }
 
+/** Source-grounded v2 fixture created before the answer-evidence policy. These sessions keep
+ * preparation/receipt admission but continue with their original conclusion contract. */
+export async function preConclusionGate(
+  sessions: Sessions,
+  labs: string,
+  createId: string,
+  mechanics: Mechanics = "choice"
+): Promise<Session> {
+  const sessionId = `learning_${createHash("sha256")
+    .update(JSON.stringify(["learning", createId]))
+    .digest("hex")
+    .slice(0, 32)}` as SessionId;
+  const now = Date.now();
+  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await saveFixture(labs, sessionId, {
+    commands: [],
+    createdAt: now,
+    createId,
+    entries: [],
+    id: sessionId,
+    kind: "learning",
+    mechanics,
+    probePolicy: { kind: "source-grounded", version: 1 },
+    revision: 1,
+    turn: { kind: "none" },
+    updatedAt: now,
+    version: 2,
+  });
+  return sessions.open(sessionId);
+}
 /** Explicit pre-feature v2 fixture for the RecordStore-level waiting tests. */
 export async function createHistorical(
   store: RecordStore,

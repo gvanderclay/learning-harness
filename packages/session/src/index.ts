@@ -142,11 +142,13 @@ export interface SessionPrompts {
   };
   readonly practice?: string;
   readonly probe: string;
+  readonly probeEvidence?: string;
   /** New-policy prober prompt with the approved source-preparation and check additions. */
   readonly probeSourceGrounded: string;
   /** The learner's allowed folders, read-only; armed for the prober and the teacher. */
   readonly sources: SourceAccess;
   readonly teacher: string;
+  readonly teacherPartial?: string;
   readonly web?: WebClient | null;
 }
 export interface SessionFeed {
@@ -247,6 +249,16 @@ function settledEvents(view: RecordView): StreamEvent[] {
   );
 }
 
+function proberPrompt(prompts: SessionPrompts, view: RecordView): string {
+  return view.probeConclusionPolicy
+    ? (prompts.probeEvidence ?? prompts.probeSourceGrounded)
+    : prompts.probeSourceGrounded;
+}
+function planningPrompt(prompts: SessionPrompts, view: RecordView): string {
+  return view.phaseEvents.some((event) => event.completion?.kind === "partial")
+    ? (prompts.teacherPartial ?? prompts.teacher)
+    : prompts.teacher;
+}
 function executingNodeIds(view: RecordView): readonly string[] {
   const batch = view.entries.findLast((entry) => entry.kind === "assistant");
   return batch ? nodeIdsBefore(view, batch.id) : [];
@@ -564,7 +576,7 @@ export class Session {
    * keep the baseline prober; stamped records get source-grounded preparation tools and only
    * expose graded probing plus probe_done after an accepted brief. */
   #planFor(view: RecordView, run: Run): PhaseTurn {
-    const { course, sources, teacher, pdf } = this.#prompts;
+    const { course, sources, pdf } = this.#prompts;
     // A run keeps the agent it started with: after probe_done saves, the closing request in
     // the same run still speaks as the prober; only the next run becomes the teacher.
     const agent =
@@ -607,7 +619,8 @@ export class Session {
       );
     }
     if (agent === "teacher") {
-      const turn = teacherTurn(teacher, view.mechanics, () =>
+      const partialTeacher = planningPrompt(this.#prompts, view);
+      const turn = teacherTurn(partialTeacher, view.mechanics, () =>
         executingNodeIds(this.#record.view())
       );
       return {
@@ -642,7 +655,7 @@ export class Session {
         ...(prepared && view.probeConclusionPolicy ? [probeFinishTool()] : []),
       ];
       return sourceGroundedProbeTurn(
-        this.#prompts.probeSourceGrounded,
+        proberPrompt(this.#prompts, view),
         view.mechanics,
         gate,
         prepare,
@@ -1132,6 +1145,8 @@ export class Sessions {
   readonly #store: RecordStore;
   readonly #learningPrompt: string;
   readonly #probeSourceGrounded: string;
+  readonly #probeEvidence: string;
+  readonly #teacherPartial: string;
   readonly #teacherPrompt: string;
   readonly #practicePrompt: string;
   readonly #web: WebClient | null | undefined;
@@ -1155,6 +1170,8 @@ export class Sessions {
     readonly storeId: string;
     readonly learningPrompt: string;
     readonly probeSourceGrounded: string;
+    readonly probeEvidence: string;
+    readonly teacherPartial: string;
     readonly teacherPrompt: string;
     readonly practicePrompt: string;
     readonly models: ModelRuntime;
@@ -1171,6 +1188,8 @@ export class Sessions {
     this.storeId = input.storeId;
     this.#learningPrompt = input.learningPrompt;
     this.#probeSourceGrounded = input.probeSourceGrounded;
+    this.#probeEvidence = input.probeEvidence;
+    this.#teacherPartial = input.teacherPartial;
     this.#teacherPrompt = input.teacherPrompt;
     this.#practicePrompt = input.practicePrompt;
     this.#web = input.web;
@@ -1196,13 +1215,21 @@ export class Sessions {
       readonly web?: WebClient | null;
     }
   ): Promise<Sessions> {
-    const [learningPrompt, probeSourceGrounded, teacherPrompt, practicePrompt] =
-      await Promise.all([
-        loadLearningProbePrompt(options.promptsDirectory),
-        loadSourceGroundedProbePrompt(options.promptsDirectory),
-        loadTeacherPrompt(options.promptsDirectory),
-        loadPracticePrompt(options.promptsDirectory),
-      ]);
+    const [
+      learningPrompt,
+      probeSourceGrounded,
+      teacherPrompt,
+      practicePrompt,
+      probeEvidence,
+      teacherPartial,
+    ] = await Promise.all([
+      loadLearningProbePrompt(options.promptsDirectory),
+      loadSourceGroundedProbePrompt(options.promptsDirectory),
+      loadTeacherPrompt(options.promptsDirectory),
+      loadPracticePrompt(options.promptsDirectory),
+      loadSourceGroundedProbePrompt(options.promptsDirectory, true),
+      loadTeacherPrompt(options.promptsDirectory, true),
+    ]);
     const labs = await realpath(options.labsDirectory);
     const { captureDirectory, storeDirectory, modelDirectory, sources } =
       await sessionStorage(labs, options, homedir());
@@ -1234,10 +1261,12 @@ export class Sessions {
       pdf,
       pdfModel,
       practicePrompt,
+      probeEvidence,
       probeSourceGrounded,
       sources,
       store,
       storeId,
+      teacherPartial,
       teacherPrompt,
       ...(options.web === undefined ? {} : { web: options.web }),
     });
@@ -1364,9 +1393,11 @@ export class Sessions {
         pdf: this.#pdf,
         practice: this.#practicePrompt,
         probe: this.#learningPrompt,
+        probeEvidence: this.#probeEvidence,
         probeSourceGrounded: this.#probeSourceGrounded,
         sources: this.sources,
         teacher: this.#teacherPrompt,
+        teacherPartial: this.#teacherPartial,
         ...(this.#web === undefined ? {} : { web: this.#web }),
       },
       record,
