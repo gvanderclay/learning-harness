@@ -2615,3 +2615,47 @@ web or other permission; web availability is independent. No background
 research, signed-in pages, crawl, course route, record-version change or saved
 history migration is included. Spec §11 records the copy-rule deviations;
 `web-reading-plan.md` §12 records verification and remaining acceptance work.
+
+## 43. Narrow mechanical test guardrails (owner-directed, 2026-11-13)
+
+**Decision.** Keep Node's built-in runner (§6). Enable Biome 2.6.4's
+`suspicious/noFocusedTests` and `suspicious/noSkippedTests` as errors for
+`**/test/**` and `**/*.test.ts`. Explicit rule configuration works without
+Jest/Vitest: a scratch `node:test` probe emits both errors, while the ten
+platform-conditional `{ skip: ... }` options in `scripts/faux-app.test.ts`
+remain valid.
+
+Add `scripts/check-test-conventions.ts` to `just check` beside the import
+boundary check; `check-fast` stays unchanged because it includes neither
+boundary script. The checker resolves local TypeScript symbols in session
+tests so aliased dynamic imports cannot bypass `startSessions()` in
+`test/support.ts`, which supplies fail-closed web fixtures. Reading public
+exports without starting a session is allowed. Across `packages/*/test/**`,
+`scripts/*.test.ts` and `app/Package/Tests/**`, compare the bytes of
+`.ts`/`.swift` files to prevent new identical copies; production and ordinary
+non-test scripts are outside this rule.
+
+**Evidence and exceptions.** The design study
+(`.scratch/reports/test-guardrails.md` §§1–3, R1–R3) and the quality study
+(`.scratch/reports/test-code-quality.md` P1–P2 and §6) identify three aliased
+direct starts and three tiny-PDF helper copies. Recounting confirms all six
+sites; the helpers share SHA-1 `8813d8081435bce0983876c08c22093cbecaa8d3`.
+The script explicitly grandfathers the three named start sites and the exact
+three-file duplicate group with reasons and report references. A newly added
+call/copy fails, and an exception whose violation disappears fails as stale.
+The P2 fixture repair and P1 shared-helper ownership decision remain separate
+work; this guardrail does not alter those tests or choose a shared location.
+
+Intentional direct-start tests use `// test-convention-allow: <reason>` on
+the line immediately before the call. Duplicate exceptions live in the
+script's allowlist. Biome test-rule suppressions use its own marker. Empty
+reasons fail the convention check, including empty Biome test-rule reasons;
+each custom diagnostic names a file/line, rule and replacement action.
+
+Do not add fixed-sleep, cast, size or Swift semantic lint rules. The studies
+find too many legitimate sleeps, casting cleanup needing judgment, and no
+defect signal from size alone. This is a test-maintenance gate, not a coverage,
+model-quality or teaching-method change. Probe output, count corrections,
+timings and full-check evidence are recorded in
+`.scratch/reports/test-guardrails-implementation.md`.
+
