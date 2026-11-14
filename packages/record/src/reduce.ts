@@ -187,7 +187,22 @@ function planAnswer(
     question: question.id,
   };
   const message: ToolResultMessage<AnswerDetails> = {
-    content: [{ text: compactForModel(learnerAnswer), type: "text" }],
+    content: [
+      {
+        text:
+          compactForModel(learnerAnswer) +
+          (file.probeConclusionPolicy &&
+          target.call.call.name === "probe_finish_choice" &&
+          learnerAnswer.kind === "ask" &&
+          learnerAnswer.values.length === 1 &&
+          learnerAnswer.values[0] === "begin-teaching" &&
+          !learnerAnswer.dontKnow &&
+          !learnerAnswer.other?.trim()
+            ? '\nCall probe_done now with kind: "partial" and the same completion; omit partialChoice. The server resolves this saved Begin teaching approval. Do not offer another finish card for these limits.'
+            : ""),
+        type: "text",
+      },
+    ],
     details,
     isError: false,
     role: "toolResult",

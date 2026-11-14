@@ -78,10 +78,7 @@ for (const selected of ["begin-teaching", "continue", "pause"] as const) {
         ) {
           return fauxAssistantMessage("Your starting point is saved.");
         }
-        return call("probe_done", {
-          ...input,
-          completion: { ...completion, partialChoice: "f1" },
-        });
+        return call("probe_done", input);
       }
       if (results.some((message) => message.toolName === "probe_done")) {
         return call("probe_finish_choice", input);
@@ -186,6 +183,15 @@ for (const selected of ["begin-teaching", "continue", "pause"] as const) {
       assert.equal(event?.completion?.kind, "partial");
       assert.equal(event?.completion?.limits.length, 2);
       assert.ok(event?.assessment.forLearner?.includes("Assessment limits:"));
+      const answer = after.entries.find(
+        (entry) =>
+          entry.kind === "tool" &&
+          entry.message.toolName === "probe_finish_choice"
+      );
+      assert.ok(answer?.kind === "tool");
+      const answerText = JSON.stringify(answer.message.content);
+      assert.ok(answerText.includes("Call probe_done now"), answerText);
+      assert.ok(answerText.includes("omit partialChoice"), answerText);
       assert.ok(teacher);
       assert.ok(
         text(teacher).includes("Never prune an unmeasured unit as already held")
@@ -198,6 +204,7 @@ for (const selected of ["begin-teaching", "continue", "pause"] as const) {
       assert.ok(compact.includes('"partialChoice"'));
       const publicHistory = JSON.stringify(history(after));
       for (const secret of [
+        "Call probe_done now",
         '"completion"',
         '"partialChoice"',
         '"criterionId"',

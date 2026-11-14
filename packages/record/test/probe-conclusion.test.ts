@@ -18,6 +18,10 @@ const turn = "turn:test" as TurnId;
 const missingCeiling = /Strand 0.*c1.*no answered wrong or don't-know/u;
 const finishTool = /probe_finish_choice/u;
 const notRecorded = /No assessment was recorded/u;
+const noFinishAnswer = /No fixed finish card has been answered/u;
+const firstPendingFinish = /No fixed finish card has been answered.*pending/u;
+const laterPendingFinish = /latest fixed finish card f2 is pending/u;
+const changedLimits = /Approved limits differ/u;
 export function evidenceFixture(
   outcomes: readonly (boolean | "dontKnow" | "skip" | "pending")[] = [
     true,
@@ -207,7 +211,7 @@ export function proposal(floor: string[] = ["q1"], ceiling: string[] = ["q2"]) {
     completion: {
       briefId: "current",
       kind: "complete",
-      omittedCriteria: [],
+      omittedCriteria: [] as { criterionId: string; reason: string }[],
       strands: [{ ceiling, criterionId: "c1", floor, strandIndex: 0 }],
       targetRevision: 1,
       version: 1,
@@ -475,7 +479,8 @@ test("partial approval is exact, latest, current and bound to a fixed occurrence
       ...finalInput,
       assessment: { ...assessment, forLearner: "edited" },
     }).ok,
-    false
+    true,
+    "assessment wording is not an approved limit"
   );
   const changed = withChoice(
     approved,
@@ -557,6 +562,274 @@ test("same-batch preparation and replaced briefs cannot use previous answers or 
     conclusionEvidence([...entries, replacement], proposal()).ok,
     false
   );
+});
+test("trimmed live finish sequence resolves the answered approval, not a model-typed handle or assessment prose", async () => {
+  const fixture = JSON.parse(
+    await readFile(
+      new URL(
+        "./fixtures/learning_47de94c193fa7a89b645a469a3429aaf-finish-sequence.json",
+        import.meta.url
+      ),
+      "utf8"
+    )
+  ) as {
+    diagnostics: { criterionId: string; correct: boolean; dontKnow: boolean }[];
+    strands: ReturnType<typeof proposal>["completion"]["strands"];
+    cards: {
+      afterDiagnostics: number;
+      selected: string;
+      assessmentRevision: number;
+    }[];
+    conclusions: {
+      afterCard: number;
+      partialChoice: string;
+      assessmentRevision: number;
+      acceptedOriginally: boolean;
+    }[];
+    requests: {
+      catalog: { handle: string; selected: string; state: string }[];
+    }[];
+  };
+  assert.equal(fixture.cards[0]?.afterDiagnostics, 16);
+  assert.ok(fixture.diagnostics.every((q) => q.correct && !q.dontKnow));
+  const make = (revision: number) => ({
+    assessment: {
+      forLearner: `Synthetic assessment wording ${revision}`,
+      strands: fixture.strands.map((row) => ({
+        assessment: `Synthetic evaluation wording ${revision}`,
+        strand: `Synthetic strand ${row.strandIndex}`,
+      })),
+      summary: `Synthetic summary ${revision}`,
+    },
+    completion: {
+      ...proposal().completion,
+      kind: "partial",
+      strands: fixture.strands,
+    },
+  });
+  const diagnostics = evidenceFixture(
+    fixture.diagnostics.map((q) => q.correct),
+    fixture.diagnostics.map((q) => q.criterionId)
+  );
+  // Sixteen correct answers precede Continue; the seventeenth follows it.
+  let entries = diagnostics.slice(0, -3);
+  for (const [index, card] of fixture.cards.entries()) {
+    if (index === 1) {
+      entries.push(...diagnostics.slice(-3));
+    }
+    entries = withChoice(
+      entries,
+      make(card.assessmentRevision),
+      { values: [card.selected] },
+      "probe_finish_choice",
+      `finish${index + 1}`
+    );
+    if (index === 0) {
+      assert.equal(conclusionEvidence(entries, make(0)).ok, false);
+      continue;
+    }
+    const attempt = fixture.conclusions[index - 1];
+    assert.ok(attempt);
+    const catalog = fixture.requests[index - 1]?.catalog;
+    assert.equal(catalog?.at(-1)?.handle, `f${index + 1}`);
+    assert.equal(catalog?.at(-1)?.selected, "begin-teaching");
+    for (const partialChoice of [
+      attempt.partialChoice,
+      undefined,
+      "forged-reference",
+    ]) {
+      const input = make(attempt.assessmentRevision);
+      const checked = conclusionEvidence(entries, {
+        ...input,
+        completion: {
+          ...input.completion,
+          ...(partialChoice ? { partialChoice } : {}),
+        },
+      });
+      assert.equal(
+        checked.ok,
+        true,
+        `live approval must not ask again for ${JSON.stringify(partialChoice)}`
+      );
+      if (checked.ok) {
+        assert.equal(
+          checked.completion.partialChoice,
+          `["finish${index + 1}",0]`
+        );
+      }
+    }
+  }
+});
+test("partial refusal distinguishes no answer, pending, Continue, Pause and changed approved limits", () => {
+  const entries = evidenceFixture([true, true], ["c1", "c2"]);
+  const input = {
+    ...proposal(["q1"], []),
+    completion: {
+      ...proposal(["q1"], []).completion,
+      kind: "partial",
+      omittedCriteria: [{ criterionId: "c2", reason: "Not measured" }],
+    },
+  };
+  const error = (before: TranscriptEntry[], next = input) => {
+    const checked = conclusionEvidence(before, next);
+    assert.equal(checked.ok, false);
+    return checked.ok ? "" : checked.error;
+  };
+  assert.match(error(entries), noFinishAnswer);
+  const approved = withChoice(entries, input, {});
+  assert.match(error(approved.slice(0, -1)), firstPendingFinish);
+  for (const [value, label] of [
+    ["continue", "Continue diagnosis"],
+    ["pause", "Pause here"],
+  ] as const) {
+    const message = error(
+      withChoice(
+        approved,
+        input,
+        { values: [value] },
+        "probe_finish_choice",
+        "later"
+      )
+    );
+    assert.ok(
+      message.includes(`latest fixed finish card f2 was answered ${label}`),
+      message
+    );
+    assert.ok(!message.includes("not yet learner-approved"));
+  }
+  const changed = structuredClone(input);
+  const [changedRow] = changed.completion.strands;
+  const [changedOmission] = changed.completion.omittedCriteria;
+  assert.ok(changedRow && changedOmission);
+  changedRow.floor = [];
+  changedOmission.reason = "Different reason";
+  const mismatch = error(approved, changed);
+  assert.match(mismatch, changedLimits);
+  assert.ok(mismatch.includes("floor"), mismatch);
+  assert.ok(mismatch.includes("Different reason"), mismatch);
+  assert.ok(mismatch.includes("Not measured"), mismatch);
+  assert.match(mismatch, finishTool);
+  assert.equal(conclusionEvidence(approved, input).ok, true);
+  const pendingLater = withChoice(
+    approved,
+    input,
+    {},
+    "probe_finish_choice",
+    "pending"
+  ).slice(0, -1);
+  assert.match(error(pendingLater), laterPendingFinish);
+});
+test("approval binds strand labels/mapping and limits, not valid evidence substitutions or prose", () => {
+  const entries = evidenceFixture([true, true], ["c1", "c1"]);
+  const input = proposal(["q1"], []);
+  input.completion.kind = "partial";
+  const approved = withChoice(entries, input, {});
+  const next = structuredClone(input);
+  const [nextRow] = next.completion.strands;
+  const [nextStrand] = next.assessment.strands;
+  assert.ok(nextRow && nextStrand);
+  nextRow.floor = ["q2"];
+  nextStrand.assessment = "Rephrased evaluation";
+  assert.equal(conclusionEvidence(approved, next).ok, true);
+  nextStrand.strand = "Changed displayed label";
+  const renamed = conclusionEvidence(approved, next);
+  assert.equal(renamed.ok, false);
+  if (!renamed.ok) {
+    assert.match(renamed.error, changedLimits);
+    assert.ok(renamed.error.includes("Changed displayed label"));
+    assert.ok(renamed.error.includes("Reasoning"));
+  }
+  next.assessment = structuredClone(input.assessment);
+  nextRow.floor = ["q99"];
+  assert.equal(
+    conclusionEvidence(approved, next).ok,
+    false,
+    "approval cannot validate forged evidence"
+  );
+});
+test("stale brief and target approvals list the changed identity; forged fixed faces cannot approve", () => {
+  const entries = evidenceFixture([], ["c1", "c2"]);
+  const input = proposal([], []);
+  input.completion.kind = "partial";
+  input.completion.omittedCriteria = [
+    { criterionId: "c2", reason: "Not measured" },
+  ];
+  const approved = withChoice(entries, input, {});
+  const [, prep] = entries;
+  assert.ok(prep?.kind === "tool");
+  const { preparation } = prep.message.details as {
+    preparation: Record<string, unknown>;
+  };
+  for (const revision of [1, 2]) {
+    const stale: TranscriptEntry[] = [
+      ...approved,
+      ...(revision === 2
+        ? [
+            {
+              ...prep,
+              id: "target",
+              message: {
+                ...prep.message,
+                details: {
+                  kind: "probe-target",
+                  ok: true,
+                  target: { anchors: ["goal"], goal: "Learn", revision },
+                },
+              },
+            },
+          ]
+        : []),
+      {
+        ...prep,
+        id: "replacement",
+        message: {
+          ...prep.message,
+          details: {
+            kind: "probe-preparation",
+            ok: true,
+            preparation: {
+              ...preparation,
+              id: "brief:2",
+              targetRevision: revision,
+            },
+          },
+        },
+      },
+    ];
+    const checked = conclusionEvidence(stale, {
+      ...input,
+      completion: { ...input.completion, targetRevision: revision },
+    });
+    assert.equal(checked.ok, false);
+    if (!checked.ok) {
+      assert.match(checked.error, changedLimits);
+      assert.ok(checked.error.includes("briefId"), checked.error);
+      if (revision === 2) {
+        assert.ok(checked.error.includes("targetRevision"), checked.error);
+      }
+    }
+  }
+  const forged = approved.map((entry) =>
+    entry.kind === "assistant" && entry.id === "finish"
+      ? {
+          ...entry,
+          questions: entry.questions.map((question) =>
+            question.key.kind === "ask" && question.face.kind === "ask"
+              ? {
+                  ...question,
+                  face: { ...question.face, details: "Forged limits" },
+                  key: question.key,
+                }
+              : question
+          ),
+        }
+      : entry
+  );
+  const checked = conclusionEvidence(forged, input);
+  assert.equal(checked.ok, false);
+  if (!checked.ok) {
+    assert.match(checked.error, noFinishAnswer);
+  }
 });
 test("partial requires an exact saved fixed-card approval, never a self-authored reason", () => {
   const entries = evidenceFixture([true]);

@@ -43,8 +43,9 @@ test("completion guidance and additive authoring are creation-policy scoped, his
     "# Concluding with saved answer evidence",
     "There is no minimum question count",
     "N-correct exemption",
-    'partialChoice: "fN"',
-    "a newer choice",
+    "omit `partialChoice`",
+    "A newer pending card blocks finishing",
+    "Assessment wording may change without another card",
     "no carry-forward",
     "same turn",
   ]) {

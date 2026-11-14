@@ -8,7 +8,7 @@ import {
 export function probeFinishTool(): AgentTool<typeof finishChoiceInputSchema> {
   return {
     description:
-      "Offer the learner a fixed partial-finish choice naming the exact unmeasured bounds. Supply the proposed assessment and completion with kind: partial, leaving partialChoice out. Only its exact saved Begin teaching answer authorizes that unchanged proposal; Continue diagnosis and Pause here keep the probe open.",
+      "Offer the learner a fixed partial-finish choice naming the exact unmeasured bounds. Supply the proposed assessment and completion with kind: partial, leaving partialChoice out. After its exact saved Begin teaching answer, call probe_done now with the same partial completion and omit partialChoice; the server resolves approval for these limits. Assessment wording may change. Continue diagnosis and Pause here keep the probe open.",
     execute: () => Promise.resolve(placeholder()),
     executionMode: "sequential",
     label: "Choose assessment limits",

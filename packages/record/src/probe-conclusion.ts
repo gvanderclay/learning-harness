@@ -23,8 +23,6 @@ import { questionStates, toolCalls } from "./transcript.ts";
 
 export const MUTATION_REFUSAL =
   "Do not conclude in a batch containing probe_prepare. Wait for that result, then use the current brief and target revision in the next assistant batch in this same turn.";
-export const PARTIAL_REFUSAL =
-  "These incomplete bounds are not yet learner-approved. Offer the fixed probe_finish_choice for these exact limits; do not use source-gap practice consent as permission to finish.";
 const ACTIONS =
   "Continue probing each missing bound: check a harder supported or consented question first, then pose it in a later assistant batch in this same turn; probe below a miss for a floor. If a boundary cannot be measured, offer probe_finish_choice with these exact limits (Continue diagnosis / Begin teaching with these limits / Pause here). No assessment was recorded.";
 
@@ -140,10 +138,16 @@ export function conclusionRetryMessage(
 type Checked =
   | { ok: true; completion: CompletionEvidence }
   | { ok: false; error: string };
-function refusal(error: string, entries: readonly TranscriptEntry[]): Checked {
+function refusal(
+  error: string,
+  entries: readonly TranscriptEntry[],
+  actions = ACTIONS
+): Checked {
   return {
-    error: `${error}\n${ACTIONS}\n${completionCatalog(entries)
-      .filter((line) => !line.startsWith("Finish choice"))
+    error: `${error}\n${actions}\n${completionCatalog(entries)
+      .filter(
+        (line) => actions !== ACTIONS || !line.startsWith("Finish choice")
+      )
       .join("\n")}`,
     ok: false,
   };
@@ -345,6 +349,68 @@ class EvidenceCheck {
     }
   }
 }
+type FinishChoice = ReturnType<typeof finishChoices>[number];
+/** Approval covers the fixed card's limits, not assessment wording or which valid
+ * answers demonstrate an already measured side. Evidence is checked separately. */
+function approvalFields(
+  assessment: ProbeAssessment,
+  completion: CompletionEvidence
+) {
+  const fields = new Map<string, unknown>([
+    ["briefId", completion.briefId],
+    ["targetRevision", completion.targetRevision],
+  ]);
+  for (const row of completion.strands) {
+    fields.set(`strand ${row.strandIndex}`, {
+      criterionId: row.criterionId,
+      strand: assessment.strands[row.strandIndex]?.strand,
+    });
+  }
+  for (const limit of completion.limits) {
+    fields.set(
+      `limit ${JSON.stringify([limit.briefId, limit.criterionId, limit.strandIndex ?? null, limit.bound])}`,
+      limit
+    );
+  }
+  return fields;
+}
+function approvalProblem(
+  entries: readonly TranscriptEntry[],
+  choice: FinishChoice | undefined,
+  assessment: ProbeAssessment,
+  completion: CompletionEvidence
+): string | undefined {
+  if (!choice) {
+    return "No fixed finish card has been answered. Offer probe_finish_choice with these exact limits and wait for the learner's answer; an ordinary ask or source-gap practice consent does not approve finishing.";
+  }
+  if (choice.state === "pending") {
+    const noneAnswered = !finishChoices(entries).some(
+      (item) => item.state === "answered"
+    );
+    return `${noneAnswered ? "No fixed finish card has been answered; the" : "The"} latest fixed finish card ${choice.handle} is pending. Wait for its answer; an older approval does not authorize this card.`;
+  }
+  if (choice.selected === "continue" || choice.selected === "pause") {
+    return `The latest fixed finish card ${choice.handle} was answered ${choice.selected === "continue" ? "Continue diagnosis" : "Pause here"}. ${choice.selected === "continue" ? "Continue diagnosis; if a boundary cannot be measured, offer probe_finish_choice with the proposed limits and wait for Begin teaching." : "Keep the probe open and wait for the learner to resume; do not conclude or offer another card automatically."}`;
+  }
+  if (choice.selected !== "begin-teaching") {
+    return `The latest fixed finish card ${choice.handle} was answered without an exact Begin teaching selection (skipped, Other, don't-know or multiple selections). Keep the probe open; when the learner resumes, use probe_finish_choice and wait for an exact selection.`;
+  }
+  const approved = approvalFields(
+    choice.proposal.assessment,
+    choice.proposal.completion
+  );
+  const requested = approvalFields(assessment, completion);
+  const differences = [...new Set([...approved.keys(), ...requested.keys()])]
+    .filter((key) => !isDeepStrictEqual(approved.get(key), requested.get(key)))
+    .map(
+      (key) =>
+        `- ${key}: approved (data) ${JSON.stringify(approved.get(key) ?? null)}; requested (data) ${JSON.stringify(requested.get(key) ?? null)}`
+    );
+  if (differences.length) {
+    return `Approved limits differ from this conclusion:\n${differences.join("\n")}\nUse the approved limits with the current brief and target revision, or offer probe_finish_choice with the changed limits and wait for Begin teaching. Assessment wording alone does not require a new card.`;
+  }
+  return undefined;
+}
 /** One deterministic saved-prefix check shared by execution, append and stamped invariants. */
 export function conclusionEvidence(
   entries: readonly TranscriptEntry[],
@@ -412,17 +478,21 @@ export function conclusionEvidence(
   };
   if (raw.kind === "partial" && !options.proposal) {
     const choice = finishChoices(entries).at(-1);
-    if (
-      choice?.selected !== "begin-teaching" ||
-      (choice.handle !== raw.partialChoice &&
-        choice.question.id !== raw.partialChoice) ||
-      !isDeepStrictEqual(choice.proposal, {
-        assessment: input.assessment,
-        completion,
-      })
-    ) {
-      return refusal(PARTIAL_REFUSAL, entries);
+    const problem = approvalProblem(
+      entries,
+      choice,
+      input.assessment,
+      completion
+    );
+    if (!choice || problem) {
+      return refusal(
+        problem ?? "No fixed finish card has been answered.",
+        entries,
+        "No assessment was recorded."
+      );
     }
+    // Authoring references are hints only: the saved latest fixed occurrence owns
+    // approval. A mistyped or omitted fN must not make the learner approve twice.
     completion.partialChoice = choice.question.id;
   } else if (raw.kind === "complete" && raw.partialChoice !== undefined) {
     return refusal(

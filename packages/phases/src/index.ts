@@ -396,7 +396,7 @@ export function probeDoneTool(
 ): AgentTool<TSchema, ProbeSuccessDetails | ProbeRefusalDetails> {
   return {
     description: evidence
-      ? `${PROBE_DONE_DESCRIPTION} In this session supply completion saved-answer references. A learner-approved partial assessment is the separate exception: first offer probe_finish_choice for the exact limits, then cite its saved approval with kind: "partial"; never claim the missing bounds are measured.`
+      ? `${PROBE_DONE_DESCRIPTION} In this session supply completion saved-answer references. A learner-approved partial assessment is the separate exception: first offer probe_finish_choice for the exact limits, after Begin teaching call probe_done with the same completion and kind: "partial", omitting partialChoice; the server resolves saved approval for these limits; never claim the missing bounds are measured.`
       : PROBE_DONE_DESCRIPTION,
     execute: (toolCallId, input: unknown) => {
       if (!Value.Check(probeDoneSchema(evidence), input)) {

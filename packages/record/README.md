@@ -62,8 +62,15 @@ semantically filtered and may itself hint at the skill or answer being tested.
 stamped saved-prefix invariants. It consumes admitted diagnostic answers and
 their exact publication receipts, not confidence or an answer count. Whole-batch
 preparation mutation refuses. The server-built `probe_finish_choice` ask binds
-an immutable proposed assessment/evidence/limit set; only its latest exact saved
-Begin teaching selection authorizes the unchanged partial conclusion. Pause
+an immutable limit set. The server resolves its latest exact saved Begin teaching
+selection; authoring may omit or mistype `partialChoice`, while the saved success
+always names the actual canonical approval occurrence. Approval binds the current
+brief/revision, strand names/criterion mapping, missing sides and omitted/superseded
+criteria (including reasons/labels), not assessment prose or which valid saved
+answers demonstrate a measured side. All cited evidence is independently checked.
+A newer pending card, Continue/Pause, invalid answer or changed limits blocks finishing;
+refusals identify that state or list approved/requested differences. Begin teaching
+returns an explicit instruction to call `probe_done` now with the same completion. Pause
 saves no conclusion/handoff and starts no automatic tutor run. Compaction
 rebuilds evidence and approvals from the full record. Historical successful
 results remain authoritative without running this new check.
