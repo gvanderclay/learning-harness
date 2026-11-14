@@ -688,6 +688,12 @@ consumer. Questions' bundled-page/navigation fixture stays in
 quiet-geometry polling stay in `Tests/SessionTests/OffscreenReadingHost.swift`,
 separate from callback settlement.
 
+The never-finishing-script deadline test asserts the deadline-specific error, not
+an upper wall-clock bound on the test caller resuming. Main-actor scheduling is
+not hard real time: a controlled six-second runner suspension reproduces the old
+five-second assertion failure while the native deadline still settles correctly.
+Cancellation, late callbacks and first-settlement behavior have separate tests.
+
 `swift test --package-path app/Package --filter OffscreenReadingTests` hosts the
 production SessionView and real WebView with an in-memory session feed. It creates
 an NSWindow but never orders it onscreen, makes it key, or activates the app.

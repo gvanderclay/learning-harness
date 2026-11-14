@@ -87,13 +87,14 @@ struct BoundedWebKitTests {
     let page = OffscreenWebPage()
     try await page.load()
     defer { page.view.stopLoading() }
-    let started = ContinuousClock.now
-    await #expect(throws: WebKitWaitFailed.self) {
-      _ = try await page.view.boundedJavaScript(
-        neverSettles, within: .milliseconds(300)
-      )
+    let limit: Duration = .milliseconds(300)
+    let failure = await #expect(throws: WebKitWaitFailed.self) {
+      _ = try await page.view.boundedJavaScript(neverSettles, within: limit)
     }
-    #expect(ContinuousClock.now - started < .seconds(5))
+    // The error identifies the native deadline, not a WebKit rejection or cancellation.
+    // Wall time also includes time the parallel runner cannot schedule the main actor;
+    // it is not a hard real-time guarantee (as with aLoadEndsWhenTheWebContentProcessEnds).
+    #expect(failure?.description == "JavaScript did not finish in \(limit)")
   }
 
   @Test(.timeLimit(.minutes(1)))
