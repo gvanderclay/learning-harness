@@ -36,6 +36,61 @@ struct ConnectionTests {
   let hex = String(repeating: "a", count: 32)
   var id: String { "learning_" + hex }
 
+  @Test(arguments: ["get", "put", "save-key", "remove-key"])
+  func generatedModelsSettingsRoutesPreserveInheritanceAndSendSecretsOnlyOnKeyPUT(
+    action: String
+  ) async throws {
+    let response = """
+    {"choices":{"tutor":{"provider":"openai","id":"tutor","thinking":"medium"},"reading":{"provider":"mistral","id":"vision","thinking":"high"}},"providers":[{"id":"openai","name":"ChatGPT","available":true},{"id":"mistral","name":"Mistral","available":false,"reason":"No API key saved."}],"models":[{"provider":"mistral","id":"vision","name":"Vision","image":true,"thinking":["off","high"]}]}
+    """
+    let transport = StubTransport(response: response)
+    let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
+                        transport: transport, middlewares: [BearerAuth(token: "private-bearer")])
+    let connection = BackendConnection(client: client)
+    let key = "synthetic-private-mistral-key"
+    let state: ModelsSettings
+    switch action {
+    case "get": state = try await connection.modelsSettings()
+    case "put":
+      state = try await connection.setModelsSettings(.init(
+        tutor: .init(provider: "openai", id: "tutor", thinking: "medium"),
+        reading: .init(provider: "mistral", id: "vision", thinking: "high")))
+    case "save-key": state = try await connection.setMistralKey(key)
+    default: state = try await connection.removeMistralKey()
+    }
+    #expect(state.choices.checker == nil)
+    #expect(state.choices.reading?.provider == "mistral")
+    #expect(state.choices.reading?.thinking == "high")
+    #expect(state.models.first?.image == true)
+    #expect(state.models.first?.thinking == ["off", "high"])
+    #expect(state.providers.last?.reason == "No API key saved.")
+    #expect(String(describing: state).contains(key) == false)
+    let request = try #require(await transport.requests.first)
+    #expect(request.headerFields[.authorization] == "Bearer private-bearer")
+    let keyRoute = action == "save-key" || action == "remove-key"
+    #expect(request.path == "/v1/settings/models" + (keyRoute ? "/mistral-key" : ""))
+    #expect(request.method
+      .rawValue == (action == "get" ? "GET" : action == "remove-key" ? "DELETE" : "PUT"))
+    let bodies = await transport.bodies
+    if action == "save-key" {
+      let body = try #require(bodies.first)
+      let object = try #require(JSONSerialization
+        .jsonObject(with: Data(body.utf8)) as? [String: String])
+      #expect(object == ["key": key])
+    } else if action == "put" {
+      let body = try #require(bodies.first)
+      let choices = try JSONDecoder().decode(
+        Components.Schemas.ModelChoices.self,
+        from: Data(body.utf8))
+      #expect(choices.checker == nil)
+      #expect(choices.tutor.id == "tutor")
+      #expect(choices.reading?.id == "vision")
+      #expect(body.contains(key) == false)
+    } else {
+      #expect(bodies.isEmpty)
+    }
+  }
+
   @Test func generatedCatalogMapsGoalMechanicsSavedMetadataAndBearer() async throws {
     let scope = String(repeating: "c", count: 64)
     let transport = StubTransport(response: """
