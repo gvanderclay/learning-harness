@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -17,6 +18,7 @@ import { Sessions } from "@learning-harness/session";
 import { memoryFolders } from "@learning-harness/sources";
 import { tinyPdf } from "../packages/pdf-reader/test/helpers/tiny-pdf.ts";
 import {
+  type GroundedProbeOptions,
   groundedProbeResponse,
   isGroundedProbeRequest,
 } from "../packages/session/test/helpers/grounded-probe.ts";
@@ -553,6 +555,101 @@ export function fauxOptions(args: readonly string[]) {
   };
 }
 
+export const completionFixtureCreateId = "00000000-0000-4000-8000-000000000043";
+/** Only the explicit fake integration command seeds pre-gate transport fixtures. Production
+ * launchers and every ordinary fake preview still use the unmodified stamped creation API. */
+export function configureIntegrationCreation(
+  sessions: Sessions,
+  labs: string,
+  testing: boolean
+): void {
+  if (!testing) {
+    return;
+  }
+  const create = sessions.createLearning.bind(sessions);
+  sessions.createLearning = async (input) => {
+    if (!input.practiceFrom && input.createId !== completionFixtureCreateId) {
+      const id = `learning_${createHash("sha256")
+        .update(JSON.stringify(["learning", input.createId]))
+        .digest("hex")
+        .slice(0, 32)}`;
+      const directory = join(labs, ".learning-harness/sessions");
+      await mkdir(directory, { recursive: true });
+      const now = Date.now();
+      try {
+        await writeFile(
+          join(directory, `${id}.json`),
+          JSON.stringify({
+            commands: [],
+            createdAt: now,
+            createId: input.createId,
+            entries: [],
+            id,
+            kind: "learning",
+            mechanics: input.mechanics,
+            probePolicy: { kind: "source-grounded", version: 1 },
+            revision: 1,
+            turn: { kind: "none" },
+            updatedAt: now,
+            version: 2,
+          }),
+          { flag: "wx" }
+        );
+      } catch (error) {
+        if (
+          !(
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "EEXIST"
+          )
+        ) {
+          throw error;
+        }
+      }
+    }
+    const session = await create(input);
+    if (input.createId === completionFixtureCreateId) {
+      assert.deepEqual(session.view().record.probeConclusionPolicy, {
+        kind: "answer-evidence",
+        version: 1,
+      });
+    }
+    return session;
+  };
+}
+export function fauxGrounded(options: GroundedProbeOptions) {
+  const standard = groundedProbeResponse(options);
+  const completing = groundedProbeResponse({
+    ...options,
+    completion: "saved-bounds",
+  });
+  return (context: Parameters<FauxResponseFactory>[0]) => {
+    const attempted = context.messages.some(
+      (message) =>
+        message.role === "toolResult" && message.toolName === "probe_done"
+    );
+    return attempted ? completing(context) : standard(context);
+  };
+}
+async function verifyNativeCompletion(sessions: Sessions) {
+  const session = await sessions.createLearning({
+    createId: completionFixtureCreateId,
+    mechanics: "choice",
+  });
+  const { record } = session.view();
+  const refused = record.entries.filter(
+    (entry) =>
+      entry.kind === "tool" &&
+      entry.message.toolName === "probe_done" &&
+      (entry.message.details as { ok?: boolean } | undefined)?.ok === false
+  );
+  assert.equal(refused.length, 1);
+  assert.equal(record.phaseEvents[0]?.completion?.kind, "partial");
+  assert.equal(record.teacherHandoff.kind, "consumed");
+  console.log(
+    "Stamped native completion fixture: one refused bare conclusion, fixed card approved, partial handoff consumed."
+  );
+}
 async function runFauxCommand(): Promise<void> {
   const options = fauxOptions(process.argv.slice(2));
   const { mode } = options;
@@ -585,7 +682,7 @@ async function runFauxCommand(): Promise<void> {
   const grounded =
     mode === "scroll"
       ? scrollJourneyResponse({ path: guidePath, quote: cacheGuideQuote })
-      : groundedProbeResponse({
+      : fauxGrounded({
           ability:
             "Explain how a shared in-flight read prevents duplicate database work",
           assessment: {
@@ -651,6 +748,7 @@ async function runFauxCommand(): Promise<void> {
     sources: { folders, protectedRoots: [] },
     web: mode === "scroll" ? scrollWebClient : null,
   });
+  configureIntegrationCreation(sessions, labs, testing);
   const token = randomBytes(32).toString("hex");
   const server = await serve({ bearerToken: token, sessions });
   if (!testing) {
@@ -710,6 +808,9 @@ async function runFauxCommand(): Promise<void> {
           child.once("error", reject);
           child.once("exit", (code) => finish(code ?? 1));
         });
+        if (process.exitCode === 0) {
+          await verifyNativeCompletion(sessions);
+        }
       } finally {
         cancel.signal.removeEventListener("abort", stopTest);
       }
