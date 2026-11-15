@@ -29,8 +29,18 @@ history, never the original discarded prefix again.
 Compacted requests add exact saved state beside the summary: target/goal,
 assessment, map/Mermaid/derived position, accepted preparation, latest gap,
 exact consent scopes, unused active checker receipts and original candidate
-arguments, pending questions, lab ID and handoff. This state and evidence
-catalogs rebuild from full entries. Summary wording cannot change admission,
+arguments, pending questions, lab ID and handoff. Answered diagnostics on the
+current target and brief also retain an index of checked source references absent
+from that brief: handle, kind, canonical path/URL, file lines and saved offsets,
+web headings/view or PDF page/selection hash, and snapshot identity. It contains
+no passage text or quote-bearing PDF evidence IDs. Server-issued receipt manifests
+and saved successful source deliveries supply it, never authored check arguments.
+The most recently answered references come first, deduplicated; at most 24 and
+8,192 UTF-8 JSON bytes are kept, with an omitted count rather than partial identity
+truncation. Historical receipts without a manifest report an unavailable-check
+count and are not backfilled. Replaced briefs, reopened targets, pending/skipped
+questions and checks without an answered diagnostic contribute no references.
+This state and evidence catalogs rebuild from full entries. Summary wording cannot change admission,
 node IDs, folder grants or phase. Public history still projects all entries.
 
 ## Summary, accounting and restart

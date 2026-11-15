@@ -9,7 +9,12 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { pdfDeliveryText } from "@learning-harness/pdf-reader";
-import type { RecordView } from "@learning-harness/record";
+import {
+  type RecordView,
+  savedPreparations,
+  savedReceipts,
+} from "@learning-harness/record";
+import { answeredEvidenceReferences } from "../src/compaction-evidence.ts";
 import { history } from "../src/history.ts";
 import { resolveEvidence } from "../src/probe-evidence.ts";
 import {
@@ -159,6 +164,82 @@ const accept = fauxAssistantMessage(
     verdict: "accept",
   })
 );
+
+test("a verified PDF passage outside the brief supports a check without replacement", async (t) => {
+  const source = await sourceFolder(t, {
+    "source.pdf": tinyPdf([
+      { runs: [{ text: pageOne, x: 72, y: 700 }] },
+      { runs: [{ text: pageTwo, x: 72, y: 700 }] },
+    ]),
+  });
+  const privateRoot = await sourceFolder(t, {});
+  const { session } = await probeSession(t, {
+    pdf: {
+      modelDirectory: join(privateRoot, "models"),
+      storeDirectory: join(privateRoot, "store"),
+    },
+    responses: [
+      pdfStep(join(source, "source.pdf")),
+      readerStep("pdf_extract", { pages: "1,2" }),
+      readerFinal(
+        [
+          { page: 1, quote: pageOne },
+          { page: 2, quote: pageTwo },
+        ],
+        [1, 2]
+      ),
+      prepareStep({ page: 1, quote: pageOne }),
+      checkStep(2, pageTwo),
+      accept,
+      cardStep(),
+      fauxAssistantMessage(
+        fauxToolCall("ask_user_question", { question: "Continue?" }),
+        toolUse
+      ),
+    ],
+    sources: source,
+  });
+  await send(session, "goal", {
+    kind: "message",
+    text: "Understand single-flight caching.",
+  });
+  const { record } = session.view();
+  const briefs = savedPreparations(record.entries);
+  assert.equal(briefs.length, 1);
+  const evidence = briefs[0]?.criteria[0]?.evidence[0];
+  assert.ok(evidence?.kind === "pdf");
+  assert.equal(evidence.quote, pageOne);
+  const [receipt] = savedReceipts(record.entries);
+  assert.equal(receipt?.briefId, briefs[0]?.id);
+  assert.ok(
+    receipt?.evidenceView?.sources[0]?.evidenceIds[0]?.includes(pageTwo)
+  );
+  assert.equal(pending(record).length, 1);
+  assert.deepEqual(answeredEvidenceReferences(record).references, []);
+  const [questionId] = pending(record);
+  assert.ok(questionId);
+  await send(session, "answer-new-pdf", {
+    answer: { confidence: 95, kind: "submit", values: ["many"] },
+    kind: "answer",
+    question: questionId,
+  });
+  const extra = answeredEvidenceReferences(session.view().record);
+  assert.deepEqual(extra.references, [
+    {
+      handle: evidence.handle,
+      kind: "pdf",
+      page: 2,
+      path: evidence.canonicalPath,
+      selectionHash: createHash("sha256").update(pageTwo).digest("hex"),
+      snapshotHash: evidence.contentHash,
+    },
+  ]);
+  assert.equal(extra.omitted, 0);
+  assert.ok(
+    !JSON.stringify(extra).includes(pageTwo),
+    "PDF identity never leaks its quote-bearing evidence ID"
+  );
+});
 
 test("A4: a real synthetic PDF read yields a verified quote whose canonical path, hash, page and evidence are code-resolved", async (t) => {
   const bytes = tinyPdf([{ runs: [{ text: pageOne, x: 72, y: 700 }] }]);

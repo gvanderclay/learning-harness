@@ -573,7 +573,7 @@ test("semantic refusals preserve verdict/accounting and give conditional support
       assert.equal(result.isError, true);
       assert.equal(
         text(result),
-        `Question check verdict: ${verdict}. Private diagnostic reason: ${reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: 1, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(criterionId)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet. Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation.`
+        `Question check verdict: ${verdict}. Private diagnostic reason: ${reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Cite the new passage in evidence when checking this same criterion ${JSON.stringify(criterionId)} again; keep the brief unchanged so earlier answers still count. Replace the brief only to change, add or remove criteria; replacing voids earlier answers. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet. Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation.`
       );
       const details = result.details as {
         calls: unknown[];
@@ -1136,13 +1136,20 @@ test("check revision aliases and support correction choices are actionable", asy
       assert.ok(text(r).includes("targetRevision: 1"), text(r));
     }
   );
-  await cases([[2], [{ handle: "l1", quote: "shared" }]], async (evidence) => {
-    const r = await tool.execute("call", check({ evidence }));
-    assert.equal(r.isError, true);
-    for (const value of ["evidence: [1]", 'predecessor: "current"']) {
-      assert.ok(text(r).includes(value), text(r));
+  await cases(
+    [[2], [{ handle: "l1", quote: "not in the saved learner message" }]],
+    async (evidence) => {
+      const r = await tool.execute("call", check({ evidence }));
+      assert.equal(r.isError, true);
+      for (const value of [
+        "evidence: [1]",
+        "read further",
+        "replacing voids earlier answers",
+      ]) {
+        assert.ok(text(r).includes(value), text(r));
+      }
     }
-  });
+  );
 });
 
 test("same-batch refusals instruct a new tool-call batch in the same turn", async (t) => {

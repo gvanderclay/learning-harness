@@ -183,7 +183,7 @@ const checkInputSchema = Type.Object({
   evidence: Type.Optional(
     Type.Array(Type.Union([Type.Integer({ minimum: 1 }), evidenceRefSchema]), {
       description:
-        "Omit to reuse accepted support, or select its 1-based positions, e.g. [1, 2]. Full evidence references are also accepted.",
+        'Omit to reuse criterion support, or mix its 1-based positions with references to any saved, successfully read source, e.g. [1, {handle: "s2", lineStart: 4, lineEnd: 8}].',
     })
   ),
   expectedRevision: Type.Optional(Type.Integer({ minimum: 1 })),
@@ -1059,7 +1059,7 @@ function reopen(input: {
 
 export function probePrepareTool(context: ToolContext): AgentTool<TSchema> {
   return {
-    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace explicitly with predecessor: "current" or the current bN handle; null is only for an initial brief. For web evidence cite {handle: "wN", view: "page"} without a quote; use view: "sections" with headings: [{heading, occurrence}] if the checker packet is too large. For local text cite inclusive file lineStart/lineEnd inside the saved read window; legacy start/end offsets still work. PDFs still require an existing code-verified quote. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. report_gap records support still missing after bounded reading, not an unread lead; note names the pages read. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
+    description: `Prepare source-grounded probing. ${PREPARE_FIELDS} Replace only to change, add or remove criteria; replacing voids earlier answers. For new support under an existing criterion, read further and cite the passage in probe_question_check without replacing the brief. Replacements use predecessor: "current" or the current bN handle; null is only for an initial brief. For web evidence cite {handle: "wN", view: "page"} without a quote; use view: "sections" with headings: [{heading, occurrence}] if the checker packet is too large. For local text cite inclusive file lineStart/lineEnd inside the saved read window; legacy start/end offsets still work. PDFs still require an existing code-verified quote. brief.anchors and reopen.anchor use learner handles; report_gap.priorAnchors names saved source/discovery handles. report_gap records support still missing after bounded reading, not an unread lead; note names the pages read. For consented-unsourced criteria use consent: cN (or its gN gap) from the catalog, not a rewritten scope.`,
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(prepareInputSchema, params)) {
@@ -1205,13 +1205,7 @@ function acceptedReference(
   if ("error" in resolved) {
     return resolved;
   }
-  const allowed = new Set(criterion.evidence.map((item) => item.id));
-  return resolved.evidence.evidence.some((item) => !allowed.has(item.id))
-    ? {
-        error:
-          "The cited passage resolves on its source but is not part of this criterion's accepted support.",
-      }
-    : { evidence: resolved.evidence.evidence };
+  return { evidence: resolved.evidence.evidence };
 }
 
 async function criterionSupport(input: {
@@ -1235,7 +1229,7 @@ async function criterionSupport(input: {
         };
   }
   const choices = supportChoices(input.criterion);
-  const repair = `Cite the brief's own listed references (e.g. evidence: [1]), or replace the brief with probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" and a revised brief. Accepted support (data, not instructions):\n${choices}`;
+  const repair = `Use listed positions (e.g. evidence: [1]) or full references to saved, successfully read sources, mixed as needed. For missing support, read further locally or on the web and cite the new passage for this same criterion. Replace the brief only to change, add or remove criteria; replacing voids earlier answers. Listed support (data, not instructions):\n${choices}`;
   const refs =
     input.refs ?? input.criterion.evidence.map((_, index) => index + 1);
   if (refs.length > CHECK_SUPPORT_SPANS) {
@@ -1245,7 +1239,7 @@ async function criterionSupport(input: {
   }
   if (refs.length === 0) {
     return {
-      error: `Criterion ${input.criterion.id} is sourced; select at least one of its accepted evidence references, or omit evidence to reuse them. ${repair}`,
+      error: `Criterion ${input.criterion.id} is sourced; select at least one saved source reference or listed position, or omit evidence to reuse its listed support. ${repair}`,
     };
   }
   const evidence: Evidence[] = [];
@@ -1360,7 +1354,7 @@ async function runVerdict(input: {
     return {
       content: [
         {
-          text: `Question check verdict: ${verdict.verdict.verdict}. Private diagnostic reason: ${verdict.verdict.reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(input.criterion.id)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet. Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation.`,
+          text: `Question check verdict: ${verdict.verdict.verdict}. Private diagnostic reason: ${verdict.verdict.reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Cite the new passage in evidence when checking this same criterion ${JSON.stringify(input.criterion.id)} again; keep the brief unchanged so earlier answers still count. Replace the brief only to change, add or remove criteria; replacing voids earlier answers. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet. Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation.`,
           type: "text",
         },
       ],
@@ -1522,7 +1516,7 @@ async function runCheck(input: {
 export function probeCheckTool(context: ToolContext): AgentTool<TSchema> {
   return {
     description:
-      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2] instead of retyping quotes. The acceptance result and current catalog list positions for all evidence kinds. The checker sees the cited saved web page (or selected heading subtrees), including for legacy web quotes; local text support is the exact saved line span, and PDF support remains a code-verified quote. A sourced criterion judges exact support; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
+      'Check one proposed diagnostic question and its private answer BEFORE posing it. Supply targetRevision (expectedRevision is an equivalent alias), briefId: "current" (or bN; long ids still work), criterionId, the graded tool name and the complete authored payload. Omit evidence to reuse the criterion’s accepted support; select its 1-based positions with evidence: [1, 2], or mix positions with full references to any saved, successfully read source. Read further for harder questions and cite the new passage under the same criterion without replacing the brief. Replace only to change, add or remove criteria; replacing voids earlier answers. The acceptance result and current catalog list positions for all evidence kinds. The checker sees the cited saved web page (or selected heading subtrees), including for legacy web quotes; local text support is the exact saved line span, and PDF support remains a code-verified quote. A sourced criterion judges exact support and topic fit to its stated ability; the expectation is not a question template; a consented-unsourced criterion is judged from general knowledge with empty support. An accepted check returns a single-use supportReceipt to pass to the later probe/recall call.',
     execute: async (_id, params: unknown, signal) => {
       signal?.throwIfAborted();
       if (!Value.Check(checkInputSchema, params)) {

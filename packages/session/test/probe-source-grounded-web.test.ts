@@ -754,8 +754,8 @@ function packetSupport(context: Context) {
 for (const deeper of [false, true]) {
   test(
     deeper
-      ? "support repair reads a deeper unit only when the overview lacks the mechanism, then replaces/checks/publishes in later batches"
-      : "support repair replaces headline evidence from the same saved page with no extra fetch, then publishes one exact card",
+      ? "support repair reads a deeper unit and checks its page without replacing the brief"
+      : "support repair rechecks the same saved page without an extra fetch or replacement",
     async (t) => {
       const sources = await sourceFolder(t, {});
       const body = deeper
@@ -794,11 +794,13 @@ for (const deeper of [false, true]) {
             const refusal =
               refusalTexts(record, "probe_question_check").at(-1) ?? "";
             assert.ok(
-              refusal.includes('targetRevision: 1, predecessor: "current"'),
+              refusal.includes(
+                "keep the brief unchanged so earlier answers still count"
+              ),
               refusal
             );
             assert.ok(
-              refusal.includes('before checking criterion "cache" again'),
+              refusal.includes('checking this same criterion "cache" again'),
               refusal
             );
             assert.ok(
@@ -814,63 +816,23 @@ for (const deeper of [false, true]) {
                   fauxToolCall("web_fetch", { url: cacheUnitUrl }),
                   toolUse
                 )
-              : fauxAssistantMessage(
-                  commitCache(
-                    supportHandle,
-                    [cacheMechanism, cacheFailure],
-                    "current"
-                  ),
-                  toolUse
-                );
+              : cacheCheck();
           },
           ...(deeper
             ? [
-                // A fetched page alone is not accepted criterion support.
                 fauxAssistantMessage(
                   fauxToolCall("probe_question_check", {
                     ...cacheCandidate,
                     briefId: "current",
                     criterionId: "cache",
-                    evidence: [{ handle: "w2", quote: cacheMechanism }],
+                    evidence: [{ handle: supportHandle, view: "page" }],
                     targetRevision: 1,
                     tool: "probe",
                   }),
                   toolUse
                 ),
-                () => {
-                  const { record } = started.session.view();
-                  assert.equal(savedReceipts(record.entries).length, 0);
-                  assert.ok(
-                    refusalTexts(record, "probe_question_check").some((text) =>
-                      text.includes(
-                        "not part of this criterion's accepted support"
-                      )
-                    )
-                  );
-                  // Preparation and publication in one batch cannot create a card.
-                  return fauxAssistantMessage(
-                    [
-                      commitCache(
-                        supportHandle,
-                        [cacheMechanism, cacheFailure],
-                        "current"
-                      ),
-                      fauxToolCall("probe", {
-                        ...cacheCandidate,
-                        supportReceipt: "not-a-receipt",
-                      }),
-                    ],
-                    toolUse
-                  );
-                },
               ]
             : []),
-          () => {
-            const { record } = started.session.view();
-            assert.equal(record.questions.length, 0);
-            assert.equal(savedPreparations(record.entries).length, 2);
-            return cacheCheck();
-          },
           (ctx) => {
             assert.deepEqual(packetSupport(ctx), [
               {
@@ -915,30 +877,10 @@ for (const deeper of [false, true]) {
         JSON.stringify(record.entries.slice(0, frozenCount)),
         frozenEntries
       );
-      const [oldBrief, repaired] = savedPreparations(record.entries);
-      assert.ok(oldBrief && repaired);
-      assert.equal(repaired.goal, oldBrief.goal);
-      assert.deepEqual(repaired.anchors, oldBrief.anchors);
-      assert.deepEqual(
-        repaired.criteria[1],
-        oldBrief.criteria[1],
-        "other needed criteria survive replacement"
-      );
-      const hash = createHash("sha256").update(supportBody).digest("hex");
-      assert.deepEqual(
-        repaired.criteria[0]?.evidence.map((evidence) => evidence.id),
-        [cacheMechanism, cacheFailure].map(
-          (quote) =>
-            "web:" +
-            supportHandle +
-            ":" +
-            supportBody.indexOf(quote) +
-            "-" +
-            (supportBody.indexOf(quote) + quote.length) +
-            ":" +
-            hash
-        )
-      );
+      const [oldBrief] = savedPreparations(record.entries);
+      assert.ok(oldBrief);
+      assert.equal(savedPreparations(record.entries).length, 1);
+      assert.equal(savedReceipts(record.entries)[0]?.briefId, oldBrief.id);
       assert.equal(savedReceipts(record.entries).length, 1);
       assert.equal(record.questions.length, 1);
       assert.equal(
@@ -964,10 +906,7 @@ for (const deeper of [false, true]) {
       t.after(() => cold.close());
       const reopened = (await cold.open(started.session.id)).view().record;
       assert.deepEqual(reopened.entries, record.entries);
-      assert.deepEqual(savedPreparations(reopened.entries), [
-        oldBrief,
-        repaired,
-      ]);
+      assert.deepEqual(savedPreparations(reopened.entries), [oldBrief]);
       assert.equal(pending(reopened).length, 1);
       assert.equal(
         await readFile(path, "utf8"),
