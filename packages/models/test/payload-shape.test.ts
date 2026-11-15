@@ -328,3 +328,15 @@ test("garbage input does not throw", () => {
     { kind: "identical" }
   );
 });
+
+test("a tool result named like an Object.prototype member is counted as bytes", () => {
+  const composition = payloadComposition({
+    messages: [
+      { content: "ok", name: "constructor", role: "tool" },
+      { content: "more", name: "constructor", role: "tool" },
+    ],
+  });
+  assert.deepEqual(Object.entries(composition.toolResults), [
+    ["constructor", Buffer.byteLength("okmore")],
+  ]);
+});

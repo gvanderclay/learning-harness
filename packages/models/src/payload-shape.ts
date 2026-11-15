@@ -218,12 +218,13 @@ interface Tally {
   system: number;
   thinking: number;
   toolCallArguments: number;
-  readonly toolResults: Record<string, number>;
+  /** A Map, so a tool named like an Object.prototype member cannot read an inherited value. */
+  readonly toolResults: Map<string, number>;
   userText: number;
 }
 
 function addResult(tally: Tally, name: string, length: number): void {
-  tally.toolResults[name] = (tally.toolResults[name] ?? 0) + length;
+  tally.toolResults.set(name, (tally.toolResults.get(name) ?? 0) + length);
 }
 
 function addCall(tally: Tally, item: Row): void {
@@ -299,7 +300,7 @@ export function payloadComposition(payload: unknown): PayloadComposition {
     system: bytes(separateSystem(row) ?? ""),
     thinking: 0,
     toolCallArguments: 0,
-    toolResults: {},
+    toolResults: new Map(),
     userText: 0,
   };
   for (const item of items) {
@@ -310,7 +311,7 @@ export function payloadComposition(payload: unknown): PayloadComposition {
     system: tally.system,
     thinking: tally.thinking,
     toolCallArguments: tally.toolCallArguments,
-    toolResults: tally.toolResults,
+    toolResults: Object.fromEntries(tally.toolResults),
     tools: bytes(json(toolDeclarations(row, items))),
     userText: tally.userText,
   };
