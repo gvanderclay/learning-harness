@@ -234,7 +234,7 @@ export function truncateGrepLine(line: string): {
   };
 }
 
-const MAX_LINES = 2000;
+export const MAX_LINES = 2000;
 
 export interface ReadSliceResult {
   readonly bodyEnd: number;

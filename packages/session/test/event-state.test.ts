@@ -25,12 +25,11 @@ import {
 import { referenceCatalog } from "../src/probe-references.ts";
 import {
   briefIdFrom,
-  handleFrom,
-  learnerHandleFrom,
+  handleFromMessages,
   probeSession,
   receiptFrom,
   sourceFolder,
-  targetRevisionFrom,
+  targetRevisionFromMessages,
 } from "./helpers/probe.ts";
 import { answer, only, pending, probeArgs, send } from "./support.ts";
 
@@ -53,7 +52,13 @@ function commit(context: Context, replacing = false) {
             ability: `Explain shared work ${id}`,
             evidence: replacing
               ? [{ handle: "l1", quote: goal }]
-              : [{ handle: handleFrom(context), lineEnd: 1, lineStart: 1 }],
+              : [
+                  {
+                    handle: handleFromMessages(context),
+                    lineEnd: 1,
+                    lineStart: 1,
+                  },
+                ],
             expectation: "Names the shared read and waiting callers.",
             id,
             mode: "sourced",
@@ -61,7 +66,7 @@ function commit(context: Context, replacing = false) {
           goal,
         },
         predecessor: replacing ? "current" : null,
-        targetRevision: targetRevisionFrom(context),
+        targetRevision: targetRevisionFromMessages(context),
       },
       { id: replacing ? "replace" : "commit" }
     ),
@@ -78,7 +83,7 @@ function check(context: Context, criterionId: string) {
         briefId: briefIdFrom(context),
         criterionId,
         evidence: [1],
-        targetRevision: targetRevisionFrom(context),
+        targetRevision: targetRevisionFromMessages(context),
         tool: "probe",
       },
       { id: `check-${criterionId}` }
@@ -194,9 +199,9 @@ test("event state follows saved prefixes, not mutable request catalogs", async (
             "probe_prepare",
             {
               action: "reopen",
-              anchor: learnerHandleFrom(context),
+              anchor: handleFromMessages(context, "learner"),
               goal: "Learn failure handling next.",
-              targetRevision: targetRevisionFrom(context),
+              targetRevision: targetRevisionFromMessages(context),
             },
             { id: "reopen" }
           ),

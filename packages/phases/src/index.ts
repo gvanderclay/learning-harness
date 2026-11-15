@@ -141,6 +141,21 @@ export async function loadLearningProbePrompt(
   return compose({ base, numberedPhase, numberedShared });
 }
 
+/** Owner-approved event-anchored prober; legacy compositions stay independent. */
+export async function loadProberV2Prompt(directory: string): Promise<string> {
+  return compose({
+    base: "",
+    numberedPhase: await readFragments(join(directory, "prober-v2"), [
+      "00-common.md",
+      "10-probing.md",
+      "20-sources-and-brief.md",
+      "30-question-check.md",
+      "40-finishing.md",
+    ]),
+    numberedShared: [],
+  });
+}
+
 const REQUIRED_TEACHER = [
   "05-method.md",
   "10-planning.md",
@@ -431,6 +446,277 @@ export function probeDoneTool(
     name: "probe_done",
     parameters: probeDoneSchema(evidence),
   };
+}
+
+/** Approved prober-v2/tool-text.md text only; never mutate the shared declarations. */
+const PROBER_V2_TEXT: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  probe: {
+    description:
+      "Pose a choice diagnostic; submission reveals the grade, key and explanation.",
+    supportReceipt: "Exact standalone supportReceipt from acceptance.",
+  },
+  recall: {
+    description:
+      "Pose free recall; submission reveals the committed answer for comparison.",
+    supportReceipt: "Exact standalone supportReceipt from acceptance.",
+  },
+  ask_user_question: {
+    description:
+      "Ask an ungraded scope, preference or clarification question; fixed gap/finish consent uses its own tool.",
+    question: "—",
+    details: "Extra context under the question.",
+    options:
+      "Omit for free text; Other is automatic; put a recommended option first with (Recommended).",
+    "options[].label": "—",
+    "options[].value": "Stable value; defaults to the label.",
+    "options[].description": "Extra detail below the choice.",
+    multiSelect: "True to allow multiple selections.",
+  },
+  probe_prepare: {
+    description:
+      "Save criteria, report a gap or reopen a changed goal; creates no card.",
+    action:
+      "commit: targetRevision, brief {goal, anchors, criteria, coverage}; report_gap: targetRevision, scope, priorAnchors; reopen: targetRevision, goal, anchor.",
+    targetRevision: "Current saved target revision.",
+    expectedRevision: "Alias for targetRevision; both, if supplied, agree.",
+    predecessor:
+      "null initially; current or its bN handle replaces the brief and voids earlier answer evidence even with reused criterion ids.",
+    brief: "—",
+    "brief.goal": "—",
+    "brief.anchors":
+      "Saved learner handles: goal message, answered clarification or chosen lab snapshot.",
+    "brief.criteria": "—",
+    "brief.criteria[].id": "Stable local criterion id.",
+    "brief.criteria[].ability": "Ability/subject to diagnose.",
+    "brief.criteria[].expectation":
+      "Observable performance illustrating the ability.",
+    "brief.criteria[].mode": "—",
+    "brief.criteria[].evidence":
+      "Sourced criterion support; source-reference objects.",
+    "brief.criteria[].consent":
+      "Saved cN or consented gN reference for general practice.",
+    "brief.criteria[].consentScope": "Legacy exact scope; prefer consent.",
+    "brief.coverage": "—",
+    "brief.coverage.supported": "Supported parts of the goal.",
+    "brief.coverage.gaps": "Parts lacking support.",
+    "brief.coverage.notes": "Qualifications or unresolved uncertainty.",
+    scope: "report_gap: exact uncovered scope.",
+    priorAnchors:
+      "report_gap: earlier source/discovery handles; empty only after saved proof of no accessible folders.",
+    criterionIds:
+      "report_gap: affected current criterion ids; omit uncommitted ids.",
+    note: "report_gap: bounded findings and pages read.",
+    goal: "reopen: learner's changed goal.",
+    anchor: "reopen: learner handle that changed the goal.",
+    anchors: "Omit unused compatibility field.",
+    reason: "Omit unused compatibility field.",
+  },
+  probe_source_gap: {
+    description:
+      "Offer the fixed source-gap card for a saved report; its exact general-practice answer can authorize that scope.",
+    targetRevision: "Current saved target revision.",
+    gapId: "Standalone gapId from report_gap, not its gN label.",
+  },
+  probe_question_check: {
+    description:
+      "Check a diagnostic and private answer before publication; accept returns a receipt, reject/uncertain creates no card.",
+    targetRevision: "Current saved target revision.",
+    expectedRevision: "Alias for targetRevision; both, if supplied, agree.",
+    briefId: "current, bN or canonical diagnostic brief id.",
+    criterionId: "—",
+    tool: "—",
+    evidence:
+      'Omit to reuse support; or mix criterion-local 1-based positions and source objects, e.g. [1, {handle: "s2", lineStart: 4, lineEnd: 8}].',
+  },
+  probe_finish_choice: {
+    description:
+      "Offer the fixed partial-assessment choice from the proposed assessment and limits.",
+  },
+  probe_done: {
+    description:
+      "Save the assessment and hand off to teaching under the finishing rule.",
+  },
+  session_state: {
+    description:
+      "Returns the current saved state of this session as data: target revision, current brief and its accepted support, unused receipts, consents, answered-question status, saved handles, plan and position. Call it when you are unsure which handle, receipt or brief is current. It changes nothing.",
+  },
+  pdf: {
+    description:
+      "Read a permitted PDF via an awaited reader for a page-cited brief; visual reading needs image support.",
+    path: "Home-relative or absolute PDF path inside allowed folders.",
+    question: "Extraction need and context; reader sees no other lesson text.",
+  },
+  web_search: {
+    description: "Search for web leads: titles, URLs and descriptions.",
+    query: "—",
+    limit: "Requested result count.",
+  },
+  web_fetch: {
+    description:
+      "Fetch a public HTTP(S) page as a saved title, URL and Markdown snapshot.",
+    url: "—",
+  },
+};
+const PROBER_V2_SHARED: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  choice: {
+    question: "—",
+    details: "Extra context under the question.",
+    options: "Option objects; the app adds don't-know.",
+    "options[].label": "—",
+    "options[].value": "Stable value; defaults to the label.",
+    multiSelect: "True when every correct option must be selected.",
+    explanation:
+      "Reasoning revealed after submission; write before committing correctAnswer.",
+    correctAnswer:
+      "Correct option value, or multi-select values array; exact-set grading.",
+  },
+  recall: {
+    question: "—",
+    details: "Extra context under the question.",
+    correctAnswer:
+      "Full answer with reasoning, committed before publication and revealed on submission; judge recall against this unchanged text.",
+  },
+  "source reference": {
+    handle: "—",
+    lineStart:
+      "Local text: inclusive 1-based file start line in the saved read window.",
+    lineEnd:
+      "Local text: inclusive 1-based file end line, paired with lineStart.",
+    start: "Legacy UTF-16 start offset; prefer lineStart/lineEnd.",
+    end: "Legacy half-open UTF-16 end offset; pair with start, not line fields.",
+    page: "PDF page, 1-based.",
+    quote: "PDF: exact saved code-verified quote.",
+    view: "Web: page for saved Markdown, sections for heading subtrees.",
+    headings: "—",
+    "headings[].heading": "Exact saved heading text.",
+    "headings[].occurrence": "1-based duplicate-heading occurrence; default 1.",
+  },
+  assessment: {
+    assessment: "—",
+    "assessment.strands": "Dependencies the lesson needs.",
+    "assessment.strands[].strand": "—",
+    "assessment.strands[].assessment":
+      "Demonstrated floor, ceiling, misconceptions and teaching entry point.",
+    "assessment.summary": "Goal and where teaching should enter.",
+    "assessment.forLearner":
+      "Second-person Markdown bullets, roughly one or two per strand, one short sentence each: what you hold, where shaky, what comes first at the teaching entry; learner's terms, without teaching directions, confidence numbers, floor/ceiling or probe commentary.",
+  },
+  completion: {
+    completion: "—",
+    "completion.version": "—",
+    "completion.targetRevision": "Current saved target revision.",
+    "completion.briefId": "current, bN or canonical diagnostic brief id.",
+    "completion.kind":
+      "Complete for measured brackets; partial for the fixed limits-choice path.",
+    "completion.strands": "One row per assessment strand index.",
+    "completion.strands[].strandIndex":
+      "Zero-based index into assessment.strands.",
+    "completion.strands[].criterionId":
+      "Current criterion represented by this strand.",
+    "completion.strands[].floor":
+      "Saved qN correct, not-don't-know answers; [] for an unmeasured partial side.",
+    "completion.strands[].ceiling":
+      "Saved qN wrong/don't-know answers; [] for an unmeasured partial side.",
+    "completion.omittedCriteria":
+      "Only current criteria absent from all strands.",
+    "completion.omittedCriteria[].criterionId": "—",
+    "completion.omittedCriteria[].reason":
+      "Why this criterion remains unassessed.",
+    "completion.partialChoice":
+      "Omit; approval comes from the latest fixed saved choice.",
+  },
+};
+
+interface DescribedSchema extends TSchema {
+  description?: string;
+  items?: DescribedSchema;
+  properties?: Record<string, DescribedSchema>;
+  [key: string]: unknown;
+}
+function describedSchema(
+  schema: TSchema,
+  fields: Readonly<Record<string, string>>
+): TSchema {
+  const visit = (
+    node: DescribedSchema,
+    path: string,
+    describe = true
+  ): DescribedSchema => {
+    const { description: _description, properties, items, ...rest } = node;
+    const text = describe ? fields[path] : undefined;
+    const copy = {
+      ...rest,
+      ...(text && text !== "—" ? { description: text } : {}),
+    } as DescribedSchema;
+    if (properties) {
+      copy.properties = Object.fromEntries(
+        Object.entries(properties).map(([name, child]) => [
+          name,
+          visit(child, path ? `${path}.${name}` : name),
+        ])
+      );
+    }
+    if (items) {
+      copy.items = visit(items, `${path}[]`);
+    }
+    for (const key of ["anyOf", "oneOf", "allOf"]) {
+      if (Array.isArray(node[key])) {
+        copy[key] = (node[key] as DescribedSchema[]).map((child) =>
+          visit(child, path, false)
+        );
+      }
+    }
+    return copy;
+  };
+  return visit(schema as DescribedSchema, "");
+}
+
+/** Select only on the stamped prober path; schemas, execution and roster remain unchanged. */
+export function proberV2Tools(
+  tools: readonly AgentTool<TSchema>[],
+  mechanics: Mechanics
+): readonly AgentTool<TSchema>[] {
+  const block = (name: string) => PROBER_V2_SHARED[name] ?? {};
+  const source = (prefix: string) =>
+    Object.fromEntries(
+      Object.entries(block("source reference")).map(([key, value]) => [
+        `${prefix}.${key}`,
+        value,
+      ])
+    );
+  return tools.map((tool) => {
+    const own = PROBER_V2_TEXT[tool.name];
+    if (!own) {
+      return tool;
+    }
+    const { description, ...fields } = own;
+    const shared: Record<string, Readonly<Record<string, string>>> = {
+      probe: block("choice"),
+      recall: block("recall"),
+      probe_question_check: {
+        ...block("choice"),
+        ...(mechanics === "recall"
+          ? { correctAnswer: block("recall").correctAnswer ?? "" }
+          : {}),
+        ...source("evidence[]"),
+      },
+      probe_prepare: source("brief.criteria[].evidence[]"),
+      probe_done: { ...block("assessment"), ...block("completion") },
+      probe_finish_choice: { ...block("assessment"), ...block("completion") },
+    };
+    return {
+      ...tool,
+      description: description ?? tool.description,
+      parameters: describedSchema(tool.parameters, {
+        ...shared[tool.name],
+        ...fields,
+      }),
+    };
+  });
 }
 
 export interface PhaseTurn {

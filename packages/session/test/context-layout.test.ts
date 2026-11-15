@@ -23,7 +23,7 @@ import {
   startSessions,
 } from "./support.ts";
 
-/** B1: creation stamp only; no prompt, tool or admission change yet. */
+/** Layout-gated creation and request composition. */
 const toolUse = { stopReason: "toolUse" } as const;
 const plan = "graph TD\n  misses[Cache misses] --> flight[Single flight]";
 
@@ -187,16 +187,18 @@ async function firstRequest(
   return request;
 }
 
-test("a stamped session's first prober request differs from an unstamped one only by the state tool", async (t) => {
+test("a stamped first prober request uses v2 text and annotations; legacy keeps its catalog", async (t) => {
   const stamped = await firstRequest(t, true);
   const plain = await firstRequest(t, false);
-  assert.deepEqual(stamped.system, plain.system);
+  assert.notEqual(stamped.system, plain.system);
+  assert.ok(!stamped.system.includes("SAVED EVIDENCE CATALOG"));
+  assert.ok(plain.system.includes("SAVED EVIDENCE CATALOG"));
   // B4 declares the read-only state tool last among the session-owned tools.
   assert.deepEqual(
     stamped.tools.map((tool) => tool.name),
     [...plain.tools.map((tool) => tool.name), "session_state"]
   );
-  assert.deepEqual(stamped.tools.slice(0, -1), plain.tools);
+  assert.notDeepEqual(stamped.tools.slice(0, -1), plain.tools);
   assert.equal(
     plain.tools.some((tool) => tool.name === "session_state"),
     false,
@@ -213,5 +215,11 @@ test("a stamped session's first prober request differs from an unstamped one onl
       const { toolsAdded: _toolsAdded, ...system } = rest;
       return system;
     });
-  assert.deepEqual(shape(stamped.messages), shape(plain.messages));
+  assert.notDeepEqual(shape(stamped.messages), shape(plain.messages));
+  assert.ok(
+    JSON.stringify(stamped.messages).includes("APP STATE AFTER THIS EVENT")
+  );
+  assert.ok(
+    !JSON.stringify(plain.messages).includes("APP STATE AFTER THIS EVENT")
+  );
 });
