@@ -20,7 +20,7 @@ import { PdfSemanticSearch } from "@learning-harness/pdf-search";
 import { memoryFolders, PdfLibrary } from "@learning-harness/sources";
 import { PhotonImage } from "@silvia-odwyer/photon-node";
 import { pdfDeliveryText, runPdfReader } from "../src/index.ts";
-import { BASE_INSTRUCTIONS, readerInstructions } from "../src/instructions.ts";
+import { readerInstructions } from "../src/instructions.ts";
 import { type TinyPage, tinyPdf } from "./helpers/tiny-pdf.ts";
 
 const call = (name: string, args: JsonObject = {}) =>
@@ -1149,14 +1149,83 @@ test("stream termination without result is a failure; provider abort and tool-st
   assert.equal(r.requests.length, 1);
 });
 
-test("copied base doctrine bytes, variant additions and original tool order don't drift", async (t) => {
+test("E6: runtime reading advice matches the model's actual tools", async (t) => {
+  for (const vision of [false, true]) {
+    const f = await fixture(t);
+    const r = runtime([call("pdf_extract", { pages: "1" }), finish()], vision);
+    await runPdfReader(
+      { path: f.file, question: "q" },
+      { ...f, runtime: r.value }
+    );
+    const messages = r.requests[0]?.messages ?? [];
+    const prompt = getCurrentSystemPrompt(messages);
+    assert.equal(
+      getCurrentTools(messages).some((tool) => tool.name === "pdf_render"),
+      vision
+    );
+    if (vision) {
+      assert.ok(prompt.includes("pdf_render"));
+      assert.ok(prompt.includes("render every page that has meaningful"));
+      assert.ok(prompt.includes("Render DPI guidance"));
+    } else {
+      assert.ok(!prompt.includes("pdf_render"));
+      assert.ok(!prompt.includes("DPI"));
+      assert.ok(!prompt.includes("render every"));
+      assert.ok(!prompt.includes("extract and render"));
+      assert.ok(!prompt.includes("extraction/rendering"));
+      assert.ok(!prompt.includes("read it visually"));
+      assert.ok(prompt.includes("rendering is unavailable"));
+      assert.ok(prompt.includes("state any visual-evidence gap"));
+    }
+  }
+});
+
+test("copied base doctrine bytes, declared capability adaptations and original tool order don't drift", async (t) => {
   const expected = await readFile(
     new URL("./fixtures/base-instructions.txt", import.meta.url),
     "utf8"
   );
-  assert.equal(BASE_INSTRUCTIONS, expected);
-  assert.ok(readerInstructions(true).startsWith(expected));
-  assert.ok(readerInstructions(false).startsWith(expected));
+  // Only these capability edits may differ from the unchanged upstream fixture (spec §11).
+  const visionRender = [
+    "3. When the extracted text of a page looks math- or diagram-heavy, or garbled, call pdf_render for that",
+    "   page and read it visually before drawing conclusions from it.",
+  ].join("\n");
+  const upstreamRender = [
+    "3. When the extracted text of a page looks math- or diagram-heavy, or garbled, RENDER that",
+    "   page and read it visually before drawing conclusions from it.",
+  ].join("\n");
+  const upstreamStrategy = expected.slice(
+    expected.indexOf("2. Pick a strategy"),
+    expected.indexOf("\n\nTool outputs")
+  );
+  const textStrategy = `2. Pick a strategy by document size:
+   - SHORT (≤ 10 pages): extract the full text.
+   - MEDIUM (11-40 pages): extract promising pages.
+   - LONG (> 40 pages): pdf_search for the question's key terms first; extract only
+     the pages that hit. Never read a long document front-to-back.
+3. This model accepts text only: rendering is unavailable. Use text tools and state any visual-evidence gap.
+   When extraction is garbled or depends on equations or diagrams not captured in text,
+   limit the brief to reliable text and name what you could not verify.`;
+  for (const vision of [true, false]) {
+    const [base] = readerInstructions(vision).split(
+      "\n\nBook evidence additions:"
+    );
+    assert.ok(base);
+    const restored = vision
+      ? base.replace(visionRender, upstreamRender)
+      : base
+          .replace(
+            "Never read anything before this.",
+            "Never read or render anything before this."
+          )
+          .replace(textStrategy, upstreamStrategy)
+          .replace(
+            "page spec, change the query.",
+            "page spec, change the query, lower DPI."
+          )
+          .replace("extracted.", "extracted or rendered.");
+    assert.equal(restored, expected);
+  }
   assert.match(readerInstructions(true), /pdf_outline.*pdf_search_meaning/);
   const f = await fixture(t);
   const r = runtime([call("pdf_extract", { pages: "1" }), finish()], true);

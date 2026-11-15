@@ -3,7 +3,11 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type TestContext, test } from "node:test";
-import type { Context, Usage } from "@earendil-works/pi-ai";
+import {
+  type Context,
+  getCurrentSystemPrompt,
+  type Usage,
+} from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
   fauxText,
@@ -1359,6 +1363,49 @@ test("R3: the stamped prober declares discovered permitted PDFs; historical byte
   const before = old.find((tool) => tool.name === "pdf");
   assert.equal(before?.description, HISTORICAL_PDF_DESCRIPTION);
   assert.equal(pdfPath(old), HISTORICAL_PDF_PATH);
+});
+
+test("E6: every checker mode gets one common answer, key and options check before its own rules", async () => {
+  const common =
+    "Judge whether the question has one defensible answer, the key matches it, and the options do not give it away.";
+  const unstated =
+    "Reject or mark uncertain if the key depends on an assumption the question does not state.";
+  await Promise.all(
+    ["sourced", "unsourced"].map(async (mode) => {
+      let prompt = "";
+      const scripted = faux([
+        (context) => {
+          prompt = getCurrentSystemPrompt(context.messages);
+          return verdict(mode === "sourced" ? [1] : []);
+        },
+      ]);
+      const result = await runVerifier({
+        packet: JSON.stringify({ candidate: { mode }, support: [] }),
+        runtime: scripted.runtime,
+        signal: undefined,
+        supportCount: mode === "sourced" ? 1 : 0,
+      });
+      assert.ok("verdict" in result);
+      assert.equal(prompt.split(common).length - 1, 1);
+      assert.equal(prompt.split(unstated).length - 1, 1);
+      const commonAt = prompt.indexOf(common);
+      const unsourcedAt = prompt.indexOf("For an unsourced criterion,");
+      const sourcedAt = prompt.indexOf("For a sourced criterion,");
+      assert.ok(commonAt < unsourcedAt && commonAt < sourcedAt);
+      assert.ok(
+        prompt.includes("judge correctness and goal fit from general knowledge")
+      );
+      assert.ok(
+        prompt.includes("the deduction must follow the supplied principles")
+      );
+      assert.ok(prompt.includes('"problem"?:string'));
+      assert.ok(
+        prompt.includes(
+          '"support-missing", "key-wrong", "ambiguous", "off-goal" or "other"'
+        )
+      );
+    })
+  );
 });
 
 test("E1: a saved rejection whose verdict has no problem category reopens unchanged", async (t) => {

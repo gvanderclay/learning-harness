@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -13,6 +14,7 @@ const svg =
 const hasImage = /"type":"image"/u;
 const finalSvg = /New|final SVG/u;
 const textOnly = /text-only/u;
+const unsupportedAttribute = /Unsupported SVG attribute/u;
 const call = (name: string, args = {}) =>
   fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
 function runtime(steps: Parameters<typeof faux>[0], vision = true) {
@@ -52,6 +54,35 @@ test("strict static SVG policy rejects active, external, encoded and malformed i
     assert.throws(() => sanitizeSvg(bad), bad);
   }
 });
+test("E6: the figure background instruction names only sanitizer-accepted markup", async () => {
+  let prompt = "";
+  const f = runtime([
+    (context) => {
+      prompt = getCurrentSystemPrompt(context.messages);
+      return call("write_svg", { svg });
+    },
+    call("render_svg"),
+    fauxAssistantMessage("The origin is shown."),
+  ]);
+  const result = await runVisualMaker(
+    { brief: "Show the origin." },
+    { runtime: f.runtime }
+  );
+  assert.equal(result.svg, svg);
+  assert.equal(prompt.split("White background").length - 1, 1);
+  assert.ok(
+    prompt.includes(
+      'White background: a first <rect> covering the viewBox with fill="white"'
+    )
+  );
+  assert.ok(!prompt.includes("<rect> or style"));
+  assert.equal(sanitizeSvg(svg), svg);
+  assert.throws(
+    () => sanitizeSvg(svg.replace('fill="white"', 'style="fill:white"')),
+    unsupportedAttribute
+  );
+});
+
 test("real rasterizer produces bounded PNG from the safe source", async () => {
   const png = await renderSvg(svg);
   assert.equal(png.subarray(1, 4).toString(), "PNG");
