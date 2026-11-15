@@ -2949,3 +2949,81 @@ remaining owner checks are in the main checkout's
 `.scratch/reports/delete-sessions.md`. Headless context-menu delivery could not
 establish the live flow; the owner subsequently verified right-click → Delete
 works. ⌫ failed that live check and is no longer a session-deletion entry point.
+
+## 53. File-line citations, verbatim text pages and private prober work (owner-assigned, 2026-11-15)
+
+**Evidence.** The owner's running session
+`learning_bb8d3415c3fa56b72469861628cfc54d` is not changed or restarted.
+The coordinating checkout's read-only `.pi/notes/live-session-web-analysis.md`
+and `.scratch/tmp/debug-bb8d.txt` show line numbers interpreted as character
+offsets, accepted mid-line fragments, then guessed replacement spans beginning
+at an `<img>` tag and ending mid-sentence. Quotes were refused for local
+text even though spec/prompts claimed quote-only support. The prober fetched
+web copies of the same local files to escape that contract; Ketch's conversion
+escaped Markdown and collapsed newlines, leaving no heading catalog. Ordinary
+Text blocks also exposed tool-trouble narration and third-person judgments
+about the learner.
+
+**Local text.** New citations use inclusive 1-based file `lineStart`/`lineEnd`
+within that handle's saved read window. The server uses provenance's line
+bounds and body boundary to derive the exact quote and half-open UTF-16 offsets.
+As with `readTextSlice`, selected lines are joined with LF without adding the
+separator after the final selected line; CRLF bytes in the delivered text stay
+unchanged. Generated continuation notices never count. The unchanged 2,000
+code-point bound refuses an oversized selection and names the complete prefix
+lines that fit; if the first line alone is too long, the refusal says no complete
+line fits. No silent truncation, fuzzy match or authored-quote lookup is added.
+Legacy `start`/`end` citations still resolve to their original identities.
+New line fields and legacy fields cannot be mixed. Accepted briefs, snapshots,
+receipts and existing records are not migrated or rewritten; only newly authored
+support changes. PDF resolution was inspected in `probe-evidence.ts`: it still
+requires an existing code-verified quote, content hash, read page and coherent
+page references. PDF behavior is unchanged.
+
+**Web text.** The final guard response carries Content-Type to the Ketch
+adapter. Exactly `text/plain` and `text/markdown` (case-insensitive, ignoring
+parameters) select `scrape --raw --json` and decode `raw_html` as the saved
+markdown body. Other or unknown types keep the normal markdown conversion.
+Missing raw output refuses rather than accepting converted text. Installed
+Ketch 0.21.1 `scrape --help` confirms `--raw` and no passthrough option;
+a direct raw-GitHub Pastebin README fetch returned its original Markdown with
+newlines in `raw_html`. The code comment names that limitation so the workaround
+can be removed when passthrough exists. The prober reads accessible local files
+directly instead of fetching their web copies. The best-effort guard's existing
+DNS/redirect/rewrite/cache limitations (§42) remain; response type can change
+between pre-check and Ketch. No new cap, retry, permission or network route.
+
+**Private work, not hidden learner messages.** The copied learning-prober doctrine
+now keeps preparation, correctable tool repair and diagnostic judgments in private
+reasoning, communicates through question cards, and reserves prose for an actionable
+genuine blocker addressed to “you” or the short closing sentence. Shared
+`10-voice.md` was read in full and stays copied/unchanged for teacher/practice.
+Code suppression was considered: `Session.#progress` streams text deltas and
+`history.ts` projects saved text. They have no signal distinguishing private
+judgments from genuine learner-facing blockers or conclusions. Blanket filtering
+would hide those useful messages too; a semantic classifier is not introduced.
+This is prompt discipline, not a deterministic privacy guarantee or record
+rewrite. Spec §11 records this evidence-backed copied-doctrine deviation.
+
+**Verification.** Focused tests cover line windows, exact CRLF/Unicode spans,
+legacy identity, invalid/mixed ranges, continuation exclusion, the complete-line
+fit diagnostic, preparation/check/pose integration, raw response routing and
+unchanged HTML/unknown routing. Prompt tests preserve copied bracketing and shared
+voice while checking the new private-work and local-read instructions. Full
+gate and isolated DeepSeek-max/Sol-high live-drive results are recorded in the
+branch's completion report; offline tests alone do not prove model compliance.
+
+**First live acceptance.** In isolated
+`learning_bfb14eba0cef21766a456846c5573650`, DeepSeek V4.1 Flash/max via Mistral
+authored line ranges and prepared two accepted briefs; every selected local
+span matched its cited lines exactly. The raw Pastebin page matched a direct
+fetch (15,782 characters) and exposed 23 headings. Sol/high rejected an
+unsupported timeout question, then accepted the revised failure/retry question,
+which was posed. However, the private-work prompt did **not** prevent chat:
+“The checker is right — line 15 alone doesn't settle who cancels what. I'll
+widen…” appeared as ordinary text, along with preparation statuses. Thus the
+prompt-only part is an attempted repair, not accepted silence. Deterministic
+suppression of new open-prober prose needs a follow-up decision about routing
+genuine blockers through cards; no history rewrite or filtering is silently
+added here. The isolated backend was stopped; the owner's running app/session
+was not restarted or edited.

@@ -18,7 +18,7 @@ test("page-handle authoring explains web views, size fallback and unchanged loca
     "If the framed packet exceeds 32768 UTF-8 bytes, nothing is truncated.",
     'Use `{handle: "wN", view: "sections", headings: [{heading: "Caching", occurrence: 1}]}` to select heading subtrees from the catalog.',
     "The checker already sees the cited web page or selected heading subtrees, including when an older brief cites a web quote.",
-    "Local text and PDF evidence remain exact-quote only.",
+    "Local text evidence uses inclusive file line ranges within a saved read window; PDF evidence still requires an existing code-verified quote.",
   ]) {
     assert.ok(grounded.includes(line), line);
     assert.ok(!baseline.includes(line));

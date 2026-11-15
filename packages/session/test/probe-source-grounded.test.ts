@@ -172,7 +172,7 @@ test("new-policy text: repaired check and pose still share a receipt, then concl
   let nudged: Context | undefined;
   const source = await sourceFolder(t);
   const sourcePath = join(source, "guide.md");
-  const end = guide.indexOf(";");
+  const end = guide.trimEnd().length;
   const responses = [
     fauxAssistantMessage(
       fauxToolCall("read", { path: sourcePath }, { id: "r1" }),
@@ -190,7 +190,9 @@ test("new-policy text: repaired check and pose still share a receipt, then concl
               criteria: [
                 {
                   ability: "Explain the stampede guard",
-                  evidence: [{ end, handle: handleFrom(context), start: 0 }],
+                  evidence: [
+                    { handle: handleFrom(context), lineEnd: 1, lineStart: 1 },
+                  ],
                   expectation:
                     "Names concurrent misses and the single shared read that the others wait on.",
                   id: "c1",

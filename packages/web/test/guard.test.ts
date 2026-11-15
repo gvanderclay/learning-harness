@@ -127,17 +127,17 @@ test("local fixture redirects are checked before a private hop; public and relat
       patterns.local
     );
     assert.equal(calls, 1);
-    assert.equal(
+    assert.deepEqual(
       await checkURL("http://public.test/start", {
         request,
         resolve: publicDNS,
       }),
-      "http://public.test/forbidden"
+      { contentType: null, url: "http://public.test/forbidden" }
     );
     assert.equal(calls, 3);
-    assert.equal(
+    assert.deepEqual(
       await checkURL("http://public.test/ok", { request, resolve: publicDNS }),
-      "http://public.test/ok"
+      { contentType: null, url: "http://public.test/ok" }
     );
     assert.equal(calls, 4);
   } finally {
@@ -147,9 +147,9 @@ test("local fixture redirects are checked before a private hop; public and relat
 });
 test("transport failures after address checks fall through, but abort never does", async () => {
   const request = () => Promise.reject(new Error("connection reset"));
-  assert.equal(
+  assert.deepEqual(
     await checkURL("https://public.test/", { request, resolve: publicDNS }),
-    "https://public.test/"
+    { contentType: null, url: "https://public.test/" }
   );
   const stop = new AbortController();
   stop.abort();
@@ -186,23 +186,23 @@ test("redirect cycles hand the already-checked URL to Ketch without repeating HT
     );
   };
   try {
-    assert.equal(
+    assert.deepEqual(
       await checkURL("http://public.test/self", {
         request,
         resolve: publicDNS,
         signal: stop.signal,
       }),
-      "http://public.test/self"
+      { contentType: null, url: "http://public.test/self" }
     );
     assert.deepEqual(calls, ["/self"]);
     calls.length = 0;
-    assert.equal(
+    assert.deepEqual(
       await checkURL("http://public.test/a", {
         request,
         resolve: publicDNS,
         signal: stop.signal,
       }),
-      "http://public.test/a"
+      { contentType: null, url: "http://public.test/a" }
     );
     assert.deepEqual(calls, ["/a", "/b"]);
   } finally {

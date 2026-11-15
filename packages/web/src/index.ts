@@ -121,10 +121,10 @@ function decodeSearch(text: string): SearchResult[] {
     };
   });
 }
-function decodePage(text: string): WebPage {
+function decodePage(text: string, verbatim: boolean): WebPage {
   const row = object(JSON.parse(text));
   return {
-    markdown: string(row, "markdown"),
+    markdown: string(row, verbatim ? "raw_html" : "markdown"),
     title: string(row, "title"),
     url: string(row, "url"),
   };
@@ -144,8 +144,22 @@ export function createWebClient(
         ...guard,
         ...(signal ? { signal } : {}),
       });
+      const mediaType = checked.contentType
+        ?.split(";")[0]
+        ?.trim()
+        .toLowerCase();
+      const verbatim =
+        mediaType === "text/plain" || mediaType === "text/markdown";
+      // Ketch 0.21.1 has no text/markdown passthrough (scrape --help): its markdown
+      // conversion escapes raw Markdown and collapses lines. --raw --json exposes
+      // the unchanged body as raw_html; drop this workaround when passthrough exists.
       return decodePage(
-        await runKetch(executable, ["scrape", checked, "--json"], signal)
+        await runKetch(
+          executable,
+          ["scrape", checked.url, ...(verbatim ? ["--raw"] : []), "--json"],
+          signal
+        ),
+        verbatim
       );
     },
     search: async (query, limit, signal) =>
