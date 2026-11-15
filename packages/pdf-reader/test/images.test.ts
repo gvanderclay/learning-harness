@@ -44,6 +44,19 @@ test("real resize obeys default dimensions and selected model dimensions + encod
   assert.ok(Buffer.byteLength(capped.data, "utf8") < 1000);
   assert.match(capped.hints.join(" "), /original 800x400/);
 });
+test("undefined catalog resize overrides retain defaults", async () => {
+  const result = await processImage(png(2200, 1100), "image/png", {
+    resizeOptions: {
+      jpegQuality: undefined,
+      maxBytes: undefined,
+      maxHeight: undefined,
+      maxWidth: undefined,
+    },
+  });
+  assert.ok(result.ok);
+  assert.deepEqual(dimensions(result.data), [2000, 1000]);
+});
+
 test("impossible encoded-byte bound and invalid PNG yield explicit omission notes", async () => {
   for (const bytes of [png(10, 10), new Uint8Array([0, 1, 2])]) {
     const result = await processImage(bytes, "image/png", {

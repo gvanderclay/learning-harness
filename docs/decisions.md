@@ -135,8 +135,8 @@ Made while building tickets 01–08 and checked against `packages/` on 2026-11-0
 - **Shutdown order.** `Sessions.close()` aborts the shutdown signal so no new work starts, aborts every session (ending feeds and runs), then closes the store. A command already being saved may still return a durable "accepted" receipt during close; it does not start a run, and reopening requires Continue.
 - **Model requests (corrected during probe step 3).** `packages/models/src/index.ts` defines an allow-list of `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ` and `OPENCODE_API_KEY`, and explicitly sets `cacheRetention` to `"short"`. The earlier wording incorrectly claimed the launch environment was already limited: the in-process faux launcher did not apply that helper. `just app-live` now applies it at an actual child-process boundary (§8); the faux launcher remains in-process. Version 1 supports OpenCode Go and app-owned ChatGPT OAuth sign-in (`just login`).
 - **One contract.** Version 1's contract is `contract/openapi.json`, with a drift check in `just check`. The spike's separately frozen contract and its drift check were retired with the spike frontend (§5).
-- **Rejected record designs:** LearnHarness's call/result-only record (would reverse the spec's explicit question entries and phase events); the spike's global question array with a mutable phase (every writer must keep call, card, answer and phase in sync); waking the teacher from `probe_done.execute` (can wake before the conclusion is saved); guarding `probe_done` in `beforeToolCall`, because Pi 1.4.0 prepares every call in a parallel batch before running any (`agent-loop.js` 417–456), so two conclusions in one batch could both succeed.
-- **Pi 1.4.0 behaviour to remember.** A `"length"`-stopped response fails all its tool calls, and `finishTurn` cannot override that. Cache-read tokens are reported per assistant message, so a turn's total is the sum over its requests (needed for the real probe's cache measurement).
+- **Rejected record designs:** LearnHarness's call/result-only record (would reverse the spec's explicit question entries and phase events); the spike's global question array with a mutable phase (every writer must keep call, card, answer and phase in sync); waking the teacher from `probe_done.execute` (can wake before the conclusion is saved); guarding `probe_done` in `beforeToolCall`, because Pi 1.5.2 still prepares every call in a parallel batch before running any (`pi-agent-core/dist/agent-loop.js:417–456`, rechecked in §47; original decision used 1.4.0), so two conclusions in one batch could both succeed.
+- **Pi 1.5.2 behaviour to remember (rechecked in §47; originally 1.4.0).** A `"length"`-stopped response fails all its tool calls, and `finishTurn` cannot override that. Cache-read tokens are reported per assistant message, so a turn's total is the sum over its requests (needed for the real probe's cache measurement).
 
 ## 5. Spike retention (2026-11-05)
 
@@ -655,8 +655,8 @@ record path needs no course lookup.
 **Offline evidence and limits.** Seam tests simulate adapter callbacks through Pi's
 faux response factory, covering the actual prober/teacher option wiring, unchanged
 payload return, redaction, file permissions, cap/restart, serialization and I/O
-failures, explicit launcher IPC and a paused-style timeline. Pi 1.4.0's faux
-provider does not itself call `onPayload` or `onProviderStreamEvent`: ordinary faux
+failures, explicit launcher IPC and a paused-style timeline. Pi 1.5.2's faux
+provider (rechecked in §47) does not itself call `onPayload` or `onProviderStreamEvent`: ordinary faux
 runs produce run/request markers but no provider payload/event rows. A test
 explicitly verifies this limitation.
 
@@ -960,8 +960,8 @@ books:
 
 **Evidence** (all in `design/pdf-reading-2026-11-09/`; local runs, no model calls):
 
-- Providers: pi-ai 1.4.0 messages carry only text and images
-  (`pi-ai/dist/types.d.ts:252-270`, checked), so native PDF input would need a
+- Providers: pi-ai 1.5.2 user messages still carry only text and images
+  (`pi-ai/dist/types.d.ts:273–277,377–381`, rechecked in §47; originally 1.4.0), so native PDF input would need a
   payload rewrite per provider. OpenAI and Anthropic document their PDF input as
   extracted text plus page images, the same method as the reader. A 613-page
   book exceeds our models' 272k context.
@@ -1707,7 +1707,8 @@ default threshold, usage-anchor invalidation, prior-summary chaining, no-tools
 session-model summarizer and four-section teaching prompt. There is no new
 `pi-coding-agent` dependency. This checkout does not install that package;
 the harness’s installed 1.5.2 exports were inspected, not assumed to be the
-app’s 1.4.0 API.
+app’s then-current 1.4.0 API. The 1.5.2 runtime upgrade rechecked the relevant
+port mechanics without replacing them (§47).
 
 **Architecture adaptation.** The existing run synchronously checks before each
 foreground request, including within a tool loop. Its busy/abort/shutdown
@@ -1772,7 +1773,8 @@ DeepTutor `60fb3bd` sources read in full: `deeptutor/services/practice/scheduler
 **Decision.** Supersede §6.6's busy-message refusal: while a turn runs, a learner
 message saves into the record's optional `queuedSteers` array with its exact
 command receipt. The next safe assistant/tool-batch boundary delivers every waiting
-message FIFO through Pi 1.4.0 `Agent.steer` with `steeringMode: "all"`.
+message FIFO through Pi 1.5.2 `Agent.steer` with `steeringMode: "all"`
+(rechecked in §47; original implementation used 1.4.0).
 Delivery first atomically moves the messages into the transcript with learner
 origin and their existing input IDs. Requests, prompts and question tools do not
 change. A prose reply to a delivered steer is learner-directed, not the tool-result
@@ -1816,9 +1818,10 @@ and uses a separate route with a 409-to-send client fallback. This app's one
 command lane instead decides send versus queue at acceptance and saves before
 the model sees input (§8). The requested queue-removal control is an addition:
 upstream's parked dismissal is about question/problem cards, not queued messages.
-No upstream question-discard semantics are adopted. Installed pi-agent-core 1.4.0
-`dist/agent.js`, `agent.d.ts`, `agent-loop.js` and `agent-loop.d.ts`
-were read: steer drains before a request/after the completed tool batch; followUp
+No upstream question-discard semantics are adopted. Installed pi-agent-core 1.5.2
+`dist/agent.js:60–86,187–193,336–343`, `agent.d.ts:103–120`,
+`agent-loop.js:92–195` and `types.d.ts:18–33` were rechecked in §47
+(original implementation used 1.4.0): steer drains before a request/after the completed tool batch; followUp
 would wait until the run otherwise stopped and is not the right vehicle.
 
 **Compaction interaction (found at merge).** §32's checkpoint save requires the
@@ -2150,8 +2153,9 @@ question, not the whole course.
 labelled model-behavior, when read: GPT-5.6 via Pi's openai-codex provider
 intermittently returns an empty successful final response after a tool and
 "continue" resumes. This supports retaining empty nudges, not a diagnosis of
-our provider or proof that persistence fixes it. Installed pi-ai 1.4.0
-`node_modules/@earendil-works/pi-ai/dist/types.d.ts:28` exposes only
+our provider or proof that persistence fixes it. Installed pi-ai 1.5.2
+`node_modules/@earendil-works/pi-ai/dist/types.d.ts:28` still exposes only
+(rechecked in §47; originally 1.4.0)
 `ToolChoice = "auto" | "none"`; no required-tool workaround is added.
 
 **Verification and limits.** Red-first regressions cover teacher prose after
@@ -2417,7 +2421,8 @@ invalid over-bound saved brief instead; bounds and guards remain unchanged.
 
 Settlement now completes starts whose assistant payload ended aborted/error
 before execution, with `failed: true` and the saved assistant's ID when no
-result exists. Installed Pi 1.4.0 skips execution of these payloads; this is
+result exists. Installed Pi 1.5.2 still skips execution of these payloads
+(`pi-agent-core/dist/agent-loop.js:148–180`, rechecked in §47; originally 1.4.0); this is
 runtime event cleanup only, not a change to transcript folding, saved-record
 repair/admission or wire shape. Server/spec documentation distinguishes that
 identity from normal result IDs. Red-first regressions and final checks are
@@ -2702,10 +2707,30 @@ The heavy commands (Node tests in `check` and `check-fast`, `swift test`, the `x
 
 Non-secret `models.json` lives beside the existing allowed-folders file. `LH_MODELS_FILE` is resolved by the launcher into explicit IPC, not inherited. Authenticated `GET`/`PUT /v1/settings/models` exposes the installed catalog (image capability/supported thinking), provider credential presence/reasons and current choices. Missing files use defaults; invalid files refuse runs until valid choices are saved. No silent provider/model fallback.
 
-**Credentials.** Register pi-ai 1.4.0's built-in Mistral provider. The existing locked mode-0600 `CredentialFileStore` owns `mistral: {type:"api_key", key}`; authenticated `PUT`/`DELETE /v1/settings/models/mistral-key` saves/removes the key and returns presence only. No API key reaches model-choice files, response bodies or argv. No `MISTRAL_API_KEY` environment addition. ChatGPT keeps app-owned OAuth, never ambient OpenAI keys. Launching without ChatGPT sign-in must allow Settings to open; selected missing/unreadable credentials fail the run with the provider name and Settings recovery, preserving learner input.
+**Credentials.** Register pi-ai's built-in Mistral provider (originally 1.4.0; upgraded to 1.5.2 and rechecked in §47). The existing locked mode-0600 `CredentialFileStore` owns `mistral: {type:"api_key", key}`; authenticated `PUT`/`DELETE /v1/settings/models/mistral-key` saves/removes the key and returns presence only. No API key reaches model-choice files, response bodies or argv. No `MISTRAL_API_KEY` environment addition. ChatGPT keeps app-owned OAuth, never ambient OpenAI keys. Launching without ChatGPT sign-in must allow Settings to open; selected missing/unreadable credentials fail the run with the provider name and Settings recovery, preserving learner input.
 
 **CLI.** `just app-live --model` now refuses with Settings guidance. `just live-drive start [PROVIDER/MODEL]` keeps a headless override for all tasks in that backend's runs, without writing app-wide choices; no override retains the factory ChatGPT path in scratch storage. The optional terminal Mistral login shortcut is not implemented: use the native secure key field.
 
 **Copy rule.** LearnHarness `cb25c8e` `src/core/settings.ts` and `config.ts` were read in full. Strong maps to the conversation pair, vision to PDF/figure work; the cheap roles are absent here. Our exact-question checker warrants a separate task. Factory ChatGPT + Same as tutor avoids an all-three-slots setup gate, and app-wide next-run settings fit one learner's native Settings rather than per-session model ownership. These deviations are also in spec §11. Request defaults, prompt bytes, tool schemas, assessment limits, compaction policy and teaching mechanics stay unchanged.
 
 **Verification boundary.** File validation/repair, key privacy, authenticated routes, per-run snapshots, checker structural repair, effective auxiliary identity and failed-run recovery have offline coverage. Native appearance/interaction, ChatGPT live default and Mistral live calls are separate acceptance checks; no Mistral key was available during implementation.
+
+## 47. Pi 1.5.2 and Mistral DeepSeek shortlist (owner direction, 2026-11-15)
+
+**Direction and pins.** “We should be on the latest pi version.” `pnpm view @earendil-works/pi-ai dist-tags` returned latest `1.5.2` (released 2026-11-10). All direct `@earendil-works/*` dependencies now pin exactly `1.5.2`, with one updated pnpm lock: root, all nine consuming packages and `spike/pdf-feasibility`. The retained spike is a workspace member installed and checked with the app, so excluding it would violate spec §6.1’s one-version rule. No new direct coding-agent dependency; no credential-store format, record migration, prompt or tool-schema change.
+
+**Catalog.** Read both installed 1.4.0 and 1.5.2 `pi-ai/dist/providers/data/{openai,mistral}.json`; all five original shortlist IDs and factory `openai/gpt-6-luna` survive as chat models. OpenAI Luna/Sol and Mistral Medium/Small keep their thinking maps and prices. Large 4 changes from Off/High to Low/Medium/High and $0.68/$2.09 to $0.70/$2.10 per million input/output tokens; the existing first-supported rule therefore chooses Medium for a new selection. Existing saved High remains supported; saved Off takes the established invalid-settings repair path rather than silent migration. Add `mistral/deepseek-v4-1-flash-1017` directly from the new catalog, without patching it: text only, reasoning, Off/Low/High/Max, $0.30/$1.20; default Low by that same rule. Tutor/checker may select it; explicit Reading and figures choices reject it and the native menu uses the catalog image flag. Full shortlist metadata is documented in `design/model-settings.md`.
+
+**Validation.** Read the complete 1.5.0–1.5.2 monorepo changelog plus installed `pi-ai/dist/utils/validation.js`, `pi-schema/README.md` and the tool schema definitions. Pi now compiles JSON Schema with `coerce: true` and unresolved refs rejecting at their position; it copies arguments before parsing. Our schemas use JSON-compatible TypeBox objects, unions, arrays, literals and scalar bounds, not refinements, codecs or registered custom formats. All schema imports already come from our pinned `typebox@1.3.27`, not removed pi-ai re-exports. The question healer and app-owned strict saved-card admission are retained: Pi accepting coerced input does not by itself admit a card (§4). The model’s schema errors now say e.g. `correctAnswer: missing`; no prompt/test relied on the obsolete TypeBox wording. Agent-loop regression coverage now asserts the new actionable missing-field error and successful repaired replacement. The 1.5.1 BigInt/Undefined compatibility restoration is irrelevant to these tools; neither is used.
+
+**Runtime citations rechecked.** Against installed 1.5.2 (paths below are package-relative):
+- `pi-agent-core/dist/agent-loop.js:148–195,417–509`: error/aborted hard exits; length payloads fail their calls; normal-stop calls still execute; parallel preparation still precedes execution; `finishTurn` does not make a length payload runnable. Existing sequential conclusion/practice gates stay.
+- `pi-agent-core/dist/agent.js:60–86,187–193,336–343,399–440` and `agent.d.ts`: all-mode steering is FIFO, steering drains around completed batches before another request, follow-up waits for natural stop, listeners are awaited in subscription order. No queue or persistence change needed.
+- `pi-ai/dist/types.d.ts:28,273–277,292–322,377–381` and `pi-agent-core/dist/types.d.ts:17`: auto/none tool choice, text/image user content, optional provider cost provenance, Promise-capable StreamFn. Open record schemas preserve new optional usage fields without inventing them when absent; a cold-reopen regression covers true/false/absent `cost.totalFromProvider`.
+- `pi-ai/dist/utils/provider-env.js:36–41`: injected environment still falls back to process.env; explicit request policy and child environment allow-list stay necessary.
+- `pi-ai/dist/providers/faux.js` read in full: still no automatic onPayload/onProviderStreamEvent callbacks; tool arguments now share the incremental parser. Simulated cache writes are no longer double-counted as uncached input. Existing capture fixtures remain seams, not live payload evidence.
+- `pi-ai/dist/providers/{openai,mistral}.js` read in full: app still uses built-in OpenAI Responses and Mistral Conversations; no proxy workaround. `dist/api/openai-completions.js:550–599` now omits empty tools unless the explicit compatibility flag requires them; neither app provider uses that adapter.
+
+**Ports.** Keep the MIT-attributed 1.4.0 compaction port: 1.5.2 `pi-coding-agent/dist/core/compaction/compaction.js:65–67,173–254,334–386` retains the relevant usage/threshold/estimator/cut mechanics (`compaction-accounting.md`). The local 1.1.0 image port already awaited worker termination, matching upstream’s macOS crash fix. Upstream’s new smaller-PNG/JPEG encoding preference and steering-image resizing are coding-agent features, not pi-ai automatic processing; our existing document/figure PNG-first policy remains explicit. The necessary type repair replaces its duplicate resize-options interface with pi-ai’s exported type: pi-schema-derived optional fields now include undefined under exactOptionalPropertyTypes. Nullish defaults retain native dimensions/byte/quality limits for undefined overrides; real Photon tests cover the boundary and PDF/figure siblings.
+
+**Live evidence and limits.** Default ChatGPT `just live-drive` record `learning_1161d28385479df056c0905e46036bf4` was read after settlement: six foreground `openai/gpt-6-luna` Medium calls, one matching checker request, a source-backed accepted brief/receipt and one persisted pending diagnostic. An initial fabricated general-practice consent was refused; the model recovered in the same run by searching/fetching a source. No Pi schema-validation errors or provider failures occurred. This verifies a real model’s tool arguments through the new layer, not pedagogy, a complete learning journey, Mistral live support, native menu interaction or compaction quality. The owned headless backend was stopped. The agent did not read real credential/auth files, and made no Mistral live call. Full gate results and the upgrade friction log are in `.scratch/reports/pi-1.5.2-upgrade.md` (main checkout).

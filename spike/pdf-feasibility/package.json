@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Step 0 feasibility check for PDF reading (docs/pdf-reading-plan.md). Not product code.",
   "dependencies": {
-    "@earendil-works/pi-ai": "1.4.0",
+    "@earendil-works/pi-ai": "1.5.2",
     "@learning-harness/models": "workspace:*",
     "@napi-rs/canvas": "1.1.0",
     "minisearch": "7.2.0",

@@ -12,6 +12,8 @@ import { questionStopper, questionTools } from "../src/index.ts";
 import { planets } from "./fixtures.ts";
 
 const acknowledgement = fauxAssistantMessage("The next turn ran.");
+const missingCommittedAnswer =
+  /Validation failed for tool "recall":[\s\S]*correctAnswer: missing/u;
 
 async function runBatch(calls: ToolCall[], otherError = false) {
   const faux = createFauxCore({});
@@ -118,6 +120,16 @@ describe("question stopper through the Agent loop", () => {
       fauxToolCall("recall", { question: "Explain." }),
     ]);
     assert.equal(result.requests, 2);
+    const failure = result.messages.find(
+      (message) => message.role === "toolResult" && message.isError
+    );
+    assert.ok(failure?.role === "toolResult");
+    assert.match(
+      failure.content
+        .map((block) => (block.type === "text" ? block.text : ""))
+        .join("\n"),
+      missingCommittedAnswer
+    );
   });
 
   it("retries an invalid question and ends at its repaired replacement", async () => {

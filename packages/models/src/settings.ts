@@ -59,6 +59,7 @@ const PROVIDERS = [
 const RECOMMENDED = new Set([
   "openai/gpt-6.1-sol",
   "openai/gpt-6-luna",
+  "mistral/deepseek-v4-1-flash-1017",
   "mistral/mistral-large-4",
   "mistral/mistral-medium-latest",
   "mistral/mistral-small-latest",

@@ -83,6 +83,17 @@ coding-agent. The harness’s installed `@earendil-works/pi-coding-agent` 1.5.2
 `dist/index.d.ts` and `dist/core/compaction/compaction.d.ts` export the named
 helpers; this feature follows LearnHarness’s 1.4.0 port, not that newer package.
 
+The app’s Pi runtime was upgraded to 1.5.2 on 2026-11-15 (decision §47).
+Rechecked 1.5.2 `dist/core/compaction/compaction.js:65–67,173–254,334–386`:
+usage totals, the reserve threshold, chars/4 and 1,200-token image estimate,
+and backward cut selection with the trailing-tool-result fallback still match
+this local port’s relevant mechanics. Upstream also handles coding-agent-only
+entry types/metadata, split-turn summaries and file-operation bookkeeping;
+those do not map to this record format. Keep the existing teaching-aware port,
+20k tail and app threshold rather than adding a coding-agent dependency.
+`Usage.cost.totalFromProvider` is optional accounting metadata, not a token
+counter: existing open record schemas preserve it without changing sizing.
+
 Record and faux tests exercise mechanics, not summary truth, model compliance,
 learning outcomes, cache reuse or acceptable cost/latency. Estimates are not
 hard context guarantees: opaque reasoning may be undercounted; a lone oversized

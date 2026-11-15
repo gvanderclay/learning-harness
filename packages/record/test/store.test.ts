@@ -129,6 +129,39 @@ describe("store lease", () => {
 });
 
 describe("create and open", () => {
+  it("preserves provider-billed cost provenance without inventing it for older usage", async () => {
+    await Promise.all(
+      [undefined, false, true].map(async (totalFromProvider) => {
+        const { labs, store } = await fresh();
+        const record = await createRecord(store, labs);
+        const turn = await send(record, "input", "hello");
+        const message = assistant("reply");
+        if (totalFromProvider !== undefined) {
+          message.usage = {
+            ...message.usage,
+            cost: { ...message.usage.cost, total: 0.12, totalFromProvider },
+          };
+        }
+        await end(record, turn, "reply", message);
+        await settle(record, turn);
+        await store.close();
+        const next = await openStore(labs);
+        stores.push(next);
+        const reopened = await next.open(record.view().id);
+        assert.ok(reopened);
+        const saved = reopened.record
+          .view()
+          .entries.find((entry) => entry.kind === "assistant");
+        assert.ok(saved?.kind === "assistant");
+        assert.deepEqual(saved.message.usage, message.usage);
+        assert.equal(
+          Object.hasOwn(saved.message.usage.cost, "totalFromProvider"),
+          totalFromProvider !== undefined
+        );
+      })
+    );
+  });
+
   it("a retried create finds the same neutral session without adding material", async () => {
     const { labs, store } = await fresh();
     const first = await createRecord(store, labs);

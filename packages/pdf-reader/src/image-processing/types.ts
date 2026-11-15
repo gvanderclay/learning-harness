@@ -1,11 +1,8 @@
 // Port baseline: @earendil-works/pi-coding-agent 1.1.0 image utilities (MIT).
-/** Native resize overrides, supplied by the caller for the selected model. */
-export interface ModelImageResizeOptions {
-  jpegQuality?: number;
-  maxBytes?: number;
-  maxHeight?: number;
-  maxWidth?: number;
-}
+import type { ModelImageResizeOptions as CatalogImageResizeOptions } from "@earendil-works/pi-ai";
+
+/** Native resize overrides use the selected model catalog’s supported options. */
+export type ModelImageResizeOptions = CatalogImageResizeOptions;
 
 export interface ResizedImage {
   data: string;

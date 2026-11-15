@@ -37,7 +37,12 @@ function encodeCandidate(buffer, mimeType) {
  * 4. If still too large, progressively reduce dimensions until 1x1
  */
 export async function resizeImageInProcess(inputBytes, mimeType, options) {
-  const opts = { ...DEFAULT_OPTIONS, ...options };
+  const opts = {
+    jpegQuality: options?.jpegQuality ?? DEFAULT_OPTIONS.jpegQuality,
+    maxBytes: options?.maxBytes ?? DEFAULT_OPTIONS.maxBytes,
+    maxHeight: options?.maxHeight ?? DEFAULT_OPTIONS.maxHeight,
+    maxWidth: options?.maxWidth ?? DEFAULT_OPTIONS.maxWidth,
+  };
   const inputBase64Size = Math.ceil(inputBytes.byteLength / 3) * 4;
   const photon = await loadPhoton();
   if (!photon) {

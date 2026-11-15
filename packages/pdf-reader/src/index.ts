@@ -556,7 +556,7 @@ async function streamOnce(
   signal?: AbortSignal
 ): Promise<AssistantMessage> {
   signal?.throwIfAborted();
-  // StreamFn explicitly permits Promise<AssistantMessageEventStream> in installed 1.4.0.
+  // StreamFn permits Promise<AssistantMessageEventStream> (pi-agent-core 1.5.2 dist/types.d.ts:17).
   const stream = await runtime.stream(
     runtime.model,
     normalizeContext({ messages, systemPrompt, tools }),

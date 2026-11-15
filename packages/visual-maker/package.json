@@ -6,7 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.4.0",
+    "@earendil-works/pi-ai": "1.5.2",
     "@learning-harness/models": "workspace:*",
     "@learning-harness/pdf-reader": "workspace:*",
     "@learning-harness/sources": "workspace:*",
