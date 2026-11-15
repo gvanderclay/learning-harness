@@ -3247,3 +3247,11 @@ The prompt measures 18,980 characters and prepared choice descriptions 7,585,
 under the approved 22,000/9,000 guards. The coordinator must run A4 with
 `LH_CONTEXT_LAYOUT=event-anchored`, read the saved record and obtain the
 independent strong review before merge/rollout; this draft claims neither.
+
+## 56. Builds and checks run at lower priority (owner-requested, 2026-11-16)
+
+**Decision.** The justfile's `gentle` prefix (`nice -n 10`) runs `tsc`, the Node tests, `swift test`, `xcodebuild` and the native integration test at lower priority, and `build_jobs` caps Swift and Xcode compile jobs at 6 (`swift test --jobs 6`, `xcodebuild -jobs 6`; `scripts/faux-app.ts` passes the same cap to its `swift test`). The prefix goes on leaf commands only, because `nice` adds up when one niced recipe runs another.
+
+**Reason.** The owner asked for builds that leave the Mac usable, copying color-game (`scripts/check` there: `nice -n 10` and `-jobs 6` on every `xcodebuild`). `taskpolicy -b` is not used: color-game found it confines work to the two efficiency cores and stalls builds. The Node test concurrency is unchanged: the Node test runner decision's speed study found a lower concurrency slower, and lower priority alone lets other work go first.
+
+**Not measured.** The effect on `just check` wall time and on how responsive the Mac is during a check.
