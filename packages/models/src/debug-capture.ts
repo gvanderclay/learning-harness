@@ -1,6 +1,6 @@
 /** Private, opt-in diagnostics. Copied from LearnHarness provider-events.ts and
  * background-capture.ts (read 2026-11-08); see spec §11 for adaptations. */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
@@ -17,6 +17,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { defaultAppPaths } from "@learning-harness/storage";
+import { payloadSections } from "./payload-shape.ts";
 
 const CAP_BYTES = 20 * 1024 * 1024;
 // Upstream's normalized field matcher, extended for credential-looking suffixes.
@@ -37,6 +38,35 @@ function snapshot(value: unknown): unknown {
   } catch {
     return { captureError: "Value could not be serialized." };
   }
+}
+
+function sha256(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+interface PrefixSummary {
+  readonly messages: readonly (readonly [number, string])[];
+  readonly system: { readonly bytes: number; readonly sha: string };
+  readonly tools: { readonly bytes: number; readonly sha: string };
+}
+
+/** Sizes and hashes only, so no request text reaches the sidecar. */
+function prefixSummary(payload: unknown): PrefixSummary {
+  const sections = payloadSections(payload);
+  return {
+    messages: sections.messages.map((message) => [
+      Buffer.byteLength(message),
+      sha256(message).slice(0, 16),
+    ]),
+    system: {
+      bytes: Buffer.byteLength(sections.system),
+      sha: sha256(sections.system),
+    },
+    tools: {
+      bytes: Buffer.byteLength(sections.tools),
+      sha: sha256(sections.tools),
+    },
+  };
 }
 
 function alreadyTruncated(fd: number, bytes: number): boolean {
@@ -167,6 +197,18 @@ export function debugCapture(
                   provider: nativeModel.provider,
                   reasoning: options?.reasoning ?? "off",
                 });
+                // A small row per request outlives the full-request cap, so a long
+                // session still shows where consecutive prefixes diverge.
+                try {
+                  write("prefix.jsonl", {
+                    ...identity,
+                    model: nativeModel.id,
+                    provider: nativeModel.provider,
+                    ...prefixSummary(payload),
+                  });
+                } catch {
+                  // Diagnostics must never take a run down with them.
+                }
               },
               onProviderStreamEvent: (event, nativeModel) => {
                 write("events.jsonl", {
