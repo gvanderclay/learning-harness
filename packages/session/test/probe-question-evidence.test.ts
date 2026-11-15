@@ -13,6 +13,7 @@ import {
   savedPreparations,
   savedReceipts,
 } from "@learning-harness/record";
+import { answeredEvidenceReferences } from "../src/compaction-evidence.ts";
 import { compactionState } from "../src/compaction-state.ts";
 import { history } from "../src/history.ts";
 import {
@@ -214,7 +215,42 @@ test("new local passages under the same brief survive pose, answer counting, his
     !JSON.stringify(history(record)).includes(newEvidenceId),
     "private checker identities stay out of public history"
   );
-  assert.ok(compactionState(record).includes("q2"));
+  const extra = answeredEvidenceReferences(record);
+  assert.equal(extra.omitted, 0);
+  assert.equal(extra.unavailableChecks, 0);
+  assert.deepEqual(
+    extra.references,
+    [
+      {
+        end: further.length,
+        handle: "s2",
+        kind: "text",
+        lineEnd: 1,
+        lineStart: 1,
+        path: join(sources, "advanced.md"),
+        snapshotHash: receipts[1]?.evidenceView?.sources[1]?.evidenceIds[0]
+          ?.split(":")
+          .at(-1),
+        start: 0,
+      },
+    ],
+    "the same extra passage from two answered checks is retained once"
+  );
+  assert.ok(
+    !JSON.stringify(extra).includes(further),
+    "references contain no passage text"
+  );
+  assert.ok(
+    !JSON.stringify(extra).includes(initial),
+    "brief support is not duplicated"
+  );
+  const compact = compactionState(record);
+  assert.ok(compact.includes("q2"));
+  assert.ok(compact.includes('"answeredEvidence":'));
+  assert.ok(
+    Buffer.byteLength(compact, "utf8") < 16_384,
+    "small answered evidence stays small"
+  );
   const path = join(
     started.labs,
     ".learning-harness",
@@ -232,6 +268,7 @@ test("new local passages under the same brief survive pose, answer counting, his
   t.after(() => cold.close());
   const reopened = (await cold.open(session.id)).view().record;
   assert.deepEqual(reopened.entries, record.entries);
+  assert.deepEqual(answeredEvidenceReferences(reopened), extra);
   assert.deepEqual(
     completionCatalog(reopened.entries),
     completionCatalog(record.entries)

@@ -253,8 +253,10 @@ test("evidence depth and support repair follow diagnostic need without changing 
     "For an incorrect or ambiguous question, correct the question.",
     "For missing source support, inspect the read source for the omitted principle first; if it is not there, follow relevant deeper links or search and read supporting material with the available tools.",
     "Cite the new passage in `evidence` for the same criterion and check again without replacing the brief.",
-    "Learner-named material is the starting point, not a source restriction.",
-    "When it runs out before you find a strand's ceiling, read further in other allowed local material, then on the web, before offering a partial finish; stay within the named material only when the learner explicitly says to use nothing else.",
+    "After a correct answer on a strand, make its next question harder than its last correct one: jump sharply on a confident answer, gently on a hesitant one.",
+    "If what you have read cannot support that harder question, read further in other allowed local material, then on the web, now rather than asking another same-level or easier variant.",
+    "Easier questions are only for finding a floor after a miss, not for collecting more correct answers.",
+    "Learner-named material is the starting point, not a source restriction; stay within it only when the learner explicitly says to use nothing else.",
     "Replace the brief only to change, add or remove criteria; replacing voids earlier answers.",
     "Rechecking the same unsupported packet is not a repair.",
     "A support refusal is not evidence of the learner's ceiling and is not a reason to repeat an easier question the learner already answered confidently.",
@@ -264,6 +266,15 @@ test("evidence depth and support repair follow diagnostic need without changing 
     assert.ok(grounded.includes(line), `missing prompt contract: ${line}`);
     assert.ok(!historical.includes(line), `changed historical prompt: ${line}`);
   }
+  assert.ok(
+    grounded.indexOf("Choose difficulty before preparing the next check.") <
+      grounded.indexOf("## Two steps")
+  );
+  assert.equal(
+    grounded.split("Choose difficulty before preparing the next check.")
+      .length - 1,
+    1
+  );
   // Remove only the two added source-grounded fragments: all baseline/shared bytes survive.
   const baselineParts = historical.split("\n\n---\n\n");
   const groundedParts = grounded.split("\n\n---\n\n");

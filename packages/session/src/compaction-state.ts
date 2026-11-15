@@ -11,6 +11,7 @@ import {
   savedReceipts,
 } from "@learning-harness/record";
 import { COMPACTED_HISTORY_HEADER } from "./compaction-core.ts";
+import { answeredEvidenceReferences } from "./compaction-evidence.ts";
 
 export function planTreeText(view: RecordView): string | null {
   const tree = view.currentPlan?.tree;
@@ -95,6 +96,7 @@ export function compactionState(view: RecordView): string {
   ];
   const latestGap = gaps.at(-1) ?? null;
   const state = {
+    answeredEvidence: answeredEvidenceReferences(view),
     assessment: view.phaseEvents.map((event) => event.assessment),
     checkedCandidates,
     ...(view.probeConclusionPolicy

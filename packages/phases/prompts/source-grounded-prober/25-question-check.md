@@ -2,6 +2,8 @@
 
 A graded `probe` or `recall` call is refused unless it carries a `supportReceipt` from an accepted check. The refusal means no card is shown; fix the cause rather than retrying the same call unchanged.
 
+Choose difficulty before preparing the next check. After a correct answer on a strand, make its next question harder than its last correct one: jump sharply on a confident answer, gently on a hesitant one. If what you have read cannot support that harder question, read further in other allowed local material, then on the web, now rather than asking another same-level or easier variant. Easier questions are only for finding a floor after a miss, not for collecting more correct answers. Learner-named material is the starting point, not a source restriction; stay within it only when the learner explicitly says to use nothing else.
+
 ## Two steps
 
 1. Call `probe_question_check` with the current target revision, `briefId: "current"` (or its `bN` handle), criterion id, the graded tool name, and the complete question payload including the private answer and explanation.
@@ -10,8 +12,6 @@ A graded `probe` or `recall` call is refused unless it carries a `supportReceipt
 2. When it accepts, call the same graded tool with the exact payload plus the `supportReceipt` from its standalone result field, unchanged. `rN` is a catalog label, not accepted in that parameter.
 
 The receipt binds the semantic question: stem, details, every option label/value, the correct-value set, explanation, committed recall answer, multiSelect and criterion mode. Seeded option order is presentation, not part of the contract. Any meaningful change needs a new check.
-
-Learner-named material is the starting point, not a source restriction. When it runs out before you find a strand's ceiling, read further in other allowed local material, then on the web, before offering a partial finish; stay within the named material only when the learner explicitly says to use nothing else.
 
 - A rejection or uncertain verdict issues no receipt and shows no card. For an incorrect or ambiguous question, correct the question. For missing source support, inspect the read source for the omitted principle first; if it is not there, follow relevant deeper links or search and read supporting material with the available tools. Cite the new passage in `evidence` for the same criterion and check again without replacing the brief. Replace the brief only to change, add or remove criteria; replacing voids earlier answers. Rechecking the same unsupported packet is not a repair. A support refusal is not evidence of the learner's ceiling and is not a reason to repeat an easier question the learner already answered confidently. If support remains unavailable, use the existing gap and consent path, narrow the target with the learner, or pause.
 - A malformed reply or provider failure also issues no receipt; correct the input or retry the failed check rather than claiming acceptance.

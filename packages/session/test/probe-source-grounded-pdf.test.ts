@@ -14,6 +14,7 @@ import {
   savedPreparations,
   savedReceipts,
 } from "@learning-harness/record";
+import { answeredEvidenceReferences } from "../src/compaction-evidence.ts";
 import { history } from "../src/history.ts";
 import { resolveEvidence } from "../src/probe-evidence.ts";
 import {
@@ -191,6 +192,10 @@ test("a verified PDF passage outside the brief supports a check without replacem
       checkStep(2, pageTwo),
       accept,
       cardStep(),
+      fauxAssistantMessage(
+        fauxToolCall("ask_user_question", { question: "Continue?" }),
+        toolUse
+      ),
     ],
     sources: source,
   });
@@ -210,6 +215,30 @@ test("a verified PDF passage outside the brief supports a check without replacem
     receipt?.evidenceView?.sources[0]?.evidenceIds[0]?.includes(pageTwo)
   );
   assert.equal(pending(record).length, 1);
+  assert.deepEqual(answeredEvidenceReferences(record).references, []);
+  const [questionId] = pending(record);
+  assert.ok(questionId);
+  await send(session, "answer-new-pdf", {
+    answer: { confidence: 95, kind: "submit", values: ["many"] },
+    kind: "answer",
+    question: questionId,
+  });
+  const extra = answeredEvidenceReferences(session.view().record);
+  assert.deepEqual(extra.references, [
+    {
+      handle: evidence.handle,
+      kind: "pdf",
+      page: 2,
+      path: evidence.canonicalPath,
+      selectionHash: createHash("sha256").update(pageTwo).digest("hex"),
+      snapshotHash: evidence.contentHash,
+    },
+  ]);
+  assert.equal(extra.omitted, 0);
+  assert.ok(
+    !JSON.stringify(extra).includes(pageTwo),
+    "PDF identity never leaks its quote-bearing evidence ID"
+  );
 });
 
 test("A4: a real synthetic PDF read yields a verified quote whose canonical path, hash, page and evidence are code-resolved", async (t) => {

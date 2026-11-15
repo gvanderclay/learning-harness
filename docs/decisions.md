@@ -3124,8 +3124,88 @@ adaptation on the owner's evidence; copied LearnHarness bracketing is unchanged
 (spec §2/§11). Topic fit and entailment remain model judgments, not semantic
 coverage or calibration proofs. Receipt admission and completion/catalog folds
 use brief/revision/criterion, not brief evidence membership. Compaction's exact
-state retains the brief, unused checked candidates and completion linkage, but
-not the full new passages of consumed receipts; a compacted teacher relies on
-the summary/tail or rereading those sources. No unbounded state expansion is
+state retains the brief, unused checked candidates and completion linkage. The
+owner-assigned follow-up below adds bounded references for consumed receipts'
+extra source support, not their passage text; a compacted teacher still uses
+the summary/tail or rereads for the contents. No unbounded state expansion is
 introduced. Focused/full gate and the isolated live record are recorded in
 `.scratch/reports/question-evidence-without-rebrief.md`.
+
+**Owner-assigned follow-up — escalation and compacted evidence.** Run 3's saved
+reasoning considered further reading but postponed it: “Try one or two more
+genuine escalations ... If still correct, read further (web)”; after a support
+refusal it contemplated a “fairly gentle” variant as a “legitimate ceiling probe”.
+The copied doctrine already requires jumping up after correct answers and no
+filler/re-asking. Rather than adding a second doctrine, the existing
+starting-material paragraph in `source-grounded-prober/25-question-check.md`
+moves before the check steps and names the comparison: after correct, the next
+question on that strand is harder than the last correct one (sharp when
+confident, gentle when hesitant). If read material cannot support it, read other
+allowed local material then the web now, not after another same-level/easier
+variant. Easier questions locate a floor after a miss. This sharpens the existing
+source-grounded adaptation, not copied bracketing. Verbatim points and the
+beliefs behind them are in `.scratch/reports/followup-escalation-reasoning.md`.
+
+Compacted state now includes a references-only index for answered diagnostics'
+accepted checks under the current brief and target, excluding references already
+in the brief. Server-issued `evidenceView` identities and saved successful source
+deliveries supply canonical paths/URLs, handles, file lines/offsets, web
+headings/view, PDF page/selection hash and snapshot identity. It never copies
+passage text or PDF IDs that contain quotes, and never trusts authored check
+arguments. References deduplicate and prefer recent answered diagnostics; the
+index retains at most 24 references and 8,192 UTF-8 JSON bytes, reporting omitted
+references rather than truncating identities. Historical receipts lacking a
+manifest report unavailable checks without reconstruction/backfill. Replaced
+briefs, reopened targets, pending/skipped questions and unpublished/rejected
+candidates contribute no references. No saved schema or record bytes change.
+
+**Normal completion and teacher acceptance.** The same run 3 was resumed, not
+rebriefed. Five don't-know answers (`q12`–`q16`) supplied its missing ceilings.
+The accepted `probe_done` result has `event.completion.kind: "complete"`, no
+limits or omitted criteria, and one brief at revision 1. Its lifecycle floor
+cites `q6`, `q7`, `q11` together; `q11`'s receipt still attests the newly fetched
+MDN Guarantees section absent from the brief. The new `q16` ceiling also cites
+new MDN Map Key equality support. The automatic teacher handoff was consumed;
+the teacher successfully saved `plan_init` and a plan-confirmation ask, with no
+recovery error. The saved completion rows, answer outcomes, manifests and
+handoff/teacher occurrences are in
+`.scratch/reports/run3-normal-completion-proof.json`. Cold `Sessions.open` before
+and after continuation preserved entries, catalog and exact bytes. This closes
+the previously unexercised normal finish and teacher-start path; it does not
+establish difficulty calibration or learning outcomes.
+
+**Two fresh unsteered trials of the one prompt revision.** Both used the same
+thin named starting note and saved DeepSeek V4.1 Flash/max + Sol/high settings;
+all seven submitted answers in each were correct at 95 confidence, with no
+learner source lead. Each kept one brief and stopped with `q8` pending.
+
+| Saved session | Answers before first outside-note read | Before first post-brief further read | Same-level/easier revisit count | Checker refusals: support / fit / both |
+|---|---:|---:|---:|---:|
+| `learning_86a78d41e7049410c6f0f4c6768aee26` | 0 (deeper local) | 6 (web) | 1 of 3, the pending q8; 0 among answered revisits | 1 / 0 / 0 |
+| `learning_71641b1af0ae89f8c36527b7a20bb714` | 0 (web) | 7 (web) | 2 of 3, both answered | 4 / 0 / 0 |
+
+Difficulty comparisons are conservative manual judgments against the last
+correct question on that strand, not the model's escalation labels. The second
+trial's q8 was a first question on an untouched criterion, so its further read
+shows support repair, not escalation of an already-correct strand. It also read
+web material before opening the deeper allowed local folder; these trials do
+not establish local-first compliance at the new after-correct trigger. All five
+semantic refusals were support-only (including unsupported/incorrect private
+explanations or ambiguity); no fit-only reason exists to quote. Three and six
+separate mechanical tool/payload refusals were repaired and are not checker
+judgments. Exact stems, comparisons, every refusal payload/private reason and
+record paths are in `.scratch/reports/followup-live-comparison.md`,
+`fresh1-rejections.md` and `fresh2-rejections.md`. Two runs are a small sample:
+the revision did not reliably prevent same-level repeats, and no second prompt
+edit was made. Ordinary confidence/diagnostic chat also appeared in trial two;
+§53's prompt-only privacy limitation remains, not a claimed silence guarantee.
+
+Final cold `Sessions.open` of run 3 and both fresh trials preserved exact record
+bytes, entries and completion catalogs. Their extra-reference arrays measured
+555, 499 and 2 UTF-8 JSON bytes, respectively; full compact states measured
+28,854, 18,236 and 30,020 bytes. All five pre-existing/current scratch records
+decoded unchanged. The new index is bounded, not an overall context-size or
+full-passage retention guarantee. Focused/sibling tests and the final full
+`just check` pass are recorded in
+`.scratch/reports/question-evidence-followup.md`; all isolated backends were
+stopped without touching the owner's app or credentials.
