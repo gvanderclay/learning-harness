@@ -66,50 +66,6 @@ test("model settings default, strict validation, atomic replacement and repair",
     initial.models.every((m) => m.thinking.includes(m.defaultThinking)),
     true
   );
-  // Catalog v2 keeps the existing shortlist; Large 4 now supports low/medium/high.
-  assert.deepEqual(
-    initial.models
-      .filter((m) => m.recommended && m.image)
-      .map(({ id, thinking, defaultThinking, price }) => ({
-        defaultThinking,
-        id,
-        price,
-        thinking,
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-    [
-      {
-        defaultThinking: "medium",
-        id: "gpt-6-luna",
-        price: { input: 0.1, output: 0.5 },
-        thinking: ["off", "low", "medium", "high", "xhigh", "max"],
-      },
-      {
-        defaultThinking: "medium",
-        id: "gpt-6.1-sol",
-        price: { input: 2, output: 10 },
-        thinking: ["low", "medium", "high", "xhigh", "max"],
-      },
-      {
-        defaultThinking: "medium",
-        id: "mistral-large-4",
-        price: { input: 0.7, output: 2.1 },
-        thinking: ["low", "medium", "high"],
-      },
-      {
-        defaultThinking: "high",
-        id: "mistral-medium-latest",
-        price: { input: 1.5, output: 7.5 },
-        thinking: ["off", "high"],
-      },
-      {
-        defaultThinking: "high",
-        id: "mistral-small-latest",
-        price: { input: 0.15, output: 0.6 },
-        thinking: ["off", "high"],
-      },
-    ].sort((a, b) => a.id.localeCompare(b.id))
-  );
   assert.deepEqual(
     initial.providers.map((p) => p.available),
     [false, false]
@@ -128,14 +84,15 @@ test("model settings default, strict validation, atomic replacement and repair",
   const text = initial.models.find(
     (m) => m.provider === "mistral" && m.id === "deepseek-v4-1-flash-1017"
   );
+  // Catalog values (name, thinking, price) are Pi's; only the shortlist and image rule are ours.
   assert.ok(text, "DeepSeek is available from the installed Mistral catalog");
   assert.equal(text.recommended, true);
-  assert.equal(text.name, "DeepSeek V4.1 Flash 1017");
   assert.equal(text.image, false);
-  assert.deepEqual(text.price, { input: 0.3, output: 1.2 });
-  assert.deepEqual(text.thinking, ["off", "low", "high", "max"]);
-  assert.equal(text.defaultThinking, "low");
-  const deepseek = { id: text.id, provider: text.provider, thinking: "low" };
+  const deepseek = {
+    id: text.id,
+    provider: text.provider,
+    thinking: text.defaultThinking,
+  };
   const selected = await settings.save({ checker: deepseek, tutor: deepseek });
   assert.deepEqual(selected.choices, { checker: deepseek, tutor: deepseek });
   await assert.rejects(

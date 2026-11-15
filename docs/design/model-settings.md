@@ -30,20 +30,9 @@ Provider menu Sections: ChatGPT first, Mistral second. Unavailable headers: “M
 
 Backend owns one shortlist: openai gpt-6.1-sol, gpt-6-luna (the models used successfully in this app's live sessions); mistral mistral-large-4, mistral-medium-latest, mistral-small-latest (reasoning + images + tools), and deepseek-v4-1-flash-1017 (DeepSeek V4.1 Flash 1017, reasoning + tools, **text only**). Mistral models remain untested live with our prompts. DeepSeek is offered for Tutor and Question checker, never as an explicit Reading and figures choice, even under Show all. Show all off lists shortlist models. Current selection **always** remains present, even outside shortlist or unavailable.
 
-Offer supported thinking only, ordered Off, Minimal, Low, Medium, High, Extra high, Max; append “(default)” to the model's default. Defaults follow the shared first-supported order Medium, Low, High, Minimal, Extra high, Max, then the first supported level (or Off); DeepSeek therefore defaults to Low. On model change preserve current thinking if supported, otherwise choose new model default. No alert.
+Offer supported thinking only, ordered Off, Minimal, Low, Medium, High, Extra high, Max; append “(default)” to the model's default. Defaults follow the shared first-supported order Medium, Low, High, Minimal, Extra high, Max, then the first supported level (or Off). On model change preserve current thinking if supported, otherwise choose new model default. No alert.
 
-Catalog rechecked against pinned pi-ai **1.5.2**, `dist/providers/data/{openai,mistral}.json` (decision §47). Values below document the installed catalog, not local overrides; runtime names, capabilities, thinking and prices still come straight from Pi.
-
-| Model | Supported thinking | Default | Input / output per million tokens |
-|---|---|---|---|
-| openai/gpt-6-luna (factory Tutor) | Off, Low, Medium, High, Extra high, Max | Medium | $0.10 / $0.50 |
-| openai/gpt-6.1-sol | Low, Medium, High, Extra high, Max | Medium | $2.00 / $10.00 |
-| mistral/mistral-large-4 | Low, Medium, High | Medium | $0.70 / $2.10 |
-| mistral/mistral-medium-latest | Off, High | High | $1.50 / $7.50 |
-| mistral/mistral-small-latest | Off, High | High | $0.15 / $0.60 |
-| mistral/deepseek-v4-1-flash-1017 | Off, Low, High, Max | Low | $0.30 / $1.20 |
-
-The 1.5.2 catalog changes Large 4 from Off/High at $0.68/$2.09 to Low/Medium/High at $0.70/$2.10. New selections use Medium; already saved High stays valid. A saved Off is now unsupported and uses the existing invalid-settings repair path, never a silent model/thinking migration. The other existing shortlist models retain their maps and rates. OpenAI rates above are the base tier; larger-input tiers remain catalog-owned.
+Names, image support, thinking levels and prices come from the pinned pi-ai catalog at runtime. Don't copy them into this doc or into tests: a Pi upgrade that changes them should need no edit here. Tests check that every shortlisted ID resolves in the installed catalog, plus our own rules (default order, image-only Reading). A saved thinking level the new catalog no longer supports goes through the invalid-settings repair path; decision §47 records the 1.5.2 Mistral Large 4 change.
 
 Billing appears only in selected task footer, never menu. ChatGPT: “Uses your ChatGPT plan.” Mistral: “Billed by Mistral per use: $1.50 per million tokens in, $7.50 out.” Values come from catalog per-million rates with normal currency formatting; omit unknown/zero cost.
 
