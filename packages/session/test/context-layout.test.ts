@@ -187,13 +187,31 @@ async function firstRequest(
   return request;
 }
 
-test("a stamped session's first prober request matches an unstamped session's exactly", async (t) => {
+test("a stamped session's first prober request differs from an unstamped one only by the state tool", async (t) => {
   const stamped = await firstRequest(t, true);
   const plain = await firstRequest(t, false);
   assert.deepEqual(stamped.system, plain.system);
-  assert.deepEqual(stamped.tools, plain.tools);
-  // Wall-clock timestamps are the one difference creation time cannot share.
+  // B4 declares the read-only state tool last among the session-owned tools.
+  assert.deepEqual(
+    stamped.tools.map((tool) => tool.name),
+    [...plain.tools.map((tool) => tool.name), "session_state"]
+  );
+  assert.deepEqual(stamped.tools.slice(0, -1), plain.tools);
+  assert.equal(
+    plain.tools.some((tool) => tool.name === "session_state"),
+    false,
+    "an unstamped session declares no state tool"
+  );
+  // Wall-clock timestamps are the one difference creation time cannot share, and the leading
+  // system message carries the tool declarations asserted above.
   const shape = (messages: Captured["messages"]) =>
-    messages.map(({ timestamp: _timestamp, ...rest }) => rest);
+    messages.map((message) => {
+      const { timestamp: _timestamp, ...rest } = message;
+      if (rest.role !== "system") {
+        return rest;
+      }
+      const { toolsAdded: _toolsAdded, ...system } = rest;
+      return system;
+    });
   assert.deepEqual(shape(stamped.messages), shape(plain.messages));
 });

@@ -248,6 +248,7 @@ Set up once at the repo root and kept for version 1. The spike's code is throwaw
 | `plan_init` | teacher (plan and teach) | author or replace the dependency map; no mastery/progress mutation (§4.3) |
 | `lab_list` / `lab_read` | new-learning teacher | bounded lab IDs/title/Goal or a full spec by validated lab ID; no selection or arbitrary paths |
 | `visual` | teacher | awaited isolated SVG maker: render and inspect before saved lesson delivery; requires image-capable session model (§11) |
+| `session_state` | stamped learning sessions, probe and teach | read-only current saved state as data: target revision, brief and accepted support, unused receipts, consents, answered-question status, saved handles, plan and position; it changes nothing and its saved result replays |
 | `web_search` | every phase and practice, when the binary is available | awaited search leads: titles, URLs and descriptions; never assessment support |
 | `web_fetch` | every phase and practice, when the binary is available | awaited public-page title, URL and full markdown; saved snapshot can support a new-policy diagnostic (§4.2) |
 
