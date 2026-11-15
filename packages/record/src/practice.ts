@@ -35,7 +35,7 @@ export const practiceProblemSchema = Type.Object({
     ],
     {
       description:
-        "REQUIRED — the demand mode: recall, discrimination, or composition (bare words, no quotes).",
+        "REQUIRED — the demand mode: recall, discrimination, or composition.",
     }
   ),
   modelSolution: Type.String({
@@ -72,7 +72,7 @@ export const practiceConclusionSchema = Type.Object({
     ],
     {
       description:
-        "REQUIRED — the miss classification: cue, discrimination, execution, careless, or structural — or null = no miss (bare, no quotes).",
+        "REQUIRED — the miss classification: cue, discrimination, execution, careless, or structural — or null = no miss.",
     }
   ),
   outcome: Type.Union(
@@ -84,7 +84,7 @@ export const practiceConclusionSchema = Type.Object({
     ],
     {
       description:
-        "REQUIRED — the outcome: solved, solvedWithHints, movedOn, or surrendered — bare words, no quotes.",
+        "REQUIRED — the outcome: solved, solvedWithHints, movedOn, or surrendered.",
     }
   ),
   retest: Type.Boolean({
@@ -100,7 +100,7 @@ export const practiceConclusionSchema = Type.Object({
     ],
     {
       description:
-        "REQUIRED — the hint-ladder rung the problem needed: R0 through R5, or null = no hint was given (bare, no quotes).",
+        "REQUIRED — the hint-ladder rung the problem needed: R0 through R5, or null = no hint was given.",
     }
   ),
   verdict: Type.String({

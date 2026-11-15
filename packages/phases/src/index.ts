@@ -380,14 +380,14 @@ export function conclude(
 const PROBE_DONE_ACK_TEXT =
   "Assessment recorded — the learner’s starting point is available now and the teacher plans from the full assessment. Say your closing sentence and end your turn; the teaching phase takes over from here.";
 
-/** LearnHarness src/agent/tools/probe.ts description at 713377f, verbatim. */
+/** LearnHarness src/agent/tools/probe.ts description at 713377f; the learner-display sentence is adapted (spec §11). */
 const PROBE_DONE_DESCRIPTION =
   "Conclude the probing phase and hand off to the teaching phase. Call this ONCE, when the probe is " +
   "complete: every strand the lesson depends on is bracketed (a floor he reliably gets right AND a " +
   "ceiling where it runs out), and his learning goal is concrete. The input IS the learner assessment — " +
   "one strand per dependency the lesson will rest on, with your read of where his edge sits on it " +
-  "(floor, ceiling, misconceptions, what to build from). It streams to the learner live and becomes " +
-  "the handoff artifact the teacher plans from. Refused while a question is still open, and after " +
+  "(floor, ceiling, misconceptions, what to build from). The learner sees `assessment.forLearner`; " +
+  "the teacher plans from the strands and summary. Refused while a question is still open, and after " +
   "the probe is already concluded. After it succeeds, say your closing sentence and end your turn.";
 
 export function probeDoneTool(

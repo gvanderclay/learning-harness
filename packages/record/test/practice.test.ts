@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
 import {
   type PracticeMaterial,
+  practiceConclusionSchema,
   practiceExchanges,
+  practiceProblemSchema,
   type SessionId,
   type TranscriptEntry,
   type TurnId,
@@ -55,6 +59,31 @@ function pair(
     },
   ];
 }
+const quotingRule = /no quotes|bare word/u;
+const demandMode = /recall, discrimination, or composition\.$/u;
+const noMiss = /or null = no miss\.$/u;
+const outcome = /surrendered\.$/u;
+const rung = /R0 through R5, or null = no hint was given\.$/u;
+
+test("practice schema descriptions drop the false quoting rule", () => {
+  const fields = {
+    ...practiceProblemSchema.properties,
+    ...practiceConclusionSchema.properties,
+  } as Record<string, { description?: string }>;
+  const descriptionOf = (name: string) =>
+    Value.Parse(Type.Object({ description: Type.String() }), fields[name])
+      .description;
+  for (const name of ["mode", "missClass", "outcome", "rung"]) {
+    const description = descriptionOf(name);
+    assert.ok(description.includes("REQUIRED"), name);
+    assert.doesNotMatch(description, quotingRule, name);
+  }
+  assert.match(descriptionOf("mode"), demandMode);
+  assert.match(descriptionOf("missClass"), noMiss);
+  assert.match(descriptionOf("outcome"), outcome);
+  assert.match(descriptionOf("rung"), rung);
+});
+
 test("practice fold admits only successful result-aware occurrences, normalizes targets and joins the original reveal", () => {
   const entries = [
     ...pair("failed", "problem", problem, "practice-posed", true),

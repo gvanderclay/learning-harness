@@ -22,13 +22,15 @@ const patterns = {
   cycle: /would create a cycle/u,
   dispatchResearch: /dispatch research/u,
   empty: /The plan is empty/u,
-  handoffArtifact: /becomes the handoff artifact the teacher plans from/u,
   handoffOpening:
     /^Conclude the probing phase and hand off to the teaching phase\./u,
   header: /expected the header/u,
   labList: /`lab_list`/u,
   labRead: /`lab_read`/u,
   labTools: /lab_list|lab_read/u,
+  learnerField:
+    /The learner sees `assessment\.forLearner`; the teacher plans from the strands and summary/u,
+  liveStream: /streams to the learner live/u,
   nodeField: /"nodeId"/u,
   noInitialLab: /No lab is selected/u,
   noKnowledgeGraph: /no cross-session knowledge-graph tools/u,
@@ -42,6 +44,40 @@ const patterns = {
   unknownNode:
     /nodeId "missing-node" matches no node in this session's plan map/u,
 };
+
+// Owner-approved corrections to copied teacher text (spec §11): name the graded tool the
+// mechanic armed instead of always `quiz`, and state the subject's needed size without a
+// capacity promise. Reversing each edit must reproduce the pinned upstream bytes.
+const teachingToolNames = [
+  [
+    "with the graded tool the mechanic armed — `quiz` on choice, `explain` on recall.",
+    "with `quiz`.",
+  ],
+  [
+    "use the graded tool the mechanic armed (`quiz` on choice, `explain` on recall), not `ask_user_question`",
+    "use `quiz`, not `ask_user_question`",
+  ],
+  [
+    "which on choice you then frame as options",
+    "which you then frame as options",
+  ],
+] as const;
+const planSize = [
+  [
+    "- As many nodes as the subject needs — elaborate is fine, wrong is not.",
+    "- No size ceiling: as many nodes as the subject genuinely needs — elaborate is fine, wrong is not.",
+  ],
+] as const;
+
+function restored(
+  text: string,
+  edits: readonly (readonly [string, string])[]
+): string {
+  return edits.reduce(
+    (value, [ours, upstream]) => value.replace(ours, upstream),
+    text
+  );
+}
 
 async function upstreamTeacher(): Promise<string[]> {
   const source = await readFile(
@@ -63,7 +99,11 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
   assert.equal(ours.length, 15);
   assert.equal(ours[0], upstream[0], "shared base");
   for (const index of [1, 3, 5]) {
-    assert.equal(ours[index], upstream[index], `teacher fragment ${index}`);
+    assert.equal(
+      restored(ours[index] ?? "", teachingToolNames),
+      upstream[index],
+      `teacher fragment ${index}`
+    );
   }
   const persistence =
     " After his answer, keep going through the teaching for that step and end your turn with the next question tool call, never with prose alone. When he has reached the goal, end the closing turn with `ask_user_question` offering what comes next: review, go deeper, or stop.\n\n";
@@ -83,7 +123,7 @@ test("teacher prompt copies upstream 713377f teacher composition, omitting absen
       .filter((line) => !line.startsWith("- Scope the field"))
       .join("\n");
   assert.equal(
-    withoutLine(planning).replace(
+    restored(withoutLine(planning), planSize).replace(
       "with `ask_user_question` before teaching",
       "before teaching"
     ),
@@ -147,6 +187,34 @@ test("teacher planning follows a learner-named track before own-knowledge scopin
   ]) {
     assert.ok(scope.includes(instruction), instruction);
   }
+});
+
+test("teacher names the graded tool the mechanic armed instead of always quiz", async () => {
+  const teaching =
+    (await loadTeacherPrompt(directory)).split(SEPARATOR)[3] ?? "";
+  assert.ok(
+    teaching.includes(
+      "with the graded tool the mechanic armed — `quiz` on choice, `explain` on recall."
+    )
+  );
+  assert.ok(
+    teaching.includes(
+      "use the graded tool the mechanic armed (`quiz` on choice, `explain` on recall), not `ask_user_question`"
+    )
+  );
+  assert.ok(!teaching.includes("every step, with `quiz`"));
+  assert.ok(!teaching.includes("use `quiz`, not `ask_user_question`"));
+});
+
+test("teacher planning states the subject's needed size without a capacity promise", async () => {
+  const planning =
+    (await loadTeacherPrompt(directory)).split(SEPARATOR)[2] ?? "";
+  assert.ok(
+    planning.includes(
+      "- As many nodes as the subject needs — elaborate is fine, wrong is not."
+    )
+  );
+  assert.ok(!planning.includes("No size ceiling"));
 });
 
 test("plan_init waits for planning and its source reading, not just probe completion", () => {
@@ -362,7 +430,8 @@ test("probe_done preserves the upstream handoff with a learner-display acknowled
   };
   const teacher = probeDoneTool(gate);
   assert.match(teacher.description, patterns.handoffOpening);
-  assert.match(teacher.description, patterns.handoffArtifact);
+  assert.match(teacher.description, patterns.learnerField);
+  assert.doesNotMatch(teacher.description, patterns.liveStream);
   const handed = await teacher.execute("x", input);
   const [handedBlock] = handed.content;
   assert.ok(handedBlock?.type === "text");
