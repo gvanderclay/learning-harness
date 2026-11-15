@@ -50,6 +50,7 @@ import {
 } from "./probe-references.ts";
 import {
   CHECK_SUPPORT_SPANS,
+  type CheckProblem,
   checkPacket,
   runVerifier,
 } from "./probe-verifier.ts";
@@ -1273,6 +1274,18 @@ type CheckedCandidate = Extract<
   { readonly candidate: unknown }
 >["candidate"];
 
+/** One repair per rejection category, so the refusal stays shorter than the old manual. */
+function repairFor(problem: CheckProblem, criterionId: string): string {
+  return {
+    ambiguous: "Rewrite so exactly one reading is possible, then check again.",
+    "key-wrong":
+      "Correct the key or options, then check the corrected question.",
+    "off-goal": `Choose a question that measures criterion ${JSON.stringify(criterionId)}, or revise the brief if the criterion is wrong.`,
+    other: "Fix the stated reason, then check again.",
+    "support-missing": `Read further in the source for the missing principle, then check criterion ${JSON.stringify(criterionId)} again citing the new passage; keep the brief unchanged so earlier answers still count.`,
+  }[problem];
+}
+
 async function runVerdict(input: {
   readonly candidate: CheckedCandidate;
   readonly context: ToolContext;
@@ -1354,7 +1367,7 @@ async function runVerdict(input: {
     return {
       content: [
         {
-          text: `Question check verdict: ${verdict.verdict.verdict}. Private diagnostic reason: ${verdict.verdict.reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Cite the new passage in evidence when checking this same criterion ${JSON.stringify(input.criterion.id)} again; keep the brief unchanged so earlier answers still count. Replace the brief only to change, add or remove criteria; replacing voids earlier answers. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet. Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation.`,
+          text: `Question check verdict: ${verdict.verdict.verdict}. Private reason: ${verdict.verdict.reason}. No receipt was issued and no card was shown. ${repairFor(verdict.verdict.problem, input.criterion.id)} Do not resend the same question. Keep this private.`,
           type: "text",
         },
       ],

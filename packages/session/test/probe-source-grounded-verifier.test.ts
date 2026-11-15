@@ -60,6 +60,8 @@ const OVERSIZE = /exceeds 32768 bytes/u;
 const LEARNER_LONG = /longer than 2000 characters/u;
 const GAP_LONG = /at most 500 characters/u;
 const INCOMPLETE = /completed|length/u;
+const OTHER_REPAIR = /Fix the stated reason, then check again\./u;
+const REJECT_VERDICT = /Question check verdict: reject\./u;
 const REPAIR = /Your previous reply could not be used/u;
 const UNAVAILABLE_ASSOCIATION = /Foreground request association: unavailable/gu;
 const ASSOCIATION = /Foreground request association: /gu;
@@ -1053,4 +1055,58 @@ test("R3: the stamped prober declares discovered permitted PDFs; historical byte
   const before = old.find((tool) => tool.name === "pdf");
   assert.equal(before?.description, HISTORICAL_PDF_DESCRIPTION);
   assert.equal(pdfPath(old), HISTORICAL_PDF_PATH);
+});
+
+test("E1: a saved rejection whose verdict has no problem category reopens unchanged", async (t) => {
+  const source = await sourceFolder(t);
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check"), TOOL_USE),
+      verdict([], { reason: "Not supported.", verdict: "reject" }),
+      fauxAssistantMessage("No usable diagnostic."),
+    ],
+    sources: source,
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const check = checkEntries(started.session.view().record.entries).find(
+    (entry) => entry.message.toolName === "probe_question_check"
+  );
+  assert.ok(check?.message.isError);
+  const refusal = check.message.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n");
+  assert.match(refusal, REJECT_VERDICT);
+  assert.match(refusal, OTHER_REPAIR);
+  await started.sessions.close();
+
+  const privateRoot = await mkdtemp(resolve(".scratch/tmp/sgp-e1-reopen-"));
+  t.after(() => rm(privateRoot, { force: true, recursive: true }));
+  const reopenedFaux = faux([]);
+  let reopenedCalls = 0;
+  const reopened = await startSessions({
+    labsDirectory: started.labs,
+    models: {
+      ...reopenedFaux.runtime,
+      stream: (model, context, options) => {
+        reopenedCalls += 1;
+        return reopenedFaux.runtime.stream(model, context, options);
+      },
+    },
+    pdf: {
+      modelDirectory: join(privateRoot, "pdf-models"),
+      storeDirectory: join(privateRoot, "pdf-store"),
+    },
+    promptsDirectory,
+    sources: { folders: started.folders, protectedRoots: [] },
+  });
+  t.after(() => reopened.close());
+  const session = await reopened.open(started.session.id);
+  const reopenedCheck = checkEntries(session.view().record.entries).find(
+    (entry) => entry.message.toolName === "probe_question_check"
+  );
+  assert.ok(reopenedCheck?.message.isError);
+  assert.deepEqual(reopenedCheck.message.content, check.message.content);
+  assert.equal(reopenedCalls, 0, "reopen performs no model work");
 });
