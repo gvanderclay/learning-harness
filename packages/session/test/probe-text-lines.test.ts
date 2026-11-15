@@ -142,6 +142,45 @@ test("over-limit diagnostics name the complete lines that fit, using code points
   assert.ok(later.error.includes("lines 2-2 fit"), later.error);
 });
 
+test("display-prefixed quotes refuse specifically; source text that really starts N| still matches exactly", async (t) => {
+  const saved = await savedRead(
+    t,
+    "outside\r\nfirst\r\n\tsecond|part\r\nlast",
+    2,
+    2
+  );
+  const expected = {
+    error:
+      'The quote for s1 includes the display line numbers; quote the text after the "N|" prefix on each line.',
+  };
+  for (const quote of [
+    "2|first\r\n3|\tsecond|part\r",
+    "999|wrong\n1000|also wrong",
+    "2|first\r\n\tsecond|part\r",
+  ]) {
+    assert.deepEqual(
+      resolve(saved, { lineEnd: 3, lineStart: 2, quote }),
+      expected
+    );
+  }
+  assert.ok(
+    "evidence" in
+      resolve(saved, {
+        lineEnd: 3,
+        lineStart: 2,
+        quote: "first\r\n\tsecond|part\r",
+      })
+  );
+  assert.ok(
+    "evidence" in
+      resolve(await savedRead(t, "7|literal"), {
+        lineEnd: 1,
+        lineStart: 1,
+        quote: "7|literal",
+      })
+  );
+});
+
 test("a final empty file line is not content and legacy offsets still select exact sub-line spans", async (t) => {
   const saved = await savedRead(t, "first\nlast\n");
   const result = resolve(saved, { lineEnd: 3, lineStart: 2 });

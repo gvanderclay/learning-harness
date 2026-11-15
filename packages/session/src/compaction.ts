@@ -19,6 +19,7 @@ import {
 } from "@learning-harness/record";
 import {
   compactionCutIndex,
+  type EntryProjector,
   effectiveThresholdTokens,
   keptEntries,
   projectedContextTokens,
@@ -77,19 +78,20 @@ async function summarize(input: {
 export async function ensureCompacted(input: {
   readonly view: RecordView;
   readonly messages: readonly Message[];
+  readonly project?: EntryProjector | undefined;
   readonly runtime: ModelRuntime;
   readonly signal: AbortSignal;
   readonly turn: TurnId;
   readonly commit: (change: RecordChange) => Promise<unknown>;
   readonly capture?: DebugCapture;
 }): Promise<void> {
-  const { view, runtime, signal } = input;
-  const tokensBefore = projectedContextTokens(view, input.messages);
+  const { view, runtime, signal, project } = input;
+  const tokensBefore = projectedContextTokens(view, input.messages, project);
   if (tokensBefore <= effectiveThresholdTokens(runtime.model.contextWindow)) {
     return;
   }
   const entries = keptEntries(view);
-  const cut = compactionCutIndex(entries);
+  const cut = compactionCutIndex(entries, undefined, project);
   const firstKept = entries[cut];
   // A lone oversized message or an oversized retained tail has no honest smaller checkpoint.
   if (!firstKept || cut <= 0) {

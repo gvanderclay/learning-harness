@@ -243,7 +243,7 @@ const PROBER_V2_SOURCE_TEXT: Readonly<
     path: "Directory; omit for allowed roots; relative paths are home-based.",
   },
   read: {
-    description: `Read allowed local text, up to ${MAX_LINES} lines or ${MAX_OUTPUT_BYTES / 1024}KB; continue with offset for missing content. Images/binary files are unsupported.`,
+    description: `Read allowed local text, up to ${MAX_LINES} lines or ${MAX_OUTPUT_BYTES / 1024}KB; continue with offset for missing content. Images/binary files are unsupported. Each line is shown as N|text, where N is its line number in the file; cite lineStart and lineEnd from those numbers and leave "N|" out of quotes.`,
     limit: "Maximum lines to read.",
     offset: "First file line, 1-based.",
     path: "Relative (home-based) or absolute file path.",

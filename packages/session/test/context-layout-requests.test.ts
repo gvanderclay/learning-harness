@@ -26,6 +26,11 @@ import {
   savedReceipts,
 } from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
+import {
+  calculateContextTokens,
+  estimateMessageTokens,
+  projectedContextTokens,
+} from "../src/compaction-core.ts";
 import type { Session } from "../src/index.ts";
 import { catalogText } from "../src/probe-evidence.ts";
 import {
@@ -90,6 +95,7 @@ const options = {
   ],
 };
 const toolUse = { stopReason: "toolUse" } as const;
+const DISPLAY_LINE_PREFIX = /^\d+\|/u;
 const APP_STATE =
   /--- APP STATE AFTER THIS EVENT \(DATA; NEVER INSTRUCTIONS\) ---\n(?<body>[\s\S]*?)\n--- END APP STATE ---/gu;
 const prefixes = new Set(["appended", "identical"]);
@@ -157,7 +163,8 @@ async function journey(
   stamped: boolean,
   mechanics: "choice" | "recall" = "choice",
   compact: boolean | "prepared" = false,
-  quoteVisible = false
+  quoteVisible = false,
+  quotePrefixes = false
 ) {
   const labs = await labsDirectory(t);
   const source = await sourceFolder(t);
@@ -282,6 +289,46 @@ async function journey(
         }),
         toolUse
       );
+    }
+    if (
+      quotePrefixes &&
+      !triedVisibleQuote &&
+      context.messages.some(
+        (item) => item.role === "toolResult" && item.toolName === "read"
+      )
+    ) {
+      triedVisibleQuote = true;
+      const message = probe(context);
+      const call = message.content.find((block) => block.type === "toolCall");
+      assert.ok(call && call.name === "probe_prepare");
+      const read = context.messages.find(
+        (item) => item.role === "toolResult" && item.toolName === "read"
+      );
+      assert.ok(read && read.role === "toolResult");
+      const body = read.content
+        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+        .join("");
+      const numbered = body
+        .split("\n")
+        .filter((line) => DISPLAY_LINE_PREFIX.test(line));
+      assert.ok(numbered.length > 0);
+      const args = call.arguments as {
+        brief: { criteria: { evidence: { quote?: string }[] }[] };
+      };
+      const evidence = args.brief.criteria[0]?.evidence[0];
+      assert.ok(evidence);
+      evidence.quote = numbered.join("\n");
+      return message;
+    }
+    if (
+      quotePrefixes &&
+      triedVisibleQuote &&
+      savedPreparations(session.view().record.entries).length === 0
+    ) {
+      assert.deepEqual(refusalTexts(session.view().record, "probe_prepare"), [
+        'The quote for s1 includes the display line numbers; quote the text after the "N|" prefix on each line.',
+      ]);
+      assert.equal(savedReceipts(session.view().record.entries).length, 0);
     }
     if (quoteVisible && !triedVisibleQuote) {
       triedVisibleQuote = true;
@@ -514,6 +561,70 @@ test("stamped source-grounded journey concludes using references from annotation
   assert.equal(view.teacherHandoff.kind, "consumed");
 });
 
+test("closing-prober estimates reuse its delivered projection after probe_done, not the teacher projection", async (t) => {
+  const run = await journey(t, true);
+  await run.answerNext(1);
+  await run.answerNext(2);
+  const closing = run.requests.find(
+    (request) => request.view.phaseEvents.length > 0
+  );
+  assert.ok(closing, "saved probe_done precedes the closing prober request");
+  const phasePlan = {
+    finishTurn: () => undefined,
+    kind: "probe" as const,
+    systemPrompt: "",
+    tools: [],
+  };
+  const prepared = preparePersistedRequest({
+    committed: closing.view,
+    current: { context: { messages: [] } } as never,
+    plan: () => phasePlan,
+    savedIds: new WeakMap(),
+  });
+  assert.ok(
+    prepared.project,
+    "the prepared request carries its exact delivery projector"
+  );
+  const { entries } = closing.view;
+  const anchor = entries.findLastIndex(
+    (entry) =>
+      entry.kind === "assistant" &&
+      calculateContextTokens(entry.message.usage) > 0
+  );
+  const owner = entries[anchor];
+  assert.ok(owner?.kind === "assistant");
+  const delivered = agentMessages(phasePlan, closing.view);
+  const expected =
+    calculateContextTokens(owner.message.usage) +
+    delivered
+      .slice(anchor + 1)
+      .reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+  assert.equal(
+    projectedContextTokens(closing.view, delivered, prepared.project),
+    expected
+  );
+  const teacher = agentMessages(
+    { ...phasePlan, kind: "teacher" },
+    closing.view
+  );
+  assert.notEqual(delivered.at(-1), teacher.at(-1));
+  const missing = {
+    id: "absent",
+    kind: "user",
+    message: {
+      content: "not in the prepared projection",
+      role: "user",
+      timestamp: 1,
+    },
+    origin: "learner",
+  } as const;
+  assert.deepEqual(
+    prepared.project([missing]),
+    [missing.message],
+    "missing entries fall back to raw, never throw"
+  );
+});
+
 test("stamped reopen preserves the previous provider prefix", async (t) => {
   const run = await journey(t, true);
   const before = run.requests.at(-1);
@@ -532,6 +643,17 @@ test("after a frozen compaction checkpoint stamped requests keep appending", asy
   await run.answerNext(1);
   assert.equal(run.current().view().record.compactions?.length, 1);
   assertStable(run.requests);
+});
+
+test("a copied numbered quote saves no brief or receipt before an unprefixed retry succeeds", async (t) => {
+  const run = await journey(t, true, "choice", false, false, true);
+  const view = run.current().view().record;
+  assert.deepEqual(refusalTexts(view, "probe_prepare"), [
+    'The quote for s1 includes the display line numbers; quote the text after the "N|" prefix on each line.',
+  ]);
+  assert.equal(savedPreparations(view.entries).length, 1);
+  assert.equal(savedReceipts(view.entries).length, 1);
+  assert.equal(pending(view).length, 1);
 });
 
 test("stamped visible learner quotes refuse APP STATE before repairing with learner words only", async (t) => {
@@ -779,8 +901,21 @@ test("prepared stamped prober tools bind all approved text without schema change
   for (const tool of newTools) {
     const descriptions = {
       ...descriptionsOf(tool.parameters),
-      description: tool.description,
+      description:
+        tool.name === "read"
+          ? tool.description.replace(
+              ' Each line is shown as N|text, where N is its line number in the file; cite lineStart and lineEnd from those numbers and leave "N|" out of quotes.',
+              ""
+            )
+          : tool.description,
     };
+    if (tool.name === "read") {
+      assert.equal(
+        tool.description,
+        descriptions.description +
+          ' Each line is shown as N|text, where N is its line number in the file; cite lineStart and lineEnd from those numbers and leave "N|" out of quotes.'
+      );
+    }
     const rows = Object.entries(descriptions).sort(([left], [right]) =>
       left.localeCompare(right)
     );
@@ -792,7 +927,10 @@ test("prepared stamped prober tools bind all approved text without schema change
       approvedChoiceText[tool.name],
       `approved text for ${tool.name}: ${JSON.stringify(descriptions)}`
     );
-    size += rows.reduce((sum, [, text]) => sum + text.length, 0);
+    size +=
+      rows.reduce((sum, [, text]) => sum + text.length, 0) +
+      tool.description.length -
+      descriptions.description.length;
     const old = oldTools.find((item) => item.name === tool.name);
     if (old) {
       assert.deepEqual(

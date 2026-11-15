@@ -92,10 +92,17 @@ export function keptEntries(view: RecordView): readonly TranscriptEntry[] {
   return wireEntries(view.entries.slice(Math.max(0, start)));
 }
 
+export type EntryProjector = (
+  entries: readonly TranscriptEntry[]
+) => readonly Message[];
+
+const rawProjection: EntryProjector = (entries) => projectHistory({ entries });
+
 /** Provider usage already counted prompt/tools. A checkpoint invalidates all earlier anchors. */
 export function projectedContextTokens(
   view: RecordView,
-  messages: readonly Message[]
+  messages: readonly Message[],
+  project: EntryProjector = rawProjection
 ): number {
   const checkpoint = activeCompaction(view.compactions);
   const after = checkpoint
@@ -114,9 +121,7 @@ export function projectedContextTokens(
     if (!(tokens > 0)) {
       continue;
     }
-    const tail = projectHistory({
-      entries: wireEntries(view.entries.slice(i + 1)),
-    });
+    const tail = project(wireEntries(view.entries.slice(i + 1)));
     return (
       tokens +
       tail.reduce((total, message) => total + estimateMessageTokens(message), 0)
@@ -131,9 +136,10 @@ export function projectedContextTokens(
 /** Pi/LearnHarness: backward size walk, then nearest user/assistant cut; never a tool result. */
 export function compactionCutIndex(
   entries: readonly TranscriptEntry[],
-  keepRecentTokens = KEEP_RECENT_TOKENS
+  keepRecentTokens = KEEP_RECENT_TOKENS,
+  project: EntryProjector = rawProjection
 ): number {
-  const messages = projectHistory({ entries });
+  const messages = project(entries);
   const points = entries.flatMap((entry, index) =>
     entry.kind === "tool" ? [] : [index]
   );

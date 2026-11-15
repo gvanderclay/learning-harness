@@ -1,20 +1,37 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Message } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import { faux } from "@learning-harness/models";
 import { projectHistory } from "@learning-harness/phases";
-import type { TranscriptEntry, TurnId } from "@learning-harness/record";
-import { Type } from "typebox";
 import {
+  openStore,
+  type TranscriptEntry,
+  type TurnId,
+} from "@learning-harness/record";
+import { memoryFolders, sourceTools } from "@learning-harness/sources";
+import { Type } from "typebox";
+import { ensureCompacted } from "../src/compaction.ts";
+import {
+  COMPACTION_RESERVE_TOKENS,
   compactionCutIndex,
   effectiveThresholdTokens,
   estimateMessageTokens,
   KEEP_RECENT_TOKENS,
+  projectedContextTokens,
   serializeForSummary,
 } from "../src/compaction-core.ts";
+import {
+  agentMessages,
+  preparePersistedRequest,
+  projectEntries,
+} from "../src/request.ts";
+import { sourceFolder } from "./helpers/probe.ts";
+import { labsDirectory } from "./support.ts";
 
 let serial = 0;
 function nextId(prefix: string): string {
@@ -68,6 +85,146 @@ const image = (): TranscriptEntry => ({
     timestamp: 1,
   },
   origin: "learner",
+});
+
+test("stamped tail/cut estimates measure delivered 2,000-line reads and trigger between raw and delivered budgets", async (t) => {
+  const labs = await labsDirectory(t);
+  const store = await openStore(labs);
+  t.after(() => store.close());
+  const record = await store.createLearning({
+    contextLayout: "event-anchored",
+    createId: "budget",
+    mechanics: "choice",
+  });
+  const directory = await sourceFolder(t, {
+    "guide.md": Array.from({ length: 2000 }, () => "x").join("\n"),
+  });
+  const folders = memoryFolders();
+  await folders.write({ folders: [directory] });
+  const read = sourceTools({
+    folders,
+    protection: { home: directory, protectedRoots: [] },
+  }).find((tool) => tool.name === "read");
+  assert.ok(read);
+  const response = await read.execute("c", {
+    path: join(directory, "guide.md"),
+  });
+  const anchor = assistant(90_000);
+  assert.ok(anchor.kind === "assistant");
+  const anchorTokens = 1000;
+  const rawResult = result(0);
+  assert.ok(rawResult.kind === "tool");
+  const entries: TranscriptEntry[] = [
+    user(90_000),
+    {
+      ...anchor,
+      message: {
+        ...anchor.message,
+        usage: { ...anchor.message.usage, totalTokens: anchorTokens },
+      },
+    },
+    user(4),
+    call(4),
+    {
+      ...rawResult,
+      message: { ...rawResult.message, ...response, toolName: "read" },
+    } as TranscriptEntry,
+  ];
+  const view = { ...record.view(), entries };
+  const phasePlan = {
+    finishTurn: () => undefined,
+    kind: "probe" as const,
+    systemPrompt: "",
+    tools: [],
+  };
+  const projector = (tail: readonly TranscriptEntry[]) =>
+    projectEntries(view, tail, "probe");
+  const delivered = agentMessages(phasePlan, view);
+  const rawTail = projectHistory({ entries: entries.slice(2) });
+  const deliveredTail = delivered.slice(2);
+  const sum = (messages: readonly Message[]) =>
+    messages.reduce(
+      (total, message) => total + estimateMessageTokens(message),
+      0
+    );
+  const raw = anchorTokens + sum(rawTail);
+  const expected = anchorTokens + sum(deliveredTail);
+  assert.ok(
+    expected > raw + 2200,
+    "counts numbered prefixes, labels and APP STATE"
+  );
+  assert.equal(projectedContextTokens(view, delivered, projector), expected);
+  const budget = Math.floor((raw + expected) / 2);
+  const cuts = (
+    projection: (tail: readonly TranscriptEntry[]) => Message[]
+  ) => {
+    const messages = projection(entries);
+    let size = 0;
+    let at = 0;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      size += estimateMessageTokens(messages[index] as Message);
+      if (size >= budget) {
+        at = index;
+        break;
+      }
+    }
+    const points = entries.flatMap((entry, index) =>
+      entry.kind === "tool" ? [] : [index]
+    );
+    return points.find((index) => index >= at) ?? points.at(-1);
+  };
+  assert.equal(compactionCutIndex(entries, budget, projector), cuts(projector));
+  assert.notEqual(
+    compactionCutIndex(entries, budget, projector),
+    compactionCutIndex(entries, budget)
+  );
+  const legacy = { ...view, contextLayout: "legacy" as const };
+  assert.equal(
+    projectedContextTokens(legacy, agentMessages(phasePlan, legacy)),
+    raw
+  );
+  const scripted = faux([fauxAssistantMessage("Earlier history summarized.")]);
+  const commits: unknown[] = [];
+  const prepared = preparePersistedRequest({
+    committed: view,
+    current: { context: { messages: [] } } as never,
+    plan: () => phasePlan,
+    savedIds: new WeakMap(),
+  });
+  await ensureCompacted({
+    commit: (change) => {
+      commits.push(change);
+      return Promise.resolve();
+    },
+    messages: delivered,
+    project: prepared.project,
+    runtime: {
+      ...scripted.runtime,
+      model: {
+        ...scripted.runtime.model,
+        contextWindow: budget + COMPACTION_RESERVE_TOKENS,
+      },
+    },
+    signal: new AbortController().signal,
+    turn,
+    view,
+  });
+  assert.equal(
+    commits.length,
+    1,
+    "threshold between raw and delivered estimates must compact"
+  );
+  assert.equal(
+    (commits[0] as { compaction: { tokensBefore: number } }).compaction
+      .tokensBefore,
+    expected,
+    "production compaction wiring measures the actual delivered tail"
+  );
+  assert.equal(scripted.remainingResponses(), 0);
+  assert.ok(
+    !serializeForSummary(entries).includes("1|x"),
+    "summaries deliberately use raw source text"
+  );
 });
 
 /** LearnHarness a636647 tests/compaction-native-parity.test.ts golden Pi 1.4.0 outputs. */

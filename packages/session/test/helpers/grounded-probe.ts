@@ -35,7 +35,7 @@ const LEARNER_HANDLE = /^- (?<handle>l\d+) \[learner\]/mu;
 const TARGET_REVISION = /Current target revision: (?<revision>\d+)\./u;
 const BRIEF_ID = /Preparation (?<id>probe-brief:\S+|b\d+) accepted/gmu;
 const RECEIPT_ID = /supportReceipt:\s+(?<id>\S+?)(?:\.|$)/gmu;
-const FILE_RANGE = /^lines (?<first>\d+)-(?<last>\d+) of /u;
+const NUMBERED_LINE = /^(?<number>\d+)\|(?<text>[\s\S]*)$/u;
 
 export interface GroundedQuestion {
   readonly correctAnswer: string | readonly string[];
@@ -235,7 +235,23 @@ function fileRef(context: Context, guidance: GroundedGuidance): JsonObject {
   const delivered = labelled
     ? text.slice(sourceStart.length, text.lastIndexOf(sourceEnd))
     : text;
-  const start = delivered.indexOf(guidance.quote);
+  const numbered = labelled
+    ? delivered.split("\n").flatMap((line) => {
+        const match = NUMBERED_LINE.exec(line);
+        return match?.groups
+          ? [
+              {
+                number: Number(match.groups.number),
+                text: match.groups.text ?? "",
+              },
+            ]
+          : [];
+      })
+    : [];
+  const source = numbered.length
+    ? numbered.map((line) => line.text).join("\n")
+    : delivered;
+  const start = source.indexOf(guidance.quote);
   if (start < 0) {
     throw new Error(
       `grounded probe fixture quote does not occur in the delivered read: ${guidance.quote}`
@@ -243,24 +259,14 @@ function fileRef(context: Context, guidance: GroundedGuidance): JsonObject {
   }
   const handle = handleFrom(context, TEXT_HANDLE, "text");
   if (labelled) {
-    const row = stateFromMessages(context).find((line) =>
-      line.startsWith(`- ${handle} [text] `)
-    );
-    assert.ok(row, "labelled read has a visible saved file-line range");
-    const metadata = JSON.parse(row.slice(row.indexOf("{"))) as {
-      label: string;
-    };
-    const range = FILE_RANGE.exec(metadata.label);
-    assert.ok(range?.groups?.first);
-    const first = Number(range.groups.first);
-    return {
-      handle,
-      lineEnd:
-        first +
-        delivered.slice(0, start + guidance.quote.length).split("\n").length -
-        1,
-      lineStart: first + delivered.slice(0, start).split("\n").length - 1,
-    };
+    assert.ok(numbered.length > 0, "stamped reads deliver N| prefixes");
+    const first = numbered[source.slice(0, start).split("\n").length - 1];
+    const last =
+      numbered[
+        source.slice(0, start + guidance.quote.length).split("\n").length - 1
+      ];
+    assert.ok(first && last);
+    return { handle, lineEnd: last.number, lineStart: first.number };
   }
   return { end: start + guidance.quote.length, handle, start };
 }

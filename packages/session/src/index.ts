@@ -866,6 +866,7 @@ export class Session {
               this.#commit(this.#rebaseCompaction(change, summarized))
             ),
           messages: prepared.context.messages,
+          project: prepared.project,
           runtime: models.tutor,
           signal: run.stop.signal,
           turn: run.turn,
