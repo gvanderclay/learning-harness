@@ -3,6 +3,12 @@ set shell := ["sh", "-cu"]
 v1_swift := "app/App app/Package/Package.swift app/Package/Sources app/Package/Tests"
 # Gated Biome paths, shared by check and fmt; add new top-level source directories here.
 biome_paths := "package.json tsconfig.json biome.jsonc packages scripts"
+# Lower priority and fewer compile jobs keep the Mac usable during builds and checks (copied from
+# color-game scripts/check). Not `taskpolicy -b`: it confines work to the two efficiency cores and
+# stalls builds. Put it on leaf commands only; `nice` adds up when one niced recipe runs another.
+# For a slower Node test stage, set LH_TEST_JOBS, e.g. `LH_TEST_JOBS=4 just check`.
+gentle := "nice -n 10"
+build_jobs := "6"
 renderer_resources := "app/Package/Sources/Questions/Resources/diagrams.js app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css"
 
 # Reuse only a success receipt covering the current inputs; force also checks unlisted machine state.
@@ -16,10 +22,10 @@ check-status:
 _check:
     mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
     mise exec -- pnpm exec biome check {{renderer_resources}}
-    mise exec -- pnpm exec tsc -p tsconfig.json
+    {{gentle}} mise exec -- pnpm exec tsc -p tsconfig.json
     mise exec -- node scripts/check-import-boundaries.ts
     mise exec -- node scripts/check-test-conventions.ts
-    mise exec -- node scripts/run-node-tests.ts
+    {{gentle}} mise exec -- node scripts/run-node-tests.ts
     mise exec -- node packages/server/scripts/contract.ts check
     just app-test
     mise exec -- swiftformat --cache ignore --lint {{v1_swift}}
@@ -30,8 +36,8 @@ _check:
 check-fast:
     mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
     mise exec -- pnpm exec biome check {{renderer_resources}}
-    mise exec -- pnpm exec tsc -p tsconfig.json
-    mise exec -- node scripts/run-node-tests.ts
+    {{gentle}} mise exec -- pnpm exec tsc -p tsconfig.json
+    {{gentle}} mise exec -- node scripts/run-node-tests.ts
 
 # Apply Biome's safe fixes and SwiftFormat to authored sources.
 fmt:
@@ -62,16 +68,16 @@ app-resources:
     mise exec -- node scripts/app-resources.ts
 
 app-test: app-resources
-    mise exec -- swift test --package-path app/Package
+    {{gentle}} mise exec -- swift test --jobs {{build_jobs}} --package-path app/Package
 
 app-xcodeproj:
     cd app && xcodegen generate --quiet
 
 app-build: app-resources app-xcodeproj
-    cd app && mise exec -- xcodebuild -project LearningHarness.xcodeproj -scheme LearningHarnessApp -configuration Debug -derivedDataPath .build/xcode -destination platform=macOS -skipPackagePluginValidation -quiet build
+    cd app && {{gentle}} mise exec -- xcodebuild -jobs {{build_jobs}} -project LearningHarness.xcodeproj -scheme LearningHarnessApp -configuration Debug -derivedDataPath .build/xcode -destination platform=macOS -skipPackagePluginValidation -quiet build
 
 app-integration: app-resources
-    mise exec -- node scripts/faux-app.ts --test
+    {{gentle}} mise exec -- node scripts/faux-app.ts --test
 
 [positional-arguments]
 app *args: app-build
