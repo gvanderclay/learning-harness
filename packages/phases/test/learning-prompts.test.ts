@@ -21,6 +21,19 @@ const noCapabilities =
   // Web availability varies per request; static fragments must be true either way (web-reading-plan §3).
   /no execution or standalone image tools, and no cross-session knowledge-graph tools/u;
 const directory = join(import.meta.dirname, "../prompts");
+// Owner-approved correction to the copied doctrine (spec §11): the prober's graded tools are
+// `probe`/`recall`, not the teacher's `quiz`/`explain`. Reversing each edit must reproduce the
+// pinned upstream bytes.
+const gradedToolNames = [
+  [
+    "`probe` or `recall`, whichever the learner’s mechanic armed",
+    "the quizzing tool: `quiz` or `explain`, whichever the learner’s mechanic armed",
+  ],
+  [
+    "## 4. Binary-search every strand — `probe` or `recall`",
+    "## 4. Binary-search every strand — the quizzing tool",
+  ],
+] as const;
 
 test("goal prober copies pinned upstream goal/strand reasoning and keeps the base and six shared fragments verbatim", async () => {
   const source = await readFile(
@@ -59,10 +72,11 @@ test("goal prober copies pinned upstream goal/strand reasoning and keeps the bas
   const privateWork =
     "Ordinary text is visible in the learner's chat. Short learner-facing statuses such as “I’m reading your notes” are fine. Keep tool diagnostics, checker judgments and reasoning about the learner in private reasoning: never put tool trouble, your reaction to a tool result or checker verdict, your brief/question repair plan, or third-person analysis of the learner in chat. After a correctable refusal, make the next read, repair or check with tools, without narrating it. Use question cards for the next learner decision; explain a genuine access/failure blocker in second person when it needs their action.";
   assert.ok(doctrine.includes(privateWork));
-  assert.equal(
-    beforeConclusion(doctrine.replace(`${privateWork}\n\n`, "")),
-    beforeConclusion(source.trim())
+  const restored = gradedToolNames.reduce(
+    (value, [ours, original]) => value.replace(ours, original),
+    doctrine.replace(`${privateWork}\n\n`, "")
   );
+  assert.equal(beforeConclusion(restored), beforeConclusion(source.trim()));
   assert.doesNotMatch(doctrine, assessmentOnly);
   assert.match(doctrine, readGrounding);
   assert.doesNotMatch(doctrine, unarmedJobs);
@@ -107,6 +121,23 @@ test("goal prober copies pinned upstream goal/strand reasoning and keeps the bas
         "probe_done",
       ]
     );
+  }
+});
+
+test("the prober doctrine names the graded tools every probe session is armed with", async () => {
+  const historical = await loadLearningProbePrompt(directory);
+  const grounded = await loadSourceGroundedProbePrompt(directory);
+  for (const prompt of [historical, grounded]) {
+    assert.ok(
+      prompt.includes(
+        "`probe` or `recall`, whichever the learner’s mechanic armed"
+      )
+    );
+    assert.ok(
+      prompt.includes("## 4. Binary-search every strand — `probe` or `recall`")
+    );
+    assert.ok(!prompt.includes("quizzing tool: `quiz` or `explain`"));
+    assert.ok(!prompt.includes("— the quizzing tool"));
   }
 });
 

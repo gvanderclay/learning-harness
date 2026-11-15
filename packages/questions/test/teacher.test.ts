@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fauxToolCall } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { Value } from "typebox/value";
 import {
   answer,
@@ -22,6 +23,7 @@ const base = {
 };
 const source = { assistantId: "teacher", ordinal: 0 };
 const unknownMap = /matches no node/u;
+const quotingRule = /no quotes|bare word/u;
 const properties = (name: Parameters<typeof authoringSchema>[0]) =>
   (
     authoringSchema(name) as {
@@ -133,6 +135,20 @@ test("unknown/no-map tags return the same correctable error at save and executio
     questionTools("choice").map((t) => t.name),
     ["probe", "ask_user_question"]
   );
+});
+
+test("the predict/check description drops the false quoting rule", () => {
+  for (const name of ["quiz", "explain"] as const) {
+    const { description } = Value.Parse(
+      Type.Object({ description: Type.String() }),
+      properties(name).type
+    );
+    assert.ok(description.includes("REQUIRED"));
+    assert.doesNotMatch(description, quotingRule);
+    assert.ok(
+      description.includes("the question's role in the teaching cycle: predict")
+    );
+  }
 });
 
 test("teacher schema provenance preserves pinned upstream required-pair wording", async () => {
