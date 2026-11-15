@@ -90,6 +90,7 @@ import {
   unsavedCardError,
 } from "./request.ts";
 import { NUDGES_PER_RUN, nudgeText, stallOf } from "./stall.ts";
+import { sessionStateTool } from "./state-tool.ts";
 import { type SessionStorageOptions, sessionStorage } from "./storage.ts";
 import { visualTool } from "./visual.ts";
 import { webTools } from "./web.ts";
@@ -675,6 +676,12 @@ export class Session {
         files
       );
     }
+    // B4: a stamped learning session can re-read its saved state in any phase; practice never
+    // gets the stamp, and an unstamped session keeps today's declarations exactly.
+    const state =
+      view.contextLayout === "event-anchored"
+        ? [sessionStateTool(() => this.#record.view())]
+        : [];
     if (agent === "teacher") {
       const partialTeacher = planningPrompt(this.#prompts, view);
       const turn = teacherTurn(partialTeacher, view.mechanics, () =>
@@ -691,6 +698,7 @@ export class Session {
             turn: run.turn,
             ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
           }),
+          ...state,
         ],
       };
     }
@@ -716,12 +724,15 @@ export class Session {
         view.mechanics,
         gate,
         prepare,
-        files,
+        [...files, ...state],
         prepared,
         view.probeConclusionPolicy !== undefined
       );
     }
-    return probeTurn(this.#prompts.probe, view.mechanics, gate, files);
+    return probeTurn(this.#prompts.probe, view.mechanics, gate, [
+      ...files,
+      ...state,
+    ]);
   }
 
   async #run(run: Run): Promise<void> {
