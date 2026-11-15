@@ -7,7 +7,15 @@ renderer_resources := "app/Package/Sources/Questions/Resources/diagrams.js app/P
 # Heavy commands take turns across worktrees (scripts/heavy-lock.ts); an absolute path, since app-build runs in app/.
 heavy := "mise exec -- node " + justfile_directory() + "/scripts/heavy-lock.ts"
 
-check:
+# Reuse only a success receipt covering the current inputs; force also checks unlisted machine state.
+check mode="":
+    @mise exec -- node scripts/check-receipt.ts {{mode}}
+
+check-status:
+    @mise exec -- node scripts/check-receipt.ts status
+
+[private]
+_check:
     mise exec -- pnpm exec biome check --no-errors-on-unmatched {{biome_paths}}
     mise exec -- pnpm exec biome check {{renderer_resources}}
     mise exec -- pnpm exec tsc -p tsconfig.json
