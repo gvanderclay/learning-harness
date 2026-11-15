@@ -7,7 +7,7 @@ import Vision
 @testable import WebKitTestSupport
 
 /// Real AppKit key events through an unshown window: no desktop input, no ordered window.
-@Suite(.serialized)
+@Suite(.serialized, .exclusiveFieldEditor)
 @MainActor
 struct ReadingFieldKeyTests {
   /// The collapsed disc and revealed question share the reading column's leading edge.
@@ -333,8 +333,12 @@ struct ReadingFieldKeyTests {
   /// Upstream's Other is an option row with an inline single-line input, always shown, where
   /// typing selects the row and every Enter, with or without Shift, submits (LearnHarness
   /// `components/question-dock.tsx` 669–735, the Other `PathInput`).
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
-  func typingInTheInlineOtherFieldSelectsItAndReturnSubmits(shift: Bool) async throws {
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: [[], .shift, .command, .control] as [NSEvent.ModifierFlags]
+  )
+  func typingInTheInlineOtherFieldSelectsItAndReturnSubmits(modifiers: NSEvent
+    .ModifierFlags) async throws {
     let card = QuestionCard(
       id: CardID("a"), content: .ask(
         text: "Which would you use?", details: nil,
@@ -343,80 +347,54 @@ struct ReadingFieldKeyTests {
       restored: nil)
     card.toggle("lock")
     var submissions: [CardSubmission] = []
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
-      styleMask: [.titled], backing: .buffered, defer: true)
-    window.isReleasedWhenClosed = false
-    let host = NSHostingView(rootView: QuestionCardView(card: card) { submissions.append($0) })
-    host.frame = window.contentRect(forFrameRect: window.frame)
-    window.contentView = host
-    defer {
-      window.contentView = nil
-      window.close()
-    }
-
-    let field = try await textField("Type your own answer…", in: host)
-    // A click inside the row's field reaches the field, not only the radio button.
-    let center = field.convert(NSPoint(x: field.bounds.midX, y: field.bounds.midY), to: host)
-    let hit = try #require(host.hitTest(host.convert(center, to: host.superview)))
-    #expect(hit === field || hit.isDescendant(of: field), "hit \(hit)")
-    #expect(window.makeFirstResponder(field))
-    try await type("Mine", into: window)
-    #expect(card.otherSelected, "typing selects the Other row")
-    try await key(shift ? .shift : [], into: window)
-    // The submission runs in a task; wait for it, bounded, rather than for a fixed delay.
-    let deadline = ContinuousClock.now + .seconds(5)
-    while submissions.isEmpty, ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(10))
-    }
+    let fixture = ChoiceTestHost(card) { submissions.append($0) }
+    defer { fixture.close() }
+    try await fixture.load()
+    let web = try #require(fixture.web)
+    try #require(fixture.window.makeFirstResponder(web))
+    let hit = try await fixture.run("""
+    const editor = document.querySelector('#other-answer');
+    const box = editor.getBoundingClientRect();
+    editor.focus();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === editor;
+    """) as? Bool
+    #expect(hit == true, "the inline field receives its own hits, not the surrounding row")
+    try await type("Mine", into: fixture.window)
+    try await waitUntil("typing selects Other") { card.otherSelected }
+    try await key(modifiers, into: fixture.window)
+    try await waitUntil("Other Return submits") { submissions.count == 1 }
     #expect(card.draft.other == "Mine", "Return never adds a line to Other")
     #expect(submissions == [.answer(
       values: [], dontKnow: false, text: nil, other: "Mine",
       confidence: nil, thinking: nil, thinkingWhileReading: nil)])
   }
 
-  /// Tab from the inline Other field goes to "Your thinking", in radio and checkbox mode alike.
-  /// Inside the radio picker the key-view loop otherwise jumps to an earlier option.
+  /// Real WebKit Tab leaves Other for the production native thinking field, in both modes.
   @Test(.timeLimit(.minutes(1)), arguments: [false, true])
   func tabFromTheInlineOtherFieldGoesToYourThinking(multi: Bool) async throws {
     let card = QuestionCard(
       id: CardID("a"), content: .ask(
         text: "Which would you use?", details: nil,
         options: [.init(value: "lock", markdown: "A lock", description: nil)],
-        multiSelect: multi),
-      restored: nil)
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
-      styleMask: [.titled], backing: .buffered, defer: true)
-    window.isReleasedWhenClosed = false
-    let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in })
-    host.frame = window.contentRect(forFrameRect: window.frame)
-    window.contentView = host
-    defer {
-      window.contentView = nil
-      window.close()
-    }
-
-    let other = try await textField("Type your own answer…", in: host)
-    let thinking = try await textField("Why this answer? Whatever comes to mind.", in: host)
-    #expect(window.makeFirstResponder(other))
-    try await waitUntil("Other's editor to take focus") {
-      other.currentEditor() === window.firstResponder && other.currentEditor() != nil
-    }
-    try await type("Mine", into: window)
-    send("\t", keyCode: 48, modifiers: [], to: window)
+        multiSelect: multi), restored: nil)
+    let fixture = ChoiceTestHost(card)
+    defer { fixture.close() }
+    try await fixture.load()
+    let web = try #require(fixture.web)
+    let thinking = try await textField("Why this answer? Whatever comes to mind.", in: fixture.host)
+    try #require(fixture.window.makeFirstResponder(web))
+    _ = try await fixture.run("document.querySelector('#other-answer').focus();")
+    try await type("Mine", into: fixture.window)
+    send("\t", keyCode: 48, modifiers: [], to: fixture.window)
     try await waitUntil("Tab to focus Your thinking") {
-      let responder = window.firstResponder
-      return responder === thinking || ((responder as? NSText)?.delegate as? NSTextField) ===
-        thinking
+      fixture.window.firstResponder === thinking ||
+        ((fixture.window.firstResponder as? NSText)?.delegate as? NSTextField) === thinking
     }
-    let responder = window.firstResponder
-    let editing = (responder as? NSText)?.delegate as? NSTextField
-    #expect(
-      responder === thinking || editing === thinking,
-      "first responder \(String(describing: responder))"
-    )
     #expect(card.draft.other == "Mine", "Tab never types into Other")
+    send("\u{19}", keyCode: 48, modifiers: .shift, to: fixture.window)
+    try await fixture.wait("native field-editor Shift-Tab back to Other") {
+      try await fixture.run("return document.activeElement.id;") as? String == "other-answer"
+    }
   }
 
   /// Upstream `components/question-dock.tsx` 44–55 and 849–851: the thinking field has a
@@ -563,20 +541,29 @@ struct ReadingFieldKeyTests {
     func visit(_ view: NSView) -> [NSTextField] {
       ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(visit)
     }
-    let deadline = ContinuousClock.now + .seconds(5)
-    while ContinuousClock.now < deadline {
+    func diagnostics() -> String {
+      visit(host).map {
+        "placeholder=\(String(describing: $0.placeholderString)), enabled=\($0.isEnabled), opacity=\(effectiveOpacity($0))"
+      }.joined(separator: "; ")
+    }
+    let started = ContinuousClock.now
+    var loggedOldDeadline = false
+    var ready: NSTextField?
+    try await waitForQuestionCondition("Native field \(placeholder)", diagnostics: diagnostics) {
       host.layoutSubtreeIfNeeded()
       CATransaction.flush()
-      if let field = visit(host).first(where: {
+      ready = visit(host).first {
         $0.placeholderString == placeholder && $0.isEnabled && effectiveOpacity($0) > 0.999
-      }) {
-        return field
       }
-      try await Task.sleep(for: .milliseconds(10))
+      // Observe the old setup deadline without failing early or relaxing the predicate.
+      if !loggedOldDeadline, started.duration(to: .now) >= .seconds(5) {
+        loggedOldDeadline = true
+        print(
+          "READING_FIELD_SETUP_CHECKPOINT elapsed=\(started.duration(to: .now)); \(diagnostics())")
+      }
+      return ready != nil
     }
-    throw NSError(domain: "ReadingFieldKeyTests", code: 1, userInfo: [
-      NSLocalizedDescriptionKey: "No \(placeholder) field; text fields: \(visit(host).map(\.placeholderString))",
-    ])
+    return try #require(ready)
   }
 
   /// A native field may not own a layer; SwiftUI applies arrival on a hosting ancestor.

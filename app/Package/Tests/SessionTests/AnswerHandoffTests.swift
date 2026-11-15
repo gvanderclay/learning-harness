@@ -28,11 +28,11 @@ extension OffscreenReadingTests {
       .question(id: first.id, content: first, answer: nil, reveal: nil),
     ] + (batch ? [.question(id: second.id, content: second, answer: nil, reveal: nil)] : []))
     try await fixture.wait("Session reader must mount after open remounts it") {
-      fixture.descendants(of: WKWebView.self).count == 4
+      fixture.descendants(of: WKWebView.self).count == 3
     }
     try await fixture.setScrollerStyle(scrollerStyle)
     try await fixture.settle("First question must finish rendering") {
-      fixture.descendants(of: WKWebView.self).count == 4
+      fixture.descendants(of: WKWebView.self).count == 3
         && fixture.geometries.last.map { $0.contentSize.height > 500 } == true
     }
     let webs = fixture.descendants(of: WKWebView.self)
@@ -151,7 +151,7 @@ extension OffscreenReadingTests {
       return fragments[0].window == nil && page.frame.height > originalPageHeight
         &&
         (!batch ||
-          (current.count == 4 && current.dropFirst().allSatisfy { handoffOpacity($0) > 0.999 }))
+          (current.count == 3 && current.dropFirst().allSatisfy { handoffOpacity($0) > 0.999 }))
     }
     let handoffColumns = columns
     let finalColumn = fixture.geometries.last?.contentSize.height ?? 0

@@ -2831,3 +2831,53 @@ four retry categories with zero-delay test runtimes; production waits are not
 shortened. Existing checker/access/compaction/PDF/figure/steering/recovery/HTTP
 sibling tests and `just fmt`/`just check` are required. No live-drive/provider
 request, running-window visual inspection or credential-file access is claimed.
+
+## 51. First-line open choices in one interactive fragment (owner, 2026-11-15)
+
+**Authority and reversal.** The owner approved HTML for the open list only:
+options, I don't know and Other/its inline field. This reverses §1's rejection of
+HTML answer controls and §38's retention of native glyphs for that list.
+Stem/details, native answer/thinking/confidence/actions, QuestionCard, backend
+and saved reviews stay.
+
+**Evidence.** The prior report `.scratch/reports/radio-first-line.md` and its
+`radio-first-line-evidence/` captures in the main checkout record four failed
+public SwiftUI alignment-guide attempts: inner firstTextBaseline, inner center
+(moved the label instead), outer center and outer firstTextBaseline. The retained
+regression measured two-line glyphs 14 pt below the first line, narrow wrapped
+labels 60 pt below and single-line controls within 1 pt. This does not disprove
+every public SwiftUI composition; the owner chose the bounded HTML alternative.
+
+**Construction.** One nonpersistent bundled fragment reuses the safe rich-label
+parser and existing CSP/navigation boundary. Real radio/checkbox inputs retain
+browser grouping, arrows and Space. Native QuestionCard owns the draft. The typed
+bridge checks originating view/main frame, card, navigation generation, monotonic
+input revision, exact option membership and editability. Patches do not replace
+DOM or assign equal text. Submit and every Return path share a freeze/final-input
+snapshot barrier, rechecking native eligibility after the await before building
+the answer. Reloads/card switches restore only their native drafts. One
+choices-ready token follows rich text/fonts/measurement. Scrolling and saved
+review handoff are unchanged.
+
+**Checked-state follow-up.** Initial real WebKit appearance hid the outer ring/box
+when checked in inactive windows, leaving a tiny dot or bare tick. After inspecting
+captures the owner approved `appearance:none` on the real inputs: ink ring/dot
+and box/tick, with a visible focus outline. This is CSS on semantic inputs, not
+replacement buttons. Rows keep outlines, fills, 8 pt corners, insets, 16 pt sans
+descriptions, 6 pt gaps and I don't know's extra gap/resolved native secondary
+text. The owner accepted removing the old narrow wrapped fragment's phantom
+extra blank line rather than hardcoding a stale measurement.
+
+**Verification boundary.** The bounded mixed-host proof preceded the bridge:
+real events exercised arrows, checkbox Space, Tab out, field-editor Shift-Tab
+back and Other Return chords with native canSubmit gating. The never-shown test
+process could not make its window key; its native confidence proxy ignores
+synthetic Tab. Standard AppKit backward traversal re-enters the final web control.
+**Owner hand-check: Shift-Tab from confidence back into choices** remains
+outstanding, not faked by the test. Production tests cover input ink at 480/980 pt
+light/dark, checked outlines, bridge stale/reordered/locked events,
+latest-input ordering, draft restore and existing native/saved-review siblings.
+The explicit :focus-visible ring is not expected in the inactive test window;
+its appearance on Tab in an active window remains owner/live acceptance.
+Exact checks, live agent results, captures and remaining acceptance are in
+`.scratch/reports/html-choices.md`.

@@ -80,7 +80,7 @@ is a native macOS window built like Apple Notes: one compact toolbar, a
 neutral canvas, and the conversation, questions and answers in one
 continuous central column. The tutor's text, saved answers and the starting
 point read as one document, and the open question sits directly below it
-with native controls.
+with native fields/actions and the open-choice fragment described below.
 
 Values here come from the code the owner accepted in light and dark
 appearance on 2026-11-05 (`docs/decisions.md` §3). Pixel units are points:
@@ -137,7 +137,8 @@ controls.
 - **System accent** (AccentColor): retained for the native prominent Retry
   start recovery action. Open-question Submit and entry Send use neutral ink,
   following the owner-approved round-2 brief (2026-11-12). Native radio,
-  checkbox and slider controls receive an ink tint; their platform glyphs stay native.
+  slider controls receive an ink tint. Open-choice real inputs use the explicit
+  ink glyph styling below so selected states stay visible in inactive windows.
 
 ### Neutral
 - **Canvas** (Canvas; natively the text background colour): the whole
@@ -205,7 +206,7 @@ installed fonts, with no added font files.
   attached to the answer heading, not a detached title.
 - **Body** (400, 16px, 1.5 / 24px): serif lesson prose and question stems;
   system sans for tutor-authored options, typed learner answers and the
-  native "I don't know" row (16 pt), so every row in a choice list shares one
+  "I don't know" row (16 pt), so every row in a choice list shares one
   face. Answered-card option descriptions keep their 14 px label size.
 - **Label** (400, 14px, review-secondary colour): disclosures, process rows and
   field labels. Review later is a subordinate 13px neutral text button.
@@ -259,7 +260,7 @@ in the premium pass (decisions §14).
   and the returning message field fade in with a 4 pt rise on the system's
   `.smooth` curve, 200 ms. The animation rides the insertion alone, so no
   surrounding layout animates. The open/revealed question stays mounted at
-  zero opacity until its stem, details and option fragments finish rendering
+  zero opacity until its stem, details and whole-choice fragment finish rendering
   and measuring; then the whole question arrives together. A one-second fallback
   releases it even if a fragment fails. Waiting does not change layout or scroll
   following; Reduce Motion reveals ready content instantly. During this bounded
@@ -454,23 +455,39 @@ shadows are limited to the shell exception above.
   opened. After changing appearance, close and expand again to refresh them.
 
 ### Open question
-- No enclosing card: the question text, then native controls. Choices are
-  full-width outlined rows with 8 pt corners, 1 pt 14%-ink borders and 9 pt
-  vertical / about 14 pt outer horizontal insets. Rows have a 6 pt gap (the
-  radio group's native spacing is retained); I don't know has 4 pt extra above.
+- No enclosing card: stem/details keep their read-only rich fragments; the entire
+  open choice list (options, I don't know and Other's inline field) uses one
+  interactive WKWebView fragment. Confidence, thinking, typed answer and actions
+  stay native. The saved-answer renderer is unchanged.
+- Choices remain full-width outlined rows with 8 pt corners, 1 pt 14%-ink borders,
+  9 pt vertical / 14 pt horizontal outer insets, a 16 pt glyph column and 9 pt
+  glyph-to-label gap. Rows have a 6 pt gap; I don't know has 4 pt extra above.
   Hover uses a 4%-ink fill; selection uses 5%-ink fill and a 55%-ink border.
-  The whole row, including trailing space, selects/toggles. Option fragments
-  receive the same resolved surface as the native row, changing paint only,
-  without rebuilding their rich-text DOM or remeasuring their height.
-- Single choice remains a native radio-group Picker, multiple choice native
-  checkboxes. Their ink-tinted platform glyphs intentionally differ from the
-  illustrative outlined rings/checks in the mockup: preserving keyboard and
-  accessibility roles takes precedence (coordinator clarification, 2026-11-12).
-  The existing centered glyph/label alignment and 16 pt system sans stay.
-  Probes add "I don't know" as the same radio row in either mode, with secondary
-  text. Choosing it clears other selections and omits confidence. Ask adds Other
-  with its inline one-line field, "Type your own answer…". Typing selects it,
-  Return submits and Tab goes on to Your thinking.
+  Whole-row trailing space activates the real input exactly once; Other's field
+  edits without toggling it off. Rich labels and descriptions stay 16 pt system
+  sans / 24 pt line-height, with a 4 pt title-to-description gap.
+- Real HTML radios (one group) and checkboxes retain browser selection and
+  keyboard semantics. Their glyphs align in the first 24 pt line box, not the
+  full wrapped label; Other's glyph is centered on its one-line field. The owner
+  approved CSS appearance on these inputs after inactive WebKit native checked
+  fills hid the outer ring/box: 16 pt ink ring with an 8 pt checked dot; a 4 pt
+  corner box with an ink tick; 1.5 pt strokes. A 2 pt ink focus outline with
+  3 pt offset uses :focus-visible for keyboard input; inactive windows do not
+  manufacture an active focus ring.
+- Probes keep I don't know as a radio in either mode, using resolved native
+  secondary text (not WebKit's disabled GrayText). Choosing it clears options
+  and omits confidence. Ask keeps Other's inline single-line field and
+  "Type your own answer…" placeholder. Typing selects it; all existing Return
+  chords submit only when native canSubmit allows it, not during IME composition.
+  Tab goes on to native confidence or Your thinking in visual order.
+- Native QuestionCard remains authoritative. Draft updates patch checked,
+  disabled and value properties without replacing the DOM or equal text values.
+  Card/navigation generation and input revision reject stale events. All answer
+  submission paths freeze/read the latest DOM input before forming the native
+  answer; reload and sibling/card switches restore only their native drafts.
+  One choices-ready token replaces the per-option arrival tokens. The existing
+  1 s ReadyQuestionArrival fallback remains: slow WebKit can briefly show an
+  empty list before it fills in (previously native glyphs could show blank labels).
 - **Your thinking** is a persistent field label in the label style, above its
   field ("Why this answer? Whatever comes to mind."), never called optional.
   It starts at three lines for predictions and checks and one line otherwise.
@@ -492,10 +509,13 @@ shadows are limited to the shell exception above.
   hint is shown. Return submits from Your answer / Your thinking only when the
   card can submit; Shift-Return inserts a newline, and ⌘/Ctrl-Return also submits.
   Other retains its single-line Return submission.
-- Verification boundary: native offscreen captures and AX/key tests do not prove
-  literal pointer delivery. The unordered-window mouse harness could not activate
-  even its native glyph/text positive controls; full-row clicks, hover and
-  exactly-once multi-select toggling still need the coordinator’s live check.
+- Verification boundary: production WebKit/native offscreen tests cover geometry,
+  actual selected/unselected input ink, native draft semantics, keyboard events, snapshot ordering and
+  in-place updates. The non-key host's native confidence proxy ignores synthetic
+  Tab; backward AppKit traversal is tested instead. Owner hand-check of Shift-Tab
+  from confidence back into the list and Tab's focus ring in an active window
+  remain separate, as do physical pointer
+  hover/trackpad and VoiceOver. See decisions §51 and the implementation report.
 - A teaching check waits collapsed below **Thinking while reading**: **Check
   your understanding** in medium weight, a one-line truncated teaser of the
   question in the quiet colour, a leading play icon in a 15% ink disc, and Open

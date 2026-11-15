@@ -1378,3 +1378,173 @@ window.renderConversation = (
   fitProcessLabels();
   window.renderConversationDiagrams();
 };
+
+// Open choices use the same safe rich-label parser, but never enter saved history.
+let choices = null;
+const choiceSnapshot = (kind = "draft") => ({
+  card: choices.card,
+  dontKnow: choices.unknown?.checked ?? false,
+  generation: choices.generation,
+  kind,
+  other: choices.other?.value ?? "",
+  otherSelected: choices.otherChoice?.checked ?? false,
+  revision: choices.revision,
+  selected: choices.options
+    .filter(({ input }) => input.checked)
+    .map(({ value }) => value),
+});
+const paintChoices = () => {
+  for (const input of choices.root.querySelectorAll(
+    'input:not([type="text"])'
+  )) {
+    input
+      .closest(".open-choice")
+      .classList.toggle("is-selected", input.checked);
+  }
+};
+window.measureChoices = () => ({
+  card: choices.card,
+  generation: choices.generation,
+  height: window.measureLesson(),
+});
+const publishChoices = (kind = "draft") => {
+  choices.revision += 1;
+  paintChoices();
+  window.webkit?.messageHandlers?.choicesInput?.postMessage(
+    choiceSnapshot(kind)
+  );
+};
+window.patchChoices = (state) => {
+  if (
+    !choices ||
+    state.card !== choices.card ||
+    state.generation !== choices.generation
+  ) {
+    return;
+  }
+  choices.root.disabled = state.disabled;
+  choices.root.style.setProperty(
+    "--open-secondary",
+    state.secondary ?? "GrayText"
+  );
+  if (state.revision < choices.revision) {
+    return;
+  }
+  for (const { value, input } of choices.options) {
+    input.checked = state.selected.includes(value);
+  }
+  if (choices.unknown) {
+    choices.unknown.checked = state.dontKnow;
+  }
+  if (choices.otherChoice) {
+    choices.otherChoice.checked = state.otherSelected;
+    // Equal echoes leave the caret, selection and composition untouched.
+    if (choices.other.value !== state.other) {
+      choices.other.value = state.other;
+    }
+  }
+  choices.revision = state.revision;
+  paintChoices();
+};
+window.freezeChoices = () => {
+  choices.root.disabled = true;
+  return choiceSnapshot();
+};
+window.renderChoices = (payload) => {
+  const root = document.createElement("fieldset");
+  root.className = "open-choices";
+  root.setAttribute("aria-label", "Your answer");
+  choices = { ...payload.state, options: [], root };
+  const row = (id, type) => {
+    const node = document.createElement("div");
+    node.className = "open-choice";
+    const mark = document.createElement("span");
+    mark.className = "option-mark";
+    const input = document.createElement("input");
+    input.id = id;
+    input.type = type;
+    input.name = "answer-choice";
+    mark.append(input);
+    const body = document.createElement("div");
+    body.id = `${id}-label`;
+    body.className = "option-content";
+    input.setAttribute("aria-labelledby", body.id);
+    node.append(mark, body);
+    node.addEventListener("click", (event) => {
+      if (!(event.target.closest("input") || root.disabled)) {
+        input.click();
+      }
+    });
+    root.append(node);
+    return { body, input, node };
+  };
+  const changed = (input) => {
+    if (input !== choices.unknown && choices.unknown) {
+      choices.unknown.checked = false;
+    }
+    if (input === choices.unknown) {
+      for (const option of choices.options) {
+        option.input.checked = false;
+      }
+    }
+    publishChoices();
+  };
+  const rich = (text) => {
+    const node = document.createElement("div");
+    node.className = "lesson-markdown answer-text";
+    node.innerHTML = parser.parse(text, { async: false });
+    return node;
+  };
+  for (const [index, option] of payload.options.entries()) {
+    const item = row(`choice-${index}`, payload.multi ? "checkbox" : "radio");
+    item.node.dataset.value = option.value;
+    item.body.append(rich(option.markdown));
+    if (option.description !== undefined) {
+      item.body.append(rich(option.description));
+    }
+    item.input.addEventListener("change", () => changed(item.input));
+    choices.options.push({ input: item.input, value: option.value });
+  }
+  if (payload.kind === "probe") {
+    const item = row("choice-unknown", "radio");
+    item.node.classList.add("open-unknown");
+    item.body.textContent = "I don't know";
+    choices.unknown = item.input;
+    item.input.addEventListener("change", () => changed(item.input));
+  } else {
+    const item = row("choice-other", payload.multi ? "checkbox" : "radio");
+    item.input.setAttribute("aria-label", "Other");
+    item.input.removeAttribute("aria-labelledby");
+    const editor = document.createElement("input");
+    editor.type = "text";
+    editor.id = "other-answer";
+    editor.placeholder = "Type your own answer…";
+    editor.setAttribute("aria-label", "Other answer");
+    item.body.append(editor);
+    choices.other = editor;
+    choices.otherChoice = item.input;
+    item.input.addEventListener("change", () => changed(item.input));
+    editor.addEventListener("input", () => {
+      item.input.checked = true;
+      publishChoices();
+    });
+    editor.addEventListener("keydown", (event) => {
+      // Other was always single-line; Shift/modified Return still submits.
+      // A composing Return belongs to the input method, not to the card.
+      if (event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        publishChoices("submit");
+      }
+    });
+  }
+  content.replaceChildren(root);
+  window.patchChoices(payload.state);
+  return window.measureChoices();
+};
+new ResizeObserver(() => {
+  if (choices) {
+    window.webkit?.messageHandlers?.choicesHeight?.postMessage(
+      window.measureChoices()
+    );
+  }
+}).observe(content);

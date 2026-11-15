@@ -468,7 +468,7 @@ preview ID. Preparation failure stops the backend without launching the app.
 Records use the same scratch-directory restrictions as the ordinary faux launcher.
 
 This is the real rendering surface, not a mock UI or a screenshot framework.
-It bypasses creation UI and does not prove physical label hit-testing. The default faux options are plain strings, so neither preview exercises long Markdown, math or descriptions inside native option labels; their wrapping and label hit-testing need a fixture that adds them.
+It bypasses creation UI and does not prove physical label hit-testing. The default faux options are plain strings, so neither preview exercises long Markdown, math or descriptions inside open option labels; their wrapping and label hit-testing need a fixture that adds them.
 The default background launch preserves the frontmost app; macOS may still
 change window placement. Background validation must not move, resize or focus
 the window, inject keys, or change AeroSpace.
@@ -512,7 +512,7 @@ prove real trackpad behavior or anchoring above an offscreen reading position.
 
 ## Probe reading surface
 
-The presentation uses a compact native toolbar and a centered reading column capped at 980 points, shrinking with the window, with no enclosing question card. One persistent WebView holds history, saved answers and the assessment. Only the first unanswered question is shown natively below it; sibling questions advance after authoritative answers or skips, with the existing backend deciding when the tutor resumes. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. The message field and Send are hidden while a question is pending. Return in **Your answer** / **Your thinking** submits only when the card can submit; Shift-Return inserts a newline and ⌘/Ctrl-Return also submits. Return in **Thinking while reading** still opens a collapsed check. Single-choice answers use native radio controls; multiple-choice answers use checkboxes. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
+The presentation uses a compact native toolbar and a centered reading column capped at 980 points, shrinking with the window, with no enclosing question card. One persistent WebView holds history, saved answers and the assessment. Only the first unanswered question is shown natively below it; sibling questions advance after authoritative answers or skips, with the existing backend deciding when the tutor resumes. In the message composer, Return sends when sending is enabled and the text is nonempty; Shift-Return inserts a newline. The message field and Send are hidden while a question is pending. Return in **Your answer** / **Your thinking** submits only when the card can submit; Shift-Return inserts a newline and ⌘/Ctrl-Return also submits. Return in **Thinking while reading** still opens a collapsed check. Single-choice answers use real HTML radio inputs; multiple-choice answers use real checkboxes in one dedicated open-list WKWebView fragment (decision §51). Stem/details remain read-only fragments; confidence, thinking, typed answers and actions stay native. Confidence retains the six existing stops and 50% default. Submitted reasoning is labeled **Your thinking**; **Why** reveals the saved probe key and explanation, and recall exposes the tutor's committed answer separately. The read-only conclusion is **Your starting point**, using the existing per-strand data.
 
 The app follows system appearance. The owner accepted light and dark rendering, appearance switching and narrow windows on 2026-11-05; layout constraints and reasons are in `docs/decisions.md` §3.
 
@@ -549,11 +549,16 @@ The owner should check the repaired history/window without repeating the probe;
 no running-app/trackpad or real-provider verdict follows from the offline tests.
 Reference-folder access remains a separate, unimplemented pass.
 
-The open native question uses full-width neutral outlined choice rows, preserving
-native radio/checkbox glyphs, roles and keyboard selection. The six-stop confidence
+The open question uses full-width neutral outlined choice rows in one HTML fragment.
+Real inputs retain radio/checkbox semantics and browser keyboard selection; CSS ink
+ring/dot and box/tick styling keeps both selected and unselected glyphs visible
+even in inactive windows. Glyphs align to the first line of wrapped/rich labels. The six-stop confidence
 slider is ink-tinted. **Your answer** and **Your thinking** use shadow-free composer-family
 fields; **Submit answer** is a neutral ink capsule and **Skip question** a quiet text
-button, not a link. The native glyphs intentionally differ from the mockup illustration.
+button, not a link. All answer paths share a latest-DOM-input barrier before the
+native submission is formed; native state stays authoritative. Patches retain Other's
+DOM, caret and composition; reload/card switches restore the native draft. Card identity,
+navigation generation and input revision reject stale events.
 No general Return-to-submit hint is shown. **Your answer** / **Your thinking** submit on
 Return (also ⌘/Ctrl-Return) only when the card can submit; Shift-Return inserts a newline.
 Inline **Other** still submits on Return.
@@ -655,6 +660,8 @@ bottom, suspending follow unless the held position is still at bottom.
 - `just app-integration` starts the actual v1 server with Pi's faux provider and runs generated-client choice and recall journeys through HTTP and SSE. The faux launcher explicitly grants one synthetic reference note under its throwaway labs folder; the scripted new-policy journey discovers and reads it, saves a diagnostic brief, checks the exact question/private answer through a separate no-tools request, publishes receipt-bearing diagnostics, concludes and reaches the teacher plan. It never auto-grants a real folder, downloads semantic PDF weights or calls a live provider.
 - `just app-build` prepares assets, generates the Xcode project, and builds the macOS app.
 - `just check` runs all existing backend and spike gates, plus these checks and strict authored Swift formatting.
+
+Question fixtures share the bounded 20 s `waitForQuestionCondition` production-signal wait; native field setup keeps its placeholder, enabled and settled-opacity predicate rather than adding a paint delay. Native input suites use `.exclusiveFieldEditor` as well as `.serialized`: SwiftUI shares one field editor across never-shown windows, so another suite can steal first responder across an await. `FieldEditorOwnershipProofTests` documents that boundary. Choice-list pixel assertions use the real choices WebKit view's after-screen-update snapshot: the glyph and label share that viewport. Mixed native/WebKit `cacheDisplay` captures remain visual evidence only; they can omit WebKit layers even after DOM/font and paint readiness.
 
 Direct `swift test --package-path app/Package` works after `just app-resources`. The package manifest fails with that instruction when its generated web assets are absent. Generated Swift and copied web assets are not committed.
 
@@ -792,7 +799,7 @@ The observer is released on host teardown; neither the owner's preference nor an
 process-wide defaults are changed. Tests assert the actual style, and
 `readerUsesNativeViewportWidthInBothScrollerStyles` covers fitting → overflowing →
 fitting content at 480, 1036 and 1200 pt. Overlay keeps the same width throughout.
-The minimum-window question test checks wrapped stems/options and native radio,
+The minimum-window question test checks wrapped stems/options and real HTML radio,
 checkbox, confidence and field containment at 480 × 420 pt with either style.
 Native offscreen captures are `scroller-{overlay,legacy}-480-{short,long}.png` in
 `.scratch/tmp/ui-validation/`; PDF captures also name their scroller style.
@@ -846,7 +853,8 @@ Why the follow policy works as it does is in `docs/decisions.md` §2.
 
 Native SwiftUI controls own selection and submission. WKWebView renders Markdown, LaTeX and conversation diagrams. Marked 18.1.3, KaTeX 0.19.1 and Mermaid 12.3.0 are exact development dependencies. `scripts/app-resources.ts` copies their browser files, fonts and licenses into ignored SwiftPM resources. Mermaid loads on demand only when conversation history contains a Mermaid fence, not for current-question fragments.
 
-Model text reaches JavaScript through `callAsyncJavaScript` arguments, not source interpolation. Raw HTML is escaped. Markdown links render as text and images render as alt text. CSP blocks network requests, frames, images, and form submission. Navigation is restricted to the bundled document. KaTeX runs with `trust: false`, bounded macro expansion, and bounded sizes. The conversation renderer updates stable-ID sections without navigating; generation/revision-tagged, coalesced measurements size the document. Saved-answer disclosures retain their per-card state. Small WebViews remain only for current-question rich text. Vertical gestures forward to the native scrolling surface.
+Model text reaches JavaScript through `callAsyncJavaScript` arguments, not source interpolation. Raw HTML is escaped. Markdown links render as text and images render as alt text. CSP blocks network requests, frames, images, and form submission. Navigation is restricted to the bundled document. KaTeX runs with `trust: false`, bounded macro expansion, and bounded sizes. The conversation renderer updates stable-ID sections without navigating; generation/revision-tagged, coalesced measurements size the document. Saved-answer disclosures retain their per-card state. Small read-only WebViews remain for the current question's stem/details; one separate
+interactive fragment holds its entire open choice list, including I don't know and Other. Vertical gestures forward to the native scrolling surface.
 
 The renderer supports inline dollar and parenthesis math, display dollar and bracket math, and ordinary markdown. Bottom-following and block-level reading anchors are implemented using the native scroll view and document geometry; the owner accepted the final hands-on scrolling check after the follow-policy correction. New content follows only at the bottom; active gestures take precedence over automatic corrections. Unchanged DOM blocks anchor earlier reading, with a surviving section as fallback when text is replaced; this is not word-level preservation inside rewritten text. Mermaid uses `securityLevel: "strict"` and `startOnLoad: false` under the unchanged CSP. Rendering is sequential and scans only current DOM nodes; detached sections and old appearance completions are discarded. Invalid diagrams retain their source. Appearance changes redraw diagrams without replacing surrounding prose. Links/images remain inert, and no diagram event bindings are installed. Interactive lesson demos remain out of scope. External links and images are deliberately inactive.
 

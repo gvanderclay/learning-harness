@@ -91,7 +91,7 @@ struct QuestionPolishTests {
       CATransaction.flush()
       let rich = fragments(host)
       // Surface/seam assertions compare settled colours, not an in-flight arrival composite.
-      guard rich.count == 3, rich.allSatisfy(fullyArrived) else {
+      guard rich.count == 2, rich.allSatisfy(fullyArrived) else {
         try await Task.sleep(for: .milliseconds(10))
         continue
       }
@@ -118,11 +118,11 @@ struct QuestionPolishTests {
         return abs(pixel.redComponent - surface.redComponent) > 0.2
       }
     }
-    #expect(glyphVisible, "The row surface must not paint over its native radio glyph")
+    #expect(glyphVisible, "The row surface must not paint over its real WebKit radio glyph")
     let fragment = try #require(bitmap.colorAt(x: Int((width - 50) * scale), y: y)?
       .usingColorSpace(.deviceRGB))
     #expect(abs(fragment.redComponent - surface.redComponent) <= 1.0 / 255,
-            "The option fragment and native row must have the same surface at their seam")
+            "The rich option and its row must have the same surface at their seam")
     let delta = abs(surface.redComponent - canvas.redComponent)
     #expect(delta > 0.025 && delta < 0.15,
             "The selected row's quiet fill must extend to the trailing gutter; delta \(delta)")
