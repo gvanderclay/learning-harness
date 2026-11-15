@@ -359,6 +359,7 @@ test("web catalog metadata cannot inject handles or instruction delimiters", () 
 test("a fetched page supports a durable brief and an exact question check without any folder grant", async (t) => {
   const sources = await sourceFolder(t, {});
   let fetches = 0;
+  let original = "";
   const { session, sessions, folders } = await probeSession(t, {
     responses: [
       fauxAssistantMessage(fauxToolCall("web_fetch", { url }), toolUse),
@@ -405,11 +406,24 @@ test("a fetched page supports a durable brief and an exact question check withou
           }),
           toolUse
         ),
-      fauxAssistantMessage("Malformed verdict; please repair."),
+      (context: Context) => {
+        original = String(context.messages.at(-1)?.content);
+        return fauxAssistantMessage("Malformed verdict; please repair.");
+      },
       (context: Context) => {
         const repair = String(context.messages.at(-1)?.content);
-        assert.ok(repair.startsWith("Your previous reply could not be used:"));
-        const packet = parseCheckPacket(repair);
+        assert.ok(
+          repair.startsWith(original),
+          "the repair reuses the exact original packet"
+        );
+        const instruction = repair.slice(original.length);
+        assert.ok(
+          instruction.startsWith("\n\nYour previous reply could not be used:")
+        );
+        assert.ok(
+          instruction.endsWith("Return only the JSON object for this packet.")
+        );
+        const packet = parseCheckPacket(repair.slice(0, original.length));
         assert.deepEqual(packet.support, [
           {
             index: 1,

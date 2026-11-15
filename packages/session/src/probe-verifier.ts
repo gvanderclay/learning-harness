@@ -106,10 +106,20 @@ function packetOf(input: {
   readonly tool: string;
 }): CheckPacket {
   const { face, key } = input.question;
+  // Stable first, changing last: the goal, criterion and support repeat across checks of one
+  // criterion, while the candidate changes with every question.
+  // biome-ignore assist/source/useSortedKeys: the serialized key order is the cache-prefix order.
   return {
+    goal: input.goal,
+    criterion: {
+      ability: input.criterion.ability,
+      expectation: input.criterion.expectation,
+      id: input.criterion.id,
+    },
     ...(input.consentScope === undefined
       ? {}
       : { consentScope: input.consentScope }),
+    support: input.support,
     candidate: {
       ...(face.details === undefined ? {} : { details: face.details }),
       key,
@@ -123,13 +133,6 @@ function packetOf(input: {
       text: face.text,
       tool: input.tool,
     },
-    criterion: {
-      ability: input.criterion.ability,
-      expectation: input.criterion.expectation,
-      id: input.criterion.id,
-    },
-    goal: input.goal,
-    support: input.support,
   };
 }
 
@@ -325,8 +328,9 @@ export function runVerifier(input: {
       input.runtime,
       [
         {
+          // The packet stays first so a repair retry shares its prefix with the original.
           content: repair
-            ? `Your previous reply could not be used: ${repair}\nReturn only the JSON object for this packet.\n\n${input.packet}`
+            ? `${input.packet}\n\nYour previous reply could not be used: ${repair}\nReturn only the JSON object for this packet.`
             : input.packet,
           role: "user",
           timestamp: Date.now(),

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -19,7 +20,11 @@ import {
   type TranscriptEntry,
 } from "@learning-harness/record";
 import { debugSession } from "../src/debug-timeline.ts";
-import { checkPacket, runVerifier } from "../src/probe-verifier.ts";
+import {
+  CHECK_PACKET_BYTES,
+  checkPacket,
+  runVerifier,
+} from "../src/probe-verifier.ts";
 import {
   briefIdFrom,
   learnerHandleFrom,
@@ -63,6 +68,8 @@ const INCOMPLETE = /completed|length/u;
 const OTHER_REPAIR = /Fix the stated reason, then check again\./u;
 const REJECT_VERDICT = /Question check verdict: reject\./u;
 const REPAIR = /Your previous reply could not be used/u;
+const RETURN_ONLY_JSON = /Return only the JSON object for this packet\./u;
+const OVER_BY_ONE = /is 32769 UTF-8 bytes/u;
 const UNAVAILABLE_ASSOCIATION = /Foreground request association: unavailable/gu;
 const ASSOCIATION = /Foreground request association: /gu;
 const CANDIDATE = {
@@ -873,6 +880,303 @@ test("B8: verdict indices use the delivered set and oversize packets fail before
   });
   assert.ok("error" in oversize);
   assert.match(oversize.error, OVERSIZE);
+});
+
+function commonPrefix(first: string, second: string): string {
+  let index = 0;
+  while (index < first.length && first[index] === second[index]) {
+    index += 1;
+  }
+  return first.slice(0, index);
+}
+
+test("B8: two checks of different questions on one criterion share goal, criterion and support", async (t) => {
+  const source = await sourceFolder(t);
+  const requests: string[] = [];
+  const capture = (context: Context) => {
+    requests.push(String(context.messages.at(-1)?.content));
+    return verdict([1]);
+  };
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context),
+      (context: Context) =>
+        fauxAssistantMessage(checkCall(context, "check-a"), TOOL_USE),
+      capture,
+      (context: Context) =>
+        fauxAssistantMessage(
+          revisedCheck(context, "check-b", `${CANDIDATE.question} Revised?`),
+          TOOL_USE
+        ),
+      capture,
+      fauxAssistantMessage("Checked."),
+      // A tool-less reply right after a tool result stalls the probe, so the run nudges once.
+      fauxAssistantMessage("Still checked."),
+    ],
+    sources: source,
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  assert.equal(requests.length, 2, "both checks reached the checker");
+  const [first, second] = requests;
+  assert.ok(first && second);
+  assert.notEqual(first, second, "the two questions differ");
+  const support = JSON.stringify(parseCheckPacket(first).support);
+  const shared = commonPrefix(first, second);
+  assert.ok(
+    shared.includes(support),
+    "the shared prefix carries every support item"
+  );
+  assert.ok(shared.includes('"goal"'));
+  assert.ok(shared.includes('"criterion"'));
+  assert.ok(
+    shared.indexOf('"support"') > shared.indexOf('"criterion"'),
+    "support follows the goal and criterion"
+  );
+  assert.ok(
+    shared.indexOf('"candidate"') > shared.indexOf('"support"'),
+    "the changing question comes last"
+  );
+});
+
+test("B8: the reordered packet keeps the same keys and values for a fixed input", () => {
+  const first = {
+    handle: "l1",
+    id: "learner:l1:0-5",
+    kind: "learner" as const,
+    quote: "first",
+    target: "learner message",
+  };
+  const second = {
+    handle: "l1",
+    id: "learner:l1:6-12",
+    kind: "learner" as const,
+    quote: "second",
+    target: "learner message",
+  };
+  const criterion = {
+    ability: "Explain shared work",
+    evidence: [first, second],
+    expectation: "Names waiting",
+    id: "c1",
+    mode: "sourced" as const,
+  };
+  const question = {
+    askedAt: 0,
+    face: {
+      details: "Two callers arrive at once.",
+      kind: "probe" as const,
+      multiSelect: false,
+      options: [
+        { label: "Wait", value: "wait" },
+        { label: "Duplicate", value: "dup" },
+      ],
+      text: "What do later callers do?",
+    },
+    id: "q" as never,
+    key: {
+      correctValues: ["wait"],
+      explanation: "They wait for the shared result.",
+      kind: "probe" as const,
+    },
+    source: { assistantId: "a", ordinal: 0 },
+  };
+  const packet = checkPacket({
+    criterion,
+    evidence: [first, second],
+    goal: "Understand shared work.",
+    question,
+    tool: "probe",
+  });
+  assert.ok("packet" in packet);
+  // The pre-change builder's fields and values, written out in the new order.
+  assert.deepEqual(packet.packet, {
+    candidate: {
+      details: "Two callers arrive at once.",
+      key: {
+        correctValues: ["wait"],
+        explanation: "They wait for the shared result.",
+        kind: "probe",
+      },
+      mode: "sourced",
+      multiSelect: false,
+      options: [
+        { label: "Wait", value: "wait" },
+        { label: "Duplicate", value: "dup" },
+      ],
+      text: "What do later callers do?",
+      tool: "probe",
+    },
+    criterion: {
+      ability: "Explain shared work",
+      expectation: "Names waiting",
+      id: "c1",
+    },
+    goal: "Understand shared work.",
+    support: [
+      {
+        index: 1,
+        kind: "learner",
+        quote: "first",
+        source: "learner-supplied text",
+      },
+      {
+        index: 2,
+        kind: "learner",
+        quote: "second",
+        source: "learner-supplied text",
+      },
+    ],
+  });
+  assert.deepEqual(
+    Object.keys(packet.packet),
+    ["goal", "criterion", "support", "candidate"],
+    "the serialized key order is the packet order"
+  );
+  assert.deepEqual(
+    packet.packet.support.map((item) => item.quote),
+    ["first", "second"],
+    "support keeps the criterion's accepted order"
+  );
+
+  const consented = checkPacket({
+    consentScope: "general caching practice",
+    criterion: {
+      ability: "a",
+      consentScope: "general caching practice",
+      evidence: [],
+      expectation: "e",
+      id: "c2",
+      mode: "consented-unsourced",
+    },
+    evidence: [],
+    goal: "g",
+    question: {
+      askedAt: 0,
+      face: { kind: "recall" as const, text: "q" },
+      id: "q" as never,
+      key: { committedAnswer: "answer", kind: "recall" as const },
+      source: { assistantId: "a", ordinal: 0 },
+    },
+    tool: "recall",
+  });
+  assert.ok("packet" in consented);
+  assert.deepEqual(Object.keys(consented.packet), [
+    "goal",
+    "criterion",
+    "consentScope",
+    "support",
+    "candidate",
+  ]);
+  assert.equal(consented.packet.consentScope, "general caching practice");
+  assert.deepEqual(consented.packet.support, []);
+});
+
+test("B8: a structural repair appends its instruction after the packet", async () => {
+  const item = {
+    handle: "l1",
+    id: "learner:l1:0-4",
+    kind: "learner" as const,
+    quote: "fact",
+    target: "learner message",
+  };
+  const packet = checkPacket({
+    criterion: {
+      ability: "a",
+      evidence: [item],
+      expectation: "e",
+      id: "c1",
+      mode: "sourced",
+    },
+    evidence: [item],
+    goal: "g",
+    question: {
+      askedAt: 0,
+      face: { kind: "recall" as const, text: "q" },
+      id: "q" as never,
+      key: { committedAnswer: "answer", kind: "recall" as const },
+      source: { assistantId: "a", ordinal: 0 },
+    },
+    tool: "recall",
+  });
+  assert.ok("packet" in packet);
+  let repaired = "";
+  const scripted = faux([
+    fauxAssistantMessage("not a JSON verdict"),
+    (context: Context) => {
+      repaired = String(context.messages.at(-1)?.content);
+      return verdict([1]);
+    },
+  ]);
+  const result = await runVerifier({
+    packet: packet.json,
+    runtime: scripted.runtime,
+    signal: undefined,
+    supportCount: 1,
+  });
+  assert.ok("verdict" in result);
+  assert.ok(
+    repaired.startsWith(packet.json),
+    "the packet is a prefix of the repair request"
+  );
+  const instruction = repaired.slice(packet.json.length);
+  assert.match(instruction, REPAIR);
+  assert.match(instruction, RETURN_ONLY_JSON);
+  assert.equal(
+    repaired.split(packet.json).length,
+    2,
+    "the packet appears once, unchanged"
+  );
+});
+
+test("B8: the byte bound and hash cover the reordered packet text", () => {
+  const item = {
+    handle: "l1",
+    id: "learner:l1:0-4",
+    kind: "learner" as const,
+    quote: "fact",
+    target: "learner message",
+  };
+  const base = {
+    criterion: {
+      ability: "a",
+      evidence: [item],
+      expectation: "e",
+      id: "c1",
+      mode: "sourced" as const,
+    },
+    evidence: [item],
+    goal: "g",
+    tool: "recall",
+  };
+  const question = (text: string) => ({
+    askedAt: 0,
+    face: { kind: "recall" as const, text },
+    id: "q" as never,
+    key: { committedAnswer: "answer", kind: "recall" as const },
+    source: { assistantId: "a", ordinal: 0 },
+  });
+  const empty = checkPacket({ ...base, question: question("") });
+  assert.ok("packet" in empty);
+  // "q" never escapes, so each added character adds exactly one UTF-8 byte.
+  const filler = CHECK_PACKET_BYTES - empty.manifest.packetBytes;
+  const exact = checkPacket({
+    ...base,
+    question: question("q".repeat(filler)),
+  });
+  assert.ok("packet" in exact);
+  assert.equal(exact.manifest.packetBytes, CHECK_PACKET_BYTES);
+  assert.equal(exact.json.length, CHECK_PACKET_BYTES);
+  assert.equal(
+    exact.manifest.packetHash,
+    createHash("sha256").update(exact.json).digest("hex")
+  );
+  const over = checkPacket({
+    ...base,
+    question: question("q".repeat(filler + 1)),
+  });
+  assert.ok("error" in over);
+  assert.match(over.error, OVERSIZE);
+  assert.match(over.error, OVER_BY_ONE);
 });
 
 test("B8: learner quotes and coverage gaps share their code-point bounds", async (t) => {
