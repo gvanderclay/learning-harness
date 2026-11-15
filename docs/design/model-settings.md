@@ -1,0 +1,51 @@
+# Settings › Models
+
+Status: approved by the coordinator after the owner delegated these choices (“You decide for now”), 2026-11-14. Implementation/native inspection are separate; see decision §46 and the implementation report.
+
+## Job and mode
+
+**Operate.** Open rarely: once to add Mistral credentials, then occasionally to switch models. A glance identifies each task's model; switching takes a few clicks. Extend the existing native Settings window with system controls and semantic colours, no new styling/custom controls. Follow `docs/macos-design-guidance.md` over generic Impeccable guidance.
+
+## Structure
+
+Standard macOS Settings TabView: **Models** (`cpu`) first, **Files** (`folder`) second. Files holds today's Allowed folders + PDF search by meaning unchanged. Models uses one grouped Form, min width 420, ideal/max 520, fixed vertical size, no scrolling at typical size.
+
+Sections, in order:
+
+1. **Tutor** — Model and Thinking pickers. Footer: “Asks the assessment questions, plans and teaches, and summarizes long sessions.” Then billing.
+2. **Question checker** — same pickers; Model begins Same as tutor, Divider, provider groups. Inherited Thinking disabled, displaying Same as tutor. Footer: “Checks each assessment question and its answer before you see it. A faster model means a shorter wait; a weaker one lets more flawed questions through.” Then billing only for explicit selection.
+3. **Reading and figures** — same as checker, listing only image-capable models. Footer: “Reads PDFs for the tutor and draws figures. Only models that can read images are listed.” Billing only for explicit selection.
+4. **Show all models** Toggle, off by default, @AppStorage view preference (not backend). Footer: “Lists every model each provider offers, including ones not suited to tutoring.”
+5. **Providers**:
+   - ChatGPT LabeledContent: Signed in / Not signed in. Signed-out secondary caption: “Run just login in Terminal, then reopen Settings.”
+   - Mistral without key: API key SecureField, prompt “Paste your Mistral API key”, Save button disabled for empty/whitespace; Return saves.
+   - Mistral with key: Key saved + Remove, no confirmation.
+   - Footer: “Keys stay on this Mac and are never shown again. The key is checked the first time the tutor uses it.” Link Get a Mistral API key → https://console.mistral.ai
+
+Accessible control labels: Tutor model / Tutor thinking, Question checker model / thinking, Reading and figures model / thinking.
+
+## Menus and thinking
+
+Provider menu Sections: ChatGPT first, Mistral second. Unavailable headers: “Mistral — add an API key below” / “ChatGPT — not signed in”; their models disabled. Use catalog names, not hand-authored names.
+
+Backend owns one shortlist: openai gpt-6.1-sol, gpt-6-luna (the models used successfully in this app's live sessions); mistral mistral-large-4, mistral-medium-latest, mistral-small-latest (reasoning + images + tools, untested with our prompts). Show all off lists shortlist models. Current selection **always** remains present, even outside shortlist or unavailable.
+
+Offer supported thinking only, ordered Off, Minimal, Low, Medium, High, Extra high, Max; append “(default)” to the model's default. On model change preserve current thinking if supported, otherwise choose new model default. No alert.
+
+Billing appears only in selected task footer, never menu. ChatGPT: “Uses your ChatGPT plan.” Mistral: “Billed by Mistral per use: $1.50 per million tokens in, $7.50 out.” Values come from catalog per-million rates with normal currency formatting; omit unknown/zero cost.
+
+## States
+
+Immediate PUT save; disable only that section's pickers. Native “Saving…” progress after 0.5 s, like Folders. Failed save reverts/remains at confirmed value with red warning-symbol Label in that section.
+
+Unavailable selected provider red Label: “Mistral has no API key. Add one below, or choose another model.” / “ChatGPT isn't signed in. Run just login in Terminal, or choose another model.” Inherited tasks show warning only on Tutor.
+
+Load “Loading models…” after 0.5 s. Load failure red Label + Try Again. Malformed settings red problem Label + Reset to Defaults. Key save failure keeps typed secret and shows red message under row; success clears field, shows Key saved. Removing key immediately warns affected tasks. Keep wording centralized.
+
+API may add recommended/default-thinking/prices/provider billing metadata; key never echoed.
+
+## Scope and verification
+
+Not in scope: per-session switching, showing which model answered, cost meter, verification on save, ChatGPT sign-in button, OpenCode Go, Files content changes, new visual tokens.
+
+Test menu shortlist/all/selected/disabled groups, inheritance, thinking fallback, billing, warnings, save revert and key states; reuse existing offscreen checks; just fmt and just check. Coordinator/owner launches and switches light/dark for agent-desktop inspection. Only after actual native inspection add short DESIGN.md Components entry; pending until then.

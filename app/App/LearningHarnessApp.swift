@@ -13,6 +13,9 @@ struct LearningHarnessApp: App {
   @State private var pdfModel = BackendAddress(environment: ProcessInfo.processInfo.environment)
     .map { PdfModelModel(connection: BackendConnection(address: $0)) }
 
+  @State private var models = BackendAddress(environment: ProcessInfo.processInfo.environment)
+    .map { ModelsSettingsModel(connection: BackendConnection(address: $0)) }
+
   var body: some Scene {
     WindowGroup("Learning Harness", id: "learning") {
       SessionWindow()
@@ -32,7 +35,7 @@ struct LearningHarnessApp: App {
     .restorationBehavior(.disabled)
     .defaultLaunchBehavior(.suppressed)
     Settings {
-      SettingsWindow(model: allowedFolders, pdfModel: pdfModel)
+      SettingsWindow(model: allowedFolders, pdfModel: pdfModel, models: models)
     }
   }
 }

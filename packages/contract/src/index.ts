@@ -800,12 +800,20 @@ export const ModelsSettingsSchema = named(
   Type.Object(
     {
       choices: ref(ModelChoicesSchema),
+      defaults: ref(ModelChoicesSchema),
       models: Type.Array(
         Type.Object({
+          defaultThinking: Type.String(),
           id: Type.String(),
           image: Type.Boolean(),
           name: Type.String(),
+          // Unknown prices are absent: Swift OpenAPI Generator 1.14.3 skips standalone
+          // null unions (CommonTranslations/translateSchema.swift); optional objects are supported.
+          price: Type.Optional(
+            Type.Object({ input: Type.Number(), output: Type.Number() })
+          ),
           provider: Type.String(),
+          recommended: Type.Boolean(),
           thinking: Type.Array(Type.String()),
         })
       ),
@@ -813,6 +821,7 @@ export const ModelsSettingsSchema = named(
       providers: Type.Array(
         Type.Object({
           available: Type.Boolean(),
+          billing: Type.String({ enum: ["plan", "per-use"] }),
           id: Type.String(),
           name: Type.String(),
           reason: Type.Optional(Type.String()),

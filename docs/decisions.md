@@ -2696,7 +2696,7 @@ The heavy commands (Node tests in `check` and `check-fast`, `swift test`, the `x
 
 ## 46. Mistral and app-wide task models (owner request, 2026-11-14)
 
-**Request.** “Let's start with just adding mistral and also adding [a UI] for configuring models. Are there different tasks we can configure different models for?” Native layout is being designed separately with the owner; these backend choices implement the assigned task grouping.
+**Request.** “Let's start with just adding mistral and also adding [a UI] for configuring models. Are there different tasks we can configure different models for?” The owner delegated the native decisions to the coordinator (“You decide for now”); the approved [Settings › Models brief](design/model-settings.md) governs layout, copy, menus and states.
 
 **Runtime and persistence.** Three tasks: Tutor (all conversation phases, practice and compaction), Question checker (exact-question verifier and its one structural repair), Reading and figures (PDF reader/figure maker). Each explicit choice includes model/provider and supported thinking. Auxiliary choices can be absent: **Same as tutor**, including thinking. Tutor defaults to ChatGPT `gpt-6-luna` and the existing first-supported thinking order. Explicit reading choices require image input; inherited text-only behaviour remains honest. Resolve once per run, not at backend launch or on each tool call. App-wide saves affect the next run of every open session; saved history is never migrated or rewritten.
 

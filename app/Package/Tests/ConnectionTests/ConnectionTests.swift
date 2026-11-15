@@ -41,7 +41,7 @@ struct ConnectionTests {
     action: String
   ) async throws {
     let response = """
-    {"choices":{"tutor":{"provider":"openai","id":"tutor","thinking":"medium"},"reading":{"provider":"mistral","id":"vision","thinking":"high"}},"providers":[{"id":"openai","name":"ChatGPT","available":true},{"id":"mistral","name":"Mistral","available":false,"reason":"No API key saved."}],"models":[{"provider":"mistral","id":"vision","name":"Vision","image":true,"thinking":["off","high"]}]}
+    {"choices":{"tutor":{"provider":"openai","id":"tutor","thinking":"medium"},"reading":{"provider":"mistral","id":"vision","thinking":"high"}},"defaults":{"tutor":{"provider":"openai","id":"tutor","thinking":"medium"}},"providers":[{"id":"openai","name":"ChatGPT","available":true,"billing":"plan"},{"id":"mistral","name":"Mistral","available":false,"reason":"No API key saved.","billing":"per-use"}],"models":[{"provider":"mistral","id":"vision","name":"Vision","image":true,"thinking":["off","high"],"defaultThinking":"high","recommended":true,"price":{"input":1.5,"output":7.5}}]}
     """
     let transport = StubTransport(response: response)
     let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
@@ -61,6 +61,12 @@ struct ConnectionTests {
     #expect(state.choices.checker == nil)
     #expect(state.choices.reading?.provider == "mistral")
     #expect(state.choices.reading?.thinking == "high")
+    #expect(state.defaults.reading == nil)
+    #expect(state.providers.first?.billing == .plan)
+    #expect(state.providers.last?.billing == .perUse)
+    #expect(state.models.first?.defaultThinking == "high")
+    #expect(state.models.first?.recommended == true)
+    #expect(state.models.first?.price == .init(input: 1.5, output: 7.5))
     #expect(state.models.first?.image == true)
     #expect(state.models.first?.thinking == ["off", "high"])
     #expect(state.providers.last?.reason == "No API key saved.")

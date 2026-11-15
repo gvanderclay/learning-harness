@@ -83,32 +83,32 @@ extension BackendConnection {
     func selection(_ value: Components.Schemas.ModelSelection) -> ModelsSettings.Selection {
       .init(provider: value.provider, id: value.id, thinking: value.thinking)
     }
+    func choices(_ value: Components.Schemas.ModelChoices) -> ModelsSettings.Choices {
+      .init(
+        tutor: selection(value.tutor),
+        checker: value.checker.map(selection),
+        reading: value.reading.map(selection)
+      )
+    }
     return ModelsSettings(
-      choices: .init(
-        tutor: selection(wire.choices.tutor),
-        checker: wire.choices.checker.map { .init(
-          provider: $0.provider,
-          id: $0.id,
-          thinking: $0.thinking
-        ) },
-        reading: wire.choices.reading.map { .init(
-          provider: $0.provider,
-          id: $0.id,
-          thinking: $0.thinking
-        ) }
-      ),
+      choices: choices(wire.choices),
+      defaults: choices(wire.defaults),
       providers: wire.providers.map { .init(
         id: $0.id,
         name: $0.name,
         available: $0.available,
-        reason: $0.reason
+        reason: $0.reason,
+        billing: ModelsSettings.Provider.Billing(rawValue: $0.billing.rawValue)
       ) },
       models: wire.models.map { .init(
         provider: $0.provider,
         id: $0.id,
         name: $0.name,
         image: $0.image,
-        thinking: $0.thinking
+        thinking: $0.thinking,
+        defaultThinking: $0.defaultThinking,
+        recommended: $0.recommended,
+        price: $0.price.map { .init(input: $0.input, output: $0.output) }
       ) },
       problem: wire.problem
     )

@@ -28,18 +28,23 @@ export interface TaskRuntimes {
 }
 export interface ModelsSettingsState {
   readonly choices: ModelChoices;
+  readonly defaults: ModelChoices;
   readonly models: {
     readonly provider: string;
     readonly id: string;
     readonly name: string;
     readonly image: boolean;
     readonly thinking: ThinkingLevel[];
+    readonly defaultThinking: ThinkingLevel;
+    readonly recommended: boolean;
+    readonly price?: { readonly input: number; readonly output: number };
   }[];
   readonly problem?: string;
   readonly providers: {
     readonly id: string;
     readonly name: string;
     readonly available: boolean;
+    readonly billing: "plan" | "per-use";
     readonly reason?: string;
   }[];
 }
@@ -47,9 +52,17 @@ export class ModelSettingsError extends Error {}
 const CONFIG_ERROR =
   "Model settings cannot be read reliably. Open Models in Settings and save valid choices before trying again.";
 const PROVIDERS = [
-  { id: "openai", name: "ChatGPT" },
-  { id: "mistral", name: "Mistral" },
+  { billing: "plan", id: "openai", name: "ChatGPT" },
+  { billing: "per-use", id: "mistral", name: "Mistral" },
 ] as const;
+// Approved shortlist and its evidence/reason: docs/design/model-settings.md.
+const RECOMMENDED = new Set([
+  "openai/gpt-6.1-sol",
+  "openai/gpt-6-luna",
+  "mistral/mistral-large-4",
+  "mistral/mistral-medium-latest",
+  "mistral/mistral-small-latest",
+]);
 
 /** App-wide non-secret choices. Each run resolves once; no silent provider fallback. */
 export class ModelSettings {
@@ -158,7 +171,7 @@ export class ModelSettings {
   async describe(): Promise<ModelsSettingsState> {
     const saved = await this.#read();
     const providers = await Promise.all(
-      PROVIDERS.map(async ({ id, name }) => {
+      PROVIDERS.map(async ({ billing, id, name }) => {
         let available = false;
         try {
           const credential = await this.#credentials.read(id);
@@ -172,6 +185,7 @@ export class ModelSettings {
         }
         return {
           available,
+          billing,
           id,
           name,
           ...(available
@@ -187,11 +201,18 @@ export class ModelSettings {
     );
     return {
       ...saved,
+      defaults: this.defaults(),
       models: this.#models.getModels().map((model) => ({
+        defaultThinking: defaultThinking(model),
         id: model.id,
         image: model.input.includes("image"),
         name: model.name,
+        ...(Number.isFinite(model.cost.input) &&
+        Number.isFinite(model.cost.output)
+          ? { price: { input: model.cost.input, output: model.cost.output } }
+          : {}),
         provider: model.provider,
+        recommended: RECOMMENDED.has(`${model.provider}/${model.id}`),
         thinking: getSupportedThinkingLevels(model),
       })),
       providers,

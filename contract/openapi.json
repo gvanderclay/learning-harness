@@ -2448,6 +2448,7 @@
         "type": "object",
         "required": [
           "choices",
+          "defaults",
           "models",
           "providers"
         ],
@@ -2455,18 +2456,26 @@
           "choices": {
             "$ref": "#/components/schemas/ModelChoices"
           },
+          "defaults": {
+            "$ref": "#/components/schemas/ModelChoices"
+          },
           "models": {
             "type": "array",
             "items": {
               "type": "object",
               "required": [
+                "defaultThinking",
                 "id",
                 "image",
                 "name",
                 "provider",
+                "recommended",
                 "thinking"
               ],
               "properties": {
+                "defaultThinking": {
+                  "type": "string"
+                },
                 "id": {
                   "type": "string"
                 },
@@ -2476,8 +2485,26 @@
                 "name": {
                   "type": "string"
                 },
+                "price": {
+                  "type": "object",
+                  "required": [
+                    "input",
+                    "output"
+                  ],
+                  "properties": {
+                    "input": {
+                      "type": "number"
+                    },
+                    "output": {
+                      "type": "number"
+                    }
+                  }
+                },
                 "provider": {
                   "type": "string"
+                },
+                "recommended": {
+                  "type": "boolean"
                 },
                 "thinking": {
                   "type": "array",
@@ -2497,12 +2524,20 @@
               "type": "object",
               "required": [
                 "available",
+                "billing",
                 "id",
                 "name"
               ],
               "properties": {
                 "available": {
                   "type": "boolean"
+                },
+                "billing": {
+                  "type": "string",
+                  "enum": [
+                    "plan",
+                    "per-use"
+                  ]
                 },
                 "id": {
                   "type": "string"

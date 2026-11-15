@@ -12,7 +12,12 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { debugCaptureDirectory, faux } from "@learning-harness/models";
+import {
+  CredentialFileStore,
+  debugCaptureDirectory,
+  faux,
+  ModelSettings,
+} from "@learning-harness/models";
 import { serve } from "@learning-harness/server";
 import { Sessions } from "@learning-harness/session";
 import { memoryFolders } from "@learning-harness/sources";
@@ -725,6 +730,12 @@ async function runFauxCommand(): Promise<void> {
       ? { debugCaptureDirectory: options.debugCaptureDirectory }
       : {}),
     labsDirectory: labs,
+    // Existing faux launcher exposes real Settings behavior using private scratch storage.
+    // These choices never turn its scripted runtime into live inference.
+    modelSettings: new ModelSettings(
+      join(pdfRoot, "models.json"),
+      new CredentialFileStore(join(pdfRoot, "credentials.json"))
+    ),
     models,
     pdf: {
       embedding: {

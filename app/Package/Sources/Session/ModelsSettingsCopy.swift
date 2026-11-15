@@ -1,0 +1,67 @@
+import Foundation
+
+/// Models surface wording lives here so the approved brief can evolve without layout edits.
+public enum ModelsSettingsCopy {
+  public static let models = "Models"
+  public static let files = "Files"
+  static let model = "Model"
+  static let thinking = "Thinking"
+  static let sameAsTutor = "Same as tutor"
+  static let showAll = "Show all models"
+  static let showAllDetail = "Lists every model each provider offers, including ones not suited to tutoring."
+  static let providers = "Providers"
+  static let chatGPT = "ChatGPT"
+  static let mistral = "Mistral"
+  static let signedIn = "Signed in"
+  static let signedOut = "Not signed in"
+  static let signInHelp = "Run just login in Terminal, then reopen Settings."
+  static let apiKey = "API key"
+  static let apiKeyPrompt = "Paste your Mistral API key"
+  static let save = "Save"
+  static let remove = "Remove"
+  static let keySaved = "Key saved"
+  static let keyDetail = "Keys stay on this Mac and are never shown again. The key is checked the first time the tutor uses it."
+  static let getKey = "Get a Mistral API key"
+  static let keyURL = URL(string: "https://console.mistral.ai")!
+  static let loading = "Loading models…"
+  static let saving = "Saving…"
+  static let tryAgain = "Try Again"
+  static let reset = "Reset to Defaults"
+  static let planBilling = "Uses your ChatGPT plan."
+  static let unknownFailure = "Models could not be loaded or saved. Try again."
+  static let authorizationFailure = "The app is not authorized with the backend. Relaunch it."
+
+  static func title(_ task: ModelsSettingsModel.TaskKind) -> String {
+    switch task {
+    case .tutor: "Tutor"
+    case .checker: "Question checker"
+    case .reading: "Reading and figures"
+    }
+  }
+  static func modelLabel(_ task: ModelsSettingsModel.TaskKind) -> String { "\(title(task)) model" }
+  static func thinkingControlLabel(_ task: ModelsSettingsModel
+    .TaskKind) -> String { "\(title(task)) thinking" }
+  static func detail(_ task: ModelsSettingsModel.TaskKind) -> String {
+    switch task {
+    case .tutor: "Asks the assessment questions, plans and teaches, and summarizes long sessions."
+    case .checker: "Checks each assessment question and its answer before you see it. A faster model means a shorter wait; a weaker one lets more flawed questions through."
+    case .reading: "Reads PDFs for the tutor and draws figures. Only models that can read images are listed."
+    }
+  }
+  static func unavailableHeader(_ provider: String) -> String {
+    provider == "mistral" ? "Mistral — add an API key below" : "ChatGPT — not signed in"
+  }
+  static func unavailableWarning(_ provider: String) -> String {
+    provider == "mistral"
+      ? "Mistral has no API key. Add one below, or choose another model."
+      : "ChatGPT isn't signed in. Run just login in Terminal, or choose another model."
+  }
+  static func thinkingLabel(_ level: String, isDefault: Bool) -> String {
+    let title = level == "xhigh" ? "Extra high" : level.capitalized
+    return isDefault ? "\(title) (default)" : title
+  }
+  static func perUseBilling(input: Double, output: Double, locale: Locale) -> String {
+    let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(locale)
+    return "Billed by Mistral per use: \(input.formatted(format)) per million tokens in, \(output.formatted(format)) out."
+  }
+}

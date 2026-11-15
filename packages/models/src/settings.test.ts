@@ -35,6 +35,36 @@ test("model settings default, strict validation, atomic replacement and repair",
   assert.equal(initial.choices.tutor.thinking, "medium");
   assert.equal(initial.choices.checker, undefined);
   assert.equal(initial.choices.reading, undefined);
+  assert.deepEqual(initial.defaults, initial.choices);
+  assert.deepEqual(
+    initial.models
+      .filter((m) => m.recommended)
+      .map((m) => `${m.provider}/${m.id}`)
+      .sort(),
+    [
+      "mistral/mistral-large-4",
+      "mistral/mistral-medium-latest",
+      "mistral/mistral-small-latest",
+      "openai/gpt-6-luna",
+      "openai/gpt-6.1-sol",
+    ].sort()
+  );
+  assert.equal(
+    initial.providers.find((p) => p.id === "openai")?.billing,
+    "plan"
+  );
+  assert.equal(
+    initial.providers.find((p) => p.id === "mistral")?.billing,
+    "per-use"
+  );
+  assert.deepEqual(
+    initial.models.find((m) => m.id === "mistral-medium-latest")?.price,
+    { input: 1.5, output: 7.5 }
+  );
+  assert.equal(
+    initial.models.every((m) => m.thinking.includes(m.defaultThinking)),
+    true
+  );
   assert.deepEqual(
     initial.providers.map((p) => p.available),
     [false, false]
