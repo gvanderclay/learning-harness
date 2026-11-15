@@ -196,8 +196,15 @@ export function isQuestionTool(name: string): name is QuestionToolName {
   return Object.hasOwn(schemas, name);
 }
 
-function prepare(name: QuestionToolName, args: unknown): unknown {
-  return healEncodedArguments(prepareQuestionArguments(args), schemas[name]);
+function prepare(
+  name: QuestionToolName,
+  args: unknown,
+  preserveEscapedNewlines = false
+): unknown {
+  return healEncodedArguments(
+    prepareQuestionArguments(args, preserveEscapedNewlines),
+    schemas[name]
+  );
 }
 
 function optionProblems(
@@ -259,15 +266,24 @@ export function questionFromCall(
   call: ToolCall,
   source: CallRef,
   askedAt: number,
-  context?: { readonly nodeIds: readonly string[] }
+  context?: {
+    readonly nodeIds?: readonly string[];
+    readonly preserveEscapedNewlines?: boolean;
+  }
 ):
   | { readonly kind: "valid"; readonly entry: QuestionEntry }
   | { readonly kind: "invalid"; readonly problems: readonly string[] } {
-  const built = fromArguments(call.name, call.arguments, source, askedAt);
+  const built = fromArguments(
+    call.name,
+    call.arguments,
+    source,
+    askedAt,
+    context?.preserveEscapedNewlines
+  );
   if (
     built.kind === "valid" &&
     (call.name === "quiz" || call.name === "explain") &&
-    context &&
+    context?.nodeIds &&
     !context.nodeIds.includes(built.entry.face.nodeId ?? "")
   ) {
     return {
@@ -323,7 +339,8 @@ function fromArguments(
   name: string,
   rawArguments: unknown,
   source: CallRef,
-  askedAt: number
+  askedAt: number,
+  preserveEscapedNewlines = false
 ): ReturnType<typeof questionFromCall> {
   if (!isQuestionTool(name)) {
     return {
@@ -331,7 +348,7 @@ function fromArguments(
       problems: [`Unknown question tool "${name}".`],
     };
   }
-  const args = prepare(name, rawArguments);
+  const args = prepare(name, rawArguments, preserveEscapedNewlines);
   if (!Value.Check(schemas[name], args)) {
     return {
       kind: "invalid",

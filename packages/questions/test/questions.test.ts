@@ -7,6 +7,7 @@ import {
   answer,
   authoringSchema,
   compactForModel,
+  gradedQuestionTools,
   isQuestionTool,
   placeholder,
   type QuestionEntry,
@@ -156,6 +157,13 @@ describe("question authoring", () => {
       {},
       { ...planets, options: "not json" },
       { ...planets, options: [{ label: "Only" }] },
+      {
+        ...planets,
+        options: [
+          { label: "Setup.\\n\\nWhich option?", value: 7 },
+          { label: "Mercury" },
+        ],
+      },
       { ...planets, question: 42 },
       { ...planets, correctAnswer: [42] },
       { ...planets, multiSelect: "maybe" },
@@ -247,6 +255,72 @@ describe("question authoring", () => {
 });
 
 describe("argument repair", () => {
+  it("repairs every authored display field without rewriting choice keys", async () => {
+    const raw = "Setup.\\n\\nWhich statement?";
+    const repaired = "Setup.\n\nWhich statement?";
+    const before = {
+      correctAnswer: raw,
+      details: raw,
+      explanation: raw,
+      nodeId: "step",
+      options: [
+        { description: raw, label: raw },
+        { description: raw, label: "Other", value: "other" },
+      ],
+      question: raw,
+      type: "check",
+    };
+    const teacher = { nodeIds: () => ["step"] };
+    const tools = [
+      ...questionTools("choice"),
+      ...questionTools("choice", teacher),
+      ...questionTools("recall"),
+      ...questionTools("recall", teacher),
+      ...gradedQuestionTools("choice"),
+      ...gradedQuestionTools("recall"),
+    ];
+    await Promise.all(
+      tools.map(async (tool) => {
+        const recall = tool.name === "recall" || tool.name === "explain";
+        const { options: _options, ...recallArgs } = before;
+        const args = {
+          ...(recall ? recallArgs : before),
+          supportReceipt: "receipt",
+        };
+        assert.ok(tool.prepareArguments);
+        const prepared = tool.prepareArguments(args);
+        assert.equal(Value.Check(tool.parameters, prepared), true);
+        assert.equal(
+          tool.prepareArguments(prepared),
+          prepared,
+          "repair is idempotent"
+        );
+        const result = await tool.execute("call", prepared);
+        assert.notEqual(result.isError, true);
+        const question = entry(args, tool.name);
+        assert.equal(question.face.text, repaired);
+        assert.equal(question.face.details, repaired);
+        if (question.face.kind !== "recall") {
+          assert.ok(
+            question.face.options.some(
+              (option) => option.label === repaired && option.value === raw
+            )
+          );
+          if (question.face.kind === "ask") {
+            assert.equal(question.face.options[0]?.description, repaired);
+          }
+        }
+        if (question.key.kind === "probe") {
+          assert.equal(question.key.explanation, repaired);
+          assert.deepEqual(question.key.correctValues, [raw]);
+        } else if (question.key.kind === "recall") {
+          assert.equal(question.key.committedAnswer, repaired);
+        }
+      })
+    );
+    assert.equal(before.question, raw, "raw calls are not mutated");
+  });
+
   it("repairs encoded options and booleans through execution and saved-call parsing", async () => {
     const args = {
       correctAnswer: "slope",

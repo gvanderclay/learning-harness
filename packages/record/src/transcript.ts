@@ -218,6 +218,7 @@ export function questionRefusal(
     before: view.entries.slice(0, index),
     mechanics: view.mechanics,
     message: batch.message,
+    savedQuestions: batch.questions,
   }).refusals.get(ordinal);
 }
 

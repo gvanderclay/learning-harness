@@ -165,7 +165,9 @@ async function newSession(
   return { labs, scripted, session, sessions };
 }
 
-test("new-policy text: read, accepted brief, accepted check, published card, conclusion", async (t) => {
+test("new-policy text: repaired check and pose still share a receipt, then conclude", async (t) => {
+  const encodedQuestion = "A hot key expires.\\n\\nWhich readers share work?";
+  const repairedQuestion = "A hot key expires.\n\nWhich readers share work?";
   let unlocked: Context | undefined;
   let nudged: Context | undefined;
   const source = await sourceFolder(t);
@@ -224,7 +226,7 @@ test("new-policy text: read, accepted brief, accepted check, published card, con
               { label: "One", value: "one" },
               { label: "Many", value: "many" },
             ],
-            question,
+            question: encodedQuestion,
             targetRevision: targetRevisionFrom(context),
             tool: "probe",
           },
@@ -249,7 +251,7 @@ test("new-policy text: read, accepted brief, accepted check, published card, con
               { label: "One", value: "one" },
               { label: "Many", value: "many" },
             ],
-            question,
+            question: repairedQuestion,
             supportReceipt: receipt,
           },
           { id: "q1" }
@@ -329,6 +331,7 @@ test("new-policy text: read, accepted brief, accepted check, published card, con
   const [open] = pending(view);
   assert.ok(open);
   assert.equal(view.questions.length, 1);
+  assert.equal(view.questions[0]?.entry.face.text, repairedQuestion);
   assert.equal(
     history(view).some((item) => item.kind === "question"),
     true
