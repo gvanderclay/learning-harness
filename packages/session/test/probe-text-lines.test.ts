@@ -46,9 +46,18 @@ async function savedRead(
   return { entries: [entry] } as unknown as RecordView;
 }
 
-function resolve(view: RecordView, ref: Omit<EvidenceRefInput, "handle">) {
-  return resolveEvidence(view, [{ handle: "s1", ...ref }]);
+function resolve(
+  view: RecordView,
+  ref: Omit<EvidenceRefInput, "handle">,
+  requestKind?: "probe" | "teacher" | "practice"
+) {
+  return resolveEvidence(view, [{ handle: "s1", ...ref }], requestKind);
 }
+
+const mismatch = {
+  error:
+    "Text evidence s1 does not match the saved delivered span. Copy the span exactly from the read result.",
+};
 
 test("inclusive file lines resolve inside a non-first saved read window, preserving CRLF, Unicode and exact legacy identity", async (t) => {
   const saved = await savedRead(
@@ -149,17 +158,17 @@ test("display-prefixed quotes refuse specifically; source text that really start
     2,
     2
   );
+  const stamped = { ...saved, contextLayout: "event-anchored" as const };
   const expected = {
     error:
       'The quote for s1 includes the display line numbers; quote the text after the "N|" prefix on each line.',
   };
   for (const quote of [
     "2|first\r\n3|\tsecond|part\r",
-    "999|wrong\n1000|also wrong",
     "2|first\r\n\tsecond|part\r",
   ]) {
     assert.deepEqual(
-      resolve(saved, { lineEnd: 3, lineStart: 2, quote }),
+      resolve(stamped, { lineEnd: 3, lineStart: 2, quote }, "probe"),
       expected
     );
   }
@@ -178,6 +187,132 @@ test("display-prefixed quotes refuse specifically; source text that really start
         lineStart: 1,
         quote: "7|literal",
       })
+  );
+});
+
+test("display-prefix advice is limited to stamped probe requests; all other mismatches keep main's exact error", async (t) => {
+  const saved = await savedRead(t, "first\nsecond");
+  const stamped = { ...saved, contextLayout: "event-anchored" as const };
+  const ref = {
+    lineEnd: 2,
+    lineStart: 1,
+    quote: "1|first\n2|second",
+  };
+  await Promise.all(
+    [
+      { name: "unstamped probe", requestKind: "probe" as const, view: saved },
+      {
+        name: "stamped teacher",
+        requestKind: "teacher" as const,
+        view: stamped,
+      },
+      {
+        name: "stamped practice",
+        requestKind: "practice" as const,
+        view: stamped,
+      },
+      { name: "no request phase", requestKind: undefined, view: stamped },
+    ].map(({ name, requestKind, view }) =>
+      t.test(name, () => {
+        assert.deepEqual(resolve(view, ref, requestKind), mismatch);
+      })
+    )
+  );
+});
+
+test("stamped probe prefix advice requires stripping to match the cited span, including literal digit-bar source text", async (t) => {
+  const saved = {
+    ...(await savedRead(t, "1|literal\nother")),
+    contextLayout: "event-anchored" as const,
+  };
+  assert.ok(
+    "evidence" in
+      resolve(saved, { lineEnd: 1, lineStart: 1, quote: "1|literal" }, "probe")
+  );
+  await t.test("literal prefix with a shifted range", () => {
+    assert.deepEqual(
+      resolve(saved, { lineEnd: 2, lineStart: 2, quote: "1|literal" }, "probe"),
+      mismatch
+    );
+  });
+  await t.test("stripped quote still differs", () => {
+    assert.deepEqual(
+      resolve(
+        saved,
+        { lineEnd: 2, lineStart: 1, quote: "999|wrong\n1000|also wrong" },
+        "probe"
+      ),
+      mismatch
+    );
+  });
+});
+
+test("verifiably copied contiguous display lines diagnose the quote's actual range, including the terminal empty line", async (t) => {
+  const saved = {
+    ...(await savedRead(t, "first\nsecond\n")),
+    contextLayout: "event-anchored" as const,
+  };
+  const quote = "1|first\n2|second\n3|";
+  assert.deepEqual(
+    resolve(saved, { lineEnd: 1, lineStart: 1, quote }, "probe"),
+    {
+      error:
+        'The quote for s1 includes the display line numbers; quote the text after the "N|" prefix on each line. The quoted lines are 1-3, so lineStart and lineEnd must be exactly those.',
+    }
+  );
+  const retry = resolve(
+    saved,
+    { lineEnd: 3, lineStart: 1, quote: "first\nsecond\n" },
+    "probe"
+  );
+  assert.ok("evidence" in retry);
+  const [evidence] = retry.evidence.evidence;
+  assert.ok(evidence?.kind === "text");
+  assert.equal(evidence.quote, "first\nsecond\n");
+  assert.deepEqual(
+    resolve(saved, { lineEnd: 1, lineStart: 1, quote: "3|" }, "probe"),
+    mismatch,
+    "an empty terminal line alone cannot be cited as visible support"
+  );
+  assert.ok("error" in resolve(saved, { lineEnd: 3, lineStart: 3 }, "probe"));
+});
+
+test("copied-display range advice verifies raw digit-bar lines and rejects gappy, reordered or invented display numbers", async (t) => {
+  const saved = {
+    ...(await savedRead(t, "1|literal\nsecond\nlast")),
+    contextLayout: "event-anchored" as const,
+  };
+  assert.deepEqual(
+    resolve(saved, { lineEnd: 2, lineStart: 2, quote: "1|1|literal" }, "probe"),
+    {
+      error:
+        'The quote for s1 includes the display line numbers; quote the text after the "N|" prefix on each line. The quoted lines are 1-1, so lineStart and lineEnd must be exactly those.',
+    }
+  );
+  const retry = resolve(
+    saved,
+    { lineEnd: 1, lineStart: 1, quote: "1|literal" },
+    "probe"
+  );
+  assert.ok("evidence" in retry);
+  const [evidence] = retry.evidence.evidence;
+  assert.ok(evidence?.kind === "text");
+  assert.equal(evidence.quote, "1|literal");
+  await Promise.all(
+    [
+      "1|1|literal\n3|last",
+      "2|second\n1|1|literal",
+      "999|1|literal",
+      "01|1|literal",
+      "1|invented",
+    ].map((quote) =>
+      t.test(JSON.stringify(quote), () => {
+        assert.deepEqual(
+          resolve(saved, { lineEnd: 2, lineStart: 2, quote }, "probe"),
+          mismatch
+        );
+      })
+    )
   );
 });
 

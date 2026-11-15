@@ -13,11 +13,15 @@ import {
   type RecordView,
   savedReceipts,
 } from "@learning-harness/record";
-import { COMPACTED_HISTORY_HEADER } from "../src/compaction-core.ts";
+import {
+  COMPACTED_HISTORY_HEADER,
+  projectedContextTokens,
+} from "../src/compaction-core.ts";
 import { compactionHead, compactionState } from "../src/compaction-state.ts";
 import { debugSession } from "../src/debug-timeline.ts";
 import { eventAnnotations, stateLines } from "../src/event-state.ts";
 import { history } from "../src/history.ts";
+import { agentMessages, projectEntries } from "../src/request.ts";
 import { groundedProbeResponse } from "./helpers/grounded-probe.ts";
 import { probeSession, receiptFrom, sourceFolder } from "./helpers/probe.ts";
 import {
@@ -207,6 +211,49 @@ test("usage crossing the threshold compacts durably before the next request, kee
     "old usage and summarizer usage do not trigger another cut"
   );
   assert.equal(second.scripted.remainingResponses(), 0);
+});
+
+test("stamped Session compaction saves the delivered usage-anchored estimate, not the raw tail", async (t) => {
+  const labs = await labsDirectory(t);
+  const before = await seed(labs, "event-anchored");
+  let atSummary: RecordView | undefined;
+  const first = await start(
+    t,
+    [
+      () => {
+        atSummary = session.view().record;
+        return fauxAssistantMessage(summary);
+      },
+      card(),
+    ],
+    labs
+  );
+  const session = await first.sessions.open(before.id);
+  await send(session, "compact", { kind: "message", text: "Next step." });
+  assert.ok(atSummary);
+  const view = atSummary;
+  const checkpoint = only(session.view().record.compactions ?? []);
+  assert.equal(checkpoint.result.kind, "complete");
+  const delivered = agentMessages(
+    {
+      finishTurn: () => undefined,
+      kind: "probe",
+      systemPrompt: "",
+      tools: [],
+    },
+    view
+  );
+  const raw = projectedContextTokens(view, delivered);
+  const expected = projectedContextTokens(view, delivered, (tail) =>
+    projectEntries(view, tail, "probe")
+  );
+  assert.ok(expected > raw, "the delivered tail includes APP STATE");
+  assert.equal(
+    checkpoint.tokensBefore,
+    expected,
+    "Session must pass its prepared delivery projector to compaction"
+  );
+  assert.equal(first.scripted.remainingResponses(), 0);
 });
 
 test("source-grounded preparation, exact unused receipt and evidence handles survive a cut before a new diagnostic", async (t) => {

@@ -536,7 +536,7 @@ function sourcedCriterion(
       error: `Criterion ${String(item.id)} cites ${refs.length} spans; at most ${PROBE_BOUNDS.spansPerCriterion} are allowed per criterion.`,
     };
   }
-  const result = resolveEvidence(view, refs as never);
+  const result = resolveEvidence(view, refs as never, "probe");
   if ("error" in result) {
     return result;
   }
@@ -1202,7 +1202,7 @@ function acceptedReference(
       ? { evidence: [item] }
       : { error: `evidence position ${ref} is not in this criterion.` };
   }
-  const resolved = resolveEvidence(view, [ref]);
+  const resolved = resolveEvidence(view, [ref], "probe");
   if ("error" in resolved) {
     return resolved;
   }

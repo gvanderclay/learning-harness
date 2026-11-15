@@ -578,10 +578,49 @@ function textOffsets(
   return { end: start + quote.length, start };
 }
 
+/** Range advice is safe only for an exact, contiguous copy of this read's display. */
+function copiedDisplayRange(
+  read: ReadSuccess,
+  lines: readonly string[]
+): { readonly first: number; readonly last: number } | undefined {
+  const { provenance } = read;
+  if (!provenance) {
+    return;
+  }
+  const sourceLines = read.source.text
+    .slice(provenance.body.start, provenance.body.end)
+    .split("\n");
+  const firstPrefix = DISPLAY_LINE_PREFIX.exec(lines[0] ?? "")?.[0];
+  if (!firstPrefix) {
+    return;
+  }
+  const first = Number(firstPrefix.slice(0, -1));
+  const last = first + lines.length - 1;
+  if (first < provenance.lineStart || last > provenance.lineEnd) {
+    return;
+  }
+  const copied = lines.every((line, index) => {
+    const number = first + index;
+    const prefix = `${number}|`;
+    return (
+      line.startsWith(prefix) &&
+      line.slice(prefix.length) === sourceLines[number - provenance.lineStart]
+    );
+  });
+  const raw = lines
+    .map((line) => line.replace(DISPLAY_LINE_PREFIX, ""))
+    .join("\n");
+  if (!(copied && raw.trim()) || [...raw].length > PROBE_BOUNDS.spanChars) {
+    return;
+  }
+  return { first, last };
+}
+
 function textEvidence(
   read: ReadSuccess,
   ref: EvidenceRefInput,
-  handle: string
+  handle: string,
+  numberedReads: boolean
 ): { readonly evidence: TextEvidence } | { readonly error: string } {
   const offsets = textOffsets(read, ref, handle);
   if ("error" in offsets) {
@@ -615,14 +654,21 @@ function textEvidence(
   }
   if (ref.quote !== undefined && ref.quote !== quote) {
     const lines = ref.quote.split("\n");
-    if (
-      lines.every((line) => DISPLAY_LINE_PREFIX.test(line)) ||
-      lines.map((line) => line.replace(DISPLAY_LINE_PREFIX, "")).join("\n") ===
-        quote
-    ) {
-      return bad(
-        `The quote for ${handle} includes the display line numbers; quote the text after the "N|" prefix on each line.`
-      );
+    if (numberedReads) {
+      const advice = `The quote for ${handle} includes the display line numbers; quote the text after the "N|" prefix on each line.`;
+      if (
+        lines
+          .map((line) => line.replace(DISPLAY_LINE_PREFIX, ""))
+          .join("\n") === quote
+      ) {
+        return bad(advice);
+      }
+      const range = copiedDisplayRange(read, lines);
+      if (range) {
+        return bad(
+          `${advice} The quoted lines are ${range.first}-${range.last}, so lineStart and lineEnd must be exactly those.`
+        );
+      }
     }
     return bad(
       `Text evidence ${handle} does not match the saved delivered span. Copy the span exactly from the read result.`
@@ -831,7 +877,8 @@ function evidenceForRef(
   view: RecordView,
   handles: ReadonlyMap<string, string>,
   decodedPages: Map<string, ReturnType<typeof webCharacters>>,
-  ref: EvidenceRefInput
+  ref: EvidenceRefInput,
+  numberedReads: boolean
 ):
   | { readonly evidence: Evidence; readonly path?: string }
   | { readonly error: string } {
@@ -872,7 +919,7 @@ function evidenceForRef(
     return bad("lineStart/lineEnd apply only to saved local text reads.");
   }
   if (read) {
-    return withCanonicalPath(textEvidence(read, ref, handle));
+    return withCanonicalPath(textEvidence(read, ref, handle, numberedReads));
   }
   const web = webSuccess(source);
   if (web) {
@@ -895,7 +942,8 @@ function evidenceForRef(
 
 export function resolveEvidence(
   view: RecordView,
-  refs: readonly EvidenceRefInput[]
+  refs: readonly EvidenceRefInput[],
+  requestKind?: "probe" | "teacher" | "practice"
 ): { readonly evidence: ResolvedEvidence } | { readonly error: string } {
   if (refs.length === 0) {
     return bad("At least one evidence reference is required.");
@@ -909,7 +957,13 @@ export function resolveEvidence(
   // Page-sized decoded strings/boundaries live only for this resolution pass.
   const decodedPages = new Map<string, ReturnType<typeof webCharacters>>();
   for (const ref of refs) {
-    const resolved = evidenceForRef(view, handles, decodedPages, ref);
+    const resolved = evidenceForRef(
+      view,
+      handles,
+      decodedPages,
+      ref,
+      view.contextLayout === "event-anchored" && requestKind === "probe"
+    );
     if ("error" in resolved) {
       return resolved;
     }
