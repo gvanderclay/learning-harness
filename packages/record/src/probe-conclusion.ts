@@ -139,17 +139,24 @@ export function conclusionRetryMessage(
 type Checked =
   | { ok: true; completion: CompletionEvidence }
   | { ok: false; error: string };
+/** The request catalog already carries every row, so a refusal lists only the rows to repair. */
 function refusal(
   error: string,
   entries: readonly TranscriptEntry[],
-  actions = ACTIONS
+  actions = ACTIONS,
+  relevant?: ReadonlySet<string>
 ): Checked {
+  const catalog = completionCatalog(entries).filter(
+    (line) => actions !== ACTIONS || !line.startsWith("Finish choice")
+  );
+  const rows =
+    relevant && relevant.size > 0
+      ? catalog.filter((line) =>
+          [...relevant].some((id) => line.includes(JSON.stringify(id)))
+        )
+      : catalog;
   return {
-    error: `${error}\n${actions}\n${completionCatalog(entries)
-      .filter(
-        (line) => actions !== ACTIONS || !line.startsWith("Finish choice")
-      )
-      .join("\n")}`,
+    error: `${error}\n${actions}\n${(rows.length > 0 ? rows : catalog).join("\n")}`,
     ok: false,
   };
 }
@@ -176,6 +183,7 @@ function supersededLimits(
 }
 class EvidenceCheck {
   readonly issues: string[] = [];
+  readonly relevant = new Set<string>();
   readonly limits: CompletionEvidence["limits"] = [];
   readonly strands: CompletionEvidence["strands"] = [];
   readonly outcomes = new Map<string, CompletionEvidence["outcomes"][number]>();
@@ -209,6 +217,7 @@ class EvidenceCheck {
     }
   }
   checkRow(row: Row) {
+    const before = this.issues.length;
     if (
       this.indices.has(row.strandIndex) ||
       row.strandIndex >= this.assessment.strands.length
@@ -236,6 +245,9 @@ class EvidenceCheck {
     }
     if (ceiling.length === 0) {
       this.missing(row, "ceiling");
+    }
+    if (this.issues.length > before) {
+      this.relevant.add(row.criterionId);
     }
     this.strands.push({ ...row, ceiling, floor });
   }
@@ -315,9 +327,9 @@ class EvidenceCheck {
   checkOmissions() {
     const omitted = new Set<string>();
     for (const row of this.raw.omittedCriteria) {
+      const before = this.issues.length;
       if (
         omitted.has(row.criterionId) ||
-        this.represented.has(row.criterionId) ||
         !this.brief.criteria.some(
           (criterion) => criterion.id === row.criterionId
         )
@@ -325,6 +337,13 @@ class EvidenceCheck {
         this.issues.push(
           `Invalid or duplicate omitted criterion ${JSON.stringify(row.criterionId)}.`
         );
+      } else if (this.represented.has(row.criterionId)) {
+        this.issues.push(
+          `Criterion ${JSON.stringify(row.criterionId)} is in both strands and omittedCriteria. A criterion represented by a strand row goes in strands only.`
+        );
+      }
+      if (this.issues.length > before) {
+        this.relevant.add(row.criterionId);
       }
       omitted.add(row.criterionId);
       this.limits.push({
@@ -343,6 +362,7 @@ class EvidenceCheck {
         this.issues.push(
           `Current brief ${briefLabel(this.entries, this.brief.id)} criterion ${JSON.stringify(criterion.id)} is missing from completion. Probe it, or offer the fixed partial-finish choice naming it as not measured; a model-written dropped reason is not learner approval.`
         );
+        this.relevant.add(criterion.id);
       }
     }
     if (this.raw.kind === "complete" && this.raw.omittedCriteria.length > 0) {
@@ -464,7 +484,7 @@ export function conclusionEvidence(
     );
   }
   if (issues.length) {
-    return refusal(issues.join("\n"), entries);
+    return refusal(issues.join("\n"), entries, ACTIONS, check.relevant);
   }
   limits.push(...supersededLimits(entries, brief));
   const completion: CompletionEvidence = {
