@@ -3056,3 +3056,76 @@ captures remain in the worktree's isolated `.scratch/live-drive/`; its backend
 was stopped after the second checked question. This demonstrates the targeted
 repair in one fresh run, not a guarantee of future model compliance. Live access
 blockers and a complete diagnostic conclusion were not exercised.
+
+## 54. Grow question support without replacing the diagnostic brief (owner-selected, 2026-11-15)
+
+**Evidence and decision.** Read-only owner record
+`learning_bb8d3415c3fa56b72469861628cfc54d` and its coordinating checkout
+`.scratch/tmp/debug-bb8d-new.txt` show repeated support refusals after correct
+caching answers. The prober reasoned: “If I commit a new brief, all 7 answered
+cards become ineligible. I'd need to re-ask floors and ceilings for all 6
+strands = 12 questions. That's much worse.” It chose “partial finish is cheaper”
+and did no further reading. The probe-done-gate design study's “Replaced
+brief/revision” item had called this potentially wasteful and deferred it.
+The owner chose to keep the diagnostic plan and allow more passages per question.
+
+**Changed.** For a sourced criterion in the current brief, a question check may
+mix its listed support positions with full references to any saved, successfully
+read source: local file lines, a code-verified PDF quote, or a fetched web page or
+heading selection. The same resolver, current local grants, earlier-batch rule,
+six-span check ceiling and 32,768-byte framed packet limit apply. The checker
+judges fit against the stated ability (subject); the expectation illustrates
+evidence, not a question template. Easier, harder, applied and adjacent-consequence
+questions on that ability fit, including stating a mechanism and reasoning from
+it. Only a different ability/subject is a fit refusal; unsupported keys and
+explanations remain support refusals. New passages do not edit the brief;
+answers still bind its existing brief/revision/criterion. For missing support,
+read further and cite the new passage in the check, including a smaller web
+heading view when needed.
+
+**Unchanged.** §44(d) still forbids answer-evidence carry-forward across replaced
+briefs, even with reused criterion IDs. Replace only to change, add or remove
+criteria, and state that replacing voids earlier answers. Brief limits remain
+three spans per criterion, 24 references and 2,000 characters per bounded span.
+Consented-unsourced checks retain saved exact-scope consent and empty support;
+this does not authorize general-knowledge questions under sourced criteria.
+Discovery, errors, unread material and removed local grants still cannot support
+new checks. Exact single-use receipt admission, public history, saved records and
+handoff formats do not change or migrate.
+
+**Live-guidance correction (coordinator-directed).** First isolated run
+`learning_ed43a698e025484caa265c1cdc691359` reached five correct/95 answers,
+then offered partial finish without further reading. It misread “starting
+source” as a notes-only restriction and said the web would expand scope. Named
+material is now explicitly a starting point: after it runs out before a ceiling,
+read other allowed local material then the web before offering partial finish,
+unless the learner explicitly says to use nothing else. That rule lives in one
+paragraph of `25-question-check.md`. The first checker wording also treated the
+expectation as a template, objecting to supplied mechanisms even in a harder
+same-guard question whose key it said was supported; the coordinator directed
+the ability-based fit wording above. All three refusals also identified
+unsupported claims in the private explanations; support rules stay unchanged.
+Quoted candidates/reasons and later rejection classifications are in the report.
+
+**Revised live evidence.** Unsteered isolated run
+`learning_41a5e93b607ee939adc3372a4bb2bf05` answered ten questions correctly at
+95 confidence, then the prober explicitly considered the starting-material rule
+and fetched MDN’s “Using promises” for a missing callback-ordering principle.
+Question `q11` mixed listed support with the new page’s “Guarantees” section.
+Its correct answer and the earlier answers remain eligible under the one
+unchanged brief: the completion catalog lists `q6`, `q7`, `q11` together for
+`lifecycle-separation`, with all ten earlier answers still floor candidates.
+All three checker refusals were support-only and repaired; none was fit-only or
+combined. This proves the requested read/check/answer linkage in that run, not
+reliable escalation or a measured ceiling (all eleven answers were correct).
+
+**Method and verification boundary.** This extends this app's source-grounded
+adaptation on the owner's evidence; copied LearnHarness bracketing is unchanged
+(spec §2/§11). Topic fit and entailment remain model judgments, not semantic
+coverage or calibration proofs. Receipt admission and completion/catalog folds
+use brief/revision/criterion, not brief evidence membership. Compaction's exact
+state retains the brief, unused checked candidates and completion linkage, but
+not the full new passages of consumed receipts; a compacted teacher relies on
+the summary/tail or rereading those sources. No unbounded state expansion is
+introduced. Focused/full gate and the isolated live record are recorded in
+`.scratch/reports/question-evidence-without-rebrief.md`.
