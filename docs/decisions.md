@@ -2699,6 +2699,8 @@ The heavy commands (Node tests in `check` and `check-fast`, `swift test`, the `x
 
 **Not changed.** Same runner, process isolation, assertions and timeouts; no shards; Swift Testing parallelism unchanged. Focused runs (`node --test <files>`, `swift test --filter`) do not take the lock.
 
+**Lock removed (owner, 2026-11-15).** The owner had `scripts/heavy-lock.ts` and its test deleted and the heavy commands run directly again under `mise exec`. Gates queued behind each other while other projects kept the machine loaded, and the owner preferred checks that start at once. Overlapping checks in different worktrees can again coincide with native timing failures. Run one alone before treating such a failure as real. The slow-first Node order above is unchanged.
+
 ## 46. Mistral and app-wide task models (owner request, 2026-11-14)
 
 **Request.** “Let's start with just adding mistral and also adding [a UI] for configuring models. Are there different tasks we can configure different models for?” The owner delegated the native decisions to the coordinator (“You decide for now”); the approved [Settings › Models brief](design/model-settings.md) governs layout, copy, menus and states.
