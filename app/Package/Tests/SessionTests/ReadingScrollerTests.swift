@@ -98,7 +98,7 @@ extension OffscreenReadingTests {
       id: question.id, content: question, answer: nil, reveal: nil
     )])
     try await fixture.wait("Question reader mounts") {
-      fixture.descendants(of: WKWebView.self).count == 4
+      fixture.descendants(of: WKWebView.self).count == 3
     }
     try await fixture.setScrollerStyle(scrollerStyle)
     try await fixture.settle("Wrapped stem and choices finish measuring") {

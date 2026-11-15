@@ -36,7 +36,7 @@ struct ReviewBankViewTests {
     await model.start(first)
     try await fixture.wait("First attempt must render and finish its arrival") {
       let webs = fixture.descendants(of: WKWebView.self)
-      return webs.count == 3 && webs.allSatisfy { self.effectiveOpacity($0) > 0.999 }
+      return webs.count == 2 && webs.allSatisfy { self.effectiveOpacity($0) > 0.999 }
     }
     let previous = try #require(model.card)
     previous.toggle("a")
@@ -52,7 +52,7 @@ struct ReviewBankViewTests {
     try await fixture
       .wait("Switching unresolved attempts must remount the question's ready state") {
         let webs = fixture.descendants(of: WKWebView.self)
-        return webs.count == 3 && webs.allSatisfy { !old.contains(ObjectIdentifier($0)) }
+        return webs.count == 2 && webs.allSatisfy { !old.contains(ObjectIdentifier($0)) }
       }
     let webs = fixture.descendants(of: WKWebView.self)
     // A liveness bound: under the full parallel `just check` the main actor can stall for over a

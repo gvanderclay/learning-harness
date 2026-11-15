@@ -2,13 +2,12 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
-import Vision
 import WebKit
 
 @testable import Questions
 @testable import WebKitTestSupport
 
-/// What the learner answers with is system sans, like the native "I don't know" row; what
+/// What the learner answers with is system sans, including the "I don't know" row; what
 /// they read (stems, prose) stays in the reading serif (owner, 2026-11-08, `decisions.md` §16).
 @Suite(.serialized)
 @MainActor
@@ -30,7 +29,7 @@ struct AnswerTypefaceTests {
     ]).width)
   }
 
-  /// Compare the actual native labels, including the radio indicator's leading inset. A
+  /// Compare actual label ink, including the real radio indicator's leading inset. A
   /// default 13 pt Button is smaller and starts to the left of the 16 pt choice-row label.
   @Test(.timeLimit(.minutes(2)), arguments: [480.0, 980.0],
         [NSAppearance.Name.aqua, .darkAqua])
@@ -41,51 +40,44 @@ struct AnswerTypefaceTests {
       let card = QuestionCard(
         id: CardID("p"), content: .probe(text: Self.stem, details: nil,
                                          options: Self.options, multiSelect: multi), restored: nil)
-      let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: width, height: 700),
-        styleMask: [.titled], backing: .buffered, defer: true)
-      window.isReleasedWhenClosed = false
-      let host = NSHostingView(rootView: QuestionCardView(card: card) { _ in }
-        .padding(28).frame(maxHeight: .infinity, alignment: .top)
-        .background(Color(nsColor: .textBackgroundColor)))
-      host.appearance = NSAppearance(named: appearance)
-      host.frame = window.contentRect(forFrameRect: window.frame)
-      window.contentView = host
-      defer {
-        for web in webViews(in: host) { web.stopLoading() }
-        window.contentView = nil
-        window.close()
-      }
-      let deadline = ContinuousClock.now + .seconds(10)
-      while ContinuousClock.now < deadline {
-        host.layoutSubtreeIfNeeded()
-        CATransaction.flush()
-        let fragments = webViews(in: host)
-        // A recognizable first frame can still be mostly transparent. Compare the settled
-        // native labels, not OCR's different estimates for two arbitrary arrival frames.
-        guard fragments.count == 4, fragments.allSatisfy(fullyArrived) else {
-          try await Task.sleep(for: .milliseconds(50))
-          continue
-        }
-        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        let observations = try await recognizeText(in: #require(bitmap.cgImage))
-        for observation in observations {
-          guard let text = observation.topCandidates(1).first,
-                let range = text.string.range(of: "I don't know"),
-                let box = text.boundingBox(for: range)
-          else { continue }
-          return try textInkBounds(in: bitmap, near: box.boundingBox.cgRect,
-                                   pointSize: host.bounds.size)
-        }
-        throw WebKitWaitFailed(description: "Native I don't know label absent from settled capture")
-      }
-      throw WebKitWaitFailed(description: "Native answer rows did not finish their arrival")
+      let fixture = ChoiceTestHost(card, width: width, height: 700, appearance: appearance)
+      defer { fixture.close() }
+      // Opacity alone is not readiness: ReadyQuestionArrival's existing 1 s fallback
+      // may expose blank fragments. Wait for the production choices-ready token AND
+      // native frames matching the renderer's measured heights before locating ink.
+      try await fixture.load()
+      let host = fixture.host
+      let web = try #require(fixture.web)
+      let rect = try #require(try await fixture.run("""
+      const label = document.querySelector('.open-unknown .option-content');
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const box = range.getBoundingClientRect();
+      return {x:box.x, y:box.y, width:box.width, height:box.height,
+              size:getComputedStyle(label).fontSize, text:label.textContent};
+      """) as? [String: Any])
+      #expect(rect["size"] as? String == "16px")
+      #expect(rect["text"] as? String == "I don't know")
+      let origin = host.convert(web.bounds, from: web).origin
+      let x = origin.x + (try #require(rect["x"] as? Double))
+      let y = origin.y + (try #require(rect["y"] as? Double))
+      let w = try #require(rect["width"] as? Double)
+      let h = try #require(rect["height"] as? Double)
+      // Use the real DOM text range as the coarse locator, padded enough to contain
+      // antialiasing without including the radio. OCR sometimes includes the new ring
+      // in its line box; keep the existing actual-ink measurement and clipping guard.
+      let locator = CGRect(x: (x - 3) / host.bounds.width,
+                           y: 1 - (y + h + 2) / host.bounds.height,
+                           width: (w + 6) / host.bounds.width,
+                           height: (h + 4) / host.bounds.height)
+      let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      return try textInkBounds(in: bitmap, near: locator, pointSize: host.bounds.size)
     }
     let single = try await label(multi: false)
     let multi = try await label(multi: true)
-    // Vision locates the text, but its bounds differ even for pixel-identical labels.
-    // Measure the actual ink: the old 13 pt label is about 16 pt narrower than the 16 pt one.
+    // The DOM locates the text; compare its actual captured ink, not just declared CSS.
+    // The old 13 pt label is about 16 pt narrower than the 16 pt one.
     #expect(abs(single.width - multi.width) < 5, "single \(single), multi \(multi)")
     #expect(abs(single.minX - multi.minX) < 5, "single \(single), multi \(multi)")
   }
@@ -113,7 +105,7 @@ struct AnswerTypefaceTests {
       window.close()
     }
 
-    // Stem, two option labels and one description.
+    // Two fragments: stem and the whole list. Inspect every rich label/description.
     var styles: [[String: Any]] = []
     let deadline = ContinuousClock.now + .seconds(20)
     while ContinuousClock.now < deadline {
@@ -122,16 +114,18 @@ struct AnswerTypefaceTests {
       for web in webViews(in: host) {
         let value = try? await web.boundedJavaScript(
           #"""
-          const node = document.querySelector('#content .lesson-markdown');
-          if (!node || !node.textContent) return null;
+          const nodes = [...document.querySelectorAll('#content .lesson-markdown')];
           await document.fonts.ready;
-          const style = getComputedStyle(node.querySelector('p') ?? node);
-          const range = document.createRange();
-          range.selectNodeContents(node.querySelector('p') ?? node);
-          return {text: node.textContent, family: style.fontFamily, size: style.fontSize,
-                  line: style.lineHeight, width: range.getBoundingClientRect().width};
+          return nodes.filter(node => node.textContent).map(node => {
+            const first = node.querySelector('p') ?? node;
+            const style = getComputedStyle(first);
+            const range = document.createRange();
+            range.selectNodeContents(first);
+            return {text: node.textContent, family: style.fontFamily, size: style.fontSize,
+                    line: style.lineHeight, width: range.getBoundingClientRect().width};
+          });
           """#)
-        if let style = value as? [String: Any] { styles.append(style) }
+        if let values = value as? [[String: Any]] { styles.append(contentsOf: values) }
       }
       if styles.count == 4 { break }
       try await Task.sleep(for: .milliseconds(50))

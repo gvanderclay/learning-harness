@@ -34,7 +34,7 @@ extension OffscreenReadingTests {
                 tag: check ? TeachingTag(nodeID: "node", kind: .check) : nil),
     ])
     try await fixture.settle("First card must lay out") {
-      fixture.descendants(of: WKWebView.self).count == 4
+      fixture.descendants(of: WKWebView.self).count == 3
     }
     let old = Set(fixture.descendants(of: WKWebView.self).map(ObjectIdentifier.init))
     fixture.sink.yield(.saved(revision: 1, item: .question(
@@ -54,7 +54,7 @@ extension OffscreenReadingTests {
     try await fixture.wait("Sibling fragments must be mounted even while hidden") {
       fixture.descendants(of: WKWebView.self).filter {
         !old.contains(ObjectIdentifier($0))
-      }.count == 6
+      }.count == 3
     }
     let webs = fixture.descendants(of: WKWebView.self).filter {
       !old.contains(ObjectIdentifier($0))
@@ -89,7 +89,7 @@ extension OffscreenReadingTests {
     }
     #expect(finalOpacity.allSatisfy { $0 > 0.99 })
     // ReadyQuestionArrivalClockTests drives the actual arrival site's curve explicitly;
-    // six async DOM probes between samples can span the entire fade under runner load.
+    // Three async DOM probes between samples can span the entire fade under runner load.
     #expect(!fixture.window.isVisible)
     #expect(!fixture.window.isKeyWindow)
   }

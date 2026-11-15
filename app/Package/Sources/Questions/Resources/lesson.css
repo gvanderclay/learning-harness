@@ -685,6 +685,110 @@ body:has(#diagram-focus) {
   filter: none;
 }
 
+/* Pending choices only; saved-review geometry and inert marks stay unchanged. */
+.open-choices {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  font:
+    16px / 24px system-ui,
+    sans-serif;
+  border: 0;
+}
+.open-choice {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  padding: 8px 13px;
+  border: 1px solid color-mix(in srgb, CanvasText 14%, Canvas);
+  border-radius: 8px;
+}
+.open-choice:hover {
+  background: color-mix(in srgb, CanvasText 4%, Canvas);
+}
+.open-choice.is-selected {
+  background: color-mix(in srgb, CanvasText 5%, Canvas);
+  border-color: color-mix(in srgb, CanvasText 55%, Canvas);
+}
+/* Owner-approved real-input styling (2026-11-15): WebKit's inactive checked fill
+   hid the radio ring / checkbox box. Keep browser semantics, with stable visible ink. */
+.open-choice input:not([type="text"]) {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  color: CanvasText;
+  appearance: none;
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+.open-choice input[type="radio"] {
+  border-radius: 50%;
+}
+.open-choice input[type="checkbox"] {
+  border-radius: 4px;
+}
+.open-choice input[type="radio"]:checked::after {
+  width: 8px;
+  height: 8px;
+  content: "";
+  background: currentColor;
+  border-radius: 50%;
+}
+.open-choice input[type="checkbox"]:checked::after {
+  width: 7px;
+  height: 4px;
+  margin-top: -2px;
+  content: "";
+  border-bottom: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+.open-choice input:focus-visible {
+  outline: 2px solid CanvasText;
+  outline-offset: 3px;
+}
+.open-choice .option-content > .lesson-markdown {
+  font-size: 16px;
+  color: CanvasText;
+}
+.open-unknown {
+  margin-top: 4px;
+  color: var(--open-secondary, GrayText);
+}
+.open-choice input[type="text"] {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 1px 4px;
+  font:
+    13px system-ui,
+    sans-serif;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, CanvasText 20%, Canvas);
+  border-radius: 5px;
+}
+.open-choice input[type="text"]::placeholder {
+  color: GrayText;
+}
+.open-choices:disabled {
+  opacity: 0.5;
+}
+.open-choices:disabled .open-choice:hover {
+  background: none;
+}
+.open-choices:disabled .open-choice.is-selected {
+  background: color-mix(in srgb, CanvasText 5%, Canvas);
+}
+
 @supports (user-select: none) {
   #diagram-focus {
     user-select: none;

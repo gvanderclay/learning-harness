@@ -11,7 +11,7 @@ public struct QuestionCardView: View {
   @State private var submissionTask = QuestionSubmission()
   @State private var readingSelection: TextSelection?
   @State private var answerSelection: TextSelection?
-  @State private var otherSelection: TextSelection?
+  @State private var choices = ChoicesCoordinator()
   @State private var thinkingSelection: TextSelection?
   @State private var checkHovered = false
   @State private var readyFragments: Set<Fragment> = []
@@ -23,23 +23,14 @@ public struct QuestionCardView: View {
   static let answerTextSize: CGFloat = 16
 
   private enum Fragment: Hashable {
-    case stem, details, option(String), description(String)
+    case stem, details, choices
   }
 
   private var expectedFragments: Set<Fragment> {
     var fragments: Set<Fragment> = [.stem]
     if card.content.details != nil { fragments.insert(.details) }
-    if showsControls {
-      for option in card.content.options {
-        fragments.insert(.option(option.value))
-        if option.description != nil { fragments.insert(.description(option.value)) }
-      }
-    }
+    if showsControls, !card.content.options.isEmpty { fragments.insert(.choices) }
     return fragments
-  }
-
-  private enum Selection: Hashable {
-    case option(String), dontKnow, other
   }
 
   public init(card: QuestionCard, retainsAnsweredControls: Bool = false,
@@ -148,20 +139,20 @@ public struct QuestionCardView: View {
         LessonContent(markdown: details) { readyFragments.insert(.details) }
       }
       // An answered card leaves this view for the conversation document
-      // (`QuestionCardDocument`), so only the open question's controls are native here.
+      // (`QuestionCardDocument`). Only the open list has an interactive HTML fragment.
       if showsControls {
         answerControls
-          .disabled(card.submissionPending)
+          .disabled(card.submissionPending || choices.flushing)
         if let error = card.error {
           Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
         }
         HStack(spacing: 8) {
-          Button("Submit answer") { send(card.submission()) }
+          Button("Submit answer") { sendAnswer() }
             .buttonStyle(QuestionActionStyle(prominent: true))
-            .disabled(!card.canSubmit)
-          Button("Skip question") { send(.skip) }
+            .disabled(!card.canSubmit || choices.flushing)
+          Button("Skip question") { submissionTask.start { await submit(.skip) } }
             .buttonStyle(QuestionActionStyle())
-            .disabled(card.submissionPending)
+            .disabled(card.submissionPending || choices.flushing)
           if pending { ProgressView().controlSize(.small) }
         }
       }
@@ -174,39 +165,9 @@ public struct QuestionCardView: View {
   private var answerControls: some View {
     VStack(alignment: .leading, spacing: 16) {
       if !card.content.options.isEmpty {
-        if card.content.multiSelect {
-          multipleChoices
-        } else {
-          Picker("Your answer", selection: singleSelection) {
-            ForEach(card.content.options, id: \.value) { option in
-              optionLabel(option)
-                .modifier(QuestionChoiceSurface(selected: card.draft.selected
-                    .contains(option.value)) {
-                  singleSelection.wrappedValue = .option(option.value)
-                })
-                .accessibilityLabel(option.markdown)
-                .tag(Selection.option(option.value))
-            }
-            if case .probe = card.content {
-              dontKnowLabel
-                .modifier(QuestionChoiceSurface(selected: card.draft.dontKnow, separated: true) {
-                  card.chooseDontKnow()
-                })
-                .tag(Selection.dontKnow)
-            }
-            if case .ask = card.content {
-              otherField
-                .modifier(QuestionChoiceSurface(selected: card.otherSelected, editable: true) {
-                  if !card.otherSelected { card.toggleOther() }
-                })
-                .tag(Selection.other)
-            }
-          }
-          .pickerStyle(.radioGroup)
-          .labelsHidden()
-          .tint(Color(nsColor: .textColor))
-          .padding(.leading, 14)
-        }
+        QuestionChoices(card: card, bridge: choices, disabled: pending,
+                        onReady: { readyFragments.insert(.choices) },
+                        onSubmit: { sendAnswer() })
       }
       switch card.content {
       case .probe:
@@ -237,11 +198,11 @@ public struct QuestionCardView: View {
       .shiftReturnInsertsLineBreak(
         $card.draft.text, selection: $answerSelection, excluding: [.command, .control]
       )
-      .onSubmit { if card.canSubmit { send(card.submission()) } }
+      .onSubmit { if card.canSubmit { sendAnswer() } }
       // AppKit does not route modified Return through a vertical field's onSubmit.
       .onKeyPress(.return, phases: [.down, .repeat]) { press in
         guard !press.modifiers.isDisjoint(with: [.command, .control]) else { return .ignored }
-        if press.phase == .down, card.canSubmit { send(card.submission()) }
+        if press.phase == .down, card.canSubmit { sendAnswer() }
         return .handled
       }
     }
@@ -264,130 +225,13 @@ public struct QuestionCardView: View {
       .shiftReturnInsertsLineBreak(
         $card.draft.thinking, selection: $thinkingSelection, excluding: [.command, .control]
       )
-      .onSubmit { if card.canSubmit { send(card.submission()) } }
+      .onSubmit { if card.canSubmit { sendAnswer() } }
       .onKeyPress(.return, phases: [.down, .repeat]) { press in
         guard !press.modifiers.isDisjoint(with: [.command, .control]) else { return .ignored }
-        if press.phase == .down, card.canSubmit { send(card.submission()) }
+        if press.phase == .down, card.canSubmit { sendAnswer() }
         return .handled
       }
     }
-  }
-
-  /// Upstream's Other is an option row: the radio or checkbox with an inline one-line field,
-  /// always shown. Typing selects the row, and every Return, with or without Shift, submits
-  /// (LearnHarness `components/question-dock.tsx` 669–735, the Other `PathInput`).
-  private var otherField: some View {
-    TextField(
-      "Other", text: Binding(get: { card.draft.other }, set: card.editOther),
-      selection: $otherSelection, prompt: Text("Type your own answer…")
-    )
-    .textFieldStyle(.roundedBorder)
-    .onSubmit { if card.canSubmit { send(card.submission()) } }
-    .accessibilityLabel("Other answer")
-    // Inside the radio picker the key-view loop sends Tab to an earlier option; go on to the
-    // thinking field, as checkbox mode and the field's place in the card already do.
-    .onKeyPress(.tab, phases: .down) { press in
-      guard press.modifiers.isEmpty else { return .ignored }
-      thinkingFocused = true
-      return .handled
-    }
-  }
-
-  private var multipleChoices: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(card.content.options, id: \.value) { option in
-        Toggle(isOn: Binding(
-          get: { card.draft.selected.contains(option.value) },
-          set: { selected in
-            if selected != card.draft.selected.contains(option.value) { card.toggle(option.value) }
-          }
-        )) {
-          optionLabel(option)
-            .modifier(QuestionChoiceSurface(selected: card.draft.selected.contains(option.value)) {
-              card.toggle(option.value)
-            })
-        }
-        .toggleStyle(.checkbox)
-        .tint(Color(nsColor: .textColor))
-        .padding(.leading, 14)
-        .accessibilityLabel(option.markdown)
-      }
-      if case .probe = card.content {
-        // Upstream uses the same option-row layout and radio circle in both modes
-        // (LearnHarness question-dock.tsx 638–667). Keep our native radio control and
-        // existing chooseDontKnow semantics: clear options and omit confidence.
-        Picker("I don't know", selection: Binding<Selection?>(
-          get: { card.draft.dontKnow ? .dontKnow : nil },
-          set: { if $0 == .dontKnow { card.chooseDontKnow() } }
-        )) {
-          dontKnowLabel
-            .modifier(QuestionChoiceSurface(selected: card.draft.dontKnow, separated: true) {
-              card.chooseDontKnow()
-            })
-            .tag(Selection.dontKnow)
-        }
-        .pickerStyle(.radioGroup)
-        .labelsHidden()
-        .tint(Color(nsColor: .textColor))
-        .padding(.leading, 14)
-        .accessibilityValue(card.draft.dontKnow ? "Selected" : "Not selected")
-      }
-      if case .ask = card.content {
-        Toggle(isOn: Binding(
-          get: { card.otherSelected },
-          set: { selected in
-            if selected != card.otherSelected { card.toggleOther() }
-          }
-        )) {
-          otherField
-            .modifier(QuestionChoiceSurface(selected: card.otherSelected, editable: true) {
-              card.toggleOther()
-            })
-        }
-        .toggleStyle(.checkbox)
-        .tint(Color(nsColor: .textColor))
-        .padding(.leading, 14)
-      }
-    }
-  }
-
-  private var dontKnowLabel: some View {
-    Text("I don't know")
-      .font(.system(size: Self.answerTextSize))
-      .foregroundStyle(.secondary)
-      .frame(minHeight: 24, alignment: .leading)
-  }
-
-  private func optionLabel(_ option: CardOption) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      LessonContent(markdown: option.markdown, face: .answer) {
-        readyFragments.insert(.option(option.value))
-      }
-      if let description = option.description {
-        LessonContent(markdown: description, face: .answer) {
-          readyFragments.insert(.description(option.value))
-        }
-      }
-    }
-  }
-
-  private var singleSelection: Binding<Selection?> {
-    Binding(
-      get: {
-        if card.draft.dontKnow { return .dontKnow }
-        if card.otherSelected { return .other }
-        return card.content.options.first { card.draft.selected.contains($0.value) }
-          .map { .option($0.value) }
-      },
-      set: { selection in
-        switch selection {
-        case .option(let value): card.toggle(value)
-        case .dontKnow: card.chooseDontKnow()
-        case .other: card.toggleOther()
-        case nil: break
-        }
-      }
-    )
   }
 
   private var confidence: some View {
@@ -417,8 +261,17 @@ public struct QuestionCardView: View {
     .frame(maxWidth: 280)
   }
 
-  private func send(_ submission: CardSubmission) {
-    submissionTask.start { await submit(submission) }
+  /// All answer paths (button, native fields, HTML Other) use this barrier.
+  private func sendAnswer() {
+    guard !choices.flushing else { return }
+    submissionTask.start {
+      if !card.content.options.isEmpty {
+        guard await choices.flush(card) else { return }
+      }
+      defer { choices.finishFlush(for: card) }
+      guard !Task.isCancelled, card.canSubmit else { return }
+      await submit(card.submission())
+    }
   }
 }
 
