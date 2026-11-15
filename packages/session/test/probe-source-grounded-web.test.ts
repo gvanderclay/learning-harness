@@ -736,6 +736,7 @@ function commitCache(
 function cacheVerdict(accept: boolean) {
   return fauxAssistantMessage(
     JSON.stringify({
+      ...(accept ? {} : { problem: "support-missing" }),
       reason: accept
         ? "The selected passages support the miss flow"
         : "The headline does not support the miss flow",
@@ -800,13 +801,11 @@ for (const deeper of [false, true]) {
               refusal
             );
             assert.ok(
-              refusal.includes('checking this same criterion "cache" again'),
+              refusal.includes('check criterion "cache" again'),
               refusal
             );
             assert.ok(
-              refusal.includes(
-                "No receipt was issued and no card will be shown."
-              ),
+              refusal.includes("No receipt was issued and no card was shown."),
               refusal
             );
             frozenCount = record.entries.length;

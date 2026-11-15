@@ -532,70 +532,144 @@ test("preparation and checker descriptions explain local lines, legacy offsets a
   );
 });
 
-test("semantic refusals preserve verdict/accounting and give conditional support repair with current revision and escaped criterion", async (t) => {
-  await cases(
-    [
-      {
-        reason: "The supplied support omits the mechanism",
-        verdict: "uncertain",
+function repairs(criterionId: string) {
+  return {
+    ambiguous: "Rewrite so exactly one reading is possible, then check again.",
+    "key-wrong":
+      "Correct the key or options, then check the corrected question.",
+    "off-goal": `Choose a question that measures criterion ${JSON.stringify(criterionId)}, or revise the brief if the criterion is wrong.`,
+    other: "Fix the stated reason, then check again.",
+    "support-missing": `Read further in the source for the missing principle, then check criterion ${JSON.stringify(criterionId)} again citing the new passage; keep the brief unchanged so earlier answers still count.`,
+  } as const;
+}
+
+function checkText(verdict: string, reason: string, repair: string) {
+  return `Question check verdict: ${verdict}. Private reason: ${reason}. No receipt was issued and no card was shown. ${repair} Do not resend the same question. Keep this private.`;
+}
+
+for (const { problem, verdict } of [
+  { problem: "support-missing", verdict: "uncertain" },
+  { problem: "key-wrong", verdict: "reject" },
+  { problem: "ambiguous", verdict: "reject" },
+  { problem: "off-goal", verdict: "reject" },
+  { problem: "other", verdict: "reject" },
+] as const) {
+  test(`a rejected check returns only the ${problem} repair`, async (t) => {
+    const criterionId = 'cache"flow';
+    const sentences = repairs(criterionId);
+    const ctx = await context(t, [learner]);
+    const prep = preparation([learner]);
+    ctx.entries[1] = saved({
+      kind: "probe-preparation",
+      ok: true,
+      preparation: {
+        ...prep,
+        criteria: prep.criteria.map((criterion) => ({
+          ...criterion,
+          id: criterionId,
+        })),
       },
-      { reason: "The keyed answer is wrong", verdict: "reject" },
-      { reason: "Two options are ambiguous", verdict: "reject" },
-    ] as const,
-    async ({ reason, verdict }) => {
-      const ctx = await context(t, [learner]);
-      const criterionId = 'cache"flow';
-      const prep = preparation([learner]);
-      ctx.entries[1] = saved({
-        kind: "probe-preparation",
-        ok: true,
-        preparation: {
-          ...prep,
-          criteria: prep.criteria.map((criterion) => ({
-            ...criterion,
-            id: criterionId,
-          })),
-        },
-      });
-      const scripted = faux([
-        fauxAssistantMessage(JSON.stringify({ reason, support: [], verdict })),
-        fauxAssistantMessage(
-          JSON.stringify({
-            reason: "Corrected question",
-            support: [1],
-            verdict: "accept",
-          })
-        ),
-      ]);
-      const tool = probeCheckTool({ ...ctx, runtime: scripted.runtime });
-      const input = check({ criterionId });
-      const result = await tool.execute("call", input);
-      assert.equal(result.isError, true);
-      assert.equal(
-        text(result),
-        `Question check verdict: ${verdict}. Private diagnostic reason: ${reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Cite the new passage in evidence when checking this same criterion ${JSON.stringify(criterionId)} again; keep the brief unchanged so earlier answers still count. Replace the brief only to change, add or remove criteria; replacing voids earlier answers. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet. Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation.`
+    });
+    const reason = "The supplied support omits the mechanism";
+    const scripted = faux([
+      fauxAssistantMessage(
+        JSON.stringify({ problem, reason, support: [], verdict })
+      ),
+      fauxAssistantMessage(
+        JSON.stringify({
+          reason: "Corrected question",
+          support: [1],
+          verdict: "accept",
+        })
+      ),
+    ]);
+    const tool = probeCheckTool({ ...ctx, runtime: scripted.runtime });
+    const input = check({ criterionId });
+    const result = await tool.execute("call", input);
+    assert.equal(result.isError, true);
+    assert.equal(text(result), checkText(verdict, reason, sentences[problem]));
+    for (const [other, sentence] of Object.entries(sentences)) {
+      assert.ok(
+        other === problem || !text(result).includes(sentence),
+        `${problem} must not carry the ${other} repair: ${text(result)}`
       );
-      const details = result.details as {
-        calls: unknown[];
-        error: string;
-        kind: string;
-        ok: boolean;
-        verdict: string;
-      };
-      assert.equal(details.error, reason);
-      assert.equal(details.verdict, verdict);
-      assert.equal(details.kind, "probe-prepare-refusal");
-      assert.equal(details.ok, false);
-      assert.equal(details.calls.length, 1);
-      assert.ok(!("receipt" in details));
-      // A key/ambiguity correction can recheck the same brief without fetching or replacing it.
-      const corrected = await tool.execute("call", {
-        ...input,
-        question: "Corrected question?",
-      });
-      assert.equal(corrected.isError, undefined, text(corrected));
     }
-  );
+    assert.ok(
+      text(result).length - reason.length < 600,
+      `the fixed text is ${text(result).length - reason.length} characters: ${text(result)}`
+    );
+    const details = result.details as {
+      calls: unknown[];
+      error: string;
+      kind: string;
+      ok: boolean;
+      verdict: string;
+    };
+    assert.equal(details.error, reason);
+    assert.equal(details.verdict, verdict);
+    assert.equal(details.kind, "probe-prepare-refusal");
+    assert.equal(details.ok, false);
+    assert.equal(details.calls.length, 1);
+    assert.ok(!("receipt" in details));
+    // A correction can recheck the same brief without fetching or replacing it.
+    const corrected = await tool.execute("call", {
+      ...input,
+      question: "Corrected question?",
+    });
+    assert.equal(corrected.isError, undefined, text(corrected));
+  });
+}
+
+test("an absent or unknown problem category reads as the other repair", async (t) => {
+  const sentences = repairs("c1");
+  const reason = "The keyed answer is wrong";
+  const replies = [
+    { problem: undefined },
+    { problem: "not-a-category" },
+    { problem: 3 },
+  ] as const;
+  await cases(replies, async ({ problem }) => {
+    const ctx = await context(t, [learner]);
+    const scripted = faux([
+      fauxAssistantMessage(
+        JSON.stringify({
+          reason,
+          support: [],
+          verdict: "reject",
+          ...(problem === undefined ? {} : { problem }),
+        })
+      ),
+    ]);
+    const tool = probeCheckTool({ ...ctx, runtime: scripted.runtime });
+    const result = await tool.execute("call", check());
+    assert.equal(result.isError, true);
+    assert.equal(text(result), checkText("reject", reason, sentences.other));
+  });
+});
+
+test("an accept ignores the problem category and keeps its receipt", async (t) => {
+  const ctx = await context(t, [learner]);
+  const scripted = faux([
+    fauxAssistantMessage(
+      JSON.stringify({
+        problem: "off-goal",
+        reason: "Supported",
+        support: [1],
+        verdict: "accept",
+      })
+    ),
+  ]);
+  const tool = probeCheckTool({ ...ctx, runtime: scripted.runtime });
+  const result = await tool.execute("call", check());
+  assert.equal(result.isError, undefined, text(result));
+  assert.ok(text(result).includes("Receipt r1 accepted"), text(result));
+  assert.ok(!text(result).includes("Question check verdict"), text(result));
+  const details = result.details as { receipt?: { verdict?: unknown } };
+  assert.deepEqual(details.receipt?.verdict, {
+    reason: "Supported",
+    support: [1],
+    verdict: "accept",
+  });
 });
 
 test("successful checks put the strict receipt value on its own line", async (t) => {

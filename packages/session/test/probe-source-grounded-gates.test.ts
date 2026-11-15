@@ -1472,9 +1472,7 @@ test("A7: reject, uncertain and provider failure issue no receipt", async (t) =>
     texts
       .slice(0, 2)
       .every((text) =>
-        text.includes(
-          "Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation."
-        )
+        text.includes("Do not resend the same question. Keep this private.")
       )
   );
   assert.ok(texts.some((text) => text.includes("checker request failed")));
