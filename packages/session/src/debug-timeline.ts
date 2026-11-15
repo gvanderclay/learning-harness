@@ -7,6 +7,7 @@ import {
   decodeFile,
   type TranscriptEntry,
 } from "@learning-harness/record";
+import { cacheSummary } from "./debug-cache-summary.ts";
 
 // Diagnostic data is adapter-owned. Inspect shapes without assuming one provider.
 type Row = Record<string, unknown>;
@@ -45,15 +46,15 @@ function block(value: unknown): string {
 }
 async function captureRows(
   path: string
-): Promise<{ rows: Row[]; warning: string | undefined }> {
+): Promise<{ rows: Row[]; invalid: number; warning: string | undefined }> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
   } catch (error) {
     if (object(error).code === "ENOENT") {
-      return { rows: [], warning: `Captures missing: ${path}` };
+      return { invalid: 0, rows: [], warning: `Captures missing: ${path}` };
     }
-    return { rows: [], warning: `Captures unreadable: ${path}` };
+    return { invalid: 0, rows: [], warning: `Captures unreadable: ${path}` };
   }
   const rows: Row[] = [];
   let invalid = 0;
@@ -65,6 +66,7 @@ async function captureRows(
     }
   }
   return {
+    invalid,
     rows,
     warning: invalid
       ? `${invalid} unreadable JSONL line(s): ${path}`
@@ -167,7 +169,7 @@ function laterDeveloperUpdates(payload: Row): number {
     Array.isArray(payload.system);
   return Math.max(0, instructions.length - (separatePrompt ? 0 : 1));
 }
-function requestSummary(row: Row, fullSystem: boolean): string {
+function requestSummary(row: Row, fullSystem: boolean, prefix: string): string {
   const payload = object(row.payload);
   const system = systemText(payload);
   const tools = toolNames(payload);
@@ -177,6 +179,7 @@ function requestSummary(row: Row, fullSystem: boolean): string {
     : row.messageCount;
   return [
     `### Request ${String(row.request)} · ${String(row.ctx)} · ${String(row.t)}`,
+    prefix,
     ...(row.toolCall === undefined
       ? []
       : [`Owning tool call: ${String(row.toolCall)}.`]),
@@ -382,7 +385,8 @@ function turnSection(
   requests: Row[],
   events: Row[],
   fullSystem: boolean,
-  compactions: readonly Compaction[]
+  compactions: readonly Compaction[],
+  requestPrefixes: ReadonlyMap<string, string>
 ): string[] {
   const output = [`## Turn ${turn}`];
   const turnRequests = requests.filter((row) => row.turn === turn);
@@ -402,7 +406,12 @@ function turnSection(
     items.push({
       order: 0,
       t: Number(row.t),
-      text: requestSummary(row, fullSystem),
+      text: requestSummary(
+        row,
+        fullSystem,
+        requestPrefixes.get(String(row.request)) ??
+          `Prefix vs previous ${String(row.ctx)} request: unavailable (malformed capture row).`
+      ),
     });
   }
   const foreground = turnRequests.filter((row) =>
@@ -484,10 +493,19 @@ export async function debugSession(input: {
     input.capturesDirectory ?? debugCaptureDirectory(),
     record.id
   );
-  const [requests, events] = await Promise.all([
+  const [requests, events, prefixes] = await Promise.all([
     captureRows(join(directory, "requests.jsonl")),
     captureRows(join(directory, "events.jsonl")),
+    captureRows(join(directory, "prefix.jsonl")),
   ]);
+  const summary = cacheSummary({
+    compactions: record.compactions ?? [],
+    entries: record.entries,
+    events: events.rows,
+    malformedRows: requests.invalid + events.invalid + prefixes.invalid,
+    prefixes: prefixes.rows,
+    requests: requests.rows,
+  });
   const output = [
     `# Debug session ${record.id}`,
     `Record: ${path}`,
@@ -501,6 +519,7 @@ export async function debugSession(input: {
       output.push(capture.warning);
     }
   }
+  output.push(summary.section);
   const turns = new Set<string>();
   for (const entry of record.entries) {
     if ("turn" in entry) {
@@ -523,7 +542,8 @@ export async function debugSession(input: {
         requests.rows,
         events.rows,
         input.fullSystem ?? false,
-        record.compactions ?? []
+        record.compactions ?? [],
+        summary.requestPrefixes
       )
     );
   }

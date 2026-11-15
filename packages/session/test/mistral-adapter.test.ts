@@ -109,6 +109,7 @@ test("native Mistral adapter keeps stored-key auth, thinking, saved identities a
     labsDirectory: labs,
     target: session.id,
   });
+  assert.equal(timeline.includes("## Cache and prefix summary"), true);
   assert.equal(timeline.includes(`mistral/${model.id}`), true);
   assert.equal(timeline.includes("A synthetic Mistral reply."), true);
   assert.equal(timeline.includes(secret), false);

@@ -320,8 +320,16 @@ test("compact timeline shows learner inputs before responses and totals reasonin
   assert.ok(!result.slice(nudgePosition).startsWith("Learner:"));
   // Three responses and the nudge fit in 85 lines; dumping either tool call or the usage
   // objects over several lines would pass 100.
+  const summarySection = result.slice(
+    result.indexOf("## Cache and prefix summary"),
+    result.indexOf("## Turn")
+  );
   assert.ok(
-    result.split("\n").length < 100,
+    result.replace(summarySection, "").split("\n").length < 100,
     "compact output must avoid multiline tool/usage dumps"
+  );
+  assert.ok(
+    summarySection.split("\n").length < 40,
+    "cache and prefix summary must stay compact"
   );
 });
