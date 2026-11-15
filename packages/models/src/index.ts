@@ -24,6 +24,11 @@ export {
 } from "./debug-capture.ts";
 export { loginErrorMessage } from "./login-error.ts";
 export {
+  completeAssistant,
+  providerErrorMessage,
+  providerRetryPolicy,
+} from "./retry.ts";
+export {
   type ModelChoices,
   type ModelSelection,
   ModelSettings,
@@ -34,6 +39,8 @@ export {
 
 export interface ModelRuntime {
   readonly model: Model<Api>;
+  /** Override only the backoff clock for deterministic callers/tests; the retry budget stays fixed. */
+  readonly retryBaseDelayMs?: number;
   readonly stream: StreamFn;
   readonly thinking: ThinkingLevel;
 }

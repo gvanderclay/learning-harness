@@ -2748,3 +2748,78 @@ Non-secret `models.json` lives beside the existing allowed-folders file. `LH_MOD
 **Commands and policy.** A covered `just check` prints the receipt time and checked HEAD and exits 0 without stages. HEAD is evidence metadata, not an extra invalidation key: committing the same bytes does not invalidate a checked tree. `just check-status` is read-only, returns 0 for covered inputs, otherwise returns nonzero and names up to 20 differing paths plus changed tool names, never file contents. `just check force` always runs all stages. Use force for changes outside the fingerprint, not to retry flakes: failed runs have no receipt anyway. `check-fast` and per-stage heavy-lock coordination are unchanged. Code work still requires a passing `just check`.
 
 **Verification and limits.** Keep only safety tests: allowlisted doc edits can reuse success; source edits/deletions, new files, prompts/skills/policy Markdown, unreviewed docs and tool changes invalidate it; mid-run edits, stage failures and cancellation cannot save success; unknown links and another worktree cannot authorize reuse. No ordering or receipt-format unit tests. The receipt is local evidence, not a hermetic cache or a test of the explanatory docs: it does not inspect arbitrary environment values, ignored dependency/build contents, OS/runtime services, external state or an edit reverted between snapshots. Changing these requires a real gate via force. Two snapshots cannot provide a transactional filesystem snapshot or prevent an edit immediately after the comparison. Implementation checks, timings and demos are in `.scratch/reports/check-receipt.md` (main checkout).
+
+## 50. Automatically retry brief provider outages (owner, 2026-11-15)
+
+**Decision/evidence.** A short provider outage must not require the learner to press
+Continue. Saved session `learning_8e5be016862caaf09dda9e4c9d51b86c` entry 28
+ended with `stopReason: "error"` and a Mistral 502 containing a Cloudflare HTML
+Bad gateway page. The coordinator reported that immediate manual
+`just live-drive continue` succeeded. The record was inspected read-only, not
+rewritten. This supersedes §§9/12's immediate manual recovery for transient
+provider failures only, not interrupted/aborted replies or learner commands.
+
+**Installed reference (1.5.2).** Package-relative sources:
+- `pi-agent-core/dist/agent.d.ts` and `dist/agent-loop.js:149–166`: no automatic
+  agent retry; error/aborted messages end the low-level run.
+- `pi-ai/dist/utils/retry.js` and `retry.d.ts` (read in full), exported from
+  `dist/index.js`: maintained `isRetryableAssistantError`, `retryDelayMs`,
+  `retryAssistantCall` and `DEFAULT_MAX_AGENT_RETRY_DELAY_MS`. Quota/billing
+  errors are excluded; 502 and transient transport failures are classified here,
+  not with app-owned regexes.
+- Installed coding agent:
+  `~/workspace/dotfiles/pi/.pi/agent/install/releases/1.5.2/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js`
+  (read in full): `:1509–1527,1595–1625` continues after a retry;
+  `:837–846` resets consecutive retry count on success; `:902–934` omits
+  the failed attempt from model projection; `:3136–3225` classifies and waits
+  with abortable backoff. `dist/core/settings-defaults.js:17–24` sets three
+  retries, 2,000 ms base and the shared 60,000 ms cap.
+
+**Foreground adaptation.** Keep the same running turn, saved learner input,
+agent phase and nudge budget. Omit an interim retryable assistant payload before
+persistence, clear partial live text/unexecuted tool starts, remove the failed
+message from Agent context and continue after Pi's delay. Three consecutive
+retries mean waits of 2/4/8 seconds; any successful assistant response resets the
+budget, including a tool-producing response in the same run. Pi keeps raw
+failures plus durable context edits; this app has no such record entry, so
+interim failures are not committed as tutor replies at all. Only the final
+exhausted failure is saved for existing reply-failed/manual Continue recovery.
+Debug capture can still observe attempts when enabled; interim foreground
+usage is not added to durable transcript totals. No billing-exactness claim.
+
+Stop/shutdown aborts the backoff immediately. The existing unfinished ticket
+stays on disk throughout the wait, so crash/reopen offers explicit Continue
+without inference. Authentication, quota and validation failures do not retry.
+Learner-command receipt/idempotency rules remain unchanged.
+
+**Sibling paths.** The no-tools question checker, compaction summarizer and
+each PDF-reader/figure-maker request use `retryAssistantCall` before existing
+validation and tool loops consume a response. Provider retries repeat neither
+tool side effects nor structural-output repairs. Checker grants and PDF
+policy/content identity are rechecked before every attempt. Completed auxiliary
+response usage flows through existing private accounting. Non-retryable
+auxiliary error text stays verbatim; exhausted transient errors get short generic
+text rather than gateway HTML. The deliberately immediate login smoke check
+(`packages/models/src/check-live.ts`) and non-production PDF feasibility spike
+remain unchanged.
+
+**Learner boundary.** No retry-specific wire status exists. Keep one
+`agent_start` active until `agent_end`; the app normally shows **Working…**
+while waiting (a still-active enclosing source tool can retain **Reading your
+files…**). No new UI/contract field. Failed-reply history and the Session's
+internal error event use **The tutor could not finish the reply. Your saved input
+is kept.** instead of an empty failed tutor item or provider HTML. The existing
+HTTP/SSE encoder (`packages/server/src/stream.ts`) replaces error-event text with
+**The session run failed. Reopen before retrying.**; the native
+`ReplyFailureMessage` allowlist presents its saved-input generic copy for unknown
+errors. HTTP request errors already map to safe generic text. These transport
+and native mappings are unchanged.
+
+**Verification boundary.** Faux tests cover returned/thrown 502 success with
+clean context/transcript, reset after a successful tool reply, immediate
+non-retryable failure, Stop during backoff, disk-snapshot interrupted reopen,
+and exhaustion/manual Continue. The shared complete helper exercises the same
+four retry categories with zero-delay test runtimes; production waits are not
+shortened. Existing checker/access/compaction/PDF/figure/steering/recovery/HTTP
+sibling tests and `just fmt`/`just check` are required. No live-drive/provider
+request, running-window visual inspection or credential-file access is claimed.

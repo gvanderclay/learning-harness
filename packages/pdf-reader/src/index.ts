@@ -10,7 +10,11 @@ import {
   type ToolResultMessage,
   type Usage,
 } from "@earendil-works/pi-ai";
-import type { ModelRuntime } from "@learning-harness/models";
+import {
+  completeAssistant,
+  type ModelRuntime,
+  providerErrorMessage,
+} from "@learning-harness/models";
 import type { PdfSemanticSearch } from "@learning-harness/pdf-search";
 import {
   PdfChangedError,
@@ -173,9 +177,10 @@ export async function runPdfReader(
         messages,
         declarations,
         sessionId,
-        signal
+        signal,
+        opts.onUsage,
+        ensure
       );
-      opts.onUsage?.(reply.usage);
       signal?.throwIfAborted();
       messages = [...messages, reply];
       const calls = reply.content.filter((c) => c.type === "toolCall");
@@ -553,33 +558,33 @@ async function streamOnce(
   messages: Message[],
   tools: Tool[],
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onUsage?: (usage: Usage) => void,
+  beforeCall?: () => Promise<unknown>
 ): Promise<AssistantMessage> {
   signal?.throwIfAborted();
   // StreamFn permits Promise<AssistantMessageEventStream> (pi-agent-core 1.5.2 dist/types.d.ts:17).
-  const stream = await runtime.stream(
-    runtime.model,
+  const message = await completeAssistant(
+    runtime,
     normalizeContext({ messages, systemPrompt, tools }),
     {
       sessionId,
       ...(runtime.thinking === "off" ? {} : { reasoning: runtime.thinking }),
       ...(signal ? { signal } : {}),
+    },
+    {
+      ...(beforeCall ? { beforeCall } : {}),
+      onResponse: (response) => onUsage?.(response.usage),
     }
   );
   signal?.throwIfAborted();
-  for await (const event of stream) {
-    signal?.throwIfAborted();
-    if (event.type === "done") {
-      return event.message;
-    }
-    if (event.type === "error") {
-      if (event.reason === "aborted") {
-        throw new DOMException("aborted", "AbortError");
-      }
-      throw new Error(event.error.errorMessage ?? "the model call failed");
-    }
+  if (message.stopReason === "aborted") {
+    throw new DOMException("aborted", "AbortError");
   }
-  throw new Error("the model stream ended without a result");
+  if (message.stopReason === "error") {
+    throw new Error(providerErrorMessage(message));
+  }
+  return message;
 }
 
 /** LearnHarness jobs.ts:345-360 PDF-only delivery text, without a job marker/ID. */

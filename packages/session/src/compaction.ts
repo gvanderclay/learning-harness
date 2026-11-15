@@ -4,7 +4,11 @@ import {
   normalizeContext,
   type Usage,
 } from "@earendil-works/pi-ai";
-import type { DebugCapture, ModelRuntime } from "@learning-harness/models";
+import {
+  completeAssistant,
+  type DebugCapture,
+  type ModelRuntime,
+} from "@learning-harness/models";
 import {
   activeCompaction,
   type Compaction,
@@ -33,8 +37,8 @@ async function summarize(input: {
 }): Promise<string> {
   const { runtime, signal, calls } = input;
   signal.throwIfAborted();
-  const stream = await runtime.stream(
-    runtime.model,
+  const message = await completeAssistant(
+    runtime,
     normalizeContext({
       messages: [
         { content: input.prompt, role: "user", timestamp: Date.now() },
@@ -45,35 +49,26 @@ async function summarize(input: {
     {
       ...(runtime.thinking === "off" ? {} : { reasoning: runtime.thinking }),
       signal,
-    }
+    },
+    { onResponse: (response) => calls.push(structuredClone(response.usage)) }
   );
-  for await (const event of stream) {
-    if (event.type === "done") {
-      calls.push(structuredClone(event.message.usage));
-      signal.throwIfAborted();
-      if (
-        event.message.stopReason !== "stop" ||
-        event.message.content.some((block) => block.type === "toolCall")
-      ) {
-        throw new Error(
-          "Compaction summary did not complete as a text-only response."
-        );
-      }
-      const summary = event.message.content
-        .flatMap((block) => (block.type === "text" ? [block.text] : []))
-        .join("\n")
-        .trim();
-      if (!summary) {
-        throw new Error("Compaction summary was empty.");
-      }
-      return summary;
-    }
-    signal.throwIfAborted();
-    if (event.type === "error") {
-      throw new Error("Compaction model request failed.");
-    }
+  signal.throwIfAborted();
+  if (
+    message.stopReason !== "stop" ||
+    message.content.some((block) => block.type === "toolCall")
+  ) {
+    throw new Error(
+      "Compaction summary did not complete as a text-only response."
+    );
   }
-  throw new Error("Compaction stream ended without a completed response.");
+  const summary = message.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n")
+    .trim();
+  if (!summary) {
+    throw new Error("Compaction summary was empty.");
+  }
+  return summary;
 }
 
 /** The existing run owns this gate, its abort signal and writes, even between tool requests. */

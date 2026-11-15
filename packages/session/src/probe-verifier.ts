@@ -4,7 +4,11 @@ import {
   normalizeContext,
   type Usage,
 } from "@earendil-works/pi-ai";
-import type { ModelRuntime } from "@learning-harness/models";
+import {
+  completeAssistant,
+  type ModelRuntime,
+  providerErrorMessage,
+} from "@learning-harness/models";
 import type { QuestionEntry } from "@learning-harness/questions";
 import type {
   Criterion,
@@ -182,11 +186,12 @@ async function streamOnce(
   runtime: ModelRuntime,
   messages: readonly Message[],
   signal: AbortSignal | undefined,
-  onUsage: ((usage: Usage) => void) | undefined
+  onUsage: ((usage: Usage) => void) | undefined,
+  beforeCall: (() => Promise<void>) | undefined
 ): Promise<CheckerReply> {
   signal?.throwIfAborted();
-  const stream = await runtime.stream(
-    runtime.model,
+  const message = await completeAssistant(
+    runtime,
     normalizeContext({
       messages: [...messages],
       systemPrompt: SYSTEM,
@@ -195,37 +200,28 @@ async function streamOnce(
     {
       ...(runtime.thinking === "off" ? {} : { reasoning: runtime.thinking }),
       ...(signal ? { signal } : {}),
+    },
+    {
+      ...(beforeCall ? { beforeCall } : {}),
+      onResponse: (response) => onUsage?.(structuredClone(response.usage)),
     }
   );
   signal?.throwIfAborted();
-  for await (const event of stream) {
-    signal?.throwIfAborted();
-    if (event.type === "done") {
-      onUsage?.(structuredClone(event.message.usage));
-      if (event.message.stopReason === "aborted") {
-        throw new DOMException("aborted", "AbortError");
-      }
-      if (event.message.stopReason === "error") {
-        throw new Error(event.message.errorMessage ?? "the model call failed");
-      }
-      return {
-        completed:
-          event.message.stopReason === "stop" &&
-          !event.message.content.some((block) => block.type === "toolCall"),
-        reason: event.message.stopReason,
-        text: event.message.content
-          .flatMap((block) => (block.type === "text" ? [block.text] : []))
-          .join("\n"),
-      };
-    }
-    if (event.type === "error") {
-      if (event.reason === "aborted") {
-        throw new DOMException("aborted", "AbortError");
-      }
-      throw new Error(event.error.errorMessage ?? "the model call failed");
-    }
+  if (message.stopReason === "aborted") {
+    throw new DOMException("aborted", "AbortError");
   }
-  throw new Error("the model stream ended without a result");
+  if (message.stopReason === "error") {
+    throw new Error(providerErrorMessage(message));
+  }
+  return {
+    completed:
+      message.stopReason === "stop" &&
+      !message.content.some((block) => block.type === "toolCall"),
+    reason: message.stopReason,
+    text: message.content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("\n"),
+  };
 }
 
 function parse(
@@ -306,7 +302,17 @@ export function runVerifier(input: {
         },
       ],
       input.signal,
-      input.onUsage
+      input.onUsage,
+      input.authorize
+        ? async () => {
+            const access = await input.authorize?.();
+            if (access && !access.ok) {
+              throw new Error(
+                `Source access changed before the checker request: ${access.reason}`
+              );
+            }
+          }
+        : undefined
     );
   let last: { readonly error: string } | undefined;
   // At most one structural repair; the allowance is per candidate, not per run.

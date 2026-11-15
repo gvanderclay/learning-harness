@@ -251,7 +251,10 @@ function assistantItems(
   const failed =
     entry.message.stopReason === "error" ||
     entry.message.stopReason === "aborted";
-  const text = textOf(entry.message.content);
+  const text =
+    entry.message.stopReason === "error"
+      ? "The tutor could not finish the reply. Your saved input is kept."
+      : textOf(entry.message.content);
   const said: HistoryItemWire[] =
     text.length > 0 || failed
       ? [{ author: "tutor", failed, id: entry.id, kind: "text", text }]

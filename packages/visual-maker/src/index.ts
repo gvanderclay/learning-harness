@@ -7,7 +7,11 @@ import {
   type ToolResultMessage,
   type Usage,
 } from "@earendil-works/pi-ai";
-import type { ModelRuntime } from "@learning-harness/models";
+import {
+  completeAssistant,
+  type ModelRuntime,
+  providerErrorMessage,
+} from "@learning-harness/models";
 import { processImage } from "@learning-harness/pdf-reader";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
@@ -137,8 +141,13 @@ export async function runVisualMaker(
       iteration += 1
     ) {
       signal?.throwIfAborted();
-      const reply = await streamOnce(opts.runtime, messages, sessionId, signal);
-      opts.onUsage?.(reply.usage);
+      const reply = await streamOnce(
+        opts.runtime,
+        messages,
+        sessionId,
+        signal,
+        opts.onUsage
+      );
       signal?.throwIfAborted();
       // Merely appending an image is not a look: a completed next model request must consume it.
       if (reply.stopReason !== "stop" && reply.stopReason !== "toolUse") {
@@ -250,28 +259,27 @@ async function streamOnce(
   runtime: ModelRuntime,
   messages: Message[],
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onUsage?: (usage: Usage) => void
 ): Promise<AssistantMessage> {
-  const stream = await runtime.stream(
-    runtime.model,
+  const message = await completeAssistant(
+    runtime,
     normalizeContext({ messages, systemPrompt: visualInstructions, tools }),
     {
       sessionId,
       ...(runtime.thinking === "off" ? {} : { reasoning: runtime.thinking }),
       ...(signal ? { signal } : {}),
+    },
+    {
+      onResponse: (response) => onUsage?.(response.usage),
     }
   );
-  for await (const event of stream) {
-    signal?.throwIfAborted();
-    if (event.type === "done") {
-      return event.message;
-    }
-    if (event.type === "error") {
-      if (event.reason === "aborted") {
-        throw new DOMException("aborted", "AbortError");
-      }
-      throw new Error(event.error.errorMessage ?? "the model call failed");
-    }
+  signal?.throwIfAborted();
+  if (message.stopReason === "aborted") {
+    throw new DOMException("aborted", "AbortError");
   }
-  throw new Error("the model stream ended without a result");
+  if (message.stopReason === "error") {
+    throw new Error(providerErrorMessage(message));
+  }
+  return message;
 }

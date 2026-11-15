@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
+import { setTimeout as backoff } from "node:timers/promises";
 import {
   Agent,
   type AgentEvent,
@@ -9,9 +10,11 @@ import {
   type BeforeToolCallContext,
   type BeforeToolCallResult,
 } from "@earendil-works/pi-agent-core";
-import type {
-  AssistantMessage,
-  AssistantMessageEvent,
+import {
+  type AssistantMessage,
+  type AssistantMessageEvent,
+  isRetryableAssistantError,
+  retryDelayMs,
 } from "@earendil-works/pi-ai";
 import type { LabsWire, StreamEvent } from "@learning-harness/contract";
 import {
@@ -20,6 +23,7 @@ import {
   type ModelRuntime,
   type ModelSettings,
   ModelSettingsError,
+  providerRetryPolicy,
   type TaskRuntimes,
 } from "@learning-harness/models";
 import { PdfModelStore, PdfSemanticSearch } from "@learning-harness/pdf-search";
@@ -179,6 +183,8 @@ interface Run {
   nudges: number;
   outcome: Outcome;
   proseNudged: boolean;
+  retries: number;
+  retry: AssistantMessage | undefined;
   readonly savedIds: WeakMap<AgentMessage, string>;
   saves: number;
   readonly stop: AbortController;
@@ -237,6 +243,19 @@ function outcomeAfter(run: Run): Outcome {
     return "failed";
   }
   return run.stop.signal.aborted ? "aborted" : run.outcome;
+}
+
+function savedAssistant(
+  run: Run,
+  message: AssistantMessage,
+  messageId: string
+): void {
+  run.savedIds.set(message, messageId);
+  run.streaming = undefined;
+  run.outcome = outcomeOf(message.stopReason);
+  if (message.stopReason !== "error" && message.stopReason !== "aborted") {
+    run.retries = 0;
+  }
 }
 
 function nextId(run: Run): string {
@@ -565,6 +584,8 @@ export class Session {
       nudges: 0,
       outcome: "complete",
       proseNudged: false,
+      retries: 0,
+      retry: undefined,
       savedIds: new WeakMap(),
       saves: 0,
       stop: new AbortController(),
@@ -697,10 +718,33 @@ export class Session {
       });
       agent.subscribe((event) => this.#onAgentEvent(run, event));
       await this.#deliverSteers(run, agent);
-      if (
+      // Pi coding-agent 1.5.2 agent-session.js:1509–1527,3192–3225 retries a
+      // failed request after removing it from context. Its :837–846 resets the
+      // counter on success. Our append-only record has no context-edit entries,
+      // so transient attempts are not committed as tutor replies (decision §50).
+      while (
         !(run.stop.signal.aborted || this.#shutdown.aborted || this.#isClosed())
       ) {
+        run.outcome = "complete";
+        // biome-ignore lint/performance/noAwaitInLoops: each provider retry follows the completed previous attempt.
         await agent.continue();
+        const failed = run.retry;
+        run.retry = undefined;
+        if (!failed || run.failure || run.stop.signal.aborted) {
+          break;
+        }
+        agent.state.messages = agent.state.messages.filter(
+          (message) => message !== failed
+        );
+        run.retries += 1;
+        capture?.note(`provider retry scheduled (${run.retries}/3)`);
+        await backoff(
+          retryDelayMs(providerRetryPolicy(models.tutor), run.retries),
+          undefined,
+          { signal: run.stop.signal }
+        );
+        // Input queued while backing off remains durable and enters at this boundary.
+        await this.#deliverSteers(run, agent);
       }
     } catch (error) {
       if (!run.stop.signal.aborted) {
@@ -724,6 +768,12 @@ export class Session {
         turn,
         signal
       ): Promise<AgentTurnDecision | undefined> => {
+        if (
+          turn.message.stopReason === "error" ||
+          turn.message.stopReason === "aborted"
+        ) {
+          return;
+        }
         const decision = await plan.finishTurn(turn, signal);
         if (decision?.action === "end" || run.outcome !== "complete") {
           return decision ?? undefined;
@@ -953,9 +1003,45 @@ export class Session {
     }
   }
 
+  /** A retryable payload runs no tools and is never published as a saved tutor reply. */
+  #deferRetry(run: Run, message: AgentMessage): boolean {
+    if (
+      message.role === "assistant" &&
+      isRetryableAssistantError(message) &&
+      run.retries < 3 &&
+      !run.stop.signal.aborted
+    ) {
+      run.outcome = "failed";
+      run.retry = message;
+      // Replace any partial streamed prose, and complete starts from unexecuted calls.
+      if (run.streaming) {
+        this.#publish({
+          messageId: run.streaming.id,
+          mode: "replace",
+          text: "",
+          turnId: run.turn,
+          type: "text_delta",
+        });
+      }
+      for (const occurrence of run.tools.keys()) {
+        const [assistantId, ordinal] = JSON.parse(occurrence) as [
+          string,
+          number,
+        ];
+        this.#finishTool(run, { assistantId, ordinal }, assistantId, true);
+      }
+      run.streaming = undefined;
+      return true;
+    }
+    return false;
+  }
+
   /** Throwing stops Pi's loop before the next tool runs or the next request starts. */
   async #save(run: Run, message: AgentMessage): Promise<void> {
     if (message.role === "system" || run.savedIds.has(message)) {
+      return;
+    }
+    if (this.#deferRetry(run, message)) {
       return;
     }
     const messageId =
@@ -975,9 +1061,7 @@ export class Session {
       throw error;
     }
     if (message.role === "assistant") {
-      run.savedIds.set(message, messageId);
-      run.streaming = undefined;
-      run.outcome = outcomeOf(message.stopReason);
+      savedAssistant(run, message, messageId);
     }
     if (message.role === "toolResult") {
       const view = this.#record.view();
@@ -1140,10 +1224,10 @@ export class Session {
     }
     this.#activity = { kind: "idle" };
     this.#publishHistory();
-    if (run.failure) {
+    if (run.failure || outcomeAfter(run) === "failed") {
       this.#publish({
         message:
-          run.failure.error instanceof ModelSettingsError
+          run.failure?.error instanceof ModelSettingsError
             ? run.failure.error.message
             : "The tutor could not finish the reply. Your saved input is kept.",
         retryable: false,
