@@ -24,6 +24,14 @@ export {
 } from "./debug-capture.ts";
 export { loginErrorMessage } from "./login-error.ts";
 export {
+  firstDifference,
+  type PayloadComposition,
+  type PayloadSections,
+  type PrefixDifference,
+  payloadComposition,
+  payloadSections,
+} from "./payload-shape.ts";
+export {
   completeAssistant,
   providerErrorMessage,
   providerRetryPolicy,
