@@ -837,6 +837,122 @@ function receiptCorrection(input: {
     : "Call probe_question_check for this exact question first; no unused current receipt matches.";
 }
 
+/** Publish-mismatch field names, in the fixed order the refusal lists them. */
+const PUBLISH_FIELDS = [
+  "text",
+  "details",
+  "options",
+  "key",
+  "multiSelect",
+  "tool",
+] as const;
+
+type CheckedQuestion = Extract<
+  ReturnType<typeof candidateOf>,
+  { readonly candidate: unknown }
+>["candidate"];
+
+/** The checked question rebuilt from its saved check call; the receipt keeps only a fingerprint. */
+function checkedQuestion(
+  entries: readonly TranscriptEntry[],
+  receipt: CheckReceipt
+): CheckedQuestion | undefined {
+  const result = entries.find(
+    (entry): entry is Extract<TranscriptEntry, { kind: "tool" }> =>
+      entry.kind === "tool" &&
+      !entry.message.isError &&
+      Value.Check(receiptDetailsSchema, entry.message.details) &&
+      entry.message.details.receipt.id === receipt.id
+  );
+  if (!result) {
+    return undefined;
+  }
+  const assistant = entries.find(
+    (entry) => entry.id === result.source.assistantId
+  );
+  if (assistant?.kind !== "assistant") {
+    return undefined;
+  }
+  const call = assistant.message.content.filter(
+    (block) => block.type === "toolCall"
+  )[result.source.ordinal];
+  const tool = (call?.arguments as { readonly tool?: unknown } | undefined)
+    ?.tool;
+  if (call?.name !== "probe_question_check" || typeof tool !== "string") {
+    return undefined;
+  }
+  const built = candidateOf(tool, call.arguments);
+  return "candidate" in built ? built.candidate : undefined;
+}
+
+/** The answer key as the fingerprint projects it: set order and tool shape are not differences. */
+function keyOf(question: CheckedQuestion): unknown {
+  const { key } = question.entry;
+  if (key.kind === "probe") {
+    return {
+      correctValues: [...key.correctValues].sort(),
+      explanation: key.explanation,
+    };
+  }
+  return key.kind === "recall"
+    ? { committedAnswer: key.committedAnswer }
+    : null;
+}
+
+/** Presentation order is shuffled per occurrence, so options compare as an unordered set. */
+function optionsOf(question: CheckedQuestion): unknown {
+  if (question.entry.face.kind !== "probe") {
+    return null;
+  }
+  return question.entry.face.options
+    .map(({ label, value }) => ({ label, value }))
+    .sort((left, right) =>
+      left.value === right.value
+        ? left.label.localeCompare(right.label)
+        : left.value.localeCompare(right.value)
+    );
+}
+
+function multiSelectOf(question: CheckedQuestion): unknown {
+  return question.entry.face.kind === "probe"
+    ? question.entry.face.multiSelect
+    : null;
+}
+
+/**
+ * Name only the fields that differ. A different graded tool changes the whole answer shape,
+ * so it is named alone rather than with the options/key/multiSelect it implies.
+ */
+function differingFields(
+  checked: CheckedQuestion,
+  posed: CheckedQuestion
+): readonly string[] {
+  const sameKind = checked.entry.face.kind === posed.entry.face.kind;
+  const differs: Record<(typeof PUBLISH_FIELDS)[number], boolean> = {
+    details: checked.entry.face.details !== posed.entry.face.details,
+    key: sameKind && !isDeepStrictEqual(keyOf(checked), keyOf(posed)),
+    multiSelect: sameKind && multiSelectOf(checked) !== multiSelectOf(posed),
+    options:
+      sameKind && !isDeepStrictEqual(optionsOf(checked), optionsOf(posed)),
+    text: checked.entry.face.text !== posed.entry.face.text,
+    tool: checked.tool !== posed.tool,
+  };
+  return PUBLISH_FIELDS.filter((field) => differs[field]);
+}
+
+function publishMismatch(input: {
+  readonly before: readonly TranscriptEntry[];
+  readonly posed: CheckedQuestion;
+  readonly receipt: CheckReceipt;
+}): string {
+  const checked = checkedQuestion(input.before, input.receipt);
+  const fields = checked ? differingFields(checked, input.posed) : [];
+  // A receipt whose saved check call cannot be rebuilt keeps the plain sentence.
+  return fields.length === 0
+    ? "The question differs from the one the receipt approved."
+    : `The question differs from the one the receipt approved in: ${fields.join(", ")}. Pose the approved question exactly, or check the new one.`;
+}
+
 function gradedAdmission(input: {
   readonly askedAt: number;
   readonly before: readonly TranscriptEntry[];
@@ -918,7 +1034,11 @@ function gradedAdmission(input: {
   }
   if (candidateFingerprint(built.candidate) !== receipt.fingerprint) {
     return {
-      refusal: `${receiptCorrection(input)} The question differs from the one the receipt approved.`,
+      refusal: `${receiptCorrection(input)} ${publishMismatch({
+        before: input.before,
+        posed: built.candidate,
+        receipt,
+      })}`,
     };
   }
   input.used.add(receipt.id);
