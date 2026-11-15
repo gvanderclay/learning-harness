@@ -161,7 +161,7 @@ struct SessionState {
       }
       writingQuestion = false
     case .failed: clearWorkingActivity()
-    case .connectionInterrupted:
+    case .deleted, .connectionInterrupted:
       clearWorkingActivity()
       initialized = false
     }

@@ -2289,6 +2289,20 @@
           }
         }
       },
+      "SessionDeletedEvent": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "session_deleted"
+            ]
+          }
+        }
+      },
       "StreamEvent": {
         "discriminator": {
           "mapping": {
@@ -2298,6 +2312,7 @@
             "message_end": "#/components/schemas/MessageEndEvent",
             "question": "#/components/schemas/QuestionEvent",
             "queued_steers": "#/components/schemas/QueuedSteersEvent",
+            "session_deleted": "#/components/schemas/SessionDeletedEvent",
             "snapshot": "#/components/schemas/SnapshotEvent",
             "text_delta": "#/components/schemas/TextEvent",
             "tool_call_end": "#/components/schemas/ToolEndEvent",
@@ -2323,6 +2338,9 @@
           },
           {
             "$ref": "#/components/schemas/QueuedSteersEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SessionDeletedEvent"
           },
           {
             "$ref": "#/components/schemas/SnapshotEvent"
@@ -3967,6 +3985,102 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSession",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^learning_[0-9a-f]{32}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Aborted"
                 }
               }
             }

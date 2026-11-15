@@ -7,11 +7,15 @@ public struct SavedLearningSidebar: View {
   private let rows: [SavedLearningRow]
   private let loaded: Bool
   private let unavailable: Int
+  private let delete: ((SessionID) -> Void)?
+  @State private var deletion: SavedLearningRow?
   @Binding private var selection: SessionID?
   @Environment(\.calendar) private var calendar
   @Environment(\.locale) private var locale
 
-  public init(model: LabEntryModel, selection: Binding<SessionID?>) {
+  public init(model: LabEntryModel, selection: Binding<SessionID?>,
+              delete: ((SessionID) -> Void)? = nil) {
+    self.delete = model.canOpenSaved ? delete : nil
     rows = model.savedRows
     loaded = model.catalog != nil
     unavailable = model.catalog?.unavailableLearningSessions ?? 0
@@ -30,6 +34,10 @@ public struct SavedLearningSidebar: View {
           Section(section.title) {
             ForEach(section.rows) { row in
               SavedLearningRowView(row: row, now: context.date).tag(row.id)
+                .contextMenu {
+                  Button("Delete…", role: .destructive) { deletion = row }
+                    .disabled(delete == nil)
+                }
             }
           }
         }
@@ -53,6 +61,15 @@ public struct SavedLearningSidebar: View {
             }
           }
         }
+      }
+      .confirmationDialog(Text("Delete \"\(deletion?.title ?? "")\"?"), item: $deletion,
+                          titleVisibility: .visible) { row in
+        Button("Delete", role: .destructive) { delete?(row.id) }
+        Button("Cancel", role: .cancel) {}
+      } message: { _ in
+        Text(
+          "Its conversation, answers and review questions will be deleted. This can’t be undone."
+        )
       }
     }
   }

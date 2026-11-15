@@ -22,6 +22,8 @@ public final class SessionModel {
     }
   }
 
+  public var onDeleted: (@MainActor (SessionID) -> Void)?
+  public private(set) var deletedSessionID: SessionID?
   public private(set) var sessionID: SessionID?
   public private(set) var entries: [Entry] = []
   public var draft = ""
@@ -175,6 +177,7 @@ public final class SessionModel {
     generation = request
     let changed = sessionID != session
     sessionID = session
+    deletedSessionID = nil
     connected = false
     if changed {
       modelSettingsFailure = nil
@@ -200,6 +203,7 @@ public final class SessionModel {
                 first = false
               }
               self.apply(update)
+              if case .deleted = update { return }
               if self.state.initialized {
                 self.connected = true
                 self.opening?.resume()
@@ -213,7 +217,11 @@ public final class SessionModel {
             self.state.clearWorkingActivity()
             self.opening?.resume(throwing: error)
             self.opening = nil
-            if !Task.isCancelled { self.error = "Connection lost. Reconnect to restore history." }
+            if error is ConnectionFailure, case ConnectionFailure.missing = error {
+              self.forgetDeleted(session)
+            }
+            else if !Task
+              .isCancelled { self.error = "Connection lost. Reconnect to restore history." }
           }
         }
       }
@@ -338,6 +346,24 @@ public final class SessionModel {
     connected = false
   }
 
+  /// Remove ephemeral copies too; a later selection must never display a deleted conversation.
+  public func forgetDeleted(_ id: SessionID) {
+    cards[id] = nil
+    drafts[id] = nil
+    pending[id] = nil
+    openedDisclosures[id] = nil
+    guard sessionID == id else { return }
+    close()
+    drafts[id] = nil
+    sessionID = nil
+    state = SessionState()
+    entries = []
+    draft = ""
+    error = nil
+    deletedSessionID = id
+    onDeleted?(id)
+  }
+
   private func begin(_ action: SessionAction) async throws {
     try Task.checkCancellation()
     guard let sessionID else { throw ConnectionFailure.missing }
@@ -421,6 +447,10 @@ public final class SessionModel {
   }
 
   func apply(_ update: SessionUpdate) {
+    if case .deleted = update {
+      if let sessionID { forgetDeleted(sessionID) }
+      return
+    }
     let wasRunning = state.isRunning
     let hadOpenQuestion = hasOpenQuestion
     defer {

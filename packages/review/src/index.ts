@@ -211,6 +211,32 @@ export interface ProgressFile
   attempts: ReviewAttempt[];
   receipts: { id: string; payload: string; outcome: ReviewOutcome }[];
 }
+/** Remove owned attempts and replay receipts too: neither may resurrect a deleted card. */
+export function withoutSessions(
+  file: ProgressFile,
+  sessions: ReadonlySet<string>
+): ProgressFile {
+  const removed = new Set(
+    file.items
+      .filter((item) => sessions.has(item.sessionId))
+      .map((item) => item.id)
+  );
+  if (removed.size === 0) {
+    return file;
+  }
+  return {
+    ...file,
+    attempts: file.attempts.filter((attempt) => !removed.has(attempt.itemId)),
+    items: file.items.filter((item) => !removed.has(item.id)),
+    receipts: file.receipts.filter(
+      ({ outcome }) =>
+        !removed.has(
+          outcome.kind === "pending" ? outcome.attempt.itemId : outcome.item.id
+        )
+    ),
+  };
+}
+
 export function emptyProgress(): ProgressFile {
   return {
     attempts: [],

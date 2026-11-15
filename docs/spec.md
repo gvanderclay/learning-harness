@@ -271,11 +271,11 @@ New checker results persist private `evidenceView` attestations, also attached t
 
 Enrollment reads a successfully saved source question without repairing or rewriting the source. Sessions remain authoritative for original conversations, question contracts and answers. Duplicate origin enrollment returns the existing item without changing its due date. Review completion updates attempt, schedule and receipt in the one aggregate; it never modifies the session. No multi-file transaction, session migration or historical backfill is implied.
 
-A pre-replace failure preserves the old aggregate. A failed directory sync after rename has an unknown outcome. Both refuse subsequent review mutations until explicit `GET /v1/review` reopens and validates disk state; retrying the unchanged command ID/payload then replays its receipt if saved. Corrupt/unavailable aggregates or new enrollment sources fail honestly, not as empty data. Frozen review snapshots remain usable if an original source later disappears; source-session navigation may then fail. This does not verify the current correctness of an old key. Raw progress JSON, keys and completed attempts are never supplied to the tutor; public inbox reads expose summaries and pending cards only and never launch inference.
+A pre-replace failure preserves the old aggregate. A failed directory sync after rename has an unknown outcome. Both refuse subsequent review mutations until explicit `GET /v1/review` reopens and validates disk state; retrying the unchanged command ID/payload then replays its receipt if saved. Corrupt/unavailable aggregates or new enrollment sources fail honestly, not as empty data. Deleting a source session removes its owned review items, attempts and replay receipts before unlinking the record. Missing-source items are filtered on aggregate read as well, so an orphan cannot be reviewed or resurrected by receipt replay (decision §52). This does not verify the current correctness of an old key. Raw progress JSON, keys and completed attempts are never supplied to the tutor; public inbox reads expose summaries and pending cards only and never launch inference.
 
 ## 9. Frontend–backend contract
 
-- HTTP for commands: create or open a session, send a message, answer a question, abort, sign in.
+- HTTP for commands: create, open or permanently delete a session, send a message, answer a question, abort, sign in. Authenticated `DELETE /v1/sessions/:id` stops a running turn through Abort, serializes ownership with open/create and holds the existing store lease/lane through cleanup and unlink. Invalid IDs use the existing containment validation; unknown/already-deleted IDs return not-found. Successful removal sends terminal `session_deleted` on existing watches before closing them.
 - One event stream per session (Server-Sent Events) carrying agent events, question calls, job status and delivered results.
 - The protocol is defined once in OpenAPI / JSON Schema. The backend's TypeBox schemas produce JSON Schema; Swift types are generated from the contract (e.g. `swift-openapi-generator`).
 - The backend listens on `127.0.0.1` only and requires a per-launch Bearer token. `GET /health` is the readiness probe.
@@ -283,6 +283,15 @@ A pre-replace failure preserves the old aggregate. A failed directory sync after
 - `question` and `agent_end` are sent after the run settles, so an answer cannot race the turn. An open question is re-sent when the stream connects. The stream also carries `tool_call_start` and `tool_call_end` for live working status. Completion follows a committed result (including interrupted settlement results), carries only turn/occurrence/result identity and failure, and precedes any visible saved delivery so clients can deduplicate it. A committed pending question also completes when its unsaved runtime placeholder returns. A streamed start from an aborted/error assistant payload has no tool result; settlement completes it with `failed: true` and that saved assistant's `messageId`, without changing transcript repair or replay. Reconnect replays only still-outstanding starts after snapshot/lifecycle initialization; saved history never starts activity. SSE keep-alive comments keep an idle stream from hitting URLSession's timeout.
 
 ## 10. Frontend
+
+The saved-learning sidebar offers right-click row-context **Delete…** only;
+⌫ / Edit › Delete were dropped after the owner's live check found ⌫ did nothing
+(owner, 2026-11-15; decision §52). A standard confirmation names the
+session and irreversible conversation/answer/review deletion. Start/open disables
+the action. Removing the open session returns its window and other watching
+windows to entry with an explicit notice; the list refreshes. No Trash or undo.
+Practice snapshots and other sessions remain independent; shared caches/settings
+and debug captures remain untouched (decision §52).
 
 SwiftUI, macOS only. Native: session list, quiz cards (options, "I don't know", confidence slider, thinking field), plan panel, job activity, sign-in. Lesson content (markdown, LaTeX, Mermaid, checked static SVG figures, later interactive demos) renders in an embedded `WKWebView`: one web view for the whole conversation, with the open question's native controls below it (owner decision 2026-11-05; `decisions.md` §1). The app launches the bundled Node backend as a child process, passes it a per-launch token and an allow-listed environment, and stops it on quit. Reason: the app then owns exactly what the backend sees. For the probe trial, `just app-live` owns a separate backend child with `allowedEnvironment`, sends explicit configuration over IPC, opens the existing app, and stops both processes on exit or cancellation. The app itself does not launch the backend yet; that bundled launch path remains untested. The faux launcher still hosts its backend in-process and is not an environment-isolation path. How the backend is bundled is not decided (§13).
 

@@ -294,6 +294,20 @@ running on the backend) and the row opens. Rows are disabled while a session
 opens or a start is unfinished. The list is refetched when a turn ends, when a
 question appears and after new learning is created; other windows refresh on
 their own next trigger. Back keeps rows visible during background refresh.
+
+**Delete saved learning.** Right-click any row and choose **Delete…** without
+opening it. Right-click is the only session-deletion entry point; ⌫ / Edit › Delete
+were dropped after ⌫ did nothing in the owner's live check (owner, 2026-11-15).
+A standard confirmation names the session and warns that its
+conversation, answers and review questions will be permanently deleted; **Cancel**
+leaves it untouched. There is no Trash or undo. Delete is disabled during
+Start/open, like switching rows. The backend stops a running turn first, removes
+that record and its owned review items/attempts/receipts under the store lease,
+then refreshes the list. Deleting the open session returns to entry; an open
+watch in another window does the same with “This session was deleted.” Practice
+sessions retain their own immutable material and continue independently; shared
+PDF caches, settings and debug captures are untouched (decisions §52).
+
 **Learning → Reload Saved Learning** (⌘R) calls entry reload in the focused
 window, retaining rows during the request; it is disabled during a transaction.
 Inline reload is reserved for foreground catalog-load failure, not Start/open

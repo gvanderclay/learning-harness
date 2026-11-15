@@ -688,6 +688,16 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   selection but keeps rows while the generation-checked catalog refresh runs.
   Foreground reload likewise retains rows during its request. Durable Start
   restoration still uses its original recovery checks. There is no Open Recent menu.
+- **Delete…** in a row's context menu targets that row without opening it.
+  Right-click is the only session-deletion entry point: ⌫ / Edit › Delete were
+  dropped after ⌫ did nothing in the owner's live check (owner, 2026-11-15).
+  A system confirmation dialog
+  names the full title, explains that conversation, answers and review questions
+  are permanently deleted, and offers destructive **Delete** and **Cancel**.
+  No Trash or undo. Delete shares the open/unfinished-Start gate. A running turn
+  is stopped before removal; deleting the open session returns this window and
+  other watching windows to entry with an explicit short notice. The sidebar
+  refreshes afterwards (decisions §52).
 - **Learning → Reload Saved Learning** (⌘R) uses the existing entry reload in
   the focused window. It is disabled during an open/start or development
   transaction. The entry page offers inline reload only for a failed foreground

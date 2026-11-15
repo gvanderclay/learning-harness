@@ -25,6 +25,8 @@ public final class LabEntryModel {
   }
   public var waitingForStartRecovery: Bool { durableStart.waitingForOwnership }
   public private(set) var error: String?
+  public private(set) var notice: String?
+  private var forgetDeleted: (@MainActor (SessionID) -> Void)?
   /// A foreground catalog load failed; Start/open errors do not offer catalog reload.
   public private(set) var savedLearningLoadFailed = false
   public var openingWords = ""
@@ -60,11 +62,16 @@ public final class LabEntryModel {
     return !openingWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
-  public init(connection: BackendConnection, session: SessionModel) {
-    let transport = LabEntryTransport(connection: connection)
-    self.transport = transport
-    durableStart = DurableStart(transport: transport, persistence: .application)
-    openSession = { try await session.open($0) }
+  public convenience init(connection: BackendConnection, session: SessionModel) {
+    self.init(transport: LabEntryTransport(connection: connection), persistence: .application,
+              session: session)
+  }
+
+  convenience init(transport: LabEntryTransport, persistence: LabEntryPersistence,
+                   session: SessionModel) {
+    self.init(transport: transport, persistence: persistence, open: { try await session.open($0) })
+    forgetDeleted = { [weak session] in session?.forgetDeleted($0) }
+    session.onDeleted = { [weak self] in self?.sessionDeleted($0, wasOpen: true) }
   }
 
   init(transport: LabEntryTransport, persistence: LabEntryPersistence,
@@ -144,6 +151,43 @@ public final class LabEntryModel {
     _ = await open(saved)
   }
 
+  public func deleteSaved(_ id: SessionID) async throws {
+    guard canOpenSaved, let catalog,
+          catalog.learningSessions.contains(where: { $0.id == id }) else { return }
+    try durableStart.recheckForDevelopment(scope: catalog.storeID)
+    transactionMessage = "Deleting your session…"
+    busy = true
+    defer { busy = false }
+    do {
+      try await transport.delete(id)
+    } catch ConnectionFailure.missing {
+      // Another window already removed it. Reconcile local presentation, not a second mutation.
+    } catch {
+      await refreshSaved()
+      throw error
+    }
+    forgetDeleted?(id)
+    sessionDeleted(id)
+    refreshPending = true
+  }
+
+  /// Also called by an open session's terminal feed event in another window.
+  func sessionDeleted(_ id: SessionID, wasOpen: Bool = false) {
+    catalogGeneration += 1
+    if let catalog {
+      self.catalog = .init(storeID: catalog.storeID, mechanics: catalog.mechanics,
+                           labs: catalog.labs,
+                           learningSessions: catalog.learningSessions.filter { $0.id != id },
+                           unavailableLearningSessions: catalog.unavailableLearningSessions)
+    }
+    if opened == id || wasOpen {
+      opened = nil
+      showingSession = false
+      notice = "This session was deleted."
+    }
+    restoreCurrent()
+  }
+
   /// Refetches the list in the background so the sidebar's statuses stay current. A failure
   /// keeps the existing rows; the page's own state is untouched.
   public func refreshSaved() async {
@@ -169,6 +213,7 @@ public final class LabEntryModel {
     guard entryStateKnown, !busy, !hasPendingStart, let catalog, memory != nil,
           catalog.learningSessions.contains(where: { $0.id == saved.id })
     else { return false }
+    notice = nil
     transactionMessage = "Opening your session…"
     busy = true
     error = nil
@@ -193,6 +238,7 @@ public final class LabEntryModel {
 
   public func start() async {
     guard canStart, let catalog, memory != nil else { return }
+    notice = nil
     transactionMessage = hasPendingStart ? "Restoring your start…" : "Starting your session…"
     busy = true
     error = nil

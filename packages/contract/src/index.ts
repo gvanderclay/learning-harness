@@ -708,6 +708,12 @@ const QueuedSteersEvent = named(
     { $id: "QueuedSteersEvent" }
   )
 );
+const SessionDeletedEvent = named(
+  Type.Object(
+    { type: Type.Literal("session_deleted") },
+    { $id: "SessionDeletedEvent" }
+  )
+);
 const eventSchemas = {
   agent_end: AgentEndEvent,
   agent_start: AgentStartEvent,
@@ -715,6 +721,7 @@ const eventSchemas = {
   message_end: MessageEndEvent,
   question: QuestionEvent,
   queued_steers: QueuedSteersEvent,
+  session_deleted: SessionDeletedEvent,
   snapshot: SnapshotEvent,
   text_delta: TextEvent,
   tool_call_end: ToolEndEvent,

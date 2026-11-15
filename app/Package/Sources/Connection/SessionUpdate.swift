@@ -1,6 +1,7 @@
 import Foundation
 
 public enum SessionUpdate: Sendable {
+  case deleted
   case restored(SessionSnapshot)
   case started(TurnID)
   case progress(turn: TurnID, message: String, text: String, replace: Bool)

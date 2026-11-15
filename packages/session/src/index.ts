@@ -47,6 +47,7 @@ import {
   type CommandReceipt,
   type CommitResult,
   type DurableInput,
+  learningSessionIdFor,
   openStore,
   preparedTarget,
   questionRefusal,
@@ -297,10 +298,12 @@ export class Session {
   readonly #debugCapture: DebugCapture | undefined;
   readonly #shutdown: AbortSignal;
   readonly #onClosed: (session: Session) => void;
+  readonly #onShutdown: () => void;
   readonly #lane = new Lane();
   readonly #subscribers = new Set<Subscriber>();
   readonly #published = new Map<string, string>();
   #activity: Activity = { kind: "idle" };
+  #deleting = false;
   #publishedSteers: string;
 
   constructor(input: {
@@ -325,9 +328,8 @@ export class Session {
       this.#published.set(item.id, JSON.stringify(item));
     }
     const { shutdown } = input;
-    shutdown.addEventListener("abort", () => this.#end(shutdown.reason), {
-      once: true,
-    });
+    this.#onShutdown = () => this.#end(shutdown.reason);
+    shutdown.addEventListener("abort", this.#onShutdown, { once: true });
   }
 
   view(): SessionView {
@@ -374,6 +376,30 @@ export class Session {
       Promise.resolve({ settling: this.#stop() })
     );
     await settling;
+  }
+
+  /** Gate commands in the acceptance lane before aborting, so no new turn can sneak in
+   * between abort settlement and removal. Failure leaves a readable, stopped session. */
+  async delete(remove: () => Promise<boolean>): Promise<void> {
+    await this.#lane.run(() => {
+      this.#assertOpen();
+      this.#deleting = true;
+      return Promise.resolve();
+    });
+    try {
+      await this.abort();
+      if (!(await remove())) {
+        throw new SessionNotFoundError(this.id);
+      }
+      this.#publish({ type: "session_deleted" });
+      this.#end(new SessionNotFoundError(this.id));
+    } catch (error) {
+      // Removal may have retired the record handle; reconnect must read disk again.
+      this.#end(error);
+      throw error;
+    } finally {
+      this.#deleting = false;
+    }
   }
 
   watch(): Promise<SessionFeed> {
@@ -446,6 +472,10 @@ export class Session {
   }
 
   #assertOpen(): void {
+    // biome-ignore lint/suspicious/noUnnecessaryConditions: the acceptance-lane callback sets this flag before awaiting abort/removal (delete.test.ts exercises the interleaving).
+    if (this.#deleting) {
+      throw new SessionNotFoundError(this.id);
+    }
     if (this.#activity.kind === "closed") {
       throw this.#activity.reason;
     }
@@ -506,6 +536,7 @@ export class Session {
       settling = activity.done;
     }
     this.#activity = { kind: "closed", reason, settling };
+    this.#shutdown.removeEventListener("abort", this.#onShutdown);
     for (const subscriber of [...this.#subscribers]) {
       subscriber.close();
     }
@@ -1259,6 +1290,7 @@ export class Sessions {
   /** The learner's app-wide allowed folders and the locations refused inside them. */
   readonly sources: SourceAccess;
   readonly #live = new Map<SessionId, Session>();
+  readonly #ownership = new Map<SessionId, { lane: Lane; pending: number }>();
   readonly #adopted = new Set<Session>();
   readonly pdfModel: PdfModelAcquisition;
   readonly #pdf: {
@@ -1417,23 +1449,63 @@ export class Sessions {
     }
   }
 
-  async createLearning(input: {
+  createLearning(input: {
     readonly practiceFrom?: SessionId;
     readonly mechanics: Mechanics;
     readonly createId: string;
   }): Promise<Session> {
-    this.#assertOpen();
-    const record = await this.#store
-      .createLearning(input)
-      .catch((error: unknown) => {
+    return this.#own(learningSessionIdFor(input.createId), async () => {
+      this.#assertOpen();
+      const record = await this.#store
+        .createLearning(input)
+        .catch((error: unknown) => {
+          throw sessionAccessError(error);
+        });
+      return this.#adopt(record);
+    });
+  }
+
+  delete(id: SessionId): Promise<void> {
+    return this.#own(id, async () => {
+      this.#assertOpen();
+      const remove = () => this.#store.deleteLearning(id);
+      const session = this.#live.get(id);
+      try {
+        if (session) {
+          await session.delete(remove);
+        } else if (!(await remove())) {
+          throw new SessionNotFoundError(id);
+        }
+      } catch (error) {
         throw sessionAccessError(error);
-      });
-    return this.#adopt(record);
+      }
+    });
   }
 
   /** Reads and repairs the saved record; never starts a run. A session closed by a failed save is
    * read again from disk. */
-  async open(id: SessionId): Promise<Session> {
+  open(id: SessionId): Promise<Session> {
+    return this.#own(id, () => this.#open(id));
+  }
+
+  /** Keep one lane until all queued owners finish; pruning sooner can split an identity's queue. */
+  #own<T>(id: SessionId, task: () => Promise<T>): Promise<T> {
+    let owner = this.#ownership.get(id);
+    if (!owner) {
+      owner = { lane: new Lane(), pending: 0 };
+      this.#ownership.set(id, owner);
+    }
+    owner.pending += 1;
+    const current = owner;
+    return current.lane.run(task).finally(() => {
+      current.pending -= 1;
+      if (current.pending === 0) {
+        this.#ownership.delete(id);
+      }
+    });
+  }
+
+  async #open(id: SessionId): Promise<Session> {
     this.#assertOpen();
     const live = this.#live.get(id);
     if (live) {
@@ -1493,6 +1565,11 @@ export class Sessions {
       ...(capture ? { capture } : {}),
       models: this.#models,
       onClosed: (closed) => {
+        // Keep a closed run tracked until Abort settles, but never retain it afterwards.
+        closed
+          .abort()
+          .then(noop, noop)
+          .then(() => this.#adopted.delete(closed));
         if (this.#live.get(id) === closed) {
           this.#live.delete(id);
         }

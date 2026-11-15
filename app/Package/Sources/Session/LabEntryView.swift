@@ -21,6 +21,7 @@ public struct LabEntryView: View {
     GeometryReader { geometry in
       ScrollView {
         VStack(alignment: .leading, spacing: 28) {
+          if let notice = model.notice { Text(notice).foregroundStyle(.secondary) }
           if let error = model.error {
             Label(error, systemImage: "exclamationmark.triangle")
               .foregroundStyle(.red)

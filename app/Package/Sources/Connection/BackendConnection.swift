@@ -125,6 +125,24 @@ public actor BackendConnection {
     }
   }
 
+  public func delete(_ session: SessionID) async throws {
+    try validate(session)
+    switch try await client.deleteSession(.init(path: .init(id: session.value))) {
+    case .ok: return
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .internalServerError(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response):
+      throw ConnectionFailure.unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   public func open(_ session: SessionID) async throws -> SessionSnapshot {
     try validate(session)
     switch try await client.openSession(.init(path: .init(id: session.value))) {
@@ -315,6 +333,10 @@ public actor BackendConnection {
                 )
               case .terminated: return
               @unknown default: throw ConnectionFailure.invalidResponse
+              }
+              if case .deleted = update {
+                continuation.finish()
+                return
               }
             }
             try Task.checkCancellation()

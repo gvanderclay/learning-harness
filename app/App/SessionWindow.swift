@@ -31,7 +31,7 @@ struct SessionWindow: View {
     NavigationSplitView(columnVisibility: columnVisibility) {
       Group {
         if let entry {
-          SavedLearningSidebar(model: entry, selection: selection)
+          SavedLearningSidebar(model: entry, selection: selection, delete: deleteSaved)
             .disabled(!canSwitchDevelopmentSession)
         } else {
           List {}
@@ -48,6 +48,13 @@ struct SessionWindow: View {
     ))
     // A turn ending or a question appearing can change a row's status.
     .task(id: model?.savedStatusChanges) { await entry?.refreshSaved() }
+    .task(id: model?.deletedSessionID) {
+      guard model?.deletedSessionID != nil else { return }
+      showingDevelopmentSession = false
+      showingReview = false
+      selectedDestination = nil
+      await entry?.refreshSaved()
+    }
     .task { await configure() }
     .onDisappear {
       actionTask?.cancel()
@@ -140,6 +147,19 @@ struct SessionWindow: View {
           .help("Development controls")
           .popover(isPresented: $showingDevelopmentControls) { developmentControls }
         }
+      }
+    }
+  }
+
+  private func deleteSaved(_ id: SessionID) {
+    guard canSwitchDevelopmentSession, let entry else { return }
+    actionTask = Task {
+      do {
+        try await entry.deleteSaved(id)
+        if model?.sessionID == nil { showingDevelopmentSession = false }
+        error = nil
+      } catch {
+        self.error = "Could not delete the session. Reload Saved Learning to check its saved state."
       }
     }
   }

@@ -576,6 +576,25 @@ function registerRoutes(
       return { accepted: receipt !== null };
     }
   );
+  routes.delete(
+    "/v1/sessions/:id",
+    {
+      schema: {
+        operationId: "deleteSession",
+        params: ref(SessionParamsSchema),
+        response: { ...failureResponses, 200: ref(AbortedSchema) },
+      },
+    },
+    async (request) => {
+      const { id } = request.params;
+      if (!isSessionId(id)) {
+        throw new Error("The parameter schema refused this identifier.");
+      }
+      // Deletion must not require opening/repairing a record that already lists.
+      await readySessions().delete(id);
+      return { accepted: true as const };
+    }
+  );
   routes.post(
     "/v1/sessions/:id/abort",
     {

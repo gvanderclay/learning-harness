@@ -15,6 +15,7 @@ const eventNames = [
   "message_end",
   "question",
   "queued_steers",
+  "session_deleted",
   "snapshot",
   "text_delta",
   "tool_call_end",
@@ -63,6 +64,9 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
     "/v1/settings/pdf-model",
     "/v1/settings/pdf-model/cancel",
   ]);
+  const sessionRoute = document.paths["/v1/sessions/{id}"];
+  assert.ok(sessionRoute && typeof sessionRoute === "object");
+  assert.deepEqual(Object.keys(sessionRoute).sort(), ["delete", "get"]);
   const event = document.components.schemas.StreamEvent;
   assert.deepEqual(Object.keys(event.discriminator.mapping).sort(), eventNames);
   assert.deepEqual(

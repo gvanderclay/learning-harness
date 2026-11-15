@@ -2881,3 +2881,69 @@ The explicit :focus-visible ring is not expected in the inactive test window;
 its appearance on Tab in an active window remains owner/live acceptance.
 Exact checks, live agent results, captures and remaining acceptance are in
 `.scratch/reports/html-choices.md`.
+
+## 52. Permanently delete saved sessions (owner-assigned, 2026-11-15)
+
+**Entry and confirmation.** The owner is the only user. Right-click a sidebar
+row → **Delete…** acts on that row without opening it. Right-click is the only
+session-deletion entry point. The owner verified right-click → Delete works but
+⌫ did nothing live, and said right-click is enough (2026-11-15). The unused
+`onDeleteCommand` wiring for ⌫ / Edit › Delete was dropped rather than retain a
+dead shortcut; text editing keeps its normal behavior. A standard
+macOS confirmation is titled `Delete "<title>"?`, explains that conversation,
+answers and review questions will be deleted and cannot be restored, and offers
+destructive **Delete** and **Cancel**. No Trash or undo. Delete shares the
+existing open/unfinished-Start gate.
+
+**Ownership and running work.** Authenticated `DELETE /v1/sessions/:id` uses the
+existing tagged-ID validation/canonical containment and gives a clear not-found
+for unknown or already-deleted IDs. The manager serializes open/create/delete
+ownership per session ID, so a slow Abort never holds up another session's open
+or creation. A live session gates new commands in its existing acceptance lane,
+invokes the existing Abort path and awaits the running turn's settlement before
+deletion. An unopened listed record is deleted directly under the store lease,
+without opening or persisting crash repair first; failed repair writes must not
+prevent its deletion. Idle acquisition lanes are pruned only after all queued
+owners finish, and closed sessions stop being retained after Abort settles.
+The store's existing kernel lease and serialized store lane exclude other
+backends and review/create/open; closing its handle drains/refuses record writes.
+No record-format change or migration.
+
+**What is removed.** Remove only that record, its stale atomic-write temporary
+sidecars, and its review-bank items, attempts and replay receipts. Review cleanup
+commits before the record is unlinked and its parent directory synced; a crash
+between files can leave the intact readable session without its saved reviews,
+never partially written session JSON. Missing-source review items and their
+attempts/receipts are filtered on aggregate read, so orphans cannot be presented
+or resurrected through replay. Corrupt/unavailable aggregates still fail closed.
+This supersedes the prior missing-source review-snapshot usability in §33/spec §8.
+Shared PDF stores, settings and debug captures are untouched.
+
+**Independent practice and course links.** Inspection found no course-map/facet
+storage: `docs/course-map-plan.md` explicitly says nothing is built, and
+`packages/session/src/course.ts` only supplies lab reads. Session plan/lab links,
+source snapshots and evidence are inline in the deleted record. Practice sessions
+are independent records with complete immutable material snapshots; they keep
+their inert source ID as provenance/creation identity and neither opening nor
+running dereferences the deleted source. Other sessions and their reviews remain
+unchanged.
+
+**Windows.** Successful removal publishes terminal `session_deleted` on every
+existing watch before closing it. The window drops ephemeral cached conversation,
+draft and pending-command state and returns to entry with “This session was
+deleted.” A reconnect to a now-missing session does the same. The deleting
+window reconciles locally even if the watch disconnects; the sidebar refreshes
+afterwards. A failed removal closes the retired handle's watch, so explicit
+reconnect reads disk rather than continuing against a stale in-memory record.
+
+**Verification.** Backend tests cover exact deletion/review ownership, orphan
+receipt replay, a listed record whose crash-repair save fails, auth/not-found/
+containment/symlinks, concurrent running-turn
+abort/command refusal/watch closure, and practice continuing from its snapshot.
+One native live-backend test covers the open-window models returning to entry
+on another connection's deletion; it does not instantiate the view or drive its
+confirmation. Exact check results, the pre-deletion sidebar capture and the
+remaining owner checks are in the main checkout's
+`.scratch/reports/delete-sessions.md`. Headless context-menu delivery could not
+establish the live flow; the owner subsequently verified right-click → Delete
+works. ⌫ failed that live check and is no longer a session-deletion entry point.

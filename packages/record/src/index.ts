@@ -29,6 +29,7 @@ export {
   type Compaction,
 } from "./compaction.ts";
 export { decodeFile } from "./file.ts";
+export { learningSessionIdFor } from "./ids.ts";
 export type {
   PlanEdge,
   PlanNode,
@@ -408,6 +409,7 @@ export interface RecordStore {
     readonly mechanics: Mechanics;
     readonly createId: string;
   }) => Promise<RecordHandle>;
+  deleteLearning: (id: SessionId) => Promise<boolean>;
   list: () => Promise<readonly StoredLab[]>;
   listLearning: () => Promise<StoredLearningSessions>;
   open: (id: SessionId) => Promise<{

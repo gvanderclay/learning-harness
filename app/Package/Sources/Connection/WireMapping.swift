@@ -276,6 +276,7 @@ enum WireMapping {
         revision: e.revision, continuation: nil, recovery: try recovery(e.recovery),
         phase: phase, standing: try e.plan.map { try standing($0) }
       )
+    case .session_deleted: return .deleted
     case .error(let e): return .failed(message: e.message)
     case .message_end(let e): return .saved(revision: e.revision, item: try item(e.item))
     case .queued_steers(let e): return .queuedSteers(

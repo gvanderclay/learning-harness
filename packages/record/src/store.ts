@@ -22,6 +22,7 @@ import {
   type ReviewOutcome,
   reviewInbox,
   type SourceQuestion,
+  withoutSessions,
 } from "@learning-harness/review";
 import { decodeFile, type SessionFile } from "./file.ts";
 import { isSessionId, learningSessionIdFor } from "./ids.ts";
@@ -445,10 +446,68 @@ class Store implements RecordStore {
         }
         throw error;
       }
-      return decodeProgress(JSON.parse(text));
+      const file = decodeProgress(JSON.parse(text));
+      const missing = new Set<string>();
+      // A missing source must never offer review or replay a receipt with its copied key.
+      // Do not treat an unreadable/corrupt but present source as deleted.
+      const directory = await this.#learningDirectory(false);
+      await Promise.all(
+        [...new Set(file.items.map((item) => item.sessionId))].map(
+          async (id) => {
+            if (!(isSessionId(id) && directory)) {
+              missing.add(id);
+              return;
+            }
+            const sourcePath = await Store.#learningPath(directory, id);
+            await lstat(sourcePath).catch((error: unknown) => {
+              if (isErrno(error, "ENOENT")) {
+                missing.add(id);
+                return;
+              }
+              throw error;
+            });
+          }
+        )
+      );
+      return withoutSessions(file, missing);
     } catch (error) {
       throw new ReviewError("unavailable", { cause: error });
     }
+  }
+
+  /** The store lease excludes other backends; the store lane excludes review/create/open,
+   * and closing the handle drains and refuses any outstanding record writes before unlink. */
+  deleteLearning(id: SessionId): Promise<boolean> {
+    return this.#serial(async () => {
+      if (!isSessionId(id)) {
+        return false;
+      }
+      const found = await this.#findLearning(id);
+      if (!found) {
+        return false;
+      }
+      const handle = this.#handles.get(id);
+      await handle?.close();
+      this.#handles.delete(id);
+      // Clean the aggregate first. A crash can lose reviews of an intact session, but cannot
+      // leave a partial/unreadable record. Missing-source reviews are also filtered on read.
+      const progress = await this.#readProgress();
+      const next = withoutSessions(progress, new Set([id]));
+      if (next !== progress) {
+        await atomicReplace(
+          await this.#progressPath(true),
+          `${JSON.stringify(next)}\n`,
+          0o600
+        );
+      }
+      this.#progress = next;
+      this.#progressFailure = undefined;
+      await this.#validateLearningPath(found.path, id);
+      await removeStaleTemps(found.path);
+      await rm(found.path);
+      await syncDirectory(dirname(found.path));
+      return true;
+    });
   }
 
   listLearning(): Promise<StoredLearningSessions> {
