@@ -224,6 +224,26 @@ export async function preConclusionGate(
   });
   return sessions.open(sessionId);
 }
+
+/** Source-grounded session created through the real creation path, with the B1 layout
+ * stamp. The Sessions value must have been started with `contextLayout: "event-anchored"`. */
+export async function layoutSession(
+  sessions: Sessions,
+  labs: string,
+  name: string,
+  mechanics: Mechanics = "choice"
+): Promise<Session> {
+  const session = await sessions.createLearning({
+    createId: name,
+    mechanics,
+  });
+  assert.ok(
+    (await savedText(labs, session.id)).includes('"contextLayout"'),
+    "the layout session is stamped when it is created"
+  );
+  return session;
+}
+
 /** Explicit pre-feature v2 fixture for the RecordStore-level waiting tests. */
 export async function createHistorical(
   store: RecordStore,

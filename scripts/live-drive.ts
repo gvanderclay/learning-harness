@@ -142,6 +142,10 @@ async function start(
     }
     const config = {
       ...liveOptions([], root, {}),
+      // The launcher reads this one variable; the backend process still sees only its allowlist.
+      ...(process.env.LH_CONTEXT_LAYOUT === "event-anchored"
+        ? { contextLayout: "event-anchored" as const }
+        : {}),
       debugCaptureDirectory: join(directory, "debug"),
       foldersFile,
       modelsFile: join(directory, "models.json"),

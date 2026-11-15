@@ -1287,6 +1287,7 @@ export class Sessions {
   readonly #models: ModelRuntime | (() => Promise<TaskRuntimes>);
   readonly modelSettings: ModelSettings | undefined;
   readonly #debugCaptureDirectory: string | undefined;
+  readonly #contextLayout: "event-anchored" | undefined;
   /** The learner's app-wide allowed folders and the locations refused inside them. */
   readonly sources: SourceAccess;
   readonly #live = new Map<SessionId, Session>();
@@ -1312,6 +1313,7 @@ export class Sessions {
     readonly models: ModelRuntime | (() => Promise<TaskRuntimes>);
     readonly modelSettings?: ModelSettings;
     readonly debugCaptureDirectory?: string;
+    readonly contextLayout?: "event-anchored";
     readonly sources: SourceAccess;
     readonly pdf: {
       readonly library: PdfLibrary;
@@ -1331,6 +1333,7 @@ export class Sessions {
     this.#web = input.web;
     this.#models = input.models;
     this.#debugCaptureDirectory = input.debugCaptureDirectory;
+    this.#contextLayout = input.contextLayout;
     this.modelSettings = input.modelSettings;
     this.sources = input.sources;
     this.#pdf = input.pdf;
@@ -1345,6 +1348,8 @@ export class Sessions {
 
   static async start(
     options: SessionStorageOptions & {
+      /** Stamps every learning session this manager creates; practice is never stamped. */
+      readonly contextLayout?: "event-anchored";
       readonly labsDirectory: string;
       readonly promptsDirectory: string;
       readonly models: ModelRuntime | (() => Promise<TaskRuntimes>);
@@ -1394,6 +1399,9 @@ export class Sessions {
     const store = await openStore(options.labsDirectory);
     return new Sessions({
       ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
+      ...(options.contextLayout
+        ? { contextLayout: options.contextLayout }
+        : {}),
       learningPrompt,
       models: options.models,
       ...(options.modelSettings
@@ -1457,7 +1465,12 @@ export class Sessions {
     return this.#own(learningSessionIdFor(input.createId), async () => {
       this.#assertOpen();
       const record = await this.#store
-        .createLearning(input)
+        .createLearning({
+          ...input,
+          ...(this.#contextLayout
+            ? { contextLayout: this.#contextLayout }
+            : {}),
+        })
         .catch((error: unknown) => {
           throw sessionAccessError(error);
         });

@@ -90,6 +90,9 @@ export function runBackend(
           return;
         }
         sessions = await Sessions.start({
+          ...(config.contextLayout
+            ? { contextLayout: config.contextLayout }
+            : {}),
           ...(config.debugCaptureDirectory
             ? { debugCaptureDirectory: config.debugCaptureDirectory }
             : {}),

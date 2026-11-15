@@ -279,6 +279,35 @@ class Handle implements RecordHandle {
   }
 }
 
+/** Creation stamps of a new learning session; practice carries none of them. */
+function learningStamps(input: {
+  readonly contextLayout?: "event-anchored";
+  readonly mechanics: SessionFile["mechanics"];
+}): Pick<
+  SessionFile,
+  "contextLayout" | "probeConclusionPolicy" | "probePolicy"
+> {
+  return {
+    ...(input.contextLayout
+      ? {
+          contextLayout: {
+            kind: "event-anchored" as const,
+            version: 1 as const,
+          },
+        }
+      : {}),
+    ...(input.mechanics === "choice"
+      ? {
+          probeConclusionPolicy: {
+            kind: "answer-evidence" as const,
+            version: 1 as const,
+          },
+        }
+      : {}),
+    probePolicy: { kind: "source-grounded" as const, version: 1 as const },
+  };
+}
+
 function summaryWaiting(
   view: RecordView
 ): SavedLearningSessionSummary["waiting"] {
@@ -741,22 +770,7 @@ class Store implements RecordStore {
       id,
       kind: practice ? "practice" : "learning",
       mechanics: input.mechanics,
-      ...(practice
-        ? { practice }
-        : {
-            ...(input.mechanics === "choice"
-              ? {
-                  probeConclusionPolicy: {
-                    kind: "answer-evidence" as const,
-                    version: 1 as const,
-                  },
-                }
-              : {}),
-            probePolicy: {
-              kind: "source-grounded" as const,
-              version: 1 as const,
-            },
-          }),
+      ...(practice ? { practice } : learningStamps(input)),
       revision: 1,
       turn: { kind: "none" },
       updatedAt: now,

@@ -238,6 +238,8 @@ export interface QueuedSteer {
 }
 export interface RecordView {
   readonly compactions?: readonly Compaction[];
+  /** Stamped at creation; absent means the historical request layout. */
+  readonly contextLayout: "event-anchored" | "legacy";
   readonly currentPlan: SavedPlan | null;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
@@ -405,6 +407,8 @@ export interface StoredLab {
 export interface RecordStore {
   close: () => Promise<void>;
   createLearning: (input: {
+    /** Learning sessions only; a practice session never carries the stamp. */
+    readonly contextLayout?: "event-anchored";
     readonly practiceFrom?: SessionId;
     readonly mechanics: Mechanics;
     readonly createId: string;

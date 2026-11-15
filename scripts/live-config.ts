@@ -6,6 +6,8 @@ import { Value } from "typebox/value";
 
 export const BackendConfigSchema = Type.Object(
   {
+    /** The request layout stamped on new learning sessions; absent keeps the legacy one. */
+    contextLayout: Type.Optional(Type.Literal("event-anchored")),
     credentialsFile: Type.String({ minLength: 1 }),
     debugCaptureDirectory: Type.Optional(Type.String({ minLength: 1 })),
     /** The learner's app-wide allowed folders (read-only learner-file access). */

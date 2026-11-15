@@ -20,6 +20,9 @@ export async function runLiveCommand(
     const root = join(import.meta.dirname, "..");
     const config = {
       ...liveOptions(process.argv.slice(2), root, process.env),
+      ...(process.env.LH_CONTEXT_LAYOUT === "event-anchored"
+        ? { contextLayout: "event-anchored" as const }
+        : {}),
       token: randomBytes(32).toString("hex"),
     };
     process.exitCode = await launchLive({

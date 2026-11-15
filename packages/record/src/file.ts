@@ -24,6 +24,11 @@ export interface SessionFile {
     readonly fingerprint: string;
   }[];
   readonly compactions?: readonly Compaction[];
+  /** Stamped at creation; absent means the historical request layout. */
+  readonly contextLayout?: {
+    readonly kind: "event-anchored";
+    readonly version: 1;
+  };
   readonly createdAt: number;
   readonly createId: string;
   readonly entries: readonly TranscriptEntry[];

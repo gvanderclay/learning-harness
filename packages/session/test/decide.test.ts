@@ -104,6 +104,7 @@ function view(input: {
   readonly concluded?: boolean;
 }): RecordView {
   return {
+    contextLayout: "legacy",
     currentPlan: null,
     entries: input.entries ?? [user, assistant("a1")],
     id: sessionId,

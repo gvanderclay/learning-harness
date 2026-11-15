@@ -161,3 +161,45 @@ test("headless live-drive survives command exit and drives the real backend offl
   assert.equal(overridden.modelsFile, join(directory, "models.json"));
   assert.match(await command("stop"), patterns.stopped);
 });
+
+test("the launcher passes the event-anchored layout only when LH_CONTEXT_LAYOUT asks for it", {
+  timeout: 30_000,
+}, async (t) => {
+  await mkdir(join(root, ".scratch/tmp"), { recursive: true });
+  const directory = await mkdtemp(
+    join(root, ".scratch/tmp/live-drive-layout-")
+  );
+  const command = async (environment: NodeJS.ProcessEnv, ...args: string[]) => {
+    const { stdout } = await execute(
+      process.execPath,
+      [
+        join(import.meta.dirname, "fixtures/live-drive-command.ts"),
+        directory,
+        ...args,
+      ],
+      { env: { ...process.env, ...environment }, timeout: 10_000 }
+    );
+    return stdout;
+  };
+  const layout = async () =>
+    JSON.parse(await readFile(join(directory, "child.json"), "utf8"))
+      .contextLayout;
+  t.after(async () => {
+    await command({}, "stop").catch(() => undefined);
+    await rm(directory, { force: true, recursive: true });
+  });
+  assert.match(
+    await command({ LH_CONTEXT_LAYOUT: "event-anchored" }, "start"),
+    patterns.started
+  );
+  assert.equal(await layout(), "event-anchored");
+  assert.match(await command({}, "stop"), patterns.stopped);
+  assert.match(
+    await command({ LH_CONTEXT_LAYOUT: "legacy" }, "start"),
+    patterns.started
+  );
+  assert.equal(await layout(), undefined);
+  assert.match(await command({}, "stop"), patterns.stopped);
+  assert.match(await command({}, "start"), patterns.started);
+  assert.equal(await layout(), undefined);
+});

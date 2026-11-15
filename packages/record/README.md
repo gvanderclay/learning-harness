@@ -215,6 +215,17 @@ positions; support refusals list choices and `predecessor: "current"` for
 explicitly replacing the brief. Selection never bypasses the six-span checker ceiling or current
 local text/PDF folder authorization. Existing per-criterion bounds are unchanged.
 
+## Context layout stamp
+
+A learning session created with the store's `contextLayout: "event-anchored"`
+input saves `contextLayout: {kind:"event-anchored", version:1}` at creation.
+`Sessions.start` carries that option to every learning-session creation it
+makes; a practice session never receives it. The stamp is immutable: an absent
+stamp is the historical request layout, and repair, reduce and every command
+leave the key as they found it, so an unstamped file never gains one.
+`RecordView.contextLayout` projects `"event-anchored"` or `"legacy"`. Nothing
+reads the stamp yet; later layout changes apply only to stamped sessions.
+
 ## Bounded lab use
 
 `RecordStore.readLab(id)` reuses the catalog's canonical contained-spec loader.

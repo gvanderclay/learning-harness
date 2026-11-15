@@ -333,6 +333,12 @@ export const fileSchema = Type.Object(
         })
       )
     ),
+    contextLayout: Type.Optional(
+      Type.Object({
+        kind: Type.Literal("event-anchored"),
+        version: Type.Literal(1),
+      })
+    ),
     kind: literals(["learning", "practice"]),
     practice: Type.Optional(practiceMaterialSchema),
     probeConclusionPolicy: Type.Optional(conclusionPolicySchema),

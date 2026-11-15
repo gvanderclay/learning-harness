@@ -426,6 +426,7 @@ export function toView(file: SessionFile): RecordView {
   return {
     ...(file.compactions ? { compactions: file.compactions } : {}),
     ...(file.practice ? { practice: file.practice } : {}),
+    contextLayout: file.contextLayout ? "event-anchored" : "legacy",
     currentPlan: savedPlans(file.entries).at(-1) ?? null,
     entries: file.entries,
     id: file.id,
