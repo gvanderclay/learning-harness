@@ -6,17 +6,242 @@ function parseJSON(raw: string): unknown {
   }
 }
 
-export function prepareQuestionArguments(args: unknown): unknown {
+const fenceTail = /^[\t ]*(?:\r?\n|$)/u;
+const lowercase = /[a-z]/u;
+const mathDelimiters = [
+  ["$$", "$$"],
+  ["$", "$"],
+  ["\\(", "\\)"],
+  ["\\[", "\\]"],
+] as const;
+interface Fence {
+  marker: string;
+  width: number;
+}
+
+function runEnd(text: string, start: number, marker: string): number {
+  let end = start;
+  while (text[end] === marker) {
+    end += marker.length;
+  }
+  return end;
+}
+
+function delimiterEnd(
+  text: string,
+  start: number,
+  delimiter: string
+): number | undefined {
+  for (let index = start; index < text.length; index += 1) {
+    if (text.startsWith(delimiter, index)) {
+      return index + delimiter.length;
+    }
+    if (text[index] === "\\") {
+      index += 1;
+    }
+  }
+  return undefined;
+}
+
+function codeEnd(text: string, index: number): number | undefined {
+  if (text[index] !== "`") {
+    return undefined;
+  }
+  const end = runEnd(text, index, "`");
+  const delimiter = text.slice(index, end);
+  let closing = text.indexOf(delimiter, end);
+  while (
+    closing !== -1 &&
+    (text[closing - 1] === "`" || text[closing + delimiter.length] === "`")
+  ) {
+    closing = text.indexOf(delimiter, closing + delimiter.length);
+  }
+  // An unmatched backtick run is ordinary Markdown, not a code span.
+  return closing === -1 ? end : closing + delimiter.length;
+}
+
+function mathEnd(text: string, index: number): number | undefined {
+  const pair = mathDelimiters.find(([opening]) =>
+    text.startsWith(opening, index)
+  );
+  return pair ? delimiterEnd(text, index + pair[0].length, pair[1]) : undefined;
+}
+
+function fenceBoundary(
+  text: string,
+  index: number,
+  indent: number | undefined,
+  fence: Fence | undefined
+) {
+  const marker = text[index] ?? "";
+  if (
+    indent === undefined ||
+    indent > 3 ||
+    (marker !== "`" && marker !== "~")
+  ) {
+    return;
+  }
+  const end = runEnd(text, index, marker);
+  const width = end - index;
+  if (width < 3) {
+    return;
+  }
+  if (!fence) {
+    return { end, fence: { marker, width } as Fence | undefined };
+  }
+  const closes =
+    marker === fence.marker &&
+    width >= fence.width &&
+    fenceTail.test(text.slice(end));
+  return { end, fence: closes ? undefined : fence };
+}
+
+function indentAfter(
+  chunk: string,
+  indent: number | undefined
+): number | undefined {
+  let next = indent;
+  for (const character of chunk) {
+    if (character === "\n") {
+      next = 0;
+    } else if (character === " " && next !== undefined) {
+      next += 1;
+    } else {
+      next = undefined;
+    }
+  }
+  return next;
+}
+
+function newlineEnd(text: string, index: number): number | undefined {
+  if (!text.startsWith("\\n", index)) {
+    return undefined;
+  }
+  let end = index + 2;
+  while (text.startsWith("\\n", end)) {
+    end += 2;
+  }
+  // A run is a paragraph break. A single \n before lowercase ASCII is ambiguous
+  // with LaTeX (\neq, \nabla, \nu, \not); leave those command-shaped strings alone.
+  return end > index + 2 || !lowercase.test(text[end] ?? "") ? end : undefined;
+}
+
+/**
+ * Owner-approved DeepSeek repair (spec §11): upstream's shape-only argument heal
+ * has no prose repair. Scan code/math boundaries, not arbitrary string escapes.
+ */
+export function repairQuestionNewlines(text: string): string {
+  let output = "";
+  let index = 0;
+  let indent: number | undefined = 0;
+  let fence: Fence | undefined;
+  const append = (chunk: string, end: number) => {
+    output += chunk;
+    indent = indentAfter(chunk, indent);
+    index = end;
+  };
+  while (index < text.length) {
+    const boundary = fenceBoundary(text, index, indent, fence);
+    if (boundary) {
+      ({ fence } = boundary);
+      append(text.slice(index, boundary.end), boundary.end);
+      continue;
+    }
+    const escapedEnd =
+      text[index] === "\\" ? Math.min(index + 2, text.length) : index + 1;
+    if (fence) {
+      append(text[index] ?? "", index + 1);
+      continue;
+    }
+    const protectedEnd = codeEnd(text, index) ?? mathEnd(text, index);
+    if (protectedEnd !== undefined) {
+      append(text.slice(index, protectedEnd), protectedEnd);
+      continue;
+    }
+    const newline = newlineEnd(text, index);
+    if (newline !== undefined) {
+      append("\n".repeat((newline - index) / 2), newline);
+      continue;
+    }
+    // Preserve escaped delimiters/backslashes and every other escape (including \t).
+    append(text.slice(index, escapedEnd), escapedEnd);
+  }
+  return output;
+}
+
+function repairTextFields(
+  args: Record<string, unknown>,
+  fields: readonly string[]
+): Record<string, unknown> {
+  let healed = args;
+  for (const field of fields) {
+    const raw = args[field];
+    if (typeof raw !== "string") {
+      continue;
+    }
+    const repaired = repairQuestionNewlines(raw);
+    if (repaired !== raw) {
+      healed = { ...healed, [field]: repaired };
+    }
+  }
+  return healed;
+}
+
+export function prepareQuestionArguments(
+  args: unknown,
+  preserveEscapedNewlines = false
+): unknown {
   if (typeof args !== "object" || args === null || Array.isArray(args)) {
     return args;
   }
-  if ("options" in args && typeof args.options === "string") {
-    const parsed = parseJSON(args.options);
+  let healed = args as Record<string, unknown>;
+  if (typeof healed.options === "string") {
+    const parsed = parseJSON(healed.options);
     if (Array.isArray(parsed)) {
-      return { ...args, options: parsed };
+      healed = { ...healed, options: parsed };
     }
   }
-  return args;
+  if (preserveEscapedNewlines) {
+    return healed;
+  }
+  healed = repairTextFields(healed, [
+    "question",
+    "details",
+    "explanation",
+    ...(Array.isArray(healed.options) ? [] : ["correctAnswer"]),
+  ]);
+  if (Array.isArray(healed.options)) {
+    const options = healed.options.map((option: unknown) => {
+      if (
+        typeof option !== "object" ||
+        option === null ||
+        Array.isArray(option)
+      ) {
+        return option;
+      }
+      const raw = option as Record<string, unknown>;
+      const repaired = repairTextFields(raw, ["label", "description"]);
+      // The implicit label-as-value is still an answer key, not displayed prose.
+      // Keep it stable so repairing a label never invalidates correctAnswer.
+      if (
+        repaired !== raw &&
+        typeof raw.label === "string" &&
+        (raw.value === undefined ||
+          (typeof raw.value === "string" && !raw.value.trim()))
+      ) {
+        return { ...repaired, value: raw.label.trim() };
+      }
+      return repaired;
+    });
+    if (
+      options.some(
+        (option, index) => option !== (healed.options as unknown[])[index]
+      )
+    ) {
+      healed = { ...healed, options };
+    }
+  }
+  return healed;
 }
 
 interface PropertySchema {

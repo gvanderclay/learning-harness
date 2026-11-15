@@ -50,6 +50,7 @@ export function diagnosticAnswers(entries: readonly TranscriptEntry[]) {
         before,
         mechanics: call.name === "probe" ? "choice" : "recall",
         message: owner.message,
+        savedQuestions: owner.questions,
       }).questions.some((question) => question.id === state.entry.id);
     const receipt = admitted
       ? savedReceipts(before).find(

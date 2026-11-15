@@ -44,7 +44,8 @@ export function candidateOf(
   name: string,
   args: unknown,
   source: CallRef = { assistantId: "probe-question-check", ordinal: 0 },
-  askedAt = 0
+  askedAt = 0,
+  preserveEscapedNewlines = false
 ):
   | { readonly candidate: Candidate }
   | { readonly problems: readonly string[] } {
@@ -60,7 +61,9 @@ export function candidateOf(
     name,
     type: "toolCall",
   };
-  const built = questionFromCall(call, source, askedAt);
+  const built = questionFromCall(call, source, askedAt, {
+    preserveEscapedNewlines,
+  });
   return built.kind === "valid"
     ? { candidate: { entry: built.entry, tool } }
     : { problems: built.problems };

@@ -119,6 +119,75 @@ async function seed(t: TestContext) {
   );
   return { briefId, receiptId, record, root, store, turn };
 }
+test("a saved pre-repair card and receipt with literal newlines still decode unchanged", async (t) => {
+  const state = await seed(t);
+  await end(
+    state.record,
+    state.turn,
+    "old-card",
+    assistant([
+      call(
+        "probe",
+        { ...probeArgs, supportReceipt: state.receiptId },
+        "old-card"
+      ),
+    ])
+  );
+  await settle(state.record, state.turn, "complete");
+  const path = sessionPath(state.root, state.record.view().id);
+  const bytes = await readFile(path, "utf8");
+  const rawQuestion = "A hot key expires.\\n\\nWhich statement?";
+  // Build the pre-upgrade bytes independently of the new compatibility parser.
+  const oldFile = JSON.parse(bytes, (_key, value: unknown) => {
+    if (typeof value !== "string") {
+      return value;
+    }
+    return value === probeArgs.question
+      ? rawQuestion
+      : value.replaceAll(
+          JSON.stringify(probeArgs.question),
+          JSON.stringify(rawQuestion)
+        );
+  });
+  const decoded = decodeFile(oldFile);
+  const replay = repair(decoded, 1000);
+  assert.equal(replay.next, decoded);
+  assert.deepEqual(replay.report, noRepair);
+  assert.equal(JSON.stringify(decoded), JSON.stringify(oldFile));
+  const [oldCard] = decoded.entries.flatMap((entry) =>
+    entry.kind === "assistant" ? entry.questions : []
+  );
+  assert.equal(oldCard?.face.text, rawQuestion);
+  assert.ok(
+    savedReceipts(decoded.entries)[0]?.fingerprint.includes(
+      JSON.stringify(rawQuestion)
+    )
+  );
+  const before = decoded.entries.slice(0, -1);
+  const freshPose = admitSourceGrounded({
+    askedAt: 10,
+    assistantId: "new-pose",
+    before,
+    mechanics: "choice",
+    message: assistant([
+      call(
+        "probe",
+        {
+          ...probeArgs,
+          question: rawQuestion,
+          supportReceipt: state.receiptId,
+        },
+        "new-pose"
+      ),
+    ]),
+  });
+  assert.equal(
+    freshPose.questions.length,
+    0,
+    "a new pose cannot opt into legacy receipt matching"
+  );
+});
+
 test("spliced receipts remain refused and print the matching unused strict value on its own line", async (t) => {
   const state = await seed(t);
   for (const receipt of [spliced, "r1"]) {

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 import {
   type CallRef,
@@ -736,9 +737,12 @@ type AdmissionResult =
 function askAdmission(
   call: ToolCall,
   source: CallRef,
-  askedAt: number
+  askedAt: number,
+  preserveEscapedNewlines = false
 ): AdmissionResult {
-  const built = questionFromCall(call, source, askedAt);
+  const built = questionFromCall(call, source, askedAt, {
+    preserveEscapedNewlines,
+  });
   return built.kind === "valid"
     ? { question: built.entry }
     : {
@@ -839,6 +843,7 @@ function gradedAdmission(input: {
   readonly call: ToolCall;
   readonly mutates: boolean;
   readonly preparation: Preparation | null;
+  readonly preserveEscapedNewlines?: boolean;
   readonly receipts: readonly CheckReceipt[];
   readonly source: CallRef;
   readonly target: Target;
@@ -903,7 +908,8 @@ function gradedAdmission(input: {
     input.call.name,
     input.call.arguments,
     input.source,
-    input.askedAt
+    input.askedAt,
+    input.preserveEscapedNewlines
   );
   if (!("candidate" in built)) {
     return {
@@ -919,6 +925,25 @@ function gradedAdmission(input: {
   return { question: built.candidate.entry };
 }
 
+function savedNewlineCompatibility(
+  build: (preserveEscapedNewlines: boolean) => AdmissionResult,
+  saved: QuestionEntry | undefined
+): AdmissionResult {
+  const repaired = build(false);
+  if (
+    !saved ||
+    ("question" in repaired && isDeepStrictEqual(repaired.question, saved))
+  ) {
+    return repaired;
+  }
+  // Decision §49: old cards/receipts keep their exact bytes. Only revalidating an
+  // already-saved card can try the pre-repair parser; new calls never take this branch.
+  const legacy = build(true);
+  return "question" in legacy && isDeepStrictEqual(legacy.question, saved)
+    ? legacy
+    : repaired;
+}
+
 /**
  * The single pure admission predicate shared by append, repair and invariants. It reads only the
  * pre-assistant prefix, so a result saved in the same batch can never bootstrap permission.
@@ -930,6 +955,7 @@ export function admitSourceGrounded(input: {
   readonly before: readonly TranscriptEntry[];
   readonly mechanics: Mechanics;
   readonly message: AssistantMessage;
+  readonly savedQuestions?: readonly QuestionEntry[];
 }): Admission {
   const { askedAt, assistantId, before, message } = input;
   // The append path saves a payload whose calls never ran (error/aborted) or were discarded
@@ -962,21 +988,34 @@ export function admitSourceGrounded(input: {
         source,
       });
     } else if (call.name === "ask_user_question") {
-      result = askAdmission(call, source, askedAt);
+      result = savedNewlineCompatibility(
+        (preserveEscapedNewlines) =>
+          askAdmission(call, source, askedAt, preserveEscapedNewlines),
+        input.savedQuestions?.find(
+          (question) => question.source.ordinal === ordinal
+        )
+      );
     } else if (call.name === "probe_source_gap") {
       result = gapAdmission({ askedAt, call, gaps, source, target });
     } else if (call.name === "probe" || call.name === "recall") {
-      result = gradedAdmission({
-        askedAt,
-        before,
-        call,
-        mutates,
-        preparation,
-        receipts,
-        source,
-        target,
-        used,
-      });
+      result = savedNewlineCompatibility(
+        (preserveEscapedNewlines) =>
+          gradedAdmission({
+            askedAt,
+            before,
+            call,
+            mutates,
+            preparation,
+            preserveEscapedNewlines,
+            receipts,
+            source,
+            target,
+            used,
+          }),
+        input.savedQuestions?.find(
+          (question) => question.source.ordinal === ordinal
+        )
+      );
     }
     if (result === undefined) {
       return;

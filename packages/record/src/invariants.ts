@@ -66,6 +66,7 @@ function admissionProblems(
     before,
     mechanics,
     message: entry.message,
+    savedQuestions: entry.questions,
   });
   return isDeepStrictEqual(admitted.questions, entry.questions)
     ? []
