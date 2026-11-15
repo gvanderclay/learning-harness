@@ -278,7 +278,7 @@ test("malformed rows are skipped and counted, truncation markers are not malform
   assert.ok(section.includes("prober: pairs compared: 0;"));
 });
 
-test("malformed payload composition cannot crash the diagnostic summary", () => {
+test("a tool result named like an Object.prototype member is counted, not treated as malformed", () => {
   const { section } = summarize({
     requests: [
       request(0, {
@@ -286,7 +286,8 @@ test("malformed payload composition cannot crash the diagnostic summary", () => 
       }),
     ],
   });
-  assert.ok(section.includes("Malformed capture rows skipped: 1."));
+  assert.ok(section.includes("Malformed capture rows skipped: 0."));
+  assert.ok(section.includes("toolResults.constructor: 4 bytes"));
 });
 
 test("request starts with neither payload nor sidecar are counted and break comparison continuity", () => {
