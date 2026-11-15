@@ -30,11 +30,17 @@ import { probeCheckTool, probePrepareTool } from "../src/probe-tools.ts";
 import { CHECK_SUPPORT_SPANS } from "../src/probe-verifier.ts";
 import { WEB_PROMPT } from "../src/request.ts";
 import {
+  briefIdFrom,
   gapIdFrom,
+  guide,
+  handleFrom,
+  learnerHandleFrom,
   probeSession,
   receiptFrom,
+  refusalTexts,
   sourceFolder,
   systemPrompt,
+  targetRevisionFrom,
 } from "./helpers/probe.ts";
 import { pending, promptsDirectory, send, startSessions } from "./support.ts";
 
@@ -1379,6 +1385,115 @@ test("record admission also corrects a mutation/card batch without ending the tu
   const reason = admitted.refusals.get(1) ?? "";
   assert.ok(reason.includes("next assistant tool-call batch"), reason);
   assert.ok(reason.includes("same turn"), reason);
+});
+
+test("a publish mismatch names the changed fields without echoing their contents", async (t) => {
+  const source = await sourceFolder(t);
+  const sourcePath = join(source, "guide.md");
+  const candidate = {
+    correctAnswer: "many",
+    explanation:
+      "All concurrent misses reach the database without coordination.",
+    options: [
+      { label: "One", value: "one" },
+      { label: "Many", value: "many" },
+    ],
+    question:
+      "Why does a single-flight guard stop a cache stampede after expiry?",
+  };
+  const support = (ctx: Parameters<typeof handleFrom>[0]) => [
+    { end: guide.indexOf(";"), handle: handleFrom(ctx), start: 0 },
+  ];
+  const toolUse = { stopReason: "toolUse" } as const;
+  const responses = [
+    fauxAssistantMessage(
+      fauxToolCall("read", { path: sourcePath }, { id: "read" }),
+      toolUse
+    ),
+    (ctx: Parameters<typeof handleFrom>[0]) =>
+      fauxAssistantMessage(
+        fauxToolCall(
+          "probe_prepare",
+          {
+            action: "commit",
+            brief: {
+              anchors: [learnerHandleFrom(ctx)],
+              coverage: {},
+              criteria: [
+                {
+                  ability: "Explain the stampede guard",
+                  evidence: support(ctx),
+                  expectation:
+                    "Names concurrent misses and the single shared read the others wait on.",
+                  id: "c1",
+                  mode: "sourced",
+                },
+              ],
+              goal,
+            },
+            predecessor: null,
+            targetRevision: targetRevisionFrom(ctx),
+          },
+          { id: "prepare" }
+        ),
+        toolUse
+      ),
+    (ctx: Parameters<typeof handleFrom>[0]) =>
+      fauxAssistantMessage(
+        fauxToolCall(
+          "probe_question_check",
+          {
+            ...candidate,
+            briefId: briefIdFrom(ctx),
+            criterionId: "c1",
+            evidence: support(ctx),
+            targetRevision: targetRevisionFrom(ctx),
+            tool: "probe",
+          },
+          { id: "check" }
+        ),
+        toolUse
+      ),
+    fauxAssistantMessage(
+      JSON.stringify({
+        reason: "The quoted sentence entails the question and key.",
+        support: [1],
+        verdict: "accept",
+      })
+    ),
+    (ctx: Parameters<typeof handleFrom>[0]) =>
+      fauxAssistantMessage(
+        fauxToolCall(
+          "probe",
+          {
+            ...candidate,
+            options: [
+              { label: "Exactly one", value: "one" },
+              { label: "Many", value: "many" },
+            ],
+            question: `${candidate.question} Changed.`,
+            supportReceipt: receiptFrom(ctx),
+          },
+          { id: "pose" }
+        ),
+        toolUse
+      ),
+    fauxAssistantMessage("Stopped."),
+  ];
+  const { session } = await probeSession(t, { responses, sources: source });
+  await send(session, "goal", {
+    kind: "message",
+    text: "I want to understand single-flight caching.",
+  });
+  const refusals = refusalTexts(session.view().record, "probe");
+  assert.equal(refusals.length, 1);
+  assert.equal(
+    refusals[0],
+    "Call probe_question_check for this exact question first; no unused current receipt matches. The question differs from the one the receipt approved in: text, options. Pose the approved question exactly, or check the new one."
+  );
+  for (const content of ["Exactly one", "Many", "One", "many"]) {
+    assert.ok(!refusals[0]?.includes(content), refusals[0]);
+  }
 });
 
 test("web instructions name every used page URL and retain teaching attribution without duplicating planning doctrine", () => {
