@@ -18,6 +18,7 @@ const patterns = {
   description: /description/u,
   json: /JSON/u,
   markdown: /missing markdown string/u,
+  raw: /missing raw_html string/u,
 };
 async function fixture(t: TestContext) {
   await mkdir(resolve(".scratch/tmp"), { recursive: true });
@@ -64,6 +65,56 @@ test("decodes used fields, tolerates extras and exit-zero stderr, keeps the quer
     page.markdown.length,
     1_100_010,
     "no subprocess maxBuffer or page cap"
+  );
+});
+
+test("plain text and markdown preserve raw body bytes; HTML and unknown types keep normal extraction", async (t) => {
+  const { binary } = await fixture(t);
+  const body = "# Raw heading\r\n\r\n**Kept**  \r\n\r\n## Child\r\nbody\r\n";
+  await Promise.all(
+    [
+      "text/plain",
+      "text/markdown; charset=utf-8",
+      "Text/Markdown; charset=UTF-8",
+    ].map(async (contentType) => {
+      const client = createWebClient(binary, {
+        request: async (input) =>
+          String(input).endsWith("/redirect")
+            ? new Response(null, {
+                headers: { "content-type": "text/html", location: "/raw" },
+                status: 302,
+              })
+            : new Response(null, { headers: { "content-type": contentType } }),
+        resolve: async () => ["8.8.8.8"],
+      });
+      assert.ok(client);
+      assert.equal(
+        (await client.fetch("https://public.test/redirect")).markdown,
+        body
+      );
+      await assert.rejects(
+        client.fetch("https://public.test/missing-field"),
+        patterns.raw
+      );
+    })
+  );
+  await Promise.all(
+    ["text/html", "application/pdf", "text/plainish", ""].map(
+      async (contentType) => {
+        const client = createWebClient(binary, {
+          request: async () =>
+            new Response(null, {
+              headers: contentType ? { "content-type": contentType } : {},
+            }),
+          resolve: async () => ["8.8.8.8"],
+        });
+        assert.ok(client);
+        assert.equal(
+          (await client.fetch("https://public.test/raw")).markdown,
+          "escaped/collapsed conversion must not be used"
+        );
+      }
+    )
   );
 });
 

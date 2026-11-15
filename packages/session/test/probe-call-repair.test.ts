@@ -518,11 +518,16 @@ test("catalog exposes short operational references inside the data block", async
   );
 });
 
-test("checker description explains saved web page and local quote visibility", async (t) => {
+test("preparation and checker descriptions explain local lines, legacy offsets and unchanged PDF quotes", async (t) => {
   const ctx = await context(t, [learner]);
   assert.ok(
+    probePrepareTool(ctx).description.includes(
+      "For local text cite inclusive file lineStart/lineEnd inside the saved read window; legacy start/end offsets still work. PDFs still require an existing code-verified quote."
+    )
+  );
+  assert.ok(
     probeCheckTool(ctx).description.includes(
-      "The checker sees the cited saved web page (or selected heading subtrees), including for legacy web quotes; local text/PDF support stays exact-quote only."
+      "The checker sees the cited saved web page (or selected heading subtrees), including for legacy web quotes; local text support is the exact saved line span, and PDF support remains a code-verified quote."
     )
   );
 });
@@ -568,7 +573,7 @@ test("semantic refusals preserve verdict/accounting and give conditional support
       assert.equal(result.isError, true);
       assert.equal(
         text(result),
-        `The checker did not accept this question (${verdict}): ${reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text/PDF support is quote-only. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: 1, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(criterionId)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`
+        `Question check verdict: ${verdict}. Private diagnostic reason: ${reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: 1, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(criterionId)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet. Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation.`
       );
       const details = result.details as {
         calls: unknown[];

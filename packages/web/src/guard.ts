@@ -83,13 +83,13 @@ async function addressesFor(
 export async function checkURL(
   input: string,
   options: GuardOptions = {}
-): Promise<string> {
+): Promise<{ readonly url: string; readonly contentType: string | null }> {
   let url = new URL(input);
   const visited = new Set<string>();
   for (;;) {
     options.signal?.throwIfAborted();
     if (visited.has(url.href)) {
-      return url.href;
+      return { contentType: null, url: url.href };
     }
     const host = url.hostname.replace(/^\[|\]$/gu, "");
     if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -117,14 +117,17 @@ export async function checkURL(
       options.signal?.throwIfAborted();
       // The address passed. Ketch may succeed via its different HTTP/browser
       // transport; pre-check HTTP errors likewise must not disable its retry.
-      return url.href;
+      return { contentType: null, url: url.href };
     }
     options.signal?.throwIfAborted();
     const location = response.headers.get("location");
     if ([301, 302, 303, 307, 308].includes(response.status) && location) {
       url = new URL(location, url);
     } else {
-      return url.href;
+      return {
+        contentType: response.headers.get("content-type"),
+        url: url.href,
+      };
     }
   }
 }

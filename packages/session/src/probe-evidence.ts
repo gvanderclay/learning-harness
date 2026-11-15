@@ -34,6 +34,8 @@ export interface EvidenceRefInput {
     readonly heading: string;
     readonly occurrence?: number;
   }[];
+  readonly lineEnd?: number;
+  readonly lineStart?: number;
   readonly page?: number;
   readonly quote?: string;
   readonly start?: number;
@@ -499,12 +501,83 @@ function learnerEvidence(
   };
 }
 
+function hasLineRange(ref: EvidenceRefInput): boolean {
+  return ref.lineStart !== undefined || ref.lineEnd !== undefined;
+}
+
+function fittingLines(lines: readonly string[], lineStart: number): string {
+  let size = 0;
+  let count = 0;
+  for (const line of lines) {
+    const next = [...line].length + (count === 0 ? 0 : 1);
+    if (size + next > PROBE_BOUNDS.spanChars) {
+      break;
+    }
+    size += next;
+    count += 1;
+  }
+  return count > 0
+    ? `lines ${lineStart}-${lineStart + count - 1} fit; cite that range or fewer lines`
+    : `no complete line fits starting at line ${lineStart}; use a source with shorter lines`;
+}
+
+function textOffsets(
+  read: ReadSuccess,
+  ref: EvidenceRefInput,
+  handle: string
+):
+  | { readonly start: number | undefined; readonly end: number | undefined }
+  | { readonly error: string } {
+  if (!hasLineRange(ref)) {
+    return { end: ref.end, start: ref.start };
+  }
+  const { provenance } = read;
+  const { lineStart, lineEnd } = ref;
+  if (
+    !provenance ||
+    lineStart === undefined ||
+    lineEnd === undefined ||
+    !Number.isInteger(lineStart) ||
+    !Number.isInteger(lineEnd) ||
+    lineStart < provenance.lineStart ||
+    lineEnd > provenance.lineEnd ||
+    lineEnd < lineStart ||
+    ref.start !== undefined ||
+    ref.end !== undefined
+  ) {
+    return bad(
+      `Text evidence ${handle} needs inclusive integer lineStart/lineEnd inside saved file lines ${provenance?.lineStart}-${provenance?.lineEnd}, without legacy start/end offsets.`
+    );
+  }
+  // readTextSlice splits on LF and joins selected lines without the final separator.
+  // Work only inside provenance.body: continuation notices are never source content.
+  const lines = read.source.text
+    .slice(provenance.body.start, provenance.body.end)
+    .split("\n");
+  const first = lineStart - provenance.lineStart;
+  const selected = lines.slice(first, lineEnd - provenance.lineStart + 1);
+  const quote = selected.join("\n");
+  if ([...quote].length > PROBE_BOUNDS.spanChars) {
+    return bad(
+      `Text evidence ${handle} exceeds ${PROBE_BOUNDS.spanChars} characters; ${fittingLines(selected, lineStart)}.`
+    );
+  }
+  const start =
+    provenance.body.start +
+    lines.slice(0, first).reduce((size, line) => size + line.length + 1, 0);
+  return { end: start + quote.length, start };
+}
+
 function textEvidence(
   read: ReadSuccess,
   ref: EvidenceRefInput,
   handle: string
 ): { readonly evidence: TextEvidence } | { readonly error: string } {
-  const { end, start } = ref;
+  const offsets = textOffsets(read, ref, handle);
+  if ("error" in offsets) {
+    return offsets;
+  }
+  const { start, end } = offsets;
   const delivered = read.source.text;
   const body = read.provenance?.body;
   if (
@@ -518,7 +591,7 @@ function textEvidence(
     end <= start
   ) {
     return bad(
-      `Text evidence ${handle} needs integer start/end offsets inside the delivered body.`
+      `Text evidence ${handle} needs inclusive lineStart/lineEnd file line numbers inside the saved read window (legacy integer start/end offsets inside the delivered body also work).`
     );
   }
   const quote = delivered.slice(start, end);
@@ -714,6 +787,26 @@ function pdfEvidence(
   };
 }
 
+function withCanonicalPath(
+  resolved:
+    | { readonly evidence: TextEvidence | PdfEvidence }
+    | { readonly error: string }
+) {
+  return "error" in resolved
+    ? resolved
+    : { evidence: resolved.evidence, path: resolved.evidence.canonicalPath };
+}
+
+function hasAuthoredPageSpan(ref: EvidenceRefInput): boolean {
+  return (
+    ref.quote !== undefined ||
+    ref.start !== undefined ||
+    ref.end !== undefined ||
+    ref.page !== undefined ||
+    hasLineRange(ref)
+  );
+}
+
 function evidenceForRef(
   view: RecordView,
   handles: ReadonlyMap<string, string>,
@@ -744,13 +837,7 @@ function evidenceForRef(
   }
   if (ref.view !== undefined) {
     const page = webSuccess(source);
-    if (
-      !page ||
-      ref.quote !== undefined ||
-      ref.start !== undefined ||
-      ref.end !== undefined ||
-      ref.page !== undefined
-    ) {
+    if (!page || hasAuthoredPageSpan(ref)) {
       return bad(
         "Page references need a saved web_fetch handle and no authored quote, offsets or PDF page."
       );
@@ -761,14 +848,11 @@ function evidenceForRef(
     return bad('headings require view: "sections".');
   }
   const read = readSuccess(source);
+  if (!read && hasLineRange(ref)) {
+    return bad("lineStart/lineEnd apply only to saved local text reads.");
+  }
   if (read) {
-    const resolved = textEvidence(read, ref, handle);
-    return "error" in resolved
-      ? resolved
-      : {
-          evidence: resolved.evidence,
-          path: resolved.evidence.canonicalPath,
-        };
+    return withCanonicalPath(textEvidence(read, ref, handle));
   }
   const web = webSuccess(source);
   if (web) {
@@ -782,13 +866,7 @@ function evidenceForRef(
   }
   const pdf = pdfSuccess(source);
   if (pdf) {
-    const resolved = pdfEvidence(pdf, ref, handle);
-    return "error" in resolved
-      ? resolved
-      : {
-          evidence: resolved.evidence,
-          path: resolved.evidence.canonicalPath,
-        };
+    return withCanonicalPath(pdfEvidence(pdf, ref, handle));
   }
   return bad(
     `Evidence handle ${handle} is discovery output, an error or unverified material; it cannot support a criterion. Discovery handles are gap anchors, never source support.`

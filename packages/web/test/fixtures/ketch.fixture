@@ -28,6 +28,13 @@ if (command === "--version") {
   );
 } else if (command === "scrape" && input?.endsWith("/missing-field")) {
   console.log(JSON.stringify({ url: input, title: "Incomplete" }));
+} else if (command === "scrape" && input?.endsWith("/raw")) {
+  console.log(JSON.stringify({
+    markdown: "escaped/collapsed conversion must not be used",
+    ...(args.includes("--raw") ? { raw_html: "# Raw heading\r\n\r\n**Kept**  \r\n\r\n## Child\r\nbody\r\n" } : {}),
+    title: "Raw page",
+    url: input,
+  }));
 } else if (command === "search") {
   if (input?.startsWith("-") && delimiter < 0) {
     console.error("unknown option: " + input);

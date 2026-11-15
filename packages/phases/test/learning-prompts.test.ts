@@ -55,7 +55,14 @@ test("goal prober copies pinned upstream goal/strand reasoning and keeps the bas
   // addition. Grounding keeps upstream's `read` line and drops unarmed pdf/research clauses.
   const beforeConclusion = (text: string) =>
     text.slice(0, text.indexOf("## 5."));
-  assert.equal(beforeConclusion(doctrine), beforeConclusion(source.trim()));
+  // Decision §53 adds private-work discipline; all other goal/strand reasoning stays copied.
+  const privateWork =
+    "Ordinary text is visible in the learner's chat. Short learner-facing statuses such as “I’m reading your notes” are fine. Keep tool diagnostics, checker judgments and reasoning about the learner in private reasoning: never put tool trouble, your reaction to a tool result or checker verdict, your brief/question repair plan, or third-person analysis of the learner in chat. After a correctable refusal, make the next read, repair or check with tools, without narrating it. Use question cards for the next learner decision; explain a genuine access/failure blocker in second person when it needs their action.";
+  assert.ok(doctrine.includes(privateWork));
+  assert.equal(
+    beforeConclusion(doctrine.replace(`${privateWork}\n\n`, "")),
+    beforeConclusion(source.trim())
+  );
   assert.doesNotMatch(doctrine, assessmentOnly);
   assert.match(doctrine, readGrounding);
   assert.doesNotMatch(doctrine, unarmedJobs);
@@ -152,9 +159,12 @@ test("the new-policy prompt names bounded lead-following and partial coverage (t
     logistics,
     noSilentFallback,
     "For local material, start with `ls` (no path) to see the allowed folders",
+    "Read local files directly; do not `web_fetch` web copies of files you can already read locally.",
+    'For local text, cite e.g. `{handle: "s1", lineStart: 12, lineEnd: 18}`',
+    "Legacy `start`/`end` character offsets still resolve, but use line ranges for new citations.",
     "A fetched web page can support a criterion; web_search results are discovery only, never support.",
     'For a fetched web page, cite `{handle: "wN", view: "page"}`',
-    "Local text and PDF evidence remain exact-quote only.",
+    "Local text evidence uses inclusive file line ranges within a saved read window; PDF evidence still requires an existing code-verified quote.",
     "Legacy web quote references still work, but future checks supply that saved page, not just the quote.",
     "A refused citation, check or commit is a correction to make in the same turn",
     "Conclude on the stopping doctrine, not on tool refusals.",

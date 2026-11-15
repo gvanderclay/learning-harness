@@ -156,7 +156,7 @@ quotes too; saved historical results and old unused exact receipts are untouched
 The pure session resolver uses the full record, deduplicates URL/hash snapshots,
 unions overlapping ranges and retains each entry/handle/evidence ID. Packet
 support indices name delivered items, not pre-deduplication reference positions.
-Local text/PDF remain exact-quote only. The unchanged 32,768 UTF-8 byte bound
+Local text authoring uses inclusive 1-based file `lineStart`/`lineEnd` within a saved read window; the server derives the exact stored quote/start/end and unchanged identity. Legacy UTF-16 offsets still resolve. PDF support still requires the existing code-verified quote from a read page. The unchanged 32,768 UTF-8 byte bound
 includes JSON and labelled/escaped packet framing; oversized checks refuse and
 request explicit heading selection, never silently truncate. Marked 18.1.3
 document-level heading tokens supply raw offsets (mapped back through CRLF);

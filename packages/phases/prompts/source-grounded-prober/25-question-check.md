@@ -5,7 +5,7 @@ A graded `probe` or `recall` call is refused unless it carries a `supportReceipt
 ## Two steps
 
 1. Call `probe_question_check` with the current target revision, `briefId: "current"` (or its `bN` handle), criterion id, the graded tool name, and the complete question payload including the private answer and explanation.
-   The checker already sees the cited web page or selected heading subtrees, including when an older brief cites a web quote. Local text and PDF evidence remain exact-quote only.
+   The checker already sees the cited web page or selected heading subtrees, including when an older brief cites a web quote. Local text evidence uses inclusive file line ranges within a saved read window; PDF evidence still requires an existing code-verified quote.
    Omit `evidence` to reuse the criterion’s accepted support, or select its listed positions with `evidence: [1, 2]` rather than retyping quotes. These positions belong only to that criterion in that brief. To use different source support, replace the brief explicitly with `predecessor: "current"` first.
 2. When it accepts, call the same graded tool with the exact payload plus the `supportReceipt` from its standalone result field, unchanged. `rN` is a catalog label, not accepted in that parameter.
 

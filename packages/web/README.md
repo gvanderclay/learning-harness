@@ -16,6 +16,14 @@ Nonzero exits fail with stderr. Output is streamed without execFile's
 maxBuffer; there is no app character cap, quota, domain rule, timeout or
 `--no-cache`. Abort sends SIGTERM and waits for subprocess closure.
 
+The final pre-check response's Content-Type selects extraction: `text/plain` and
+`text/markdown` (case-insensitive, with optional parameters) use
+`ketch scrape --raw --json` and save its `raw_html` body verbatim, keeping Markdown
+headings and line breaks. Other or unknown types keep normal Markdown extraction.
+Ketch 0.21.1 has no passthrough flag; missing raw output is an error, not a
+fallback to the escaped/collapsed conversion (decision §53). As with the guard
+below, the pre-check cannot guarantee the response type Ketch will later see.
+
 ## Guard boundary
 
 Before scrape, accept HTTP(S) only, resolve all addresses, and refuse any
