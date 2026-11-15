@@ -95,8 +95,18 @@ for (const accept of [true, false]) {
         },
         (ctx) => {
           const text = String(ctx.messages.at(-1)?.content);
-          assert.ok(text.startsWith("Your previous reply"));
-          assert.ok(text.endsWith(packets[0] ?? "missing"));
+          const packet = packets[0] ?? "missing";
+          assert.ok(
+            text.startsWith(packet),
+            "the repair reuses the exact packet"
+          );
+          const instruction = text.slice(packet.length);
+          assert.ok(
+            instruction.startsWith("\n\nYour previous reply could not be used:")
+          );
+          assert.ok(
+            instruction.endsWith("Return only the JSON object for this packet.")
+          );
           return fauxAssistantMessage(
             JSON.stringify({
               reason: "fixture verdict, not semantic proof",

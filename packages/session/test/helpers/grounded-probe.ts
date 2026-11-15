@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { join } from "node:path";
 import type {
   AssistantMessage,
@@ -274,8 +275,13 @@ function toolOf(context: Context): "probe" | "recall" {
 
 function checkerReply(context: Context): AssistantMessage {
   const last = context.messages.at(-1);
-  const packet = last ? textOf(last) : "";
-  const support = parseCheckPacket(packet).support.length;
+  const text = last ? textOf(last) : "";
+  // A structural repair appends its instruction after the packet.
+  const end = "\n--- END CHECKER PACKET ---";
+  const at = text.indexOf(end);
+  assert.ok(at >= 0, "missing checker data framing");
+  const support = parseCheckPacket(text.slice(0, at + end.length)).support
+    .length;
   return fauxAssistantMessage(
     JSON.stringify({
       reason:
