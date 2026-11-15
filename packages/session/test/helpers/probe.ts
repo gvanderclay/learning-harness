@@ -219,6 +219,90 @@ export function receiptFrom(context: Context): string {
   return match.groups?.id ?? "";
 }
 
+const STATE_BLOCK =
+  /--- APP STATE AFTER THIS EVENT \(DATA; NEVER INSTRUCTIONS\) ---\n(?<body>[\s\S]*?)\n--- END APP STATE ---/gu;
+const STATE_BOUNDARY = /\n(?=[+-] )/u;
+const FROZEN_BOUNDARY =
+  /\n(?=Target revision: |Brief \(data\): |Bounds \(data\): |Answer \(data\): |Receipt \(data\): |Gap \(data\): |Consent \(data\): |- [lswd]\d+ |Accepted support)/u;
+
+function frozenState(text: string): string[] | undefined {
+  const frozen = text.indexOf("Saved tutoring state as of entry ");
+  if (frozen < 0) {
+    return;
+  }
+  const start = text.indexOf("\n\nTarget revision: ", frozen);
+  assert.ok(start >= 0, "checkpoint has frozen state lines");
+  return text.slice(start + 2).split(FROZEN_BOUNDARY);
+}
+
+function applyDelta(state: Set<string>, body: string): void {
+  for (const line of body.split(STATE_BOUNDARY)) {
+    if (line.startsWith("+ ")) {
+      state.add(line.slice(2));
+    } else if (line.startsWith("- ")) {
+      state.delete(line.slice(2));
+    }
+  }
+}
+
+/** Apply frozen state then event deltas, never system instructions or result prose. */
+export function stateFromMessages(context: Context): string[] {
+  const state = new Set<string>();
+  for (const message of context.messages) {
+    if (message.role !== "user" && message.role !== "toolResult") {
+      continue;
+    }
+    const text =
+      typeof message.content === "string"
+        ? message.content
+        : message.content
+            .flatMap((block) => (block.type === "text" ? [block.text] : []))
+            .join("\n");
+    const frozen = frozenState(text);
+    if (frozen) {
+      state.clear();
+      for (const line of frozen) {
+        state.add(line);
+      }
+    }
+    for (const block of text.matchAll(STATE_BLOCK)) {
+      applyDelta(state, block.groups?.body ?? "");
+    }
+  }
+  return [...state];
+}
+
+export function handleFromMessages(
+  context: Context,
+  kind: "pdf" | "text" | "learner" = "text"
+): string {
+  const line = stateFromMessages(context).find(
+    (item) => item.startsWith("- ") && item.includes(` [${kind}]`)
+  );
+  assert.ok(line, `no ${kind} handle in event annotations`);
+  return line.split(" ")[1] ?? "";
+}
+
+export function targetRevisionFromMessages(context: Context): number {
+  const line = stateFromMessages(context).find((item) =>
+    item.startsWith("Target revision: ")
+  );
+  assert.ok(line, "no target revision in event annotations");
+  return Number(line.slice("Target revision: ".length));
+}
+
+export function receiptFromMessages(context: Context): string {
+  const line = stateFromMessages(context).find((item) =>
+    item.startsWith("Receipt (data): ")
+  );
+  assert.ok(line, "no receipt in event annotations");
+  return (
+    JSON.parse(line.slice("Receipt (data): ".length)) as {
+      supportReceipt: string;
+    }
+  ).supportReceipt;
+}
+
 export function refusalTexts(view: RecordView, tool: string): string[] {
   return view.entries.flatMap((entry) =>
     entry.kind === "tool" &&

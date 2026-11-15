@@ -30,11 +30,13 @@ import { PdfModelStore, PdfSemanticSearch } from "@learning-harness/pdf-search";
 import {
   loadLearningProbePrompt,
   loadPracticePrompt,
+  loadProberV2Prompt,
   loadSourceGroundedProbePrompt,
   loadTeacherPrompt,
   nodeIdsBefore,
   type PhaseTurn,
   phase,
+  proberV2Tools,
   probeTurn,
   sourceGroundedProbeTurn,
   type TeacherHandoff,
@@ -154,6 +156,7 @@ export interface SessionPrompts {
   readonly probeEvidence?: string;
   /** New-policy prober prompt with the approved source-preparation and check additions. */
   readonly probeSourceGrounded: string;
+  readonly probeV2?: string;
   /** The learner's allowed folders, read-only; armed for the prober and the teacher. */
   readonly sources: SourceAccess;
   readonly teacher: string;
@@ -274,9 +277,23 @@ function settledEvents(view: RecordView): StreamEvent[] {
 }
 
 function proberPrompt(prompts: SessionPrompts, view: RecordView): string {
+  if (view.contextLayout === "event-anchored") {
+    if (!prompts.probeV2) {
+      throw new Error("Event-anchored prober prompt is unavailable.");
+    }
+    return prompts.probeV2;
+  }
   return view.probeConclusionPolicy
     ? (prompts.probeEvidence ?? prompts.probeSourceGrounded)
     : prompts.probeSourceGrounded;
+}
+function stampedProber(view: RecordView, agent: PhaseTurn["kind"]): boolean {
+  return agent === "probe" && view.contextLayout === "event-anchored";
+}
+function proberText(turn: PhaseTurn, view: RecordView): PhaseTurn {
+  return stampedProber(view, turn.kind)
+    ? { ...turn, tools: proberV2Tools(turn.tools, view.mechanics) }
+    : turn;
 }
 function planningPrompt(prompts: SessionPrompts, view: RecordView): string {
   return view.phaseEvents.some(
@@ -639,10 +656,11 @@ export class Session {
     // the same run still speaks as the prober; only the next run becomes the teacher.
     const agent =
       run.agent ?? (phase(view).kind === "probe" ? "probe" : "teacher");
+    const v2 = stampedProber(view, agent);
     const discoveredPdfPaths =
       agent === "probe" && view.probePolicy === "source-grounded";
     const files = [
-      ...sourceTools(sources),
+      ...sourceTools(sources, v2),
       pdfTool({
         access: sources,
         callIdentity: (rawId) => {
@@ -719,7 +737,7 @@ export class Session {
         ...(prepared ? [probeCheckTool(context)] : []),
         ...(prepared && view.probeConclusionPolicy ? [probeFinishTool()] : []),
       ];
-      return sourceGroundedProbeTurn(
+      const turn = sourceGroundedProbeTurn(
         proberPrompt(this.#prompts, view),
         view.mechanics,
         gate,
@@ -728,6 +746,7 @@ export class Session {
         prepared,
         view.probeConclusionPolicy !== undefined
       );
+      return proberText(turn, view);
     }
     return probeTurn(this.#prompts.probe, view.mechanics, gate, [
       ...files,
@@ -854,7 +873,9 @@ export class Session {
           ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
         });
         run.stop.signal.throwIfAborted();
-        return prepare();
+        return this.#record.view().revision === summarized.revision
+          ? prepared
+          : prepare();
       },
       sessionId: this.id,
       steeringMode: "all",
@@ -1290,6 +1311,7 @@ export class Sessions {
   readonly #learningPrompt: string;
   readonly #probeSourceGrounded: string;
   readonly #probeEvidence: string;
+  readonly #probeV2: string;
   readonly #teacherPartial: string;
   readonly #teacherPrompt: string;
   readonly #practicePrompt: string;
@@ -1318,6 +1340,7 @@ export class Sessions {
     readonly learningPrompt: string;
     readonly probeSourceGrounded: string;
     readonly probeEvidence: string;
+    readonly probeV2: string;
     readonly teacherPartial: string;
     readonly teacherPrompt: string;
     readonly practicePrompt: string;
@@ -1338,6 +1361,7 @@ export class Sessions {
     this.#learningPrompt = input.learningPrompt;
     this.#probeSourceGrounded = input.probeSourceGrounded;
     this.#probeEvidence = input.probeEvidence;
+    this.#probeV2 = input.probeV2;
     this.#teacherPartial = input.teacherPartial;
     this.#teacherPrompt = input.teacherPrompt;
     this.#practicePrompt = input.practicePrompt;
@@ -1376,6 +1400,7 @@ export class Sessions {
       practicePrompt,
       probeEvidence,
       teacherPartial,
+      probeV2,
     ] = await Promise.all([
       loadLearningProbePrompt(options.promptsDirectory),
       loadSourceGroundedProbePrompt(options.promptsDirectory),
@@ -1383,6 +1408,7 @@ export class Sessions {
       loadPracticePrompt(options.promptsDirectory),
       loadSourceGroundedProbePrompt(options.promptsDirectory, true),
       loadTeacherPrompt(options.promptsDirectory, true),
+      loadProberV2Prompt(options.promptsDirectory),
     ]);
     const labs = await realpath(options.labsDirectory);
     const { captureDirectory, storeDirectory, modelDirectory, sources } =
@@ -1423,6 +1449,7 @@ export class Sessions {
       practicePrompt,
       probeEvidence,
       probeSourceGrounded,
+      probeV2,
       sources,
       store,
       storeId,
@@ -1605,6 +1632,7 @@ export class Sessions {
         probe: this.#learningPrompt,
         probeEvidence: this.#probeEvidence,
         probeSourceGrounded: this.#probeSourceGrounded,
+        probeV2: this.#probeV2,
         sources: this.sources,
         teacher: this.#teacherPrompt,
         teacherPartial: this.#teacherPartial,

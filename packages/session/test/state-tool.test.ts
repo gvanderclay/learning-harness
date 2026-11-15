@@ -22,11 +22,10 @@ import {
 import {
   briefIdFrom,
   guide,
-  handleFrom,
-  learnerHandleFrom,
+  handleFromMessages,
   probeSession,
   sourceFolder,
-  targetRevisionFrom,
+  targetRevisionFromMessages,
 } from "./helpers/probe.ts";
 import {
   answer,
@@ -125,7 +124,7 @@ function commitStep(context: Context) {
       {
         action: "commit",
         brief: {
-          anchors: [learnerHandleFrom(context)],
+          anchors: [handleFromMessages(context, "learner")],
           coverage: { gaps: [], notes: [], supported: ["c1"] },
           criteria: [
             {
@@ -133,7 +132,7 @@ function commitStep(context: Context) {
               evidence: [
                 {
                   end: guide.indexOf(";"),
-                  handle: handleFrom(context),
+                  handle: handleFromMessages(context),
                   start: 0,
                 },
               ],
@@ -145,7 +144,7 @@ function commitStep(context: Context) {
           goal,
         },
         predecessor: null,
-        targetRevision: targetRevisionFrom(context),
+        targetRevision: targetRevisionFromMessages(context),
       } as never,
       { id: "commit" }
     ),
@@ -162,7 +161,7 @@ function checkStep(context: Context) {
         briefId: briefIdFrom(context),
         criterionId: "c1",
         evidence: [1],
-        targetRevision: targetRevisionFrom(context),
+        targetRevision: targetRevisionFromMessages(context),
         tool: "probe",
       } as never,
       { id: "check" }

@@ -3209,3 +3209,41 @@ full-passage retention guarantee. Focused/sibling tests and the final full
 `just check` pass are recorded in
 `.scratch/reports/question-evidence-followup.md`; all isolated backends were
 stopped without touching the owner's app or credentials.
+
+## 55. Event-anchored prober v2 wiring (draft for coordinator/owner finalisation, 2026-11-15)
+
+**Authorisation and scope.** The owner approved the five prober-v2 fragments and
+tool text on 2026-11-15. The coordinator's context-prompt-plan B3 ticket wires
+them only for learning sessions already stamped with the event-anchored context
+layout; it does not flip the default. Spec §11 records each of the approved
+mapping's 17 copied-LearnHarness cuts/qualifications (C01–C14, including C06a–d).
+The older prompt loaders, shared fragments and provenance fixtures stay intact.
+
+**Wire contract.** Stamped prober instructions are the five required fragments,
+trimmed and composed in name order, with no catalog or separate web appendix.
+The approved text-only tool variant retains every schema constraint, execution
+path and roster gate. Numeric reader limits are rendered from their existing
+constants. On prober requests only, each saved user/tool entry's APP STATE delta
+is appended to its projected message, not saved to the record or inserted as an
+extra message. Annotations retain tool-call pairing and resume identity, and do
+not resend compacted-away entries. Compute them once per request unless
+compaction or another saved-state change requires a new projection. Frozen checkpoint
+state and retained annotations supply the prefix after compaction;
+`session_state` remains the current-state reread.
+
+**Compatibility.** The first accepted brief still adds the gated tools once;
+the later B7 roster change is not implemented. Recall has no choice-only
+completion/finish contract. Stamped teachers retain their existing instructions,
+descriptions, messages (without APP STATE annotations) and web appendix plus the
+state tool; practice never receives the layout stamp. Unstamped
+prober/teacher/practice paths retain their previous declaration bytes; unstamped prober requests retain the changing catalog.
+
+**Verification boundary.** Offline faux journeys use the real installed Mistral
+conversion with an intercepted fetch, exercising read/commit/check/publication,
+answers, normal conclusion, teacher handoff, restart and forced compaction.
+They compare prefix differences and main's legacy declaration fingerprints;
+they do not prove live model use, escalation quality, cache savings or learning.
+The prompt measures 18,980 characters and prepared choice descriptions 7,585,
+under the approved 22,000/9,000 guards. The coordinator must run A4 with
+`LH_CONTEXT_LAYOUT=event-anchored`, read the saved record and obtain the
+independent strong review before merge/rollout; this draft claims neither.

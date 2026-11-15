@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { type Static, type TSchema, Type } from "typebox";
+import { type Static, type TObject, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import {
   type FolderSource,
@@ -19,6 +19,7 @@ import {
   GREP_MAX_LINE_LENGTH,
   isBinaryFile,
   isDiscoveryNoise,
+  MAX_LINES,
   MAX_OUTPUT_BYTES,
   matchGlob,
   readTextSlice,
@@ -214,6 +215,41 @@ function sourceTool<S extends TSchema>(input: {
   };
 }
 
+const PROBER_V2_SOURCE_TEXT: Readonly<
+  Record<SourceTool, Readonly<Record<string, string>>>
+> = {
+  find: {
+    description:
+      "Find files by glob in allowed roots; paths are relative for an explicit root, absolute otherwise. Sensitive/noise locations are excluded; output may be truncated.",
+    limit: `Maximum total results, default ${FIND_LIMIT}.`,
+    path: "Directory; defaults to allowed roots; home-relative.",
+    pattern: "Glob relative to search roots, e.g. **/*.md.",
+  },
+  grep: {
+    context: "Lines before/after each match, default 0.",
+    description:
+      "Search allowed text with paths/line numbers; protected locations are excluded and output/long lines may be truncated.",
+    glob: "Filename glob filter.",
+    ignoreCase: "Case-insensitive matching, default false.",
+    limit: `Maximum matches, default ${GREP_LIMIT}.`,
+    literal: "Literal instead of regex matching, default false.",
+    path: "File/directory; defaults to allowed roots; home-relative.",
+    pattern: "Regular expression, or literal text when literal is true.",
+  },
+  ls: {
+    description:
+      "List allowed folders, or an allowed directory's sorted entries including dotfiles; output may be truncated.",
+    limit: `Maximum entries, default ${LS_LIMIT}.`,
+    path: "Directory; omit for allowed roots; relative paths are home-based.",
+  },
+  read: {
+    description: `Read allowed local text, up to ${MAX_LINES} lines or ${MAX_OUTPUT_BYTES / 1024}KB; continue with offset for missing content. Images/binary files are unsupported.`,
+    limit: "Maximum lines to read.",
+    offset: "First file line, 1-based.",
+    path: "Relative (home-based) or absolute file path.",
+  },
+};
+
 function withNotices(body: string, notices: readonly string[]): string {
   return notices.length > 0 ? `${body}\n\n[${notices.join(". ")}]` : body;
 }
@@ -233,9 +269,10 @@ async function directoryRoots(roots: readonly string[]): Promise<void> {
 }
 
 export function sourceTools(
-  access: SourceAccess
+  access: SourceAccess,
+  proberV2 = false
 ): readonly AgentTool<TSchema>[] {
-  return [
+  const tools = [
     sourceTool({
       access,
       description: `Read the contents of a text file. Output is truncated to 2000 lines or ${formatSize(MAX_OUTPUT_BYTES)} (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete. Use pdf for PDFs; images and other binary files cannot be read. Only the learner's allowed folders are readable and protected-location denials apply; use ls without a path to discover the allowed folders.`,
@@ -414,6 +451,27 @@ export function sourceTools(
       target: ({ pattern, path }) => (path ? `${pattern} in ${path}` : pattern),
     }),
   ];
+  if (!proberV2) {
+    return tools;
+  }
+  return tools.map((tool) => {
+    const text = PROBER_V2_SOURCE_TEXT[tool.name as SourceTool];
+    const parameters = structuredClone(tool.parameters) as TObject;
+    for (const [name, property] of Object.entries(parameters.properties)) {
+      const { description: _description, ...field } = property as TSchema & {
+        description?: string;
+      };
+      parameters.properties[name] = {
+        ...field,
+        ...(text[name] ? { description: text[name] } : {}),
+      };
+    }
+    return {
+      ...tool,
+      description: text.description ?? tool.description,
+      parameters,
+    };
+  });
 }
 
 async function grep(

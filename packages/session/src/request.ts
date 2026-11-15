@@ -29,6 +29,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { keptEntries } from "./compaction-core.ts";
 import { compactionHead } from "./compaction-state.ts";
+import { eventAnnotations } from "./event-state.ts";
 import { catalogText } from "./probe-evidence.ts";
 
 export const WEB_PROMPT =
@@ -174,7 +175,33 @@ export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
       message: { ...entry.message, content: `Your thinking:\n${text}` },
     };
   });
-  const saved = projectHistory({ entries }).filter(continuableHistory);
+  // Annotate copies without adding messages: tail indexing and tool-call pairing stay exact.
+  const annotations =
+    plan.kind === "probe" ? eventAnnotations(view) : new Map<string, string>();
+  const projected = projectHistory({ entries });
+  const saved = projected
+    .map((message, index): Message => {
+      const entry = entries[index];
+      const annotation =
+        entry && (entry.kind === "user" || entry.kind === "tool")
+          ? annotations.get(entry.id)
+          : undefined;
+      if (
+        !annotation ||
+        (message.role !== "user" && message.role !== "toolResult")
+      ) {
+        return message;
+      }
+      const content =
+        typeof message.content === "string"
+          ? `${message.content}\n\n${annotation}`
+          : [
+              ...message.content,
+              { text: `\n\n${annotation}`, type: "text" as const },
+            ];
+      return { ...message, content } as Message;
+    })
+    .filter(continuableHistory);
   return [
     ...(system ? [system] : []),
     ...compactionHead(view),
@@ -221,11 +248,19 @@ export function preparePersistedRequest(input: {
   const armed =
     plan.tools.some((tool) => tool.name === "web_search") &&
     plan.tools.some((tool) => tool.name === "web_fetch");
-  const webPlan = armed
-    ? { ...plan, systemPrompt: `${plan.systemPrompt}\n\n---\n\n${WEB_PROMPT}` }
-    : plan;
+  const stampedProber =
+    committed.contextLayout === "event-anchored" && plan.kind === "probe";
+  const webPlan =
+    armed && !stampedProber
+      ? {
+          ...plan,
+          systemPrompt: `${plan.systemPrompt}\n\n---\n\n${WEB_PROMPT}`,
+        }
+      : plan;
   const requestPlan =
-    committed.probePolicy === "source-grounded" && plan.kind === "probe"
+    committed.contextLayout !== "event-anchored" &&
+    committed.probePolicy === "source-grounded" &&
+    plan.kind === "probe"
       ? {
           ...webPlan,
           systemPrompt: `${webPlan.systemPrompt}\n\n---\n\n${catalogText(committed)}`,
