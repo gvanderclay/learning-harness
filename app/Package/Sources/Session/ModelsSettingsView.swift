@@ -57,7 +57,7 @@ public struct ModelsSettingsView: View {
     }
     .formStyle(.grouped)
     .frame(minWidth: 420, idealWidth: 520, maxWidth: 520)
-    .fixedSize(horizontal: false, vertical: true)
+    .frame(height: 620)
     .task { await model.load() }
     .task(id: loading) {
       loadingShown = false

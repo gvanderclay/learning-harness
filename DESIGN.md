@@ -328,6 +328,13 @@ shadows are limited to the shell exception above.
 
 ## Components
 
+### Settings
+- Standard native **Models** (`cpu`) and **Files** (`folder`) tabs. Files retains the existing allowed-folders and PDF-model content and sizing.
+- Models uses the native grouped Form at 420–520 pt wide with a 620 pt scrolling viewport; task sections come first, then Show all models, then Providers. Tutor and Question checker fit on the first screen. Native light/dark colours and controls need no new tokens or custom spacing.
+- Each task has model and thinking pickers; inherited auxiliary thinking is disabled and says Same as tutor. Provider groups keep unavailable choices disabled and current choices visible. Billing is subordinate footer text; errors pair system red with a warning symbol.
+- Mistral uses a compact SecureField with hidden visible label (accessible name Mistral API key), Paste API key prompt and adjacent Save; confirmed storage becomes Key saved + Remove. Keys are never displayed again.
+- Native inspection on 2026-11-14 found the initial fixed-height-to-content pane grew to 982 pt and exceeded the display. The coordinator revised the brief to native scrolling; the inspected bounded window is 520 × 708 pt including its toolbar, with the 620 pt viewport. See [the brief](docs/design/model-settings.md) and decision §46. This records implementer inspection, not a separate owner visual-acceptance claim.
+
 ### Toolbar
 - One compact unified native toolbar (`.unifiedCompact`) shows the saved goal
   as title (one line, at most 80 characters) and a quiet phase · current-position

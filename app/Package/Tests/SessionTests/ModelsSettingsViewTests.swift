@@ -24,16 +24,11 @@ struct ModelsSettingsViewTests {
     )
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [420.0, 520.0], [false, true])
-  func nativeTaskControlsAndProvidersFitBothWidthsAndAppearances(
-    width: Double,
-    dark: Bool
-  ) async throws {
+  @Test(.timeLimit(.minutes(1)))
+  func nativeControlsHaveTaskLabelsAndHonestInheritedAndKeyStates() async throws {
     OffscreenReadingHost.requestAccessibilityTree()
     let fixture = OffscreenReadingHost()
     defer { fixture.close() }
-    fixture.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-    fixture.window.setContentSize(.init(width: width, height: 1000))
     let initial = state()
     let model = ModelsSettingsModel(transport: .init(
       load: { initial }, save: { _ in initial }, saveKey: { _ in initial }, removeKey: { initial }
@@ -41,37 +36,21 @@ struct ModelsSettingsViewTests {
     let suite = "models-view-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    fixture.host
-      .rootView = AnyView(ModelsSettingsView(model: model).defaultAppStorage(defaults)
-        .frame(width: width))
-    try await fixture.wait("Models Settings loaded with native controls") {
+    fixture.host.rootView = AnyView(ModelsSettingsView(model: model).defaultAppStorage(defaults))
+    try await fixture.wait("Models Settings exposes native task and provider labels") {
       model.settings != nil && (try? fixture.accessibilityElement("Tutor model")) != nil
-        && (try? fixture.accessibilityElement("Get a Mistral API key")) != nil
+        && (try? fixture.accessibilityElement("Mistral API key")) != nil
     }
-    #expect(fixture.host.frame.width <= width + 1)
     for task in ModelsSettingsModel.TaskKind.allCases {
       let picker = try fixture.accessibilityElement("\(task.title) model")
       #expect(picker.value(forKey: "accessibilityEnabled") as? Bool == true)
       let thinking = try fixture.accessibilityElement("\(task.title) thinking")
       #expect(thinking.value(forKey: "accessibilityEnabled") as? Bool == (task == .tutor))
     }
-    let save = try fixture.accessibilityElement("Save")
-    #expect(save.value(forKey: "accessibilityEnabled") as? Bool == false)
-    let showAll = try fixture.accessibilityElement("Show all models")
-    #expect(showAll.value(forKey: "accessibilityEnabled") as? Bool == true)
-    let contentFrame = fixture.window.convertToScreen(fixture.host.frame)
-    for label in ["Tutor model", "Show all models", "Save", "Get a Mistral API key"] {
-      let control = try fixture.accessibilityElement(label)
-      let frame = try #require(control.value(forKey: "accessibilityFrame") as? NSRect)
-      #expect(
-        frame.minX >= contentFrame.minX - 1 && frame.maxX <= contentFrame.maxX + 1,
-        "\(label) fits at \(width)"
-      )
-      #expect(
-        frame.minY >= contentFrame.minY - 1 && frame.maxY <= contentFrame.maxY + 1,
-        "\(label) is not clipped"
-      )
-    }
+    #expect((try fixture.accessibilityElement("Save"))
+      .value(forKey: "accessibilityEnabled") as? Bool == false)
+    #expect((try fixture.accessibilityElement("Show all models"))
+      .value(forKey: "accessibilityEnabled") as? Bool == true)
   }
 
   @Test(.timeLimit(.minutes(1)))

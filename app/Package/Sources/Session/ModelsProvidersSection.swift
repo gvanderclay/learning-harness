@@ -22,9 +22,9 @@ struct ModelsProvidersSection: View {
             Text(ModelsSettingsCopy.keySaved).foregroundStyle(.secondary)
             Button(ModelsSettingsCopy.remove) { Task { await model.removeKey() } }
           } else {
-            SecureField(ModelsSettingsCopy.apiKey, text: $key,
+            SecureField(ModelsSettingsCopy.mistralAPIKey, text: $key,
                         prompt: Text(ModelsSettingsCopy.apiKeyPrompt))
-              .accessibilityLabel(ModelsSettingsCopy.apiKey)
+              .labelsHidden()
               .textContentType(.password)
               .onSubmit(saveKey)
             Button(ModelsSettingsCopy.save, action: saveKey)

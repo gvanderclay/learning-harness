@@ -8,7 +8,7 @@ Status: approved by the coordinator after the owner delegated these choices (“
 
 ## Structure
 
-Standard macOS Settings TabView: **Models** (`cpu`) first, **Files** (`folder`) second. Files holds today's Allowed folders + PDF search by meaning unchanged. Models uses one grouped Form, min width 420, ideal/max 520, fixed vertical size, no scrolling at typical size.
+Standard macOS Settings TabView: **Models** (`cpu`) first, **Files** (`folder`) second. Files holds today's Allowed folders + PDF search by meaning unchanged. Models uses one native grouped Form, min width 420, ideal/max 520, bounded at 620 pt content height with native scrolling. Tutor and Question checker fit on the first screen; scroll to reach later sections and Providers. Files keeps its existing fixed-vertical-size content unchanged. This revises the original no-scrolling brief after actual native inspection found a 520 × 982 pt window extending below a 1169 pt display (coordinator decision, 2026-11-14); no copy, spacing or custom style changes.
 
 Sections, in order:
 
@@ -18,7 +18,7 @@ Sections, in order:
 4. **Show all models** Toggle, off by default, @AppStorage view preference (not backend). Footer: “Lists every model each provider offers, including ones not suited to tutoring.”
 5. **Providers**:
    - ChatGPT LabeledContent: Signed in / Not signed in. Signed-out secondary caption: “Run just login in Terminal, then reopen Settings.”
-   - Mistral without key: API key SecureField, prompt “Paste your Mistral API key”, Save button disabled for empty/whitespace; Return saves.
+   - Mistral without key: SecureField with hidden visible label and accessible label “Mistral API key”, prompt “Paste API key”, Save button disabled for empty/whitespace; Return saves.
    - Mistral with key: Key saved + Remove, no confirmation.
    - Footer: “Keys stay on this Mac and are never shown again. The key is checked the first time the tutor uses it.” Link Get a Mistral API key → https://console.mistral.ai
 
@@ -48,4 +48,4 @@ API may add recommended/default-thinking/prices/provider billing metadata; key n
 
 Not in scope: per-session switching, showing which model answered, cost meter, verification on save, ChatGPT sign-in button, OpenCode Go, Files content changes, new visual tokens.
 
-Test menu shortlist/all/selected/disabled groups, inheritance, thinking fallback, billing, warnings, save revert and key states; reuse existing offscreen checks; just fmt and just check. Coordinator/owner launches and switches light/dark for agent-desktop inspection. Only after actual native inspection add short DESIGN.md Components entry; pending until then.
+Test menu shortlist/all/selected/disabled groups, inheritance, thinking fallback, billing, warnings, save revert and key states; reuse existing offscreen checks; just fmt and just check. Owner authorized the implementer to launch an isolated faux app, switch light/dark with original appearance restored, and focus the app if needed for agent-desktop inspection; quit only that app and launcher afterwards. Only after actual native inspection add short DESIGN.md Components entry; pending until then.

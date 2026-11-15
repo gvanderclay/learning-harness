@@ -18,7 +18,6 @@ struct SettingsWindow: View {
           .tabItem { Label(ModelsSettingsCopy.files, systemImage: "folder") }
       }
       .frame(minWidth: 420, idealWidth: 520, maxWidth: 520)
-      .fixedSize(horizontal: false, vertical: true)
     } else {
       ContentUnavailableView(
         "Settings unavailable", systemImage: "gearshape",

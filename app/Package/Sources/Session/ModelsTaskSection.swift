@@ -22,7 +22,7 @@ struct ModelsTaskSection: View {
         ForEach(model.groups(for: task, showAll: showAll)) { group in
           Section(group.title) {
             ForEach(group.models, id: \.key) { entry in
-              Text(entry.name).tag(entry.key).disabled(!group.provider.available)
+              Text(entry.name).tag(entry.key).selectionDisabled(!group.provider.available)
             }
           }
         }
