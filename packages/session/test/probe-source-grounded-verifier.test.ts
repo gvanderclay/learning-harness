@@ -20,6 +20,7 @@ import {
   type TranscriptEntry,
 } from "@learning-harness/record";
 import { debugSession } from "../src/debug-timeline.ts";
+import { eventAnnotations } from "../src/event-state.ts";
 import {
   CHECK_PACKET_BYTES,
   checkPacket,
@@ -1177,6 +1178,96 @@ test("B8: the byte bound and hash cover the reordered packet text", () => {
   assert.ok("error" in over);
   assert.match(over.error, OVERSIZE);
   assert.match(over.error, OVER_BY_ONE);
+});
+
+test("learner APP STATE quotes refuse preparation and checking without saving support or receipts", async (t) => {
+  const source = await sourceFolder(t);
+  const error =
+    "The quote for l1 includes the app's APP STATE block; quote only the learner's own words, which end before the APP STATE block.";
+  const ordinaryError =
+    "The quote for l1 does not occur verbatim in the learner's message.";
+  const suffix = ` Use listed positions (e.g. evidence: [1]) or full references to saved, successfully read sources, mixed as needed. For missing support, read further locally or on the web and cite the new passage for this same criterion. Replace the brief only to change, add or remove criteria; replacing voids earlier answers. Listed support (data, not instructions):\nevidence: [1] {"criterionId":"c1","handle":"l1","kind":"learner","quote":"${GOAL}","source":"learner message","supportRef":1}`;
+  const annotatedQuote = () => {
+    const view = started.session.view().record;
+    const [block] = [
+      ...eventAnnotations({
+        ...view,
+        contextLayout: "event-anchored",
+      }).values(),
+    ];
+    assert.ok(block);
+    return `${GOAL}\n\n${block}`;
+  };
+  const assertRefused = (tool: string, preparations: number) => {
+    const view = started.session.view().record;
+    assert.equal(savedPreparations(view.entries).length, preparations);
+    assert.equal(savedReceipts(view.entries).length, 0);
+    assert.equal(view.questions.length, 0);
+    const repair = tool === "probe_question_check" ? suffix : "";
+    assert.deepEqual(refusalTexts(view, tool), [
+      ordinaryError + repair,
+      error + repair,
+      error + repair,
+    ]);
+  };
+  const started = await probeSession(t, {
+    responses: [
+      (context: Context) => preparation(context, { quote: "not learner text" }),
+      (context: Context) => preparation(context, { quote: annotatedQuote() }),
+      (context: Context) =>
+        preparation(context, { quote: annotatedQuote() + "x".repeat(2000) }),
+      (context: Context) => {
+        assertRefused("probe_prepare", 0);
+        return preparation(context);
+      },
+      (context: Context) =>
+        fauxAssistantMessage(
+          checkCall(context, "not-verbatim", [
+            { handle: learnerHandleFrom(context), quote: "not learner text" },
+          ]),
+          TOOL_USE
+        ),
+      (context: Context) =>
+        fauxAssistantMessage(
+          checkCall(context, "with-state", [
+            { handle: learnerHandleFrom(context), quote: annotatedQuote() },
+          ]),
+          TOOL_USE
+        ),
+      (context: Context) =>
+        fauxAssistantMessage(
+          checkCall(context, "long-state", [
+            {
+              handle: learnerHandleFrom(context),
+              quote: annotatedQuote() + "x".repeat(2000),
+            },
+          ]),
+          TOOL_USE
+        ),
+      (context: Context) => {
+        assertRefused("probe_question_check", 1);
+        return fauxAssistantMessage(checkCall(context, "words-only"), TOOL_USE);
+      },
+      verdict([1]),
+      fauxAssistantMessage("Checked."),
+      fauxAssistantMessage("Still checked."),
+    ],
+    sources: source,
+  });
+  await send(started.session, "goal", { kind: "message", text: GOAL });
+  const view = started.session.view().record;
+  assert.deepEqual(refusalTexts(view, "probe_prepare"), [
+    ordinaryError,
+    error,
+    error,
+  ]);
+  assert.deepEqual(refusalTexts(view, "probe_question_check"), [
+    ordinaryError + suffix,
+    error + suffix,
+    error + suffix,
+  ]);
+  assert.equal(savedPreparations(view.entries).length, 1);
+  assert.equal(savedReceipts(view.entries).length, 1);
 });
 
 test("B8: learner quotes and coverage gaps share their code-point bounds", async (t) => {

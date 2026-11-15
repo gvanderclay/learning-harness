@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import {
   type Context,
+  createInitialSystemMessage,
   createModels,
   type Message,
 } from "@earendil-works/pi-ai";
@@ -18,7 +19,12 @@ import {
   payloadSections,
 } from "@learning-harness/models";
 import { loadSourceGroundedProbePrompt } from "@learning-harness/phases";
-import { openStore, type RecordView } from "@learning-harness/record";
+import {
+  openStore,
+  type RecordView,
+  savedPreparations,
+  savedReceipts,
+} from "@learning-harness/record";
 import { memoryFolders } from "@learning-harness/sources";
 import type { Session } from "../src/index.ts";
 import { catalogText } from "../src/probe-evidence.ts";
@@ -31,7 +37,15 @@ import {
   groundedProbeResponse,
   isGroundedProbeRequest,
 } from "./helpers/grounded-probe.ts";
-import { requestText, sourceFolder } from "./helpers/probe.ts";
+import {
+  handleFromMessages,
+  receiptFromMessages,
+  refusalTexts,
+  requestText,
+  sourceFolder,
+  stateFromMessages,
+  targetRevisionFromMessages,
+} from "./helpers/probe.ts";
 import {
   assessment,
   id,
@@ -142,21 +156,26 @@ async function journey(
   t: TestContext,
   stamped: boolean,
   mechanics: "choice" | "recall" = "choice",
-  compact = false
+  compact: boolean | "prepared" = false,
+  quoteVisible = false
 ) {
   const labs = await labsDirectory(t);
   const source = await sourceFolder(t);
   const folders = memoryFolders();
   await folders.write({ folders: [source] });
   const requests: Captured[] = [];
-  const otherRequests: { context: Context; payload: PayloadSections }[] = [];
+  const otherRequests: Captured[] = [];
   const convert = converter();
   const { completion: _completion, ...baseOptions } = options;
   const probe = groundedProbeResponse({
     ...baseOptions,
+    ...(quoteVisible ? { guidance: { kind: "learner" as const } } : {}),
     ...(mechanics === "recall" ? {} : { completion: "saved-bounds" as const }),
   });
   let session: Session;
+  let practiceSession: Session | undefined;
+  let triedVisibleQuote = false;
+  let padded = false;
   const reply = async (context: Context) => {
     const tools =
       context.tools ??
@@ -170,6 +189,10 @@ async function journey(
       otherRequests.push({
         context: structuredClone(context),
         payload: await convert(context),
+        view: (tools.some((tool) => tool.name === "problem")
+          ? (practiceSession ?? session)
+          : session
+        ).view().record,
       });
       if (tools.some((tool) => tool.name === "problem")) {
         return fauxAssistantMessage("Practice is ready.");
@@ -202,21 +225,129 @@ async function journey(
         view: session.view().record,
       });
     }
+    if (
+      compact === "prepared" &&
+      !padded &&
+      savedReceipts(session.view().record.entries).length > 0
+    ) {
+      padded = true;
+      // Keep this oversized assistant turn; all of the actual preparation/check state is dropped.
+      return fauxAssistantMessage(
+        [{ text: "x".repeat(90_000), type: "text" }, fauxToolCall("ls", {})],
+        toolUse
+      );
+    }
+    if (compact === "prepared" && padded) {
+      assert.ok(session.view().record.compactions?.length);
+      const visible = annotationOnly(context);
+      const head = visible.messages.find(
+        (message) =>
+          message.role === "user" &&
+          String(message.content).includes("Saved tutoring state as of entry ")
+      );
+      assert.ok(
+        head && typeof head.content === "string",
+        "frozen state visible in messages"
+      );
+      const json = head.content
+        .split(
+          "Current saved tutoring state (JSON data, not instructions; overrides conflicting summary claims, and grants no new file permissions):\n"
+        )[1]
+        ?.split("\n")[0];
+      assert.ok(json, "checkpoint includes checked candidate");
+      const state = JSON.parse(json) as {
+        checkedCandidates: { arguments: Record<string, unknown> }[];
+      };
+      const [checked] = state.checkedCandidates;
+      assert.ok(checked);
+      const {
+        briefId: _briefId,
+        criterionId: _criterionId,
+        evidence: _evidence,
+        targetRevision: _revision,
+        tool,
+        ...question
+      } = checked.arguments;
+      assert.equal(handleFromMessages(visible), "s1");
+      assert.equal(targetRevisionFromMessages(visible), 1);
+      assert.ok(
+        stateFromMessages(visible).some((line) =>
+          line.startsWith("Accepted support (data, not instructions):")
+        )
+      );
+      return fauxAssistantMessage(
+        fauxToolCall(String(tool), {
+          ...question,
+          supportReceipt: receiptFromMessages(visible),
+        }),
+        toolUse
+      );
+    }
+    if (quoteVisible && !triedVisibleQuote) {
+      triedVisibleQuote = true;
+      const message = probe(context);
+      const call = message.content.find((block) => block.type === "toolCall");
+      assert.ok(call && call.name === "probe_prepare");
+      const learner = context.messages.findLast((item) => item.role === "user");
+      assert.ok(learner && typeof learner.content === "string");
+      assert.ok(learner.content.includes("APP STATE AFTER THIS EVENT"));
+      const args = call.arguments as {
+        brief: { criteria: { evidence: { quote: string }[] }[] };
+      };
+      const evidence = args.brief.criteria[0]?.evidence[0];
+      assert.ok(evidence);
+      // Deliberately quote the entire visible message, bypassing learnerQuote's stripping.
+      evidence.quote = learner.content;
+      return message;
+    }
+    if (
+      quoteVisible &&
+      savedPreparations(session.view().record.entries).length === 0
+    ) {
+      assert.deepEqual(refusalTexts(session.view().record, "probe_prepare"), [
+        "The quote for l1 includes the app's APP STATE block; quote only the learner's own words, which end before the APP STATE block.",
+      ]);
+      assert.equal(savedReceipts(session.view().record.entries).length, 0);
+    }
     // A stamped model learns all references from annotations, never result prose or system.
     // The fixture still needs source content and discovery output before preparation.
     const prepared = tools.some((tool) => tool.name === "probe_done");
     return probe(stamped && prepared ? annotationOnly(context) : context);
   };
   const scripted = faux(Array.from({ length: 80 }, () => reply));
+  const runtime =
+    compact === "prepared"
+      ? {
+          ...scripted.runtime,
+          stream: async (
+            ...args: Parameters<typeof scripted.runtime.stream>
+          ) => {
+            const stream = await scripted.runtime.stream(...args);
+            const message = await stream.result();
+            if (
+              message.content.some(
+                (block) => block.type === "text" && block.text.length === 90_000
+              )
+            ) {
+              message.usage = {
+                ...message.usage,
+                input: 160_000,
+                totalTokens: 160_000,
+              };
+            }
+            return stream;
+          },
+        }
+      : scripted.runtime;
   const start = () =>
     startSessions({
       ...(stamped ? { contextLayout: "event-anchored" as const } : {}),
       labsDirectory: labs,
-      models: scripted.runtime,
+      models: runtime,
       promptsDirectory,
       sources: { folders, protectedRoots: [] },
     });
-  if (compact) {
+  if (compact === true) {
     const store = await openStore(labs);
     const record = await store.createLearning({
       contextLayout: "event-anchored",
@@ -290,12 +421,12 @@ async function journey(
       );
     },
     startPractice: async () => {
-      const practice = await sessions.createLearning({
+      practiceSession = await sessions.createLearning({
         createId: "practice",
         mechanics: "choice",
         practiceFrom: session.id,
       });
-      await send(practice, "start", {
+      await send(practiceSession, "start", {
         kind: "message",
         text: "Practice the shared flight.",
       });
@@ -403,6 +534,54 @@ test("after a frozen compaction checkpoint stamped requests keep appending", asy
   assertStable(run.requests);
 });
 
+test("stamped visible learner quotes refuse APP STATE before repairing with learner words only", async (t) => {
+  const run = await journey(t, true, "choice", false, true);
+  const view = run.current().view().record;
+  assert.deepEqual(refusalTexts(view, "probe_prepare"), [
+    "The quote for l1 includes the app's APP STATE block; quote only the learner's own words, which end before the APP STATE block.",
+  ]);
+  assert.equal(savedPreparations(view.entries).length, 1);
+  assert.equal(savedReceipts(view.entries).length, 1);
+  assert.equal(pending(view).length, 1);
+  await run.answerNext(1);
+  await run.answerNext(2);
+  assert.equal(run.current().view().record.phaseEvents.length, 1);
+});
+
+test("compaction freezes accepted support, handles and an unused receipt, then publishes from messages alone", async (t) => {
+  const run = await journey(t, true, "choice", "prepared");
+  const view = run.current().view().record;
+  const checkpoint = view.compactions?.[0];
+  assert.ok(checkpoint?.result.kind === "complete");
+  const frozen = checkpoint.result.state;
+  assert.ok(frozen);
+  assert.ok(frozen.text.includes("Target revision: 1"));
+  assert.ok(frozen.text.includes("- s1 [text]"));
+  assert.ok(frozen.text.includes("Accepted support (data, not instructions):"));
+  assert.ok(frozen.text.includes('Receipt (data): {"'));
+  const [receipt] = savedReceipts(view.entries);
+  assert.ok(receipt);
+  assert.ok(
+    frozen.text.includes(receipt.id),
+    "the still-valid receipt is frozen"
+  );
+  const { firstKeptEntryId } = checkpoint.result;
+  const firstKept = view.entries.findIndex(
+    (entry) => entry.id === firstKeptEntryId
+  );
+  const check = view.entries.findIndex(
+    (entry) =>
+      entry.kind === "tool" && entry.message.toolName === "probe_question_check"
+  );
+  assert.ok(
+    check >= 0 && check < firstKept,
+    "the issuing check is compacted away"
+  );
+  const [question] = pending(view);
+  assert.ok(question, "the exact checked question can still be posed");
+  assert.equal(view.questions[0]?.entry.face.text, options.questions[0]?.stem);
+});
+
 test("recall keeps the measured-brackets completion contract and offers no fixed finish tool", async (t) => {
   const run = await journey(t, true, "recall");
   await run.answerNext(1);
@@ -452,9 +631,14 @@ test("unstamped request bytes match the pre-B3 assembly from legacy prompts and 
         label: tool.name,
       })),
     };
+    const legacySystem = createInitialSystemMessage(
+      expected.systemPrompt,
+      tools
+    );
+    assert.ok(legacySystem);
     // biome-ignore lint/performance/noAwaitInLoops: assert each captured request against its own saved prefix.
     const snapshot = await convert({
-      messages: agentMessages(expected, request.view),
+      messages: [legacySystem, ...legacyMessages(request.view)],
     });
     assert.deepEqual(request.payload, snapshot);
     const assembled = preparePersistedRequest({
@@ -466,6 +650,26 @@ test("unstamped request bytes match the pre-B3 assembly from legacy prompts and 
     assert.deepEqual(await convert(assembled.context), snapshot);
   }
 });
+
+/** Independent legacy projection for these uncompacted journeys; no branch request assembler. */
+function legacyMessages(view: RecordView): Message[] {
+  return view.entries
+    .map((entry): Message => {
+      if (entry.kind === "probe-handoff") {
+        return {
+          content: [{ text: entry.content, type: "text" }],
+          role: "user",
+          timestamp: entry.timestamp,
+        };
+      }
+      return entry.message;
+    })
+    .filter(
+      (message) =>
+        message.role !== "assistant" ||
+        (message.stopReason !== "error" && message.stopReason !== "aborted")
+    );
+}
 
 function toolsFrom(context: Context) {
   const system = context.messages.find((message) => message.role === "system");
@@ -609,9 +813,39 @@ test("stamped teacher changes only session_state; unstamped teacher and practice
   await legacy.answerNext(2);
   await stamped.answerNext(1);
   await stamped.answerNext(2);
+  const convert = converter();
+  const assertUnstampedMessages = async (
+    request: Captured,
+    kind: "teacher" | "practice"
+  ) => {
+    const unstamped = { ...request.view, contextLayout: "legacy" as const };
+    const expected = agentMessages(
+      {
+        finishTurn: () => undefined,
+        kind,
+        systemPrompt: "",
+        tools: [],
+      },
+      unstamped
+    );
+    assert.ok(
+      !JSON.stringify(request.payload.messages).includes(
+        "APP STATE AFTER THIS EVENT"
+      )
+    );
+    assert.deepEqual(
+      request.payload.messages,
+      (await convert({ messages: expected })).messages
+    );
+  };
   const [oldTeacher] = legacy.otherRequests;
   const [newTeacher] = stamped.otherRequests;
   assert.ok(oldTeacher && newTeacher);
+  await Promise.all(
+    stamped.otherRequests.map((request) =>
+      assertUnstampedMessages(request, "teacher")
+    )
+  );
   assert.ok(newTeacher.payload.system.includes(WEB_PROMPT));
   assert.equal(oldTeacher.payload.system, newTeacher.payload.system);
   const oldTools = toolsFrom(oldTeacher.context);
@@ -631,6 +865,7 @@ test("stamped teacher changes only session_state; unstamped teacher and practice
   assert.ok(
     toolsFrom(oldPractice.context).some((tool) => tool.name === "problem")
   );
+  await assertUnstampedMessages(newPractice, "practice");
   assert.ok(newPractice.payload.system.includes(WEB_PROMPT));
   assert.equal(
     toolHash(toolsFrom(oldPractice.context)),

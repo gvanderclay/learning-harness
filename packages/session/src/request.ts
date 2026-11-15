@@ -176,7 +176,8 @@ export function agentMessages(plan: PhaseTurn, view: RecordView): Message[] {
     };
   });
   // Annotate copies without adding messages: tail indexing and tool-call pairing stay exact.
-  const annotations = eventAnnotations(view);
+  const annotations =
+    plan.kind === "probe" ? eventAnnotations(view) : new Map<string, string>();
   const projected = projectHistory({ entries });
   const saved = projected
     .map((message, index): Message => {

@@ -3223,19 +3223,20 @@ The older prompt loaders, shared fragments and provenance fixtures stay intact.
 trimmed and composed in name order, with no catalog or separate web appendix.
 The approved text-only tool variant retains every schema constraint, execution
 path and roster gate. Numeric reader limits are rendered from their existing
-constants. Each saved user/tool entry's APP STATE delta is appended to its
-projected message, not saved to the record or inserted as an extra message.
-Annotations are computed once per projection, retain tool-call pairing and
-resume identity, and do not resend compacted-away entries. Frozen checkpoint
+constants. On prober requests only, each saved user/tool entry's APP STATE delta
+is appended to its projected message, not saved to the record or inserted as an
+extra message. Annotations retain tool-call pairing and resume identity, and do
+not resend compacted-away entries. Compute them once per request unless
+compaction or another saved-state change requires a new projection. Frozen checkpoint
 state and retained annotations supply the prefix after compaction;
 `session_state` remains the current-state reread.
 
 **Compatibility.** The first accepted brief still adds the gated tools once;
 the later B7 roster change is not implemented. Recall has no choice-only
 completion/finish contract. Stamped teachers retain their existing instructions,
-descriptions and web appendix plus the state tool; practice never receives the
-layout stamp. Unstamped prober/teacher/practice paths retain their previous
-declaration bytes; unstamped prober requests retain the changing catalog.
+descriptions, messages (without APP STATE annotations) and web appendix plus the
+state tool; practice never receives the layout stamp. Unstamped
+prober/teacher/practice paths retain their previous declaration bytes; unstamped prober requests retain the changing catalog.
 
 **Verification boundary.** Offline faux journeys use the real installed Mistral
 conversion with an intercepted fetch, exercising read/commit/check/publication,

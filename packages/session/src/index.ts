@@ -873,7 +873,9 @@ export class Session {
           ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
         });
         run.stop.signal.throwIfAborted();
-        return prepare();
+        return this.#record.view().revision === summarized.revision
+          ? prepared
+          : prepare();
       },
       sessionId: this.id,
       steeringMode: "all",
