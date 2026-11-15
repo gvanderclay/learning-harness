@@ -25,7 +25,8 @@ Keep the installed skill and shared record formats unchanged. Do not let another
 - Let the content occupy a quiet reading surface. Use spacing, typography and modest authorship labels before extra cards, shadows or tinted panels.
 - Use semantic colors and native materials; follow system light/dark appearance without a custom theme picker initially. Keep the lesson renderer consistent with the native surface, but add bridging only when inspected rendering establishes a need.
 - Use the installed `swiftui-pro` guidance for implementation/review, plus concurrency and testing guidance when those concerns are involved. Verify exact API availability against the project's existing target; do not silently upgrade it.
-- Preserve normal native focus, selection, keyboard and accessibility behavior. A broad audit, new shortcut system or additional dependencies require separate scope approval.
+- Preserve normal focus, selection and keyboard behavior. A broad audit, new shortcut system or additional dependencies require separate scope approval.
+- VoiceOver is not a requirement (owner, 2026-11-07, restated 2026-11-15). Accessibility work exists only so agents and tests can drive the app: labels, pressable controls, readable state. Don't weigh VoiceOver in design trade-offs, test it, report on it or ask the owner about it.
 
 ## Evidence and review
 
