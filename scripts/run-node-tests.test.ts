@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { discoverTestFiles } from "./run-node-tests.ts";
+import { concurrencyFrom, discoverTestFiles } from "./run-node-tests.ts";
 
 const run = promisify(execFile);
 const commonJs = /\.c[jt]s$/u;
@@ -13,6 +13,45 @@ const tapPass = /^ok \d+ - (?<name>.+)$/gmu;
 const failingTest = /fails on purpose/u;
 const passingTest = /passes/u;
 const script = resolve(import.meta.dirname, "run-node-tests.ts");
+const jobsError = /LH_TEST_JOBS must be a positive whole number/u;
+/** Records when it starts and ends, so two copies show whether their files ran at once. */
+const overlapProbe =
+  'import { writeFileSync } from "node:fs";\nimport { test } from "node:test";\nimport { setTimeout as sleep } from "node:timers/promises";\ntest("overlap probe", async () => {\n  const name = process.argv[1].endsWith("a.test.ts") ? "a" : "b";\n  writeFileSync(name + ".start", String(Date.now()));\n  await sleep(400);\n  writeFileSync(name + ".end", String(Date.now()));\n});\n';
+
+test("LH_TEST_JOBS caps concurrency and rejects values that are not positive whole numbers", () => {
+  assert.equal(concurrencyFrom(undefined), true);
+  assert.equal(concurrencyFrom(""), true);
+  assert.equal(concurrencyFrom("1"), 1);
+  assert.equal(concurrencyFrom("4"), 4);
+  for (const bad of ["0", "-1", "2.5", "four", " 3"]) {
+    assert.throws(() => concurrencyFrom(bad), jobsError, bad);
+  }
+});
+
+test("LH_TEST_JOBS=1 runs test files one after another", async () => {
+  const root = await tree({
+    "a.test.ts": overlapProbe,
+    "b.test.ts": overlapProbe,
+  });
+  try {
+    await run(process.execPath, [script], {
+      cwd: root,
+      env: { ...childEnvironment(), LH_TEST_JOBS: "1" },
+    });
+    const at = async (file: string) =>
+      Number(await readFile(join(root, file), "utf8"));
+    const aStart = await at("a.start");
+    const aEnd = await at("a.end");
+    const bStart = await at("b.start");
+    const bEnd = await at("b.end");
+    assert.ok(
+      aEnd <= bStart || bEnd <= aStart,
+      `files overlapped: a ${aStart}-${aEnd}, b ${bStart}-${bEnd}`
+    );
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
 
 /** The child must not think it runs inside this test file's runner, or run() skips every file. */
 function childEnvironment(): NodeJS.ProcessEnv {

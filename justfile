@@ -6,6 +6,7 @@ biome_paths := "package.json tsconfig.json biome.jsonc packages scripts"
 # Lower priority and fewer compile jobs keep the Mac usable during builds and checks (copied from
 # color-game scripts/check). Not `taskpolicy -b`: it confines work to the two efficiency cores and
 # stalls builds. Put it on leaf commands only; `nice` adds up when one niced recipe runs another.
+# For a slower Node test stage, set LH_TEST_JOBS, e.g. `LH_TEST_JOBS=4 just check`.
 gentle := "nice -n 10"
 build_jobs := "6"
 renderer_resources := "app/Package/Sources/Questions/Resources/diagrams.js app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css"

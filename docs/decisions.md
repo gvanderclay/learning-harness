@@ -3254,4 +3254,6 @@ independent strong review before merge/rollout; this draft claims neither.
 
 **Reason.** The owner asked for builds that leave the Mac usable, copying color-game (`scripts/check` there: `nice -n 10` and `-jobs 6` on every `xcodebuild`). `taskpolicy -b` is not used: color-game found it confines work to the two efficiency cores and stalls builds. The Node test concurrency is unchanged: the Node test runner decision's speed study found a lower concurrency slower, and lower priority alone lets other work go first.
 
-**Not measured.** The effect on `just check` wall time and on how responsive the Mac is during a check.
+**Slow Node tests on request.** `LH_TEST_JOBS=<n>` caps how many test files `scripts/run-node-tests.ts` runs at once (for example `LH_TEST_JOBS=4 just check`); unset keeps Node's default, so the default check is as fast as before. A pass at any setting writes the same success receipt.
+
+**Not measured.** The effect on `just check` wall time and on how responsive the Mac is during a check, with or without `LH_TEST_JOBS`.
