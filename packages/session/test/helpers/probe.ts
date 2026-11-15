@@ -12,6 +12,7 @@ import type { Session, Sessions } from "../../src/index.ts";
 import type { CheckPacket } from "../../src/probe-verifier.ts";
 import {
   labsDirectory,
+  layoutSession,
   preConclusionGate,
   promptsDirectory,
   startSessions,
@@ -62,6 +63,7 @@ export async function sourceFolder(
 export async function startProbe(
   t: TestContext,
   input: {
+    readonly contextLayout?: "event-anchored";
     readonly debugCaptureDirectory?: string;
     readonly mechanics?: "choice" | "recall";
     readonly models?: ModelRuntime;
@@ -78,6 +80,7 @@ export async function startProbe(
   await folders.write({ folders: [input.sources] });
   const scripted = faux(input.responses);
   const sessions = await startSessions({
+    ...(input.contextLayout ? { contextLayout: input.contextLayout } : {}),
     ...(input.debugCaptureDirectory
       ? { debugCaptureDirectory: input.debugCaptureDirectory }
       : {}),
@@ -98,7 +101,8 @@ export async function probeSession(
 ): Promise<RunningProbe> {
   const started = await startProbe(t, input);
   // Stage-3 preparation fixtures predate the separate conclusion-evidence creation stamp.
-  const session = await preConclusionGate(
+  const createSession = input.contextLayout ? layoutSession : preConclusionGate;
+  const session = await createSession(
     started.sessions,
     started.labs,
     "source-grounded-stage3",
