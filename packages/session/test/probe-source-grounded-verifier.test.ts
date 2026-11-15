@@ -1369,7 +1369,7 @@ test("E6: every checker mode gets one common answer, key and options check befor
   const common =
     "Judge whether the question has one defensible answer, the key matches it, and the options do not give it away.";
   const unstated =
-    "Reject or mark uncertain if the key depends on an assumption the question does not state.";
+    "Reject or mark uncertain when the key holds only under an unstated scenario fact, such as timing, event order or configuration; the knowledge being tested is not a scenario fact.";
   await Promise.all(
     ["sourced", "unsourced"].map(async (mode) => {
       let prompt = "";

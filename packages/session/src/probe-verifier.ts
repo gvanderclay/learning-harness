@@ -68,7 +68,7 @@ const SYSTEM = [
   'On a reject or uncertain verdict, set "problem" to one of "support-missing", "key-wrong", "ambiguous", "off-goal" or "other".',
   "support lists the 1-based indices of the supplied support items that actually entail the question's key.",
   "Judge whether the question has one defensible answer, the key matches it, and the options do not give it away.",
-  "Reject or mark uncertain if the key depends on an assumption the question does not state.",
+  "Reject or mark uncertain when the key holds only under an unstated scenario fact, such as timing, event order or configuration; the knowledge being tested is not a scenario fact.",
   "For an unsourced criterion, judge correctness and goal fit from general knowledge and return an empty support list.",
   "For a sourced criterion, judge topic fit by its stated ability; the expectation illustrates evidence, not a question template. Easier, harder, applied or adjacent-consequence questions on that ability fit, including ones that state the mechanism and ask for reasoning; reject for fit only when the question tests a different ability or subject.",
   "For a sourced criterion, reject or mark uncertain when the exact question or its private key is not supported; scenario names and quantities may be adapted, but the deduction must follow the supplied principles.",
