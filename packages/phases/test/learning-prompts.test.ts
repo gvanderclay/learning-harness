@@ -57,7 +57,7 @@ test("goal prober copies pinned upstream goal/strand reasoning and keeps the bas
     text.slice(0, text.indexOf("## 5."));
   // Decision §53 adds private-work discipline; all other goal/strand reasoning stays copied.
   const privateWork =
-    "Keep source preparation, tool repair and judgments about the learner in private reasoning, not ordinary text: ordinary text is visible in chat. During probing, communicate through question cards; repair correctable tool refusals with another tool call, without a status message. Address the learner as “you” when a genuine access/failure blocker needs their action; otherwise leave only the short closing sentence after `probe_done`.";
+    "Ordinary text is visible in the learner's chat. Short learner-facing statuses such as “I’m reading your notes” are fine. Keep tool diagnostics, checker judgments and reasoning about the learner in private reasoning: never put tool trouble, your reaction to a tool result or checker verdict, your brief/question repair plan, or third-person analysis of the learner in chat. After a correctable refusal, make the next read, repair or check with tools, without narrating it. Use question cards for the next learner decision; explain a genuine access/failure blocker in second person when it needs their action.";
   assert.ok(doctrine.includes(privateWork));
   assert.equal(
     beforeConclusion(doctrine.replace(`${privateWork}\n\n`, "")),

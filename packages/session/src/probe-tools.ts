@@ -1360,7 +1360,7 @@ async function runVerdict(input: {
     return {
       content: [
         {
-          text: `The checker did not accept this question (${verdict.verdict.verdict}): ${verdict.verdict.reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(input.criterion.id)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet.`,
+          text: `Question check verdict: ${verdict.verdict.verdict}. Private diagnostic reason: ${verdict.verdict.reason}. No receipt was issued and no card will be shown. The checker already sees each cited web page or selected heading subtrees; local text support is the exact saved line span, and PDF support remains a code-verified quote. If support is missing, inspect the read source for the omitted principle; follow relevant deeper leads if it is absent. Then use probe_prepare action: "commit", targetRevision: ${input.target.revision}, predecessor: "current" with the revised brief before checking criterion ${JSON.stringify(input.criterion.id)} again. If the question or key is wrong or ambiguous, correct it instead. Do not retry an unchanged unsupported packet. Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation.`,
           type: "text",
         },
       ],

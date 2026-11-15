@@ -1462,7 +1462,21 @@ test("A7: reject, uncertain and provider failure issue no receipt", async (t) =>
         )
       : []
   );
-  assert.ok(texts.some((text) => text.includes("did not accept")));
+  assert.ok(
+    texts.some((text) => text.includes("Question check verdict: reject."))
+  );
+  assert.ok(
+    texts.some((text) => text.includes("Question check verdict: uncertain."))
+  );
+  assert.ok(
+    texts
+      .slice(0, 2)
+      .every((text) =>
+        text.includes(
+          "Keep this verdict and your repair plan private; make the correction with tools, not a chat explanation."
+        )
+      )
+  );
   assert.ok(texts.some((text) => text.includes("checker request failed")));
   assert.equal(
     view.entries.filter(

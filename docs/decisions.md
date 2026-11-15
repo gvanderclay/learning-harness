@@ -2994,9 +2994,9 @@ DNS/redirect/rewrite/cache limitations (§42) remain; response type can change
 between pre-check and Ketch. No new cap, retry, permission or network route.
 
 **Private work, not hidden learner messages.** The copied learning-prober doctrine
-now keeps preparation, correctable tool repair and diagnostic judgments in private
-reasoning, communicates through question cards, and reserves prose for an actionable
-genuine blocker addressed to “you” or the short closing sentence. Shared
+now keeps tool diagnostics, checker reactions, repair plans and diagnostic judgments
+in private reasoning, while permitting brief learner-facing preparation statuses,
+actionable genuine blockers addressed to “you” and the short closing sentence. Shared
 `10-voice.md` was read in full and stays copied/unchanged for teacher/practice.
 Code suppression was considered: `Session.#progress` streams text deltas and
 `history.ts` projects saved text. They have no signal distinguishing private
@@ -3023,7 +3023,36 @@ which was posed. However, the private-work prompt did **not** prevent chat:
 “The checker is right — line 15 alone doesn't settle who cancels what. I'll
 widen…” appeared as ordinary text, along with preparation statuses. Thus the
 prompt-only part is an attempted repair, not accepted silence. Deterministic
-suppression of new open-prober prose needs a follow-up decision about routing
-genuine blockers through cards; no history rewrite or filtering is silently
-added here. The isolated backend was stopped; the owner's running app/session
+suppression of new open-prober prose was proposed but not authorized: it would
+hide learner-facing preparation statuses the owner explicitly accepts, as well
+as genuine access/failure blockers. No history rewrite or filtering is added. The isolated backend was stopped; the owner's running app/session
 was not restarted or edited.
+
+**Targeted prompt-only follow-up (owner/coordinator).** Short preparation statuses
+are acceptable; blanket text suppression is not authorized. The revised rule names
+the observed failure explicitly: reactions to tool results/checker verdicts,
+brief/question repair plans, tool trouble and third-person analysis of the learner
+stay private; after a correctable refusal, use tools without narrating the repair.
+The checker verdict reaches the prober through `probe_question_check`'s tool-result
+text. Its conversational “The checker did not accept…” lead is replaced by a
+labelled verdict/private reason and an explicit tools-not-chat next action, keeping
+the same verdict, diagnostic reason, repair instructions and saved accounting.
+This is still a prompt/tool-wording experiment, not deterministic suppression.
+
+**Fresh live acceptance.** With the targeted wording,
+`learning_1a388392c72ca6fe1839186934cb0e28` used Mistral DeepSeek V4.1 Flash/max
+and OpenAI Sol/high. It hit a semantic checker rejection and a four-spans-per-
+criterion refusal, read deeper sources, replaced the brief and posed an accepted
+question without narrating the verdict, refusal or repair. After a deliberately
+wrong answer (confidence 75, with learner reasoning), it checked and posed a
+follow-up without third-person learner analysis in chat. The only ordinary tutor
+text across both turns was “I'll start by reading your notes and the Pastebin
+scenario” and “Both sources are in hand. Committing the diagnostic brief before
+probing.” Those short statuses are allowed. All 13 local reference occurrences
+in accepted briefs matched their cited file lines exactly. Direct-fetch comparison
+confirmed the raw Pastebin Markdown (15,782 characters, 23 headings) and a raw Go
+source file (5,412 characters, no headings) were unchanged. The saved record and
+captures remain in the worktree's isolated `.scratch/live-drive/`; its backend
+was stopped after the second checked question. This demonstrates the targeted
+repair in one fresh run, not a guarantee of future model compliance. Live access
+blockers and a complete diagnostic conclusion were not exercised.
