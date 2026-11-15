@@ -5,7 +5,7 @@ import WebKit
 @testable import Questions
 @testable import WebKitTestSupport
 
-@Suite(.serialized)
+@Suite(.serialized, .exclusiveFieldEditor)
 @MainActor
 struct HTMLChoicesKeyboardTests {
   @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])

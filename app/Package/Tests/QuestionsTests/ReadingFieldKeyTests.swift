@@ -7,7 +7,7 @@ import Vision
 @testable import WebKitTestSupport
 
 /// Real AppKit key events through an unshown window: no desktop input, no ordered window.
-@Suite(.serialized)
+@Suite(.serialized, .exclusiveFieldEditor)
 @MainActor
 struct ReadingFieldKeyTests {
   /// The collapsed disc and revealed question share the reading column's leading edge.
@@ -541,20 +541,29 @@ struct ReadingFieldKeyTests {
     func visit(_ view: NSView) -> [NSTextField] {
       ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(visit)
     }
-    let deadline = ContinuousClock.now + .seconds(5)
-    while ContinuousClock.now < deadline {
+    func diagnostics() -> String {
+      visit(host).map {
+        "placeholder=\(String(describing: $0.placeholderString)), enabled=\($0.isEnabled), opacity=\(effectiveOpacity($0))"
+      }.joined(separator: "; ")
+    }
+    let started = ContinuousClock.now
+    var loggedOldDeadline = false
+    var ready: NSTextField?
+    try await waitForQuestionCondition("Native field \(placeholder)", diagnostics: diagnostics) {
       host.layoutSubtreeIfNeeded()
       CATransaction.flush()
-      if let field = visit(host).first(where: {
+      ready = visit(host).first {
         $0.placeholderString == placeholder && $0.isEnabled && effectiveOpacity($0) > 0.999
-      }) {
-        return field
       }
-      try await Task.sleep(for: .milliseconds(10))
+      // Observe the old setup deadline without failing early or relaxing the predicate.
+      if !loggedOldDeadline, started.duration(to: .now) >= .seconds(5) {
+        loggedOldDeadline = true
+        print(
+          "READING_FIELD_SETUP_CHECKPOINT elapsed=\(started.duration(to: .now)); \(diagnostics())")
+      }
+      return ready != nil
     }
-    throw NSError(domain: "ReadingFieldKeyTests", code: 1, userInfo: [
-      NSLocalizedDescriptionKey: "No \(placeholder) field; text fields: \(visit(host).map(\.placeholderString))",
-    ])
+    return try #require(ready)
   }
 
   /// A native field may not own a layer; SwiftUI applies arrival on a hosting ancestor.

@@ -6,7 +6,7 @@ import WebKit
 @testable import Questions
 @testable import WebKitTestSupport
 
-@Suite(.serialized)
+@Suite(.serialized, .exclusiveFieldEditor)
 @MainActor
 struct HTMLChoicesTests {
   private func card(multi: Bool = false, ask: Bool = false,

@@ -6,6 +6,19 @@ import WebKit
 @testable import Questions
 @testable import WebKitTestSupport
 
+/// Shared production-signal polling for offscreen question fixtures; never a paint delay.
+/// Diagnostics are evaluated at the deadline, so native setup can report each false predicate.
+@MainActor
+func waitForQuestionCondition(_ description: String, diagnostics: () -> String = { "" },
+                              condition: () async throws -> Bool) async throws {
+  let deadline = ContinuousClock.now + .seconds(20)
+  while ContinuousClock.now < deadline {
+    if try await condition() { return }
+    try await Task.sleep(for: .milliseconds(20))
+  }
+  try #require(try await condition(), "Timed out: \(description); \(diagnostics())")
+}
+
 /// A real card in the same never-shown native host used by the existing question tests.
 @MainActor
 final class ChoiceTestHost {
@@ -69,13 +82,9 @@ final class ChoiceTestHost {
   }
 
   func wait(_ description: String, condition: () async throws -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(20)
-    while ContinuousClock.now < deadline {
-      if try await condition() { return }
-      try await Task.sleep(for: .milliseconds(20))
-    }
-    try #require(try await condition(),
-                 "Timed out: \(description); \(readiness); responder=\(String(describing: window.firstResponder))")
+    try await waitForQuestionCondition(description, diagnostics: {
+      "\(self.readiness); responder=\(String(describing: self.window.firstResponder))"
+    }, condition: condition)
   }
 
   var webViews: [WKWebView] {
@@ -83,6 +92,20 @@ final class ChoiceTestHost {
       (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(visit)
     }
     return visit(host)
+  }
+
+  /// A mixed NSView cacheDisplay can omit all WK layers even after successful paint
+  /// acknowledgements. Capture the real choices view directly, as LessonContentTests does.
+  /// Installed WKSnapshotConfiguration.afterScreenUpdates defaults to true.
+  func snapshotChoices() async throws -> NSBitmapImageRep {
+    let view = try #require(web)
+    let image = try #require(try await waitForWebKit("Choices snapshot") { wait in
+      view.takeSnapshot(with: nil) { image, error in
+        wait.settle(error.map { .failure($0) } ?? .success(WebKitValue(value: image)))
+      }
+    } as? NSImage)
+    let tiff = try #require(image.tiffRepresentation)
+    return try #require(NSBitmapImageRep(data: tiff))
   }
 
   func close() {

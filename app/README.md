@@ -661,6 +661,8 @@ bottom, suspending follow unless the held position is still at bottom.
 - `just app-build` prepares assets, generates the Xcode project, and builds the macOS app.
 - `just check` runs all existing backend and spike gates, plus these checks and strict authored Swift formatting.
 
+Question fixtures share the bounded 20 s `waitForQuestionCondition` production-signal wait; native field setup keeps its placeholder, enabled and settled-opacity predicate rather than adding a paint delay. Native input suites use `.exclusiveFieldEditor` as well as `.serialized`: SwiftUI shares one field editor across never-shown windows, so another suite can steal first responder across an await. `FieldEditorOwnershipProofTests` documents that boundary. Choice-list pixel assertions use the real choices WebKit view's after-screen-update snapshot: the glyph and label share that viewport. Mixed native/WebKit `cacheDisplay` captures remain visual evidence only; they can omit WebKit layers even after DOM/font and paint readiness.
+
 Direct `swift test --package-path app/Package` works after `just app-resources`. The package manifest fails with that instruction when its generated web assets are absent. Generated Swift and copied web assets are not committed.
 
 ## Target ownership

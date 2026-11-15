@@ -40,7 +40,7 @@ struct QuestionChoiceAlignmentTests {
         defer { fixture.close() }
         try await fixture.load()
         let web = try #require(fixture.web)
-        let origin = fixture.host.convert(web.bounds, from: web).origin
+        let origin = CGPoint.zero // DOM and snapshot both use the choices viewport's coordinates.
         let rows = try #require(try await fixture.run("""
         return [...document.querySelectorAll('.open-choice')].map(row => {
           const input = row.querySelector('input');
@@ -54,16 +54,18 @@ struct QuestionChoiceAlignmentTests {
         });
         """) as? [[String: Any]])
         #expect(rows.count == 4, "known choices and unknown/Other all keep a real input")
-        fixture.host.layoutSubtreeIfNeeded()
-        CATransaction.flush()
-        let bitmap = try #require(fixture.host
-          .bitmapImageRepForCachingDisplay(in: fixture.host.bounds))
-        fixture.host.cacheDisplay(in: fixture.host.bounds, to: bitmap)
         let name = "\(Int(width))-\(appearance == .aqua ? "light" : "dark")-\(multi ? "checkbox" : "radio")\(ask ? "-other" : "")"
+        let bitmap = try await fixture.snapshotChoices()
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
           .appendingPathComponent("../../../../.scratch/tmp/html-choices").standardizedFileURL
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try #require(bitmap.representation(using: .png, properties: [:]))
+          .write(to: directory.appendingPathComponent("\(name)-web.png"))
+        // Keep the mixed native/WebKit view only as visual evidence, never as pixel truth.
+        let composite = try #require(fixture.host
+          .bitmapImageRepForCachingDisplay(in: fixture.host.bounds))
+        fixture.host.cacheDisplay(in: fixture.host.bounds, to: composite)
+        try #require(composite.representation(using: .png, properties: [:]))
           .write(to: directory.appendingPathComponent("\(name).png"))
         var firstBox: CGRect?
         var firstGlyph: CGRect?
@@ -74,7 +76,7 @@ struct QuestionChoiceAlignmentTests {
           let height = try #require(row["height"] as? Double)
           let expected = origin.y + (try #require(row["firstLine"] as? Double))
           let box = CGRect(x: origin.x + x, y: origin.y + y, width: width, height: height)
-          let glyph = try glyphBounds(in: bitmap, box: box, size: fixture.host.bounds.size)
+          let glyph = try glyphBounds(in: bitmap, box: box, size: web.bounds.size)
           if row["id"] as? String == "choice-0" { firstBox = box; firstGlyph = glyph }
           #expect(abs(glyph.midY - expected) <= 1,
                   "\(name) \(row["id"] ?? "") glyph \(glyph), first-line centre \(expected)")
@@ -85,15 +87,18 @@ struct QuestionChoiceAlignmentTests {
           try await fixture
             .run("return document.querySelector('#choice-0').checked;") as? Bool == true
         }
-        let after = try #require(fixture.host
-          .bitmapImageRepForCachingDisplay(in: fixture.host.bounds))
-        fixture.host.cacheDisplay(in: fixture.host.bounds, to: after)
+        let after = try await fixture.snapshotChoices()
         try #require(after.representation(using: .png, properties: [:]))
+          .write(to: directory.appendingPathComponent("\(name)-selected-web.png"))
+        let selectedComposite = try #require(fixture.host
+          .bitmapImageRepForCachingDisplay(in: fixture.host.bounds))
+        fixture.host.cacheDisplay(in: fixture.host.bounds, to: selectedComposite)
+        try #require(selectedComposite.representation(using: .png, properties: [:]))
           .write(to: directory.appendingPathComponent("\(name)-selected.png"))
         let selectedGlyph = try glyphBounds(
           in: after,
           box: #require(firstBox),
-          size: fixture.host.bounds.size
+          size: web.bounds.size
         )
         let unselectedGlyph = try #require(firstGlyph)
         #expect(abs(selectedGlyph.width - unselectedGlyph.width) <= 1,

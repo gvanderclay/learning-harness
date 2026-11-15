@@ -46,7 +46,6 @@ struct AnswerTypefaceTests {
       // may expose blank fragments. Wait for the production choices-ready token AND
       // native frames matching the renderer's measured heights before locating ink.
       try await fixture.load()
-      let host = fixture.host
       let web = try #require(fixture.web)
       let rect = try #require(try await fixture.run("""
       const label = document.querySelector('.open-unknown .option-content');
@@ -58,7 +57,7 @@ struct AnswerTypefaceTests {
       """) as? [String: Any])
       #expect(rect["size"] as? String == "16px")
       #expect(rect["text"] as? String == "I don't know")
-      let origin = host.convert(web.bounds, from: web).origin
+      let origin = CGPoint.zero // Snapshot and range use the choices viewport.
       let x = origin.x + (try #require(rect["x"] as? Double))
       let y = origin.y + (try #require(rect["y"] as? Double))
       let w = try #require(rect["width"] as? Double)
@@ -66,13 +65,12 @@ struct AnswerTypefaceTests {
       // Use the real DOM text range as the coarse locator, padded enough to contain
       // antialiasing without including the radio. OCR sometimes includes the new ring
       // in its line box; keep the existing actual-ink measurement and clipping guard.
-      let locator = CGRect(x: (x - 3) / host.bounds.width,
-                           y: 1 - (y + h + 2) / host.bounds.height,
-                           width: (w + 6) / host.bounds.width,
-                           height: (h + 4) / host.bounds.height)
-      let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-      host.cacheDisplay(in: host.bounds, to: bitmap)
-      return try textInkBounds(in: bitmap, near: locator, pointSize: host.bounds.size)
+      let locator = CGRect(x: (x - 3) / web.bounds.width,
+                           y: 1 - (y + h + 2) / web.bounds.height,
+                           width: (w + 6) / web.bounds.width,
+                           height: (h + 4) / web.bounds.height)
+      let bitmap = try await fixture.snapshotChoices()
+      return try textInkBounds(in: bitmap, near: locator, pointSize: web.bounds.size)
     }
     let single = try await label(multi: false)
     let multi = try await label(multi: true)
