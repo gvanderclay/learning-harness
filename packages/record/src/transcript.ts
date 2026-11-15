@@ -422,6 +422,49 @@ export function learningPhase(
   return phase;
 }
 
+/** Entry-derived state at a saved boundary; later metadata cannot leak into a checkpoint. */
+export function prefixView(view: RecordView, through: number): RecordView {
+  const entries = view.entries.slice(0, through + 1);
+  const plans = savedPlans(entries);
+  const phaseEvents = conclusions(entries);
+  const { lab, ...base } = view;
+  const handoff = view.teacherHandoff;
+  let teacherHandoff: RecordView["teacherHandoff"] = { kind: "none" };
+  if (
+    handoff.kind !== "none" &&
+    phaseEvents.some((event) => event.id === handoff.conclusionId)
+  ) {
+    teacherHandoff =
+      handoff.kind === "consumed" &&
+      entries.some(
+        (entry) =>
+          (entry.kind === "assistant" || entry.kind === "tool") &&
+          entry.turn === handoff.turn
+      )
+        ? handoff
+        : {
+            automatic: false,
+            conclusionId: handoff.conclusionId,
+            kind: "pending",
+          };
+  }
+  return {
+    ...base,
+    ...(lab &&
+    entries.some(
+      (entry) => entry.kind === "user" && entry.origin === "lab-material"
+    )
+      ? { lab }
+      : {}),
+    currentPlan: plans.at(-1) ?? null,
+    entries,
+    phaseEvents,
+    plans,
+    questions: questionStates(entries),
+    teacherHandoff,
+  };
+}
+
 export function toView(file: SessionFile): RecordView {
   return {
     ...(file.compactions ? { compactions: file.compactions } : {}),

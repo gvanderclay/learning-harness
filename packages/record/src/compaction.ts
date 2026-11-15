@@ -17,6 +17,10 @@ export interface Compaction {
         readonly kind: "complete";
         readonly firstKeptEntryId: string;
         readonly summary: string;
+        readonly state?: {
+          readonly asOfEntryId: string;
+          readonly text: string;
+        };
       }
     | { readonly kind: "failed"; readonly reason: string };
   readonly timestamp: number;

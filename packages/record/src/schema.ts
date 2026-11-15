@@ -320,6 +320,12 @@ export const fileSchema = Type.Object(
             Type.Object({
               firstKeptEntryId: Type.String(),
               kind: Type.Literal("complete"),
+              state: Type.Optional(
+                Type.Object({
+                  asOfEntryId: Type.String({ minLength: 1 }),
+                  text: Type.String(),
+                })
+              ),
               summary: Type.String({ minLength: 1 }),
             }),
             Type.Object({
