@@ -43,6 +43,20 @@ questions and checks without an answered diagnostic contribute no references.
 This state and evidence catalogs rebuild from full entries. Summary wording cannot change admission,
 node IDs, folder grants or phase. Public history still projects all entries.
 
+For event-anchored sessions, successful checkpoints also save optional
+`state: {asOfEntryId, text}` within the existing v2 complete result. The boundary
+is the entry immediately before the retained tail, not the later observation
+boundary. Its text freezes the prefix's operational JSON plus APP STATE lines;
+retained annotations still use the full record and apply in order after it.
+Plans, conclusions and question status are reprojected from that prefix, including
+questions answered only in the tail. Lab identity is absent before its material
+entry; handoff is absent before its conclusion and conservatively pending
+(automatic false) until the consuming turn appears in the prefix. The leading
+summary/state message then replays byte-for-byte, including on reopen and until
+a newer checkpoint replaces it. Unstamped sessions and old checkpoints without
+state retain the live-state head; the summarizer and `session_state` always read
+live state. No migration or public projection changes.
+
 ## Summary, accounting and restart
 
 The session’s own `ModelRuntime` and thinking level make one no-tools request.

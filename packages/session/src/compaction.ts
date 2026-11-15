@@ -12,6 +12,7 @@ import {
 import {
   activeCompaction,
   type Compaction,
+  prefixView,
   type RecordChange,
   type RecordView,
   type TurnId,
@@ -25,6 +26,7 @@ import {
 } from "./compaction-core.ts";
 import { buildCompactionPrompt } from "./compaction-prompt.ts";
 import { compactionState, planTreeText } from "./compaction-state.ts";
+import { stateLines } from "./event-state.ts";
 
 const SYSTEM =
   "You are the session-compaction summarizer for a tutoring agent. You receive the transcript span to summarize and write exactly the summary the instructions demand — nothing else, no preamble, no meta-commentary.";
@@ -128,7 +130,29 @@ export async function ensureCompacted(input: {
       },
       signal,
     });
-    result = { firstKeptEntryId: firstKept.id, kind: "complete", summary };
+    const asOf =
+      view.entries.findIndex((entry) => entry.id === firstKept.id) - 1;
+    const boundary = view.entries[asOf];
+    const frozen =
+      boundary && view.contextLayout === "event-anchored"
+        ? prefixView(view, asOf)
+        : undefined;
+    result = {
+      firstKeptEntryId: firstKept.id,
+      kind: "complete",
+      summary,
+      ...(frozen && boundary
+        ? {
+            state: {
+              asOfEntryId: boundary.id,
+              text:
+                compactionState(frozen) +
+                "\n\n" +
+                stateLines(frozen, asOf).join("\n"),
+            },
+          }
+        : {}),
+    };
   } catch {
     failed = true;
     result = {

@@ -99,7 +99,7 @@ export {
 export { canContinue, recordRecovery } from "./recovery.ts";
 export { repair } from "./repair.ts";
 export { NUDGE_TEXT, type NudgeReason } from "./texts.ts";
-export { learningPhase, questionRefusal } from "./transcript.ts";
+export { learningPhase, prefixView, questionRefusal } from "./transcript.ts";
 
 export class RecordAccessError extends Error {
   readonly reason: "missing-lab" | "invalid-lab" | "id-reused";
