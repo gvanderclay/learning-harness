@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import type { JsonObject } from "@earendil-works/pi-ai";
 import {
   candidateFingerprint,
   candidateOf,
@@ -380,6 +381,132 @@ test("no payload omission, stale target/brief, omitted or duplicate rows can byp
       conclusionEvidence(evidenceFixture(), { assessment, completion }).ok,
       false
     );
+  }
+});
+function withCriterion(entries: TranscriptEntry[], id: string) {
+  return entries.map((entry) => {
+    if (entry.kind !== "tool" || entry.message.toolName !== "probe_prepare") {
+      return entry;
+    }
+    const details = structuredClone(entry.message.details) as {
+      preparation: { criteria: JsonObject[] };
+    };
+    details.preparation.criteria.push({
+      ability: "Explain more",
+      evidence: [
+        {
+          handle: "l1",
+          id: "learner:goal",
+          kind: "learner",
+          quote: "Learn",
+          target: "learner message",
+        },
+      ],
+      expectation: "Explains more",
+      id,
+      mode: "sourced",
+    });
+    return { ...entry, message: { ...entry.message, details } };
+  });
+}
+test("a criterion in both strands and omittedCriteria gets the partition message, not the duplicate one", () => {
+  const checked = conclusionEvidence(evidenceFixture(), {
+    ...proposal(),
+    completion: {
+      ...proposal().completion,
+      omittedCriteria: [{ criterionId: "c1", reason: "Not measured" }],
+    },
+  });
+  assert.equal(checked.ok, false);
+  if (checked.ok) {
+    return;
+  }
+  assert.ok(
+    checked.error.includes(
+      'Criterion "c1" is in both strands and omittedCriteria. A criterion represented by a strand row goes in strands only.'
+    ),
+    checked.error
+  );
+  assert.ok(
+    !checked.error.includes("Invalid or duplicate omitted criterion"),
+    checked.error
+  );
+});
+test("a criterion in neither strands nor omittedCriteria keeps the missing-from-completion message", () => {
+  const checked = conclusionEvidence(
+    withCriterion(evidenceFixture(), "c2"),
+    proposal()
+  );
+  assert.equal(checked.ok, false);
+  if (checked.ok) {
+    return;
+  }
+  assert.ok(
+    checked.error.includes(
+      'Current brief b1 criterion "c2" is missing from completion. Probe it, or offer the fixed partial-finish choice naming it as not measured; a model-written dropped reason is not learner approval.'
+    ),
+    checked.error
+  );
+});
+test("a refusal lists only the catalog rows for criteria that have a problem", () => {
+  const entries = evidenceFixture(
+    [true, false, true, false],
+    ["c1", "c1", "c2", "c2"]
+  );
+  const checked = conclusionEvidence(entries, {
+    assessment: {
+      forLearner: "- Start with reasoning.",
+      strands: [
+        { assessment: "Starting point", strand: "Reasoning" },
+        { assessment: "Second", strand: "Second strand" },
+      ],
+    },
+    completion: {
+      ...proposal().completion,
+      strands: [
+        { ceiling: ["q2"], criterionId: "c1", floor: ["q1"], strandIndex: 0 },
+        { ceiling: ["q4"], criterionId: "c2", floor: ["q1"], strandIndex: 1 },
+      ],
+    },
+  });
+  assert.equal(checked.ok, false);
+  if (checked.ok) {
+    return;
+  }
+  assert.ok(
+    checked.error.includes('q1 belongs to b1/"c1", not current b1/"c2"'),
+    checked.error
+  );
+  assert.ok(checked.error.includes('"criterionId":"c2"'), checked.error);
+  for (const goodRow of [
+    '"handle":"q1"',
+    '"handle":"q2"',
+    '"criterionId":"c1"',
+  ]) {
+    assert.ok(
+      !checked.error.includes(goodRow),
+      `${goodRow} in ${checked.error}`
+    );
+  }
+});
+test("a refusal with no identifiable row keeps the whole catalog", () => {
+  for (const completion of [
+    { version: 2 },
+    {
+      ...proposal().completion,
+      omittedCriteria: [{ criterionId: "c9", reason: "Gone" }],
+    },
+  ]) {
+    const checked = conclusionEvidence(evidenceFixture(), {
+      assessment,
+      completion,
+    });
+    assert.equal(checked.ok, false);
+    if (checked.ok) {
+      return;
+    }
+    assert.ok(checked.error.includes('"handle":"q1"'), checked.error);
+    assert.ok(checked.error.includes('"handle":"q2"'), checked.error);
   }
 });
 function withChoice(
