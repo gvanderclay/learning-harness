@@ -61,7 +61,7 @@ Coordinator's choice throughout; ticket 14 left the format to the build.
 
 - `LH_LEARNING_DIR` replaces `~/.learningharness` for tests and trial runs.
 - Every file is written by writing a temporary file and renaming it, and carries a version number that is checked on load (the pattern in `packages/record/src/store.ts`, survey §7).
-- Skipped when copying: `.env` files, credential files, hidden folders (including `.git`), and the operating-system and vendor litter the tutor's tools already skip (survey §4).
+- Skipped when copying: `.env` files, credential-shaped names, every hidden file and folder (including `.git`), and the operating-system and vendor litter the tutor's tools already skip (survey §4). The stop file lists skips by reason. Files over 128 MiB, unreadable files and files that disappear are skipped with reasons; hashes and copies use streams. Ordinary security topic titles and Keynote `.key` decks are not credential names.
 - A file whose sha256 is already in `archive/files` is not copied again. A PDF whose page text is already in the app's own store is not read again: its `text.json` is copied.
 - The builder reads **only** the archive, with plain file reads inside its own package. It does not go through the tutor's allowed-folders policy, and that policy is not changed in this slice. Making the tutor's tools refuse `~/.learningharness` is slice 2's work (ticket 16); the survey (§4) found that today one folder cannot be both readable by the builder and refused to the tutor through the same policy object, which is why the builder does not use it.
 
@@ -70,13 +70,18 @@ Coordinator's choice throughout; ticket 14 left the format to the build.
 A **unit** is the smallest piece of a source that the "nothing is silently dropped" check counts:
 
 - a text file (Markdown, code, plain text), and
-- one top-level entry of a PDF's own contents list. A PDF with no contents list is cut into blocks of 20 pages.
+- a PDF contents-list range, using the following **coordinator's choice** after the first outline trial:
+  1. Take top-level entries with usable pages in page order. Entries starting on the same page become one unit, with titles joined by " / ". Pages before the first entry are "Front matter".
+  2. Replace a range over **50,000 estimated tokens** with its child entries, recursively by the same rule. Pages between a parent's start and its first child's start remain a unit under the parent's title.
+  3. A childless range still over the **100,000-token chapter limit** becomes 20-page blocks titled "<entry title>, pages a-b".
+  4. With no usable top-level contents list, use 20-page blocks.
+  Split titles carry their parents, for example "Part II. Distributed Data: Chapter 5. Replication". The first trial's duplicate last-page destinations had incorrectly discarded an entire book's outline; its large Parts also needed splitting into chapters, not page-number matching against another book.
 
 Step 1 lists every unit with its size, and for text files every heading with its line range (headings inside code fences do not count). This list is made by code, with no model.
 
 ## The stages
 
-**Outline pass** (Course planning model). It is given the goal, the unit list, each file's headings, each PDF's contents list, and any file that is itself a contents list (a README) in full. It is not given the body of the material. It can read any part of the archive, search the web and open pages. Every page it opens is saved in `archive/web`. It returns one plan:
+**Outline pass** (Course planning model). It is given the goal, the unit list, each file's headings, each PDF's contents list, and bounded excerpts of files that are themselves contents lists (READMEs). The initial request includes at most 24,000 characters per contents file and 96,000 total, on whole lines; omitted text is labelled and remains available through the read tool. The inventory packet has a 512,000-byte ceiling and refuses before inference if it cannot fit. It is not given the body of the material. It can read any part of the archive, search the web and open pages. Every page it opens is saved in `archive/web`. It returns one plan:
 
 1. the level description and the milestones below the target, each sentence with its references and the kind of each reference (a body that sets or assesses the level; an established book or course by a named author);
 2. the backbone source;
@@ -84,11 +89,11 @@ Step 1 lists every unit with its size, and for text files every heading with its
 4. topics the backbone names but has nothing written about, and what was found for each;
 5. outside pages it wants to use for those topics (fetched only after approval);
 6. which milestone the material reaches;
-7. the chapters: the pieces of work for the next stage, each a list of units that fits in one run (at most about 100,000 tokens of material, counted by the app).
+7. the chapters: pieces of work for the lesson-writing stage, not lessons. Each holds units of one book only, or one group of files from the same source, in that source's order; the backbone's chapters precede each other source's chapters. Matching material across sources belongs to the later joining pass. Titles carry no numbers (the app numbers them). Each fits in one run (at most about 100,000 tokens of material, counted by the app).
 
 The app adds the cost estimate: the size of everything in scope, priced for the chosen models, plus a stated allowance for the builder's own output and the checks. It is arithmetic and says so.
 
-**The stop file.** One section per proposal, each ending with a line the owner fills in: `Answer: ok` or `Answer: <a correction in their own words>`. The command refuses to continue while any answer is empty. With corrections, the planning model is given the plan and the corrections, revises, and the file is written again with the changed parts marked. The app checks, before writing the file, that every sentence of the level description has a reference to a page that was opened and saved; a sentence without one is shown as "the builder's own judgement" and needs its own approval (ticket 17, answer 9).
+**The stop file.** One section per proposal, each ending with a line the owner fills in: `Answer: ok` or `Answer: <a correction in their own words>`. The command refuses to continue while any answer is empty. With corrections, the planning model is given the plan and the corrections, revises, and explains what changed or why not for every corrected section. The file shows "Your correction" and "What changed" there. Every corrected answer is cleared even when its proposal stays unchanged; changed proposals also clear their answers. Search/read records and skipped files are information-only sections outside all answered sections. The app checks, before writing the file, that every sentence of the level description has a reference to a page that was opened and saved; a sentence without one is shown as "the builder's own judgement" and needs its own approval (ticket 17, answer 9).
 
 **Chapter agents** (Course chapters model), one at a time. Each is given the goal, the approved level description and milestones, and its chapter's material in full with line numbers and page numbers. It returns lessons and the units it leaves out with reasons. A lesson has: a title; a one-sentence goal; its outcomes, each marked as the source's or the builder's own; references (file and lines, PDF and pages, or web page and heading); the lowest milestone that needs it, marked as the source's or the builder's own; the line on what good looks like, with the sentence of the level description it applies; and a lab description (build, measure, which outcomes it shows, where it comes from) or the reason there is none.
 

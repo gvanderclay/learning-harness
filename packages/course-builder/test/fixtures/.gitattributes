@@ -1,0 +1,2 @@
+# Preserve generated PDF bytes, including cross-reference record padding.
+*.pdf binary

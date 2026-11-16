@@ -66,6 +66,22 @@
       }
     },
     {
+      // Archive walks and planning calls are serial for bounded memory, durable ordering and cancellation.
+      "includes": ["packages/course-builder/**"],
+      "linter": { "rules": { "performance": { "noAwaitInLoops": "off" } } }
+    },
+    {
+      // Synthetic fixtures assert their array shapes; inline regex expectations and permission bits are test data.
+      "includes": ["packages/course-builder/test/**"],
+      "linter": {
+        "rules": {
+          "performance": { "useTopLevelRegex": "off" },
+          "style": { "noNonNullAssertion": "off" },
+          "suspicious": { "noBitwiseOperators": "off" }
+        }
+      }
+    },
+    {
       // The copied hand-rolled reader owns sequential tool/image ordering and cancellation.
       "includes": ["packages/pdf-reader/src/index.ts"],
       "linter": {

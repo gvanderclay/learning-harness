@@ -92,9 +92,9 @@ const EntrySchema = Type.Object(
 );
 export type PdfStoredPage = Static<typeof PageSchema>;
 export type PdfOutlineEntry = Static<typeof OutlineSchema>;
-type PdfEntry = Static<typeof EntrySchema>;
+export type PdfEntry = Static<typeof EntrySchema>;
 
-function validEntry(raw: unknown): raw is PdfEntry {
+export function validPdfEntry(raw: unknown): raw is PdfEntry {
   if (!Value.Check(EntrySchema, raw) || raw.pages.length !== raw.pageCount) {
     return false;
   }
@@ -164,7 +164,7 @@ async function loadOrBuild(
 ): Promise<PdfEntry> {
   try {
     const raw: unknown = JSON.parse(await readFile(path, "utf8"));
-    if (validEntry(raw)) {
+    if (validPdfEntry(raw)) {
       // A cache hit commits when the validated entry is accepted.
       signal?.throwIfAborted();
       return raw;
