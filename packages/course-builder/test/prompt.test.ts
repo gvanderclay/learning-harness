@@ -31,3 +31,16 @@ test("outline prompt carries the published-material, milestones and backbone dec
   assert.ok(!prompt.includes("senior system design"));
   assert.ok(!prompt.includes("SDE-Interview"));
 });
+
+// The builder serves any subject (map.md, Domain). Examples drawn from the
+// owner's first course crept into two prompts; this catches the same words.
+test("no builder prompt names the subject of the owner's first course", async () => {
+  for (const name of ["outline.md", "chapter.md", "checker.md"]) {
+    const prompt = (
+      await readFile(new URL(`../prompts/${name}`, import.meta.url), "utf8")
+    ).toLowerCase();
+    for (const word of ["interview", "system design", "throughput"]) {
+      assert.ok(!prompt.includes(word), `${name}: ${word}`);
+    }
+  }
+});

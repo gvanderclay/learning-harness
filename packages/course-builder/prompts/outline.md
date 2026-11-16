@@ -14,8 +14,9 @@ if it has them; otherwise research stages by the rules below. A stage name
 can stand without a performance description when that is all the source gives.
 
 Search the web even when local sources were supplied. Prefer, in order:
-1. Bodies that set or assess the level: exam boards, standards bodies,
-   employers' published ladders or interview guides.
+1. Bodies that set or assess the level, in their own published criteria:
+   an exam board, a standards or professional body, or the organisation
+   that does the assessing.
 2. Established books and courses by named authors.
 
 Anonymous posts and forums are never course material or level references.

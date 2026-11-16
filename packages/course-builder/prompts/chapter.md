@@ -59,7 +59,7 @@ own and mark it "builder". A printed question collection with answers is not a
 lab. Do not search for exercises elsewhere. A lab can continue an earlier
 lesson's lab (its 1-based number), but is not locked by it. Use null for no
 continuation. Where no useful lab fits, give the reason instead.
-Measurements show the outcomes they actually test; a throughput result alone
-does not demonstrate every design or explanation ability in the lesson.
+Name only the outcomes the measurement actually tests; one result does not
+show every ability in the lesson.
 
 Use plain language and the source's established terms, not coined names.
