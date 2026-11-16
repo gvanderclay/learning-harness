@@ -7,6 +7,7 @@ import { archiveSources, validateSourceNames } from "./archive.ts";
 import { runChapter } from "./chapter.ts";
 import { renderChapter } from "./chapter-page.ts";
 import { ChapterSchema } from "./chapter-schema.ts";
+import { checkerImageNotice } from "./checker-notice.ts";
 import { estimateCost } from "./cost.ts";
 import { runOutline } from "./outline.ts";
 import { type Build, BuildSchema, SourceSchema } from "./schema.ts";
@@ -24,7 +25,9 @@ import {
 import { unitsFor } from "./units.ts";
 
 // biome-ignore lint/performance/noBarrelFile: public package boundary for command and test callers.
+export { buildAll } from "./full-build.ts";
 export { courseModels, DEFAULT_MODELS } from "./models.ts";
+export { writeReview } from "./review.ts";
 export type { Build } from "./schema.ts";
 export { learningDirectory } from "./storage.ts";
 
@@ -285,9 +288,22 @@ async function pendingStop(
     message: `${message}\n${join(root, "courses", build.course, "stop.md")}`,
   };
 }
+async function updateCheckerNotice(
+  root: string,
+  build: Build,
+  models = build.models
+) {
+  const notice = await checkerImageNotice(root, build, models);
+  if (notice) {
+    build.checkerImageNotice = notice;
+  } else {
+    Reflect.deleteProperty(build, "checkerImageNotice");
+  }
+}
 export async function advanceBuild(
   input: Parameters<typeof advanceCurrentBuild>[0]
 ): Promise<AdvanceResult> {
+  await updateCheckerNotice(input.root, input.build, input.models);
   return (
     (await refreshEstimate(input.root, input.build)) ??
     advanceCurrentBuild(input)
@@ -385,6 +401,7 @@ async function advanceCurrentBuild(input: {
     ...(corrections ? { corrections } : {}),
   });
   build.plan = plan;
+  await updateCheckerNotice(root, build);
   build.estimate = estimateCost(build, plan);
   await publishStop(root, build, previous);
   return { build, code: 0, message: `Plan ready. Read and answer ${stopPath}` };
@@ -403,10 +420,27 @@ export async function buildChapter(input: {
   onActivity?: (line: string) => void;
 }): Promise<AdvanceResult> {
   const { build, root, chapter } = input;
+  await updateCheckerNotice(root, build, input.models);
   const repriced = await refreshEstimate(root, build);
   if (repriced) {
     return repriced;
   }
+  await assertApproved(root, build);
+  if (
+    !Number.isSafeInteger(chapter) ||
+    chapter < 1 ||
+    !build.approvedPlan?.chapters[chapter - 1]
+  ) {
+    throw new Error(
+      `Chapter ${chapter} is not in the approved plan (1–${build.approvedPlan?.chapters.length ?? 0}).`
+    );
+  }
+  return publishChapter(input);
+}
+export async function assertApproved(
+  root: string,
+  build: Build
+): Promise<void> {
   if (
     build.stage !== "approved" ||
     !build.approvedPlan ||
@@ -430,14 +464,15 @@ export async function buildChapter(input: {
       "The approved stop file has changed or is missing. Restore it or review the plan before building a chapter."
     );
   }
-  if (
-    !Number.isSafeInteger(chapter) ||
-    chapter < 1 ||
-    !build.approvedPlan.chapters[chapter - 1]
-  ) {
-    throw new Error(
-      `Chapter ${chapter} is not in the approved plan (1–${build.approvedPlan.chapters.length}).`
-    );
+}
+async function publishChapter(
+  input: Parameters<typeof buildChapter>[0]
+): Promise<AdvanceResult> {
+  const { build, root, chapter } = input;
+  const stop = build.stopText;
+  const { plan } = build;
+  if (!(stop && plan)) {
+    throw new Error("An approved plan and stop are required.");
   }
   const directory = join(root, "courses", build.course, "chapters");
   const path = join(directory, `${chapter}.json`);
@@ -470,7 +505,7 @@ export async function buildChapter(input: {
       sections: stopSections(build),
     };
     build.models = input.models;
-    build.estimate = estimateCost(build, build.plan);
+    build.estimate = estimateCost(build, plan);
     await publishStop(root, build, previous);
     return {
       build,
@@ -487,6 +522,12 @@ export async function buildChapter(input: {
   });
   await atomicWrite(page, renderChapter(saved, build));
   await writeJson(path, ChapterSchema, saved);
+  // The chapter data fingerprint invalidates the saved joining result.
+  if (build.skippedChapters) {
+    build.skippedChapters = build.skippedChapters.filter(
+      (c) => c.chapter !== chapter
+    );
+  }
   record(saved.run);
   await save();
   return { build, code: 0, message: `Chapter ${chapter} built.\n${page}` };

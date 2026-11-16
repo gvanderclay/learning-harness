@@ -99,7 +99,7 @@ app-live *args: app-build
 live-drive *args:
     mise exec -- node scripts/live-drive.ts "$@"
 
-# Build an archived course outline; spends tokens only before the stop or for corrections.
+# Build an archived course through approval, chapters and joining; review/status use no model.
 [positional-arguments]
 build-course *args:
     LH_INVOCATION_DIR={{quote(invocation_directory())}} mise exec -- node scripts/build-course.ts "$@"

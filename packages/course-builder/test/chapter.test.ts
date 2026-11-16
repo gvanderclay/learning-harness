@@ -380,7 +380,11 @@ test("CLI models are accepted as unpriced without fabricating rates, estimate is
   assert.match(cost, /no list price; billed through your Claude Code plan/u);
   await assert.rejects(
     courseModels(
-      { ...DEFAULT_MODELS, checker: "claude-code/opus:high" },
+      {
+        ...DEFAULT_MODELS,
+        chapters: "openai/gpt-6.1-sol:high",
+        checker: "claude-code/opus:high",
+      },
       settings
     ),
     /checker requires a catalogue-priced model/u

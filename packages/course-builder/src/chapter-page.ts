@@ -4,6 +4,8 @@ import { callPrice, NO_LIST_PRICE } from "./model-call.ts";
 import type { Reference } from "./references.ts";
 import type { Build } from "./schema.ts";
 
+export const originKey =
+  "Titles, goals, milestone assignments, labs, continuation hints and what-good-looks-like applications are the builder's own unless marked from the source. Checks are a model's judgement, not proof of learning.";
 const number = (n: number) => n.toLocaleString("en-US");
 const plain = (s: string) => s.replace(/\r/gu, "").replace(/<!--/gu, "&lt;!--");
 const attributed = (value: { origin: "source" | "builder"; text: string }) =>
@@ -17,17 +19,22 @@ function reference(ref: Reference): string {
   const label = span.start === span.end ? base : `${base}s`;
   return `${plain(ref.path)} — ${label} ${number(span.start)}${span.start === span.end ? "" : `–${number(span.end)}`}`;
 }
-function lessonPage(
+export function lessonPage(
   checked: Chapter["lessons"][number],
   i: number,
   chapter: Chapter,
-  build: Build
+  build: Build,
+  links?: { buildsOn: string; continues: string }
 ): string[] {
   const { lesson } = checked;
   const milestone = build.approvedPlan?.level.milestones.find(
     (m) => m.id === lesson.milestone.id
   );
   const { lab } = lesson;
+  const localContinuation =
+    lab.type === "lab" && lab.continues !== null
+      ? `lesson ${number(lab.continues)} — ${plain(chapter.lessons[lab.continues - 1]?.lesson.title.text ?? "")} (optional)`
+      : "no earlier lab";
   return [
     `## Lesson ${number(i + 1)}: ${plain(lesson.title.text)}`,
     "",
@@ -35,6 +42,12 @@ function lessonPage(
     "",
     `Lowest milestone: ${plain(milestone?.name ?? "Unknown milestone")}${lesson.milestone.origin === "source" ? " (from the source)" : ""}.`,
     "",
+    ...(links
+      ? [
+          `Builds on: ${links.buildsOn} (the builder's own hints; optional).`,
+          "",
+        ]
+      : []),
     `### Outcomes (${number(lesson.outcomes.length)})`,
     "",
     ...lesson.outcomes.map((o, n) => `${number(n + 1)}. ${attributed(o)}`),
@@ -68,7 +81,7 @@ function lessonPage(
           "",
           `Where it comes from: ${plain(lab.from)}`,
           "",
-          `Continues: ${lab.continues === null ? "no earlier lab" : `lesson ${number(lab.continues)} — ${plain(chapter.lessons[lab.continues - 1]?.lesson.title.text ?? "")} (optional)`}.`,
+          `Continues: ${links?.continues ?? localContinuation}.`,
           "",
         ]
       : ["### No lab", "", plain(lab.reason), ""]),
@@ -147,7 +160,7 @@ export function renderChapter(chapter: Chapter, build: Build): string {
     "",
     `List-price cost: $${dollars.toFixed(4)}${unpriced ? ` (partial total; unpriced calls left out: ${NO_LIST_PRICE})` : " (catalogue prices; plan-billed usage is not an extra charge)"}.`,
     "",
-    "Titles, goals, milestone assignments, labs, continuation hints and what-good-looks-like applications are the builder's own unless marked from the source. Checks are a model's judgement, not proof of learning.",
+    originKey,
     "",
     ...(chapter.lessons.some((l) =>
       l.lesson.outcomes.some((o) => o.origin === "source")
