@@ -3777,3 +3777,18 @@ The packet is still sent whole or not at all (§66's reason stands: a split coul
 Measured on the same build after the change, with `openai/gpt-6.1-sol:high` (context window 272,000, largest reply 128,000, so 144,000 tokens of room): the packet was estimated at about 121,000 tokens and counted by the provider as 112,973. Joining took one request and no repair, 223 seconds, 11,033 output tokens, $0.34 at list price. It kept all 205 lessons, removed no repeat, attached material 40 times, moved nothing, set 528 builds-on links and 47 lab links, and listed 7 gaps. All three final code checks passed.
 
 This is one build. A course too large for the planning model still learns that only after its chapters are paid for; nothing has shown that case yet, so nothing is built for it. Whether the 40 attachments and the absence of any repeat are right is a reading judgement, not checked here.
+## 69. Joining stays one request and keeps partly overlapping lessons (owner-decided, 2026-11-17)
+
+The owner asked whether one request over the whole course is the best way to join it, and what the builder should do with outcomes that two sources both teach. Both stay as §66 and §68 left them. No code changed.
+
+**Evidence.** A reading of the joined output of the §68 build (205 lessons, 939 outcomes), by one reader with no second check:
+
+- Builds-on links across sources: 12 of 121 sampled; 10 sensible, 2 a stretch.
+- Overlap found: of 16 sampled lessons outside the backbone, 10 had a same-topic lesson in another source. Joining connected 7 directly, 2 through a neighbouring lesson and missed 1. Of 35 pairs expected to be connected, 27 were.
+- Repeated outcomes: in the 40 lesson pairs joining attached, 27 of 178 donor outcomes test the same ability as an outcome of the recipient. That is about 3% of the course's outcomes and a lower bound, since each lesson was compared only with the one it was attached to. 19 of the 40 pairs share no outcome and none is a full repeat, so removing no lesson was right.
+
+**Decisions.**
+
+- **One request.** Nothing found would be fixed by splitting the pass; a missed link costs one optional hint.
+- **A course too large for the planning model** still refuses at joining (§68). Revisit when a build reaches the limit.
+- **Repeated outcomes stay in both lessons.** Dropping the later copy or rewriting the two into one were both considered. A lesson's goal and lab can depend on the outcome removed: in the example read, the later lesson's lab shows exactly the repeated outcome. Rewriting would also change checked wording and need a fresh check (§66). How many of the 27 a lab or goal depends on was not counted.
