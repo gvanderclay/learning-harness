@@ -61,11 +61,21 @@ async function ensurePdf(
     return loadPdf(target);
   }
   const existing = join(app, hash, "text.json");
-  if ((await optionalText(existing)) !== undefined) {
-    const entry = await loadPdf(existing);
-    await atomicWrite(target, `${JSON.stringify(entry)}\n`);
-    source.pdfReused += 1;
-    return entry;
+  const cached = await optionalText(existing);
+  if (cached !== undefined) {
+    let entry: unknown;
+    try {
+      entry = JSON.parse(cached);
+    } catch {
+      entry = undefined;
+    }
+    if (validPdfEntry(entry)) {
+      await atomicWrite(target, `${JSON.stringify(entry)}\n`);
+      source.pdfReused += 1;
+      return entry;
+    }
+    // Like storedPdf's own invalid-cache rebuild, incompatible app data is a
+    // cache miss. Rebuild only our archive; never repair the owner's app store.
   }
   // PdfLibrary requires tutor allowed-folder authorization. The lower-level
   // byte store has no policy object and is the supported model-free seam.

@@ -205,6 +205,26 @@ test("PDF text uses the existing store format and can be reused from app without
   );
 });
 
+test("an incompatible app PDF cache is not reused or modified; the archive extracts a fresh entry", async (t) => {
+  const f = await fixture(t);
+  const data = await readFile(
+    new URL("./fixtures/navigation.pdf", import.meta.url)
+  );
+  const hash = sha256(data);
+  const app = join(f.directory, "old-app-store");
+  await mkdir(join(app, hash), { recursive: true });
+  const old = JSON.stringify({ version: 0 });
+  await writeFile(join(app, hash, "text.json"), old);
+  await writeFile(join(f.source, "book.pdf"), data);
+  const result = await archiveSources(f.root, [f.source], {
+    appPdfDirectory: app,
+    home: f.directory,
+  });
+  assert.equal(result.sources[0]?.pdfReused, 0);
+  assert.equal(result.pdfs.get(hash)?.pageCount, 3);
+  assert.equal(await readFile(join(app, hash, "text.json"), "utf8"), old);
+});
+
 test("uncached PDFs use the lower-level byte store; build resume keeps the immutable copy after original changes", async (t) => {
   const f = await fixture(t);
   await writeFile(
