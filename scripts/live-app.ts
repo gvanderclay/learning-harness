@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LaunchError, liveOptions } from "./live-config.ts";
+import { liveContextLayout } from "./live-context-layout.ts";
 import { launchLive } from "./live-launch.ts";
 
 /** Process entry point, with executable substitutions only for offline lifecycle tests. */
@@ -20,9 +21,7 @@ export async function runLiveCommand(
     const root = join(import.meta.dirname, "..");
     const config = {
       ...liveOptions(process.argv.slice(2), root, process.env),
-      ...(process.env.LH_CONTEXT_LAYOUT === "event-anchored"
-        ? { contextLayout: "event-anchored" as const }
-        : {}),
+      ...liveContextLayout(process.env.LH_CONTEXT_LAYOUT),
       token: randomBytes(32).toString("hex"),
     };
     process.exitCode = await launchLive({

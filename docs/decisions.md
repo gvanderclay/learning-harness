@@ -3210,7 +3210,9 @@ full-passage retention guarantee. Focused/sibling tests and the final full
 `.scratch/reports/question-evidence-followup.md`; all isolated backends were
 stopped without touching the owner's app or credentials.
 
-## 55. Event-anchored prober v2 wiring (draft for coordinator/owner finalisation, 2026-11-15)
+## 55. Event-anchored prober v2 wiring (final, 2026-11-15)
+
+The owner-approved default flip and live evidence are recorded in §59; the original wiring scope and verification boundary below are retained.
 
 **Authorisation and scope.** The owner approved the five prober-v2 fragments and
 tool text on 2026-11-15. The coordinator's context-prompt-plan B3 ticket wires
@@ -3279,3 +3281,48 @@ independent strong review before merge/rollout; this draft claims neither.
 **Reason.** The tutor model is selectable (§46), so a shape that breaks OpenAI models is unsafe, and one call in 18 on DeepSeek is within noise. The samples are small, but 0 of 24 against 24 of 24 is not close.
 
 **Reopen only with** new evidence that the OpenAI models fill a union correctly, for example a different schema encoding or a library version that supports strict unions.
+
+## 59. Event-anchored layout is the default for new sessions (owner-approved, 2026-11-16)
+
+**Decision.** New learning sessions started through the real native launcher
+(`scripts/live-app.ts`, `just app-live`) or headless launcher
+(`scripts/live-drive.ts`) use the event-anchored layout by default. Unset or
+empty `LH_CONTEXT_LAYOUT` selects it; `LH_CONTEXT_LAYOUT=event-anchored`
+remains explicit selection. `LH_CONTEXT_LAYOUT=legacy` is the way back for
+new sessions, leaving them unstamped. Any other value fails at startup with
+the two valid values. This reverses catalog-in-system for new sessions
+(decision §28, spec §6.3), using §55's stable instructions and event-local state.
+The first accepted brief still changes the tool list once; no roster-gate
+change is part of this flip.
+
+**Compatibility.** Old sessions keep the layout they were created with,
+including unstamped legacy sessions on reopen and idempotent create replay.
+No migration or saved-byte rewrite. The `Sessions` library default, faux app,
+test helpers and fixtures are unchanged: callers that pass no layout still
+create unstamped learning sessions. Practice is never layout-stamped.
+
+**Evidence.** The owner approved the flip after these small live comparisons:
+
+- Three old-layout DeepSeek runs had 27/24/34 prober requests whose
+  instructions changed and 3/6/6 append-only requests
+  (`.scratch/reports/context-ab-baseline.md`,
+  `.scratch/reports/context-ab-after-e.md`).
+- Two new-layout DeepSeek runs had 0 instruction changes, one tool-list change
+  each, and 33 and 32 append-only requests. Both reached a finish and two
+  correct teaching answers. Each had 6 tool errors, against 4, 5 and 7 on
+  the old layout (`.scratch/reports/context-ab-v2-1.md`,
+  `.scratch/reports/context-ab-v2-2.md`).
+- With the tutor on OpenAI `gpt-6.1-terra`, the new layout's cache share was
+  96.2% against 15.0% on the old layout, one run each
+  (`.scratch/reports/context-ab-terra.md`).
+- DeepSeek via Mistral cached 0.5–1.7% on the old layout and 2.4% and 9.5%
+  on the new. The Terra report attributes the low DeepSeek cache reuse to
+  the provider, rather than treating stable prefixes as guaranteed cache hits.
+
+**What is not shown.** Compaction and reopen were verified offline only, not
+in a live run. Difficulty did not consistently rise after confident correct
+answers in either new-layout run. The prefix-quote refusals were not exercised
+live. Each arm is a few runs, not a controlled causal estimate, a provider-cache
+guarantee or proof of teaching quality. These limits remain after the
+owner-approved rollout; the launcher tests establish configuration, saved
+stamps and unchanged legacy reopen/request bytes, not live model compliance.

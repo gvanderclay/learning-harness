@@ -23,6 +23,7 @@ const patterns = {
   choice: /Session created.*choice/u,
   continued: /continue accepted/u,
   ended: /Turn ended/u,
+  layoutError: /LH_CONTEXT_LAYOUT.*event-anchored.*legacy/u,
   learner: /learner.*understand cache misses/u,
   message: /message accepted.*command=/u,
   noPending: /No pending question/u,
@@ -162,7 +163,7 @@ test("headless live-drive survives command exit and drives the real backend offl
   assert.match(await command("stop"), patterns.stopped);
 });
 
-test("the launcher passes the event-anchored layout only when LH_CONTEXT_LAYOUT asks for it", {
+test("the launcher defaults new sessions to event-anchored and accepts an explicit legacy rollback", {
   timeout: 30_000,
 }, async (t) => {
   await mkdir(join(root, ".scratch/tmp"), { recursive: true });
@@ -200,6 +201,38 @@ test("the launcher passes the event-anchored layout only when LH_CONTEXT_LAYOUT 
   );
   assert.equal(await layout(), undefined);
   assert.match(await command({}, "stop"), patterns.stopped);
-  assert.match(await command({}, "start"), patterns.started);
-  assert.equal(await layout(), undefined);
+  assert.match(
+    await command({ LH_CONTEXT_LAYOUT: undefined }, "start"),
+    patterns.started
+  );
+  assert.equal(await layout(), "event-anchored");
+  assert.match(await command({}, "new"), patterns.choice);
+  const state = JSON.parse(
+    await readFile(join(directory, "state.json"), "utf8")
+  );
+  const saved = JSON.parse(
+    await readFile(
+      join(
+        directory,
+        "labs/.learning-harness/sessions",
+        `${state.sessionId}.json`
+      ),
+      "utf8"
+    )
+  );
+  assert.deepEqual(saved.contextLayout, { kind: "event-anchored", version: 1 });
+  assert.match(await command({}, "stop"), patterns.stopped);
+  assert.match(
+    await command({ LH_CONTEXT_LAYOUT: "" }, "start"),
+    patterns.started
+  );
+  assert.equal(await layout(), "event-anchored");
+  assert.match(await command({}, "stop"), patterns.stopped);
+  await assert.rejects(
+    command({ LH_CONTEXT_LAYOUT: "bogus" }, "start"),
+    patterns.layoutError
+  );
+  await assert.rejects(readFile(join(directory, "state.json")), {
+    code: "ENOENT",
+  });
 });
