@@ -3792,3 +3792,11 @@ The owner asked whether one request over the whole course is the best way to joi
 - **One request.** Nothing found would be fixed by splitting the pass; a missed link costs one optional hint.
 - **A course too large for the planning model** still refuses at joining (§68). Revisit when a build reaches the limit.
 - **Repeated outcomes stay in both lessons.** Dropping the later copy or rewriting the two into one were both considered. A lesson's goal and lab can depend on the outcome removed: in the example read, the later lesson's lab shows exactly the repeated outcome. Rewriting would also change checked wording and need a fresh check (§66). How many of the 27 a lab or goal depends on was not counted.
+
+## 70. The owner does not judge lessons; the evaluator answers the ten (owner-decided, 2026-11-17)
+
+Ticket 16 answer 5 and the slice 1 build plan made the slice pass when the owner would take at least eight of ten sampled lessons as written. The owner rejected this: a learner cannot judge a curriculum for material he is still learning. The owner is not asked to answer the review page or any of its four questions. Whoever evaluates the builder answers them and reports the result.
+
+This holds for any user of the builder, who is a learner by definition. The review page stays a command for evaluating the builder; no learner is asked to judge lessons with it.
+
+Result for the §68 build (seed `10c09e184e7731cf`, the coordinator's reading): all ten lessons pass "do the outcomes belong together", "does the material teach them" and "would the lab show the outcomes"; outcome wording was compared with the reference text for three of them. "Is the milestone right" could not be answered, because both milestones' sentences use the same six objectives. This is a model's reading, not evidence that the lessons teach. That evidence starts in slice 2, when a lesson is taken.

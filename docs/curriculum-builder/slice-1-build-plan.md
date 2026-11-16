@@ -26,7 +26,7 @@ Each step ends with something real to look at. The owner reads a real stop file 
 | 1 | Storage, the copy into the archive, the list of units. No model. | The copy of the roadmap folder; the unit list | Coordinator |
 | 2 | The outline pass and the stop file | One outline pass | **The owner reads the stop file** |
 | 3 | One chapter end to end: chapter agent, reference check, checker, two tries | One chapter | Coordinator, then the owner sees its lessons |
-| 4 | Every chapter with resume, the joining pass, the three checks, the course page, the review page | The full build, after the owner approves it at the stop | **The owner answers the ten** |
+| 4 | Every chapter with resume, the joining pass, the three checks, the course page, the review page | The full build, after the owner approves it at the stop | **The evaluator answers the ten** (decision §70; the owner is not asked to judge lessons) |
 
 Outline passes and single-chapter runs are cheap and run without asking. A full build is run only after the owner approves the plan and the cost estimate in the stop file.
 
