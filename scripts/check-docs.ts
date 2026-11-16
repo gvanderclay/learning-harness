@@ -15,6 +15,7 @@ export const explanatoryDocs = new Set([
   "docs/curriculum-builder/research/03-curriculum-structures.md",
   "docs/curriculum-builder/research/04-reading-capacity.md",
   "docs/curriculum-builder/research/05-prior-art-course-building.md",
+  "docs/curriculum-builder/slice-1-build-plan.md",
   "docs/curriculum-builder/tickets/01-how-learnharness-lets-a-lesson-read-earlier-sessions.md",
   "docs/curriculum-builder/tickets/02-what-the-app-already-saves-about-a-finished-lesson.md",
   "docs/curriculum-builder/tickets/03-how-existing-curricula-are-structured.md",
