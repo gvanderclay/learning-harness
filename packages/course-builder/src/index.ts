@@ -4,12 +4,16 @@ import { join, resolve } from "node:path";
 import type { ModelRuntime } from "@learning-harness/models";
 import type { WebClient } from "@learning-harness/web";
 import { archiveSources, validateSourceNames } from "./archive.ts";
+import { runChapter } from "./chapter.ts";
+import { renderChapter } from "./chapter-page.ts";
+import { ChapterSchema } from "./chapter-schema.ts";
 import { estimateCost } from "./cost.ts";
 import { runOutline } from "./outline.ts";
 import { type Build, BuildSchema, SourceSchema } from "./schema.ts";
 import { renderStop, stopAnswers, stopSections } from "./stop.ts";
 import {
   atomicWrite,
+  exists,
   learningRoot,
   optionalText,
   privateDirectory,
@@ -263,7 +267,7 @@ export async function advanceBuild(input: {
   const approved = () => ({
     build,
     code: 0,
-    message: "Plan approved. Building chapters is not built yet.",
+    message: "Plan approved. Use --chapter <n> to build one chapter.",
   });
   if (build.stage === "approved" && sameModels(input.models, build.models)) {
     return approved();
@@ -342,6 +346,104 @@ export async function advanceBuild(input: {
   build.estimate = estimateCost(build, plan);
   await publishStop(root, build, previous);
   return { build, code: 0, message: `Plan ready. Read and answer ${stopPath}` };
+}
+/** The caller holds withBuildLock. A finished chapter JSON is the commit point;
+ * a missing page or build index is repaired without repeating model work. */
+export async function buildChapter(input: {
+  root: string;
+  build: Build;
+  chapter: number;
+  chapters: () => Promise<ModelRuntime>;
+  checker: () => Promise<ModelRuntime>;
+  again?: boolean;
+  models?: Build["models"];
+  signal?: AbortSignal;
+  onActivity?: (line: string) => void;
+}): Promise<AdvanceResult> {
+  const { build, root, chapter } = input;
+  if (
+    build.stage !== "approved" ||
+    !build.approvedPlan ||
+    !build.plan ||
+    !build.stopText
+  ) {
+    throw new Error(
+      "The plan is not approved. Answer every stop section ok and run without --chapter to save approval first."
+    );
+  }
+  const stop = await optionalText(
+    join(root, "courses", build.course, "stop.md")
+  );
+  if (
+    stop !== build.stopText ||
+    [...stopAnswers(stop, stopSections(build)).values()].some(
+      (a) => a.toLowerCase() !== "ok"
+    )
+  ) {
+    throw new Error(
+      "The approved stop file has changed or is missing. Restore it or review the plan before building a chapter."
+    );
+  }
+  if (
+    !Number.isSafeInteger(chapter) ||
+    chapter < 1 ||
+    !build.approvedPlan.chapters[chapter - 1]
+  ) {
+    throw new Error(
+      `Chapter ${chapter} is not in the approved plan (1–${build.approvedPlan.chapters.length}).`
+    );
+  }
+  const directory = join(root, "courses", build.course, "chapters");
+  const path = join(directory, `${chapter}.json`);
+  const page = join(directory, `${chapter}.md`);
+  const save = () =>
+    writeJson(buildPath(root, build.course), BuildSchema, build);
+  const record = (run: string) => {
+    build.chapters = [
+      ...(build.chapters ?? []).filter((c) => c.chapter !== chapter),
+      { chapter, run },
+    ].sort((a, b) => a.chapter - b.chapter);
+  };
+  if (!input.again && (await exists(path))) {
+    const saved = await readJson(path, ChapterSchema);
+    if (saved.chapter !== chapter) {
+      throw new Error("Chapter identity differs from its file.");
+    }
+    await atomicWrite(page, renderChapter(saved, build));
+    record(saved.run);
+    await save();
+    return {
+      build,
+      code: 0,
+      message: `Chapter ${chapter} is already finished. No model calls. Use --again to rebuild.\n${page}`,
+    };
+  }
+  if (!sameModels(input.models, build.models) && input.models) {
+    const previous = {
+      answers: stopAnswers(stop, stopSections(build)),
+      sections: stopSections(build),
+    };
+    build.models = input.models;
+    build.estimate = estimateCost(build, build.plan);
+    await publishStop(root, build, previous);
+    return {
+      build,
+      code: 1,
+      message:
+        "Model choices changed. Approve the revised cost estimate, then run without --chapter to save approval.",
+    };
+  }
+  const saved = await runChapter({
+    ...input,
+    chapters: await input.chapters(),
+    checker: await input.checker(),
+    save,
+  });
+  await atomicWrite(page, renderChapter(saved, build));
+  await writeJson(path, ChapterSchema, saved);
+  record(saved.run);
+  await save();
+  return { build, code: 0, message: `Chapter ${chapter} built.\n${page}` };
 }
 async function recoverLock(root: string, path: string): Promise<void> {
   const recoveryPath = join(root, "build.lock-recovery");

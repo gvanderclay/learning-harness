@@ -134,7 +134,7 @@ test("stop refuses unanswered without resolving a runtime or web, then approves 
   );
   const approved = await advanceBuild({ ...f, planning: fail, web: fail });
   assert.equal(approved.code, 0);
-  assert.match(approved.message, /Building chapters is not built yet/u);
+  assert.match(approved.message, /Use --chapter <n> to build one chapter/u);
   const saved = await loadBuild(f.root, f.build.course);
   assert.deepEqual(saved.approvedPlan, f.build.plan);
   assert.equal(

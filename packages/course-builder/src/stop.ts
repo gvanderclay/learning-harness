@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { CHAPTER_MATERIAL_TOKENS } from "./limits.ts";
+import { callPrice, NO_LIST_PRICE } from "./model-call.ts";
 import type { Reference } from "./references.ts";
 import type { Build, Plan, Sentence, Unit } from "./schema.ts";
 
@@ -10,6 +11,14 @@ export interface StopSection {
 }
 const ANSWER_LINE = /^\nAnswer:(?<answer>[^\n]*)/u;
 const number = (value: number) => value.toLocaleString("en-US");
+function billing(model: Build["models"]["chapters"]) {
+  if (model.priceAvailable === false) {
+    return NO_LIST_PRICE;
+  }
+  return model.planBilling
+    ? "billed to your plan, shown at list price"
+    : "billed per use, shown at catalogue price";
+}
 const plain = (value: string) =>
   value
     .replace(/\r/gu, "")
@@ -283,14 +292,16 @@ export function stopSections(build: Build): StopSection[] {
     },
     {
       body: [
-        `Estimated later-stage total: $${estimate.dollars.toFixed(4)}.`,
+        `Estimated later-stage total: $${estimate.dollars.toFixed(4)}${estimate.rows.some((row) => row.model.priceAvailable === false) ? " (partial total; leaves out rows with no list price)" : ""}.`,
         "This is an estimate by arithmetic, not a model's cost prediction.",
         `Material assigned to chapters: ${number(estimate.tokens)} estimated tokens.`,
         ...estimate.rows.map((row) =>
           [
-            `${row.role}: $${row.dollars.toFixed(4)}`,
-            `${row.model.selection.provider}/${row.model.selection.id}:${row.model.selection.thinking}; ${row.model.planBilling ? "billed to your plan, shown at list price" : "billed per use, shown at catalogue price"}.`,
-            `${number(row.inputTokens)} input tokens × $${number(row.model.input)}/million + ${number(row.outputTokens)} output tokens × $${number(row.model.output)}/million.`,
+            `${row.role}: ${row.model.priceAvailable === false ? "price not available" : `$${row.dollars.toFixed(4)}`}`,
+            `${row.model.selection.provider}/${row.model.selection.id}:${row.model.selection.thinking}; ${billing(row.model)}.`,
+            row.model.priceAvailable === false
+              ? `${number(row.inputTokens)} input tokens + ${number(row.outputTokens)} output tokens; this row is left out of the total.`
+              : `${number(row.inputTokens)} input tokens × $${number(row.model.input)}/million + ${number(row.outputTokens)} output tokens × $${number(row.model.output)}/million.`,
           ].join("\n")
         ),
         "What the arithmetic allows for:",
@@ -340,7 +351,10 @@ function skippedFiles(build: Build): string[] {
     : ["None."];
 }
 function planningCost(build: Build): string {
-  const dollars = build.calls.reduce((sum, c) => sum + c.usage.cost.total, 0);
+  const dollars = build.calls.reduce((sum, c) => sum + (callPrice(c) ?? 0), 0);
+  if (build.calls.some((c) => callPrice(c) === null)) {
+    return `$${dollars.toFixed(4)} partial total; unpriced calls left out (${NO_LIST_PRICE})`;
+  }
   return build.models.planning.planBilling
     ? `$${dollars.toFixed(4)} at list price (billed to your plan, not an extra charge)`
     : `$${dollars.toFixed(4)}`;
@@ -363,7 +377,7 @@ export function renderStop(
     "section’s Answer: line: write ok to approve, or write a correction in your own words.",
     "Then run the same command again. Empty answers stop without a model call.",
     "Corrections produce another plan for you to read and answer. When all proposals",
-    "are approved, the plan is saved. Lesson writing is not built in this step.",
+    "are approved, the plan is saved. Use --chapter <n> to try one chapter.",
     "",
     ...stopSections(build).flatMap((section) => {
       const old = previous?.sections.find((s) => s.id === section.id);

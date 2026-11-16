@@ -2,7 +2,7 @@
 
 Written 17 November 2026 by the coordinator. It turns slice 1 of [How the build is split into slices](tickets/16-how-the-build-is-split-into-slices.md) into steps that can each be run and looked at. The decisions it relies on are in tickets 06, 07, 08, 10, 14, 17 and 18. The code facts come from a read-only survey of the repository (`.scratch/reports/slice-1-code-survey.md` in the main checkout, 17 November); where this plan says "survey", that file gives the file and line.
 
-Nothing in this plan has been run. Everything marked **coordinator's choice** was not put to the owner and is easy to change.
+Steps 1–2 have been run and the owner accepted the real stop file. Step 3 implements one-chapter writing/checking; its trial evidence is in `.scratch/reports/course-builder-step-3.md` in the chapter worktree. Everything marked **coordinator's choice** was not put to the owner and is easy to change.
 
 ## What the owner gets
 
@@ -54,6 +54,8 @@ Coordinator's choice throughout; ticket 14 left the format to the build.
                                   every model call with its tokens and cost
     stop.md                       the stop file
     chapters/<n>.json             one per finished chapter: its lessons, checks and left-out units
+    chapters/<n>.md               the readable chapter trial, including models, usage, cost and time
+    chapter-<n>-<run>.json         agent transcript and each checker packet/reply, including failure
     course.json                   the finished course
     course.md                     the course page
     review.md                     the review page
@@ -97,7 +99,7 @@ The app adds the cost estimate: the size of everything in scope, priced for the 
 
 **Chapter agents** (Course chapters model), one at a time. Each is given the goal, the approved level description and milestones, and its chapter's material in full with line numbers and page numbers. It returns lessons and the units it leaves out with reasons. A lesson has: a title; a one-sentence goal; its outcomes, each marked as the source's or the builder's own; references (file and lines, PDF and pages, or web page and heading); the lowest milestone that needs it, marked as the source's or the builder's own; the line on what good looks like, with the sentence of the level description it applies; and a lab description (build, measure, which outcomes it shows, where it comes from) or the reason there is none.
 
-**Reference check** (code). Every reference must point at a file in the archive and at lines or pages that exist and hold text. A lesson with a bad reference goes back to the chapter agent with the problem named.
+**Reference check** (code). Every reference must point at a file in the archive and at lines or pages that exist, hold text and lie wholly inside this chapter's delivered material. Blank lines within a nonempty span are allowed. Every chapter unit must be referenced by a lesson or left out with a reason. A lesson with a bad reference or missing accounting goes back to the chapter agent with the problem named.
 
 **Checker** (Course checker model, no tools), one call per lesson. It is given the lesson and the text its references point at. It says, for each outcome, whether that text teaches it, and whether the lab would show the outcomes it names. A rejected lesson goes back to the chapter agent with the checker's reason, at most twice; after that it is kept and marked "failed check" with the reason (ticket 10, answer 7).
 
@@ -109,7 +111,9 @@ The app adds the cost estimate: the size of everything in scope, priced for the 
 
 - `build.json` is saved after the outline pass, after each approval round, after each chapter and after the joining pass. Running the command again continues from the last saved point.
 - A chapter that fails after the app's three automatic retries stops the build. The command prints the reason and the three choices: run again to try again, `--skip-chapter <n>`, or `--end` to finish with what is built (ticket 10).
-- `--chapter <n>` builds one chapter only. It is for trying a chapter before a full build.
+- `--chapter <n>` builds one chapter only, after a run without that flag saved approval. It refuses an unapproved plan or a nonexistent chapter. A finished chapter does no more inference unless `--again` is supplied.
+- Step-3 publication uses atomic Markdown first, version-1 JSON as the completion point, then a build index. Repeating repairs missing readable output/index from finished JSON without inference. Rebuilds retain older calls/transcripts.
+- Step 3 restarts a failed chapter; skip/end and cross-chapter resume in the preceding bullets remain step 4, not implemented flags. Two schema/code repairs are separate from two semantic lesson repairs. A malformed checker response has one structural repair, matching the existing verifier.
 
 ## Models
 
@@ -148,4 +152,4 @@ From the survey (§9): the roadmap folder has 46 topic files, a README, 3 Python
 - How long reading a 613-page book takes, and what a build costs. Step 2's estimate and step 4's actual numbers answer this.
 - Whether the planning model can find and open a published description of "senior" for system design interviews. Step 2 answers this.
 - The limit of about 100,000 tokens of material per chapter is the coordinator's number, from the size one run holds today (ticket 04).
-- Cost for a model billed to a plan (ChatGPT sign-in, Claude Code) is shown at list price and labelled as not a charge.
+- Cost for a model billed to a plan is shown at catalogue list price when available and labelled as not an extra charge. Coordinator's choice for step 3: Claude Code has no catalogue price, so its tokens remain but cost is unknown, with “no list price; billed through your Claude Code plan”. Estimates and actual totals leave unpriced rows/calls out and explicitly say partial; no rate is invented. The checker stays priced.

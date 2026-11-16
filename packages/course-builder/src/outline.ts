@@ -137,6 +137,10 @@ async function streamOnce(
         onResponse: (response) => {
           input.build.calls.push({
             at: new Date().toISOString(),
+            listPrice:
+              input.build.models.planning.priceAvailable === false
+                ? null
+                : response.usage.cost.total,
             model: {
               id: input.runtime.model.id,
               provider: input.runtime.model.provider,
