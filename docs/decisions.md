@@ -3372,3 +3372,98 @@ No live B7 result is claimed; §60's live acceptance remains coordinator-owned.
 **Failures and compatibility.** With accessible roots, unmatched ordinary relative refusals retain their original sentence and append the absolute allowed roots plus “Relative paths are resolved against these folders; use an absolute path from ls or find.” Absolute-path and no-allowed-folder refusals remain byte-identical; protected-name refusals remain refusals. `read`, path-bearing `ls`/`find`/`grep` and `PdfLibrary.resolvePath` use the same resolver. Both layouts receive the change: the coordinator explicitly approved this exception to the worker rule preserving unstamped behavior, limited to refusal-to-success recovery and appended relative refusal text. Both tool-description sets, schemas, discovery formats and prompt bytes stay unchanged. Successful calls supported before the change keep their results.
 
 **Saved evidence and verification.** Provenance and catalog/citation targets stay canonical absolute paths, including symlink roots. Requested source metadata stays verbatim. Handles remain per saved read occurrence, not per file; relative+absolute rereads behave like absolute+absolute rereads, and authorization's canonical path list deduplicates to one path. Offline regressions cover traversal, protected names and protected locations inside allowed roots, escaping symlinks, symlink roots, duplicate canonical candidates, same-basename roots/ambiguous matches, home-relative priority, empty grants, actionable unmatched refusals and sibling text/PDF paths; saved-session tests cover both layouts, reopen, catalog targets, hashes, handles and resolved exact citations. Live model calls are forbidden for this worker; request-count/model-compliance acceptance remains coordinator-owned.
+
+## 64. Course-builder archive and outline stop (coordinator-assigned, 2026-11-17)
+
+**Authority and boundary.** Implement steps 1–2 of
+`curriculum-builder/slice-1-build-plan.md`, from tickets 06/07/08/10/14/16/17/18.
+The new command/package archives local sources, inventories units, researches and
+validates an outline, and obtains stop-file approval/corrections. A build is not a
+session. Chapter agents/checker/joining, course/review pages, Settings/model-file
+keys, tutor policy and app screens remain later work. No teaching-method change
+is claimed before a course actually supplies material to the tutor.
+
+**Coordinator choices implemented.** Root `~/.learningharness`, with
+`LH_LEARNING_DIR` for trials; shared archive and `courses/<slug>-<random>/build.json`;
+versioned JSON, owner-only directories/files, file-sync/atomic rename/directory-sync
+writes. Sources retain original location/date, paths and hashes; all actual builder
+reads use archive copies. PDF page text remains the app's version-3 format.
+The archive uses exported `storedPdf`/`openPdfBytes` and `validPdfEntry`, not
+`PdfLibrary`: the latter's learner-source authorization cannot admit the archive
+without changing tutor policy. Existing app paths resolve through
+`defaultAppPaths`; a matching validated app text store is copied, never moved.
+
+Text-file units and PDF top-level contents entries (otherwise 20-page blocks)
+are counted without inference; sizes use bytes, whitespace words and the existing
+`ceil(characters/4)` estimate. Heading ranges ignore backtick/tilde fences.
+The hand-rolled planning loop uses `completeAssistant`, app-owned credential/model
+resolution and TypeBox tool validation, with at most two invalid-plan repairs.
+Chapter material has a named 100,000-estimated-token bound. Reference admission
+checks the opened local file or web address and reference kind, not semantic
+entailment of the sentence. Unsupported sentences remain the builder's own and
+each requires its own approval. Legitimate-material hierarchy, one published
+ladder rather than a blend, stages even without a named level, one backbone,
+top-level scope and named-but-unwritten gaps are in the independent outline
+prompt, not the tutor's prompts.
+
+The stop follows ticket 16's seven proposals, with chapters for information.
+Only `Answer:` lines are editable; blank answers refuse without inference.
+Corrections start one revision pass with the same tools; changed sections clear
+answers, unchanged sections retain them, earlier answered files remain
+`stop-N.md`. All ok persists the approved plan and stops with an explicit
+“building chapters is not built yet” message.
+
+Model options are run-local `provider/model:thinking`, defaults planning/chapters
+`openai/gpt-6.1-sol:high`, checker
+`mistral/deepseek-v4-1-flash-1017:max`. Same provider/model for chapters and
+checker is refused even with different thinking. Only planning resolves
+credentials here; chapter/checker catalogue prices feed arithmetic. Plan-billed
+models are labelled “billed to your plan, shown at list price”.
+
+**Implementation decisions left open by the plan.**
+- Resume identity is SHA-256 of the trimmed, case-sensitive goal and sorted,
+  deduplicated absolute input paths, not live source contents. A resumed build
+  keeps its immutable archive snapshot even if originals change/disappear.
+  Matching approved builds also reopen without starting another build; no refresh
+  or rebuild flag is introduced.
+- Files use the bare SHA-256 as their archive name (the extension is retained in
+  the manifest), so identical bytes with different extensions are stored once.
+  Source IDs hash original path plus the sorted path/hash inventory.
+- Import the tutor's noise and sensitive-location predicates; add a builder-only
+  conservative credential/private-key filename rule. Internal links are followed
+  only within the supplied folder, avoiding cycles and hidden/noisy targets;
+  escaping and broken links are recorded as skipped. Binary assets are archived
+  but not text units. No content-secret scanner or hostile-filesystem sandbox is
+  claimed.
+- Malformed/duplicate/reversed PDF top-level destinations fall back to disjoint
+  20-page blocks; pages before the first valid entry form a front-matter unit.
+  An individual oversize unit cannot be split by the model: it must be left out
+  with a reason until a later unit-splitting design exists.
+- The outline cap is 32 assistant requests (each retains the existing provider's
+  three transient retries). Text/PDF tool ranges are bounded to 16,000 characters;
+  saved web pages return 16,000-character parts with continuation offsets. Entire
+  READMEs/contents lists and all headings are in the initial packet, without body
+  text for other files. This is not compaction or an unlimited reading window.
+- Each completed response, including transient failures, records usage/cost and
+  effective model in build.json; versioned outline transcripts save exact tool
+  results for review. Successful searches and opened page addresses are recorded.
+  A private PID lock serializes commands per learning root; dead locks are
+  recoverable, malformed/active locks refuse.
+- Arithmetic allowances: chapter input once plus 4,000 tokens/chapter, output
+  15% plus 2,000/chapter; checker input three times/output 15%; two chapter repairs
+  input twice/output 30%; joining input 15% plus 4,000/output 10% plus 2,000.
+  No cache discount; later web material, retries and more outline work are not
+  a capped budget. A changed model choice after all answers are filled reprices
+  the cost section for approval without inference.
+- Saved stop text and a round marker repair an interrupted publication without
+  treating stale approvals as approval of a new proposal. Unexpected edits
+  outside answer lines refuse, rather than silently changing the plan or
+  overwriting the person's changes.
+
+**Verification boundary.** Offline faux/fixture tests cover the copy, PDF-store
+reuse/extraction, units, code checks, bounded/saved web reads, repair/iteration
+bounds, usage, stop approval/revision, resume and arithmetic; they do not establish
+curriculum quality, legitimate-source choice, actual performance reach or a
+reliable cost prediction. The authorized real-source trial is under this worker's
+`.scratch/learning`, never the owner's default learning folder. The coordinator
+owns review/merge and the owner-facing stop-file run.

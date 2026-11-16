@@ -95,6 +95,11 @@ app-live *args: app-build
 live-drive *args:
     mise exec -- node scripts/live-drive.ts "$@"
 
+# Build an archived course outline; spends tokens only before the stop or for corrections.
+[positional-arguments]
+build-course *args:
+    mise exec -- node scripts/build-course.ts "$@"
+
 # Open a prepared faux question without the development popover (Debug only).
 app-preview state="question": app-build
     mise exec -- node scripts/faux-app.ts --preview {{state}}

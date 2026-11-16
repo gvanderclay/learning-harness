@@ -244,6 +244,37 @@ Set up once at the repo root and kept for version 1. The spike's code is throwaw
 - **`just check` is the only gate**: format check, lint, typecheck, tests, the contract drift check, and the Swift checks (§10): `swift test`, `swiftformat --lint` and the app build, which catches app-target errors `swift test` never compiles. Lint and typecheck run on spike code, but their diagnostics do not fail the gate. A lefthook pre-commit hook runs Biome and SwiftFormat lint on staged files as an early guardrail; it does not replace the gate. The gate saves a success-only worktree-local input receipt and skips stages while it still covers the tree; only the explicit explanatory-doc allowlist may differ. `just check-status` reports coverage without writing, and `just check force` runs all stages after untracked machine-state changes (not as a failure retry). Unknown inputs, changed tool versions or edits during the run cannot earn a receipt (`decisions.md` §48).
 - **A committed OpenAPI contract** (`contract/openapi.json`), generated from the backend's TypeBox schemas, with a drift check in `just check` that fails when the committed file differs from a fresh generation. Reason: the Swift types are generated from this file (§9, §10), so a stale file would go unnoticed.
 
+### 6.8 Course-builder archive and outline (slice 1, steps 1–2)
+
+`just build-course GOAL SOURCE...` copies local folders/files into
+`~/.learningharness/archive` (`LH_LEARNING_DIR` replaces the root), inventories
+text-file units/headings and PDF contents-list units, then runs a separate
+planning loop. Builds are not learning sessions. The loop reads only the archive,
+researches the level through the existing guarded web client, saves opened pages,
+and checks its final plan's unit coverage, opened references and 100,000-token
+chapter material bound. It records each response's usage/cost in the version-1
+`courses/<course>/build.json`. Files are atomically replaced with owner-only
+permissions; PDF text keeps the existing validated version-3 format.
+
+The command writes `courses/<course>/stop.md`: level and milestones, backbone,
+scope, gaps, proposed later page fetches, material reach, arithmetic cost estimate,
+then the informational chapters. Edit only its `Answer:` lines. Empty answers
+refuse without inference; corrections run one bounded outline revision and keep
+`stop-N.md`; unchanged sections retain answers and changed sections clear them.
+Unsupported level/milestone sentences are explicitly the builder's own judgement
+and need separate approval. All approvals save the approved plan and exit:
+chapter writing, checking/joining, the course/review pages and app screens are
+not built yet.
+
+`--planning`, `--chapters`, `--checker` take `provider/model:thinking`;
+the latter two only price the estimate in this step. The checker must differ
+from the chapter model. Credentials use the existing app store, not a new sign-in.
+`just build-course status <course>` reads the saved stage without inference.
+Repeating the exact trimmed goal and set of absolute source paths resumes the
+archived snapshot, even if originals changed. Decision §64 records the detailed
+limits and defaults. Tutor prompts, access policy, Settings and saved lessons
+are unchanged; this is not yet a change to the copied teaching method (§2/§11).
+
 ## 7. Questions and the learner's answers
 
 | Tool | Phase | Answer |

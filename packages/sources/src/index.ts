@@ -27,6 +27,7 @@ export {
 } from "./pdf.ts";
 export {
   mathDensity,
+  openPdfBytes,
   type PdfInfo,
   type PdfPageInfo,
   type PdfSearchHit,
@@ -40,7 +41,12 @@ export {
   type RenderedPdfPage,
   type RenderPdfOptions,
 } from "./pdf-render.ts";
-export type { PdfOutlineEntry } from "./pdf-store.ts";
+export {
+  type PdfEntry,
+  type PdfOutlineEntry,
+  storedPdf,
+  validPdfEntry,
+} from "./pdf-store.ts";
 export {
   authorizeCanonicalSources,
   canonicalAccessError,
@@ -50,6 +56,7 @@ export {
   type TextSlice,
   textReadProvenance,
 } from "./provenance.ts";
+export { isDiscoveryNoise } from "./text.ts";
 export {
   type SourceAccess,
   type SourceReadDetails,
