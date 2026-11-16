@@ -163,6 +163,35 @@ test("stop text wraps at spaces without breaking a web address and lists what wa
   );
 });
 
+test("a part called in scope whose every unit is left out is labelled left out, with its reasons", async (t) => {
+  const { build } = await fixture(t);
+  const source = build.sources[0]!;
+  const plan = planFor(build);
+  const extra = {
+    ...structuredClone(build.units[1]!),
+    id: "extra1",
+    path: "Extra/a.md",
+  };
+  build.units.push(extra);
+  plan.scope.push({
+    inScope: true,
+    part: "Reference matter",
+    reason: "Accounted for, not taught.",
+    source: source.id,
+    units: [extra.id],
+  });
+  plan.leftOut = [{ reason: "Lookup only.", unit: extra.id }];
+  build.plan = plan;
+  build.estimate = estimateCost(build, plan);
+  const scope = stopSections(build).find((s) => s.id === "scope")?.body ?? "";
+  assert.match(scope, /LEFT OUT: Reference matter/u);
+  assert.ok(!scope.includes("IN: Reference matter"));
+  assert.match(scope, /Extra\/a\.md\n {4}Left out: Lookup only\./u);
+  build.searches = [`${"long query ".repeat(12)}end`];
+  const record = renderStop(build).split("Search queries:\n")[1] ?? "";
+  assert.match(record, /^long query[^\n]*\n {4}\S/u);
+});
+
 test("planning usage sits outside the answered cost section, so a revision does not clear its approval", async (t) => {
   const { build } = await fixture(t);
   const plan = planFor(build);

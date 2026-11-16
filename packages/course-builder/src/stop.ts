@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { CHAPTER_MATERIAL_TOKENS } from "./limits.ts";
 import type { Reference } from "./references.ts";
-import type { Build, Sentence, Unit } from "./schema.ts";
+import type { Build, Plan, Sentence, Unit } from "./schema.ts";
 
 export interface StopSection {
   body: string;
@@ -221,6 +221,11 @@ export function stopSections(build: Build): StopSection[] {
   const milestone = plan.level.milestones.findIndex(
     (m) => m.id === plan.reaches.milestone
   );
+  // The planner may call a part in scope and then leave out every unit in it. The
+  // label says what happens to the material, and each unit keeps its reason.
+  const omitted = new Set(plan.leftOut.map((item) => item.unit));
+  const taught = (part: Plan["scope"][number]) =>
+    part.inScope && part.units.some((id) => !omitted.has(id));
   const reached = plan.level.milestones[milestone];
   if (!reached) {
     throw new Error("Material reach names no milestone.");
@@ -235,7 +240,7 @@ export function stopSections(build: Build): StopSection[] {
       body: plan.scope
         .map((part) =>
           [
-            `${part.inScope ? "IN" : "LEFT OUT"}: ${plain(part.part)}`,
+            `${taught(part) ? "IN" : "LEFT OUT"}: ${plain(part.part)}`,
             `Size: ${size(build, part.units)}.`,
             wrap(part.reason),
             unitList(build, part.units, part.inScope ? "text" : "all"),
@@ -406,7 +411,7 @@ export function renderStop(
     "## Search and reading record (information only)",
     "",
     "Search queries:",
-    ...[...new Set(build.searches)].map((line) => wrap(line)),
+    ...[...new Set(build.searches)].map((line) => wrap(line, "", "    ")),
     "",
     "Web addresses opened:",
     ...[...new Set(build.opened)].map(plain),
