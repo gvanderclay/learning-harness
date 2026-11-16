@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname, isAbsolute, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  normalize,
+  resolve,
+  sep,
+} from "node:path";
 import {
   checkedSourcePath,
   deniedCheck,
@@ -237,23 +244,78 @@ export function describeFolders(
   };
 }
 
-/** Accept only canonical locations inside an allowed folder; symlinks resolve first, so a
- * link cannot escape. Mandatory denials run before containment. */
+function ordinaryRelativePath(path: string | undefined): path is string {
+  return Boolean(
+    path && !isAbsolute(path) && path !== "~" && !path.startsWith("~/")
+  );
+}
+
+/** Only existing, fully guarded alternatives count; no outside existence is reported. */
+function relativeMatches(path: string, policy: Policy): readonly string[] {
+  const normalized = normalize(path);
+  if (normalized.split(sep).includes("..")) {
+    return [];
+  }
+  const matches = new Set<string>();
+  for (const root of policy.folders) {
+    const candidates = [resolve(root, normalized)];
+    if (normalized.split(sep)[0] === basename(root)) {
+      candidates.push(resolve(dirname(root), normalized));
+    }
+    for (const candidate of candidates) {
+      try {
+        const real = checkedSourcePath(candidate, policy.denied);
+        if (policy.folders.some((folder) => isWithin(real, folder))) {
+          statSync(real);
+          matches.add(real);
+        }
+      } catch (error) {
+        if (
+          !(
+            error instanceof SourceAccessError ||
+            (error instanceof Error && "code" in error)
+          )
+        ) {
+          throw error;
+        }
+      }
+    }
+  }
+  return [...matches];
+}
+
+/** Preserve permitted home-relative paths first. Refused relative paths can resolve uniquely
+ * inside allowed roots; every alternative still passes named/canonical denials and containment. */
 export function guardedPath(path: string | undefined, policy: Policy): string {
   const real = checkedSourcePath(
     expandPath(path ?? "", policy.home),
     policy.denied
   );
-  if (!policy.folders.some((folder) => isWithin(real, folder))) {
-    throw new SourceAccessError(
-      `Access denied: ${path ?? policy.home} is outside the allowed folders, or no allowed folders are available. ` +
-        "Use ls without a path to list allowed folders, or ask the learner to add the folder in Settings."
-    );
+  if (policy.folders.some((folder) => isWithin(real, folder))) {
+    return real;
   }
-  return real;
+  let message =
+    `Access denied: ${path ?? policy.home} is outside the allowed folders, or no allowed folders are available. ` +
+    "Use ls without a path to list allowed folders, or ask the learner to add the folder in Settings.";
+  if (ordinaryRelativePath(path) && policy.folders.length > 0) {
+    const matches = relativeMatches(path, policy);
+    const [match] = matches;
+    if (matches.length === 1 && match !== undefined) {
+      return match;
+    }
+    if (matches.length > 1) {
+      throw new SourceAccessError(
+        `Access denied: relative path ${JSON.stringify(path)} is ambiguous. Matching absolute paths: ${JSON.stringify(matches)}. Use one of these absolute paths.`
+      );
+    }
+    message +=
+      ` Allowed folders: ${JSON.stringify(policy.folders)}. ` +
+      "Relative paths are resolved against these folders; use an absolute path from ls or find.";
+  }
+  throw new SourceAccessError(message);
 }
 
-/** Explicit paths keep their home-relative meaning; an omitted path means every allowed folder. */
+/** Explicit paths use the shared guard; an omitted path means every allowed folder. */
 export function searchRoots(
   path: string | undefined,
   policy: Policy
