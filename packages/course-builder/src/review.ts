@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { originKey } from "./chapter-page.ts";
+import { originKey, referenceLabel } from "./chapter-page.ts";
 import {
   type Course,
   CourseSchema,
@@ -86,7 +86,7 @@ export async function writeReview(
       lesson.checked.lesson.references
     )) {
       lines.push(
-        `### Reference text: ${ref.ref.path}`,
+        `### Reference text: ${referenceLabel(ref.ref)}`,
         "",
         "<details><summary>Exact referenced text</summary>",
         "",

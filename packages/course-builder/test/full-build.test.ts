@@ -16,6 +16,7 @@ import {
   CourseSchema,
   finalChecks,
   makeCourse,
+  renderCourse,
   savedChapters,
 } from "../src/course.ts";
 import { buildAll } from "../src/full-build.ts";
@@ -449,6 +450,7 @@ test("each final code check names its prepared fault; publication writes a reada
     )
   );
   // A once-approved reference whose stored page has disappeared is a final failure, not a model repair.
+  f.build.opened.push("https://example.org/missing");
   f.build.approvedPlan!.level.sentences[0]!.references = [
     {
       heading: "Missing",
@@ -523,6 +525,133 @@ test("final references resolve opened saved web headings, not missing headings o
   assert.match(
     JSON.stringify(await finalChecks(f.root, f.build, course)),
     /not saved or contains no text/u
+  );
+});
+
+test("the course page prints every reference the same way, including under a milestone", async (t) => {
+  const f = await approved(t);
+  await one(f, 1);
+  const chapters = await savedChapters(f.root, f.build);
+  const course = makeCourse(f.build, chapters, {
+    at: new Date().toISOString(),
+    elapsedMs: 1,
+    fingerprint: "test",
+    result: keep(f.build, chapters),
+    run: "test",
+    version: 1,
+  });
+  course.level.milestones[0]!.sentences = [
+    {
+      references: [
+        {
+          heading: "Objectives",
+          kind: "level-setting-body",
+          path: "https://example.org/stages",
+          source: "",
+        },
+        {
+          kind: "named-book-or-course",
+          lines: { end: 2, start: 1 },
+          path: "README.md",
+          source: f.build.sources[0]!.id,
+        },
+      ],
+      text: "Perform the published stage.",
+    },
+  ];
+  const page = renderCourse(course, f.build, chapters);
+  const after = page
+    .split("# Milestone 1: Core")[1]!
+    .split("Perform the published stage.")[1]!;
+  assert.match(
+    after,
+    /^- https:\/\/example\.org\/stages — heading: Objectives$/mu
+  );
+  assert.match(after, /^- README\.md — lines 1–2$/mu);
+  assert.match(
+    page,
+    /^- https:\/\/example\.org\/stages — heading: Objectives$/mu
+  );
+});
+
+test("the left-out list groups units under one copy of each reason and keeps every unit and range", async (t) => {
+  const f = await approved(t);
+  const source = f.build.sources[0]!.id;
+  const unit = (
+    id: string,
+    path: string,
+    title: string,
+    kind: "text" | "pdf",
+    start: number,
+    end: number
+  ) => ({
+    end,
+    headings: [],
+    id,
+    kind,
+    path,
+    size: { bytes: 10, tokens: 3, words: 2 },
+    source,
+    start,
+    title,
+  });
+  f.build.units = [
+    unit("u-one", "notes/one.md", "notes/one.md", "text", 1, 40),
+    unit("u-two", "notes/two.md", "notes/two.md", "text", 1, 25),
+    unit("u-book", "book.pdf", "Chapter 1: Foundations", "pdf", 1, 10),
+    unit("u-three", "notes/three.md", "notes/three.md", "text", 1, 7),
+    unit("u-later", "book.pdf", "Chapter 2: Practice", "pdf", 11, 20),
+  ];
+  const plan = f.build.plan!;
+  plan.chapters = [];
+  plan.scope = [
+    {
+      inScope: true,
+      part: "Core",
+      reason: "Fits the goal.",
+      source,
+      units: [],
+    },
+    {
+      inScope: false,
+      part: "Other",
+      reason: "Outside the goal.",
+      source,
+      units: ["u-one", "u-two", "u-book"],
+    },
+  ];
+  plan.leftOut = [
+    { reason: "Not built: the learner ended the build.", unit: "u-three" },
+    { reason: "Not built: the learner ended the build.", unit: "u-later" },
+  ];
+  f.build.approvedPlan = structuredClone(plan);
+  const course = makeCourse(f.build, [], {
+    at: new Date().toISOString(),
+    elapsedMs: 1,
+    fingerprint: "test",
+    result: { attachments: [], gaps: [], lessons: [], moves: [], repeats: [] },
+    run: "test",
+    version: 1,
+  });
+  const page = renderCourse(course, f.build, []);
+  const section = page
+    .split("## Left-out material")[1]!
+    .split("## Removed repeats")[0]!;
+  assert.equal(section.split("Outside the goal.").length - 1, 1);
+  assert.equal(
+    section.split("Not built: the learner ended the build.").length - 1,
+    1
+  );
+  assert.equal(section.split("(the builder's own reason)").length - 1, 2);
+  assert.deepEqual(
+    section.split("\n").filter((line) => line.startsWith("- ")),
+    [
+      "- notes/one.md (lines 1–40)",
+      "- notes/two.md (lines 1–25)",
+      "- Chapter 1: Foundations — book.pdf (pages 1–10)",
+      "- notes/three.md (lines 1–7)",
+      "- Chapter 2: Practice — book.pdf (pages 11–20)",
+    ]
   );
 });
 

@@ -1,4 +1,3 @@
-import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Static, Type } from "typebox";
 import {
@@ -6,20 +5,18 @@ import {
   referenceSpan,
   referenceText,
 } from "./chapter-material.ts";
-import { lessonPage, originKey } from "./chapter-page.ts";
+import { lessonPage, originKey, referenceLabel } from "./chapter-page.ts";
 
 import { type Chapter, ChapterSchema } from "./chapter-schema.ts";
 import { applyJoining, type CourseLesson, courseParts } from "./join.ts";
 import { type Joined, JoinedSchema } from "./join-schema.ts";
 import { callPrice, NO_LIST_PRICE } from "./model-call.ts";
-import { type Reference, referenceProblems } from "./references.ts";
+import { openedWeb, type Reference, referenceProblems } from "./references.ts";
 import { approvedPlan, required } from "./required.ts";
-import { type Build, BuildSchema, PlanSchema } from "./schema.ts";
+import { type Build, BuildSchema, PlanSchema, type Unit } from "./schema.ts";
 import { stopAnswers, stopSections } from "./stop.ts";
-import { readJson, sha256 } from "./storage.ts";
-import { headingsOf } from "./units.ts";
+import { readJson } from "./storage.ts";
 
-const WEB_METADATA = /^[a-f0-9]{64}\.json$/u;
 const object = <T extends Record<string, import("typebox").TSchema>>(
   fields: T
 ) => Type.Object(fields, { additionalProperties: false });
@@ -87,55 +84,6 @@ export async function savedChapters(
   }
   return chapters;
 }
-export async function openedWeb(root: string, build: Build) {
-  const pages = new Map<string, string>();
-  for (const name of await readdir(join(root, "archive/web"))) {
-    if (!WEB_METADATA.test(name)) {
-      continue;
-    }
-    const meta: unknown = JSON.parse(
-      await readFile(join(root, "archive/web", name), "utf8")
-    );
-    if (
-      !meta ||
-      typeof meta !== "object" ||
-      !("hash" in meta) ||
-      !("url" in meta) ||
-      !("requestedUrl" in meta) ||
-      typeof meta.hash !== "string" ||
-      typeof meta.url !== "string" ||
-      typeof meta.requestedUrl !== "string" ||
-      name !== `${meta.hash}.json`
-    ) {
-      continue;
-    }
-    const body = await readFile(
-      join(root, "archive/web", `${meta.hash}.md`),
-      "utf8"
-    );
-    if (sha256(`${meta.url}\n${body}`) !== meta.hash) {
-      continue;
-    }
-    for (const url of [meta.url, meta.requestedUrl]) {
-      if (build.opened.includes(url)) {
-        pages.set(url, body);
-      }
-    }
-  }
-  return pages;
-}
-function webProblems(ref: Reference, pages: Map<string, string>) {
-  const body = pages.get(ref.path);
-  if (!body?.trim()) {
-    return [`Opened page is not saved or contains no text: ${ref.path}`];
-  }
-  return "heading" in ref &&
-    headingsOf(body).some((h) => h.title === ref.heading)
-    ? []
-    : [
-        `Heading does not resolve in opened page: ${ref.path} — ${"heading" in ref ? ref.heading : ""}`,
-      ];
-}
 export async function finalChecks(
   root: string,
   build: Build,
@@ -163,15 +111,16 @@ export async function finalChecks(
     add("References resolve", `Saved web archive: ${String(error)}`);
   }
   const resolves = (ref: Reference, forLevel = false) => {
-    if (!ref.source) {
-      return webProblems(ref, pages);
-    }
     const problems = referenceProblems(
       ref,
       { ...build, reads: forLevel ? build.reads : material.reads },
-      new Set(build.opened)
+      new Set(build.opened),
+      pages
     );
-    if (!(problems.length || referenceText(ref, material).trim())) {
+    if (
+      ref.source &&
+      !(problems.length || referenceText(ref, material).trim())
+    ) {
       problems.push(`Reference contains no text: ${ref.path}`);
     }
     return problems;
@@ -383,12 +332,37 @@ export function lessonLines(
   );
   return lines;
 }
-function referenceLabel(r: Reference) {
-  if ("heading" in r) {
-    return `${plain(r.path)} — heading: ${plain(r.heading)}`;
+const oneLine = (value: string) => plain(value).replace(/\s+/gu, " ").trim();
+function unitLabel(unit: Unit | undefined, id: string): string {
+  if (!unit) {
+    return plain(id);
   }
-  const span = "pages" in r ? r.pages : r.lines;
-  return `${plain(r.path)} — ${"pages" in r ? "pages" : "lines"} ${span.start}–${span.end}`;
+  const path = plain(unit.path);
+  // A text unit's title is its path; name it once.
+  return unit.title === unit.path ? path : `${plain(unit.title)} — ${path}`;
+}
+/** One line per unit repeated the same reason sentence dozens of times. Group
+ * the units under one copy of each reason; every unit keeps its file and range. */
+function leftOutLines(course: Course, build: Build): string[] {
+  if (!course.leftOut.length) {
+    return ["None.", ""];
+  }
+  const groups = new Map<string, string[]>();
+  for (const item of course.leftOut) {
+    const unit = build.units.find((u) => u.id === item.unit);
+    const name = unitLabel(unit, item.unit);
+    const place = unit
+      ? ` (${unit.kind === "pdf" ? "pages" : "lines"} ${unit.start}–${unit.end})`
+      : "";
+    const reason = oneLine(item.reason);
+    groups.set(reason, [...(groups.get(reason) ?? []), `- ${name}${place}`]);
+  }
+  return [...groups].flatMap(([reason, units]) => [
+    `### ${reason} (the builder's own reason)`,
+    "",
+    ...units,
+    "",
+  ]);
 }
 export function renderCourse(
   course: Course,
@@ -459,7 +433,7 @@ export function renderCourse(
       "",
       ...m.sentences.flatMap((s) => [
         plain(s.text),
-        ...s.references.map((r) => `- ${plain(r.path)}`),
+        ...s.references.map((r) => `- ${referenceLabel(r)}`),
         "",
       ]),
       ...course.parts.flatMap((p) => {
@@ -471,15 +445,7 @@ export function renderCourse(
     ]),
     "## Left-out material",
     "",
-    ...(course.leftOut.length
-      ? course.leftOut.flatMap((item) => {
-          const unit = build.units.find((u) => u.id === item.unit);
-          return [
-            `- ${plain(unit?.title ?? item.unit)} — ${plain(unit?.path ?? "")}${unit ? ` (${unit.kind === "pdf" ? "pages" : "lines"} ${unit.start}–${unit.end})` : ""}: ${plain(item.reason)} (the builder's own reason)`,
-          ];
-        })
-      : ["None."]),
-    "",
+    ...leftOutLines(course, build),
     "## Removed repeats and attached material (the builder's own)",
     "",
     ...course.joined.result.repeats.map(

@@ -200,7 +200,7 @@ test("structured references require existing delivered local spans, including ad
     source: source.id,
   };
   assert.match(
-    referenceProblems(ref, f.build, new Set()).join(),
+    referenceProblems(ref, f.build, new Set(), new Map()).join(),
     /not opened/u
   );
   f.build.reads.push({
@@ -211,7 +211,7 @@ test("structured references require existing delivered local spans, including ad
     start: 1,
   });
   assert.match(
-    referenceProblems(ref, f.build, new Set()).join(),
+    referenceProblems(ref, f.build, new Set(), new Map()).join(),
     /not opened/u
   );
   f.build.reads.push({
@@ -221,12 +221,13 @@ test("structured references require existing delivered local spans, including ad
     source: source.id,
     start: 2,
   });
-  assert.deepEqual(referenceProblems(ref, f.build, new Set()), []);
+  assert.deepEqual(referenceProblems(ref, f.build, new Set(), new Map()), []);
   assert.match(
     referenceProblems(
       { ...ref, lines: { end: 100, start: 1 } },
       f.build,
-      new Set()
+      new Set(),
+      new Map()
     ).join(),
     /nonexistent/u
   );
@@ -239,7 +240,8 @@ test("structured references require existing delivered local spans, including ad
         source: source.id,
       },
       f.build,
-      new Set()
+      new Set(),
+      new Map()
     ).join(),
     /invalid/u
   );
@@ -256,21 +258,27 @@ test("a PDF chapter cannot mix books or text and must retain ascending pages", a
   b.kind = "pdf";
   b.start = 3;
   b.end = 4;
-  assert.match(planProblems(plan, f.build, new Set()).join(), /mixes a PDF/u);
+  assert.match(
+    planProblems(plan, f.build, new Set(), new Map()).join(),
+    /mixes a PDF/u
+  );
   b.path = a.path;
   plan.chapters[0]!.units.reverse();
   assert.match(
-    planProblems(plan, f.build, new Set()).join(),
+    planProblems(plan, f.build, new Set(), new Map()).join(),
     /ascending page order/u
   );
   plan.chapters[0]!.units.reverse();
   assert.ok(
-    !planProblems(plan, f.build, new Set()).some(
+    !planProblems(plan, f.build, new Set(), new Map()).some(
       (p) => p.includes("PDF") || p.includes("ascending")
     )
   );
   b.kind = "text";
-  assert.match(planProblems(plan, f.build, new Set()).join(), /mixes a PDF/u);
+  assert.match(
+    planProblems(plan, f.build, new Set(), new Map()).join(),
+    /mixes a PDF/u
+  );
 });
 
 test("corrections without a body change clear every corrected answer, keep approved level and earlier references, and explain why", async (t) => {
@@ -511,7 +519,8 @@ test("first contents excerpts are bounded, only included lines admit references,
             source: build.sources[0]!.id,
           },
           build,
-          new Set()
+          new Set(),
+          new Map()
         ).join(),
         /not opened/u
       );

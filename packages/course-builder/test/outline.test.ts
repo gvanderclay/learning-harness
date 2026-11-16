@@ -14,6 +14,7 @@ import { CHAPTER_MATERIAL_TOKENS } from "../src/limits.ts";
 import { courseModels, DEFAULT_MODELS } from "../src/models.ts";
 import { OUTLINE_ITERATIONS } from "../src/outline.ts";
 import { planProblems } from "../src/plan.ts";
+import { WEB_HEADINGS_SHOWN } from "../src/references.ts";
 import { stopAnswers, stopSections } from "../src/stop.ts";
 import { localKey, TOOL_TEXT_CHARS } from "../src/tools.ts";
 import {
@@ -113,6 +114,118 @@ test("faux outline reads numbered archive lines, fetches and saves a page before
   );
 });
 
+test("a web heading must be copied from the saved page when the plan is finished", async (t) => {
+  const f = await fixture(t);
+  const page = [
+    "# Stage",
+    "Published description.",
+    "## Objectives",
+    "Do the work.",
+    "## Assessment",
+    "Show the work.",
+  ].join("\n");
+  const plan = planFor(f.build);
+  const madeUp = structuredClone(plan);
+  const ref = madeUp.level.sentences[0]!.references[0]!;
+  assert.ok("heading" in ref);
+  ref.heading = "Stage — Objectives";
+  const runtime = faux([
+    search(),
+    fetch(),
+    finish(madeUp),
+    (context) => {
+      const rejection = JSON.stringify(context.messages.at(-1));
+      assert.match(rejection, /Heading does not resolve/u);
+      assert.match(rejection, /Stage — Objectives/u);
+      assert.match(rejection, /Headings on that saved page:/u);
+      assert.match(rejection, /\\"Assessment\\"/u);
+      return finish(plan);
+    },
+  ]);
+  const result = await advanceBuild({
+    ...f,
+    planning: () => Promise.resolve(runtime.runtime),
+    web: () => webFixture(page),
+  });
+  assert.equal(result.code, 0);
+  assert.equal(runtime.remainingResponses(), 0);
+});
+
+test("a heading rejection lists a bounded number of the saved page's headings and counts the rest", async (t) => {
+  const f = await fixture(t);
+  const page = [
+    "# Stage",
+    ...Array.from({ length: 24 }, (_, i) => `## Part ${i + 1}`),
+    "Published description.",
+  ].join("\n");
+  const plan = planFor(f.build);
+  const madeUp = structuredClone(plan);
+  const ref = madeUp.level.sentences[0]!.references[0]!;
+  assert.ok("heading" in ref);
+  ref.heading = "Not a heading";
+  const omitted = 25 - WEB_HEADINGS_SHOWN;
+  const runtime = faux([
+    search(),
+    fetch(),
+    finish(madeUp),
+    (context) => {
+      const rejection = JSON.stringify(context.messages.at(-1));
+      assert.match(
+        rejection,
+        new RegExp(`\\\\"Part ${WEB_HEADINGS_SHOWN - 1}\\\\"`, "u")
+      );
+      assert.ok(!rejection.includes(`Part ${WEB_HEADINGS_SHOWN}`));
+      assert.match(
+        rejection,
+        new RegExp(`and ${omitted} more not listed`, "u")
+      );
+      return finish(plan);
+    },
+  ]);
+  const result = await advanceBuild({
+    ...f,
+    planning: () => Promise.resolve(runtime.runtime),
+    web: () => webFixture(page),
+  });
+  assert.equal(result.code, 0);
+  assert.equal(runtime.remainingResponses(), 0);
+});
+
+test("a heading on a page saved in an earlier approval round still resolves", async (t) => {
+  const f = await fixture(t);
+  const page = "# Stage\nPublished description.\n## Objectives\nDo the work.";
+  const plan = planFor(f.build);
+  const madeUp = structuredClone(plan);
+  const ref = madeUp.level.sentences[0]!.references[0]!;
+  assert.ok("heading" in ref);
+  ref.heading = "Stage — Objectives";
+  const first = faux([
+    search(),
+    fetch(),
+    finish(madeUp),
+    finish(madeUp),
+    finish(madeUp),
+  ]);
+  await assert.rejects(
+    advanceBuild({
+      ...f,
+      planning: () => Promise.resolve(first.runtime),
+      web: () => webFixture(page),
+    }),
+    /after two repairs/u
+  );
+  // No search or fetch this round: the page and its headings come from the archive.
+  const retry = faux([finish(plan)]);
+  const result = await advanceBuild({
+    ...f,
+    build: await loadBuild(f.root, f.build.course),
+    planning: () => Promise.resolve(retry.runtime),
+    web: () => NO_WEB,
+  });
+  assert.equal(result.code, 0, result.message);
+  assert.equal(retry.remainingResponses(), 0);
+});
+
 test("stop refuses unanswered without resolving a runtime or web, then approves and reopens without calls", async (t) => {
   const f = await fixture(t);
   const runtime = faux([search(), fetch(), finish(planFor(f.build))]);
@@ -208,7 +321,7 @@ test("validation rejects unopened references, duplicate/missing units, unknown k
   const f = await fixture(t);
   const plan = planFor(f.build);
   assert.match(
-    planProblems(plan, f.build, new Set()).join("\n"),
+    planProblems(plan, f.build, new Set(), new Map()).join("\n"),
     /not opened/u
   );
   const source = f.build.sources[0]!;
@@ -228,7 +341,12 @@ test("validation rejects unopened references, duplicate/missing units, unknown k
     start: 1,
   });
   assert.deepEqual(
-    planProblems(plan, f.build, new Set([localKey(source.id, "README.md")])),
+    planProblems(
+      plan,
+      f.build,
+      new Set([localKey(source.id, "README.md")]),
+      new Map()
+    ),
     []
   );
   plan.chapters[0]!.units.push(plan.chapters[0]!.units[0]!);
@@ -237,7 +355,8 @@ test("validation rejects unopened references, duplicate/missing units, unknown k
   const problems = planProblems(
     plan,
     f.build,
-    new Set([localKey(source.id, "README.md")])
+    new Set([localKey(source.id, "README.md")]),
+    new Map()
   );
   assert.match(problems.join("\n"), /more than once/u);
   assert.match(problems.join("\n"), /100000/u);
