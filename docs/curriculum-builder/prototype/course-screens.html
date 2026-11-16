@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>PROTOTYPE · Course screens (throwaway)</title>
+<!--
+  THROWAWAY PROTOTYPE for wayfinder ticket 15, "What the course screen and course review look like".
+  Question: what should the course screens look like, and which of three layouts suits the course page?
+  Seven screens, switchable from the bar at the bottom or with the arrow keys. The course page has
+  three structurally different layouts (by part / by milestone / grid). Nothing is saved.
+  A browser mock: it shows layout and wording, not real Mac controls. All course content is illustrative.
+-->
+<style>
+:root{
+  color-scheme: light dark;
+  --canvas: Canvas; --ink: CanvasText;
+  --sec: light-dark(#565656,#c0c0c0);
+  --rule: color-mix(in srgb, CanvasText 24%, Canvas);
+  --hair: color-mix(in srgb, CanvasText 12%, Canvas);
+  --fill4: color-mix(in srgb, CanvasText 4%, Canvas);
+  --fill8: color-mix(in srgb, CanvasText 8%, Canvas);
+  --side: color-mix(in srgb, CanvasText 5%, Canvas);
+  --ok: light-dark(#216e3a,#8dda9b);
+  --bad: light-dark(#ad292f,#ff9b96);
+  --field: light-dark(Canvas, color-mix(in srgb, CanvasText 5%, Canvas));
+  --sans: system-ui, -apple-system, sans-serif;
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--canvas);color:var(--ink);font:400 14px/1.45 var(--sans);display:grid;grid-template-columns:260px 1fr;overflow:hidden;font-variant-numeric:tabular-nums}
+::selection{background:color-mix(in srgb, CanvasText 18%, Canvas)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:4px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:default}
+a{color:inherit;text-underline-offset:3px}
+h1,h2,h3,p{margin:0}
+
+/* sidebar */
+.side{background:var(--side);border-right:1px solid var(--hair);padding:52px 8px 16px;overflow:auto}
+.side h2{font:600 11px/1 var(--sans);color:var(--sec);padding:14px 10px 6px}
+.side .row{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:6px;font-size:13px;line-height:1.3}
+.side .row small{display:block;font-size:11.5px;color:var(--sec);margin-top:2px}
+.side .row.sel{background:var(--fill8)}
+.side .row:hover:not(.sel){background:var(--fill4)}
+
+/* main */
+.main{display:grid;grid-template-rows:52px 1fr;min-width:0;height:100vh}
+.bar{display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--hair)}
+.bar .t{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .s{color:var(--sec);font-size:13px;white-space:nowrap}
+.bar .sp{flex:1}
+.bar button{padding:4px 8px;border-radius:6px;color:var(--ink);display:inline-flex;align-items:center;gap:4px}
+.bar button:hover{background:var(--fill8)}
+.scroll{overflow:auto;position:relative}
+.col{max-width:1036px;margin:0 auto;padding:32px 28px 140px}
+.col.narrow{max-width:776px}
+h1{font:500 22px/1.25 var(--sans);text-wrap:balance}
+h2{font:500 16px/1.3 var(--sans)}
+.sec{color:var(--sec)}
+.prose{font:400 16px/1.5 var(--serif);max-width:68ch}
+.small{font-size:13px}
+section{margin-top:28px}
+section > h2{margin-bottom:8px}
+hr{border:0;border-top:1px solid var(--hair);margin:28px 0}
+
+/* controls */
+.btn{display:inline-flex;align-items:center;height:30px;padding:0 14px;border-radius:999px;background:var(--ink);color:var(--canvas)!important;font-weight:500;font-size:14px}
+.btn[disabled]{opacity:.25}
+.quiet{display:inline-flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;color:var(--ink);font-size:14px;border:1px solid var(--rule)}
+.quiet:hover{background:var(--fill4)}
+.text{color:var(--sec);font-size:13px;padding:4px 8px;border-radius:6px}
+.text:hover{background:var(--fill8);color:var(--ink)}
+.danger{color:var(--bad)!important}
+.field{display:block;width:100%;background:var(--field);border:1px solid color-mix(in srgb, CanvasText 16%, Canvas);border-radius:14px;padding:12px 16px;font:400 16px/1.5 var(--sans);color:var(--ink);min-height:92px;box-shadow:0 1px 1px rgb(0 0 0 / .06),0 6px 10px rgb(0 0 0 / .07)}
+.inp{width:100%;background:var(--field);border:1px solid color-mix(in srgb, CanvasText 16%, Canvas);border-radius:10px;padding:8px 12px;font:400 14px/1.4 var(--sans);color:var(--ink)}
+.tag{display:inline-block;font-size:12px;line-height:18px;padding:0 6px;border-radius:4px;border:1px solid var(--rule);color:var(--sec);white-space:nowrap}
+.own{font-size:12px;color:var(--sec);font-style:italic;white-space:nowrap}
+details > summary{list-style:none;cursor:default;color:var(--sec);display:inline-flex;align-items:center;gap:4px;font-size:14px}
+details > summary::-webkit-details-marker{display:none}
+details > summary svg{transition:transform .16s cubic-bezier(.16,1,.3,1)}
+details[open] > summary svg{transform:rotate(90deg)}
+details > div{margin-top:8px}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* lists */
+.list{border-top:1px solid var(--hair)}
+.item{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--hair)}
+.item .grow{flex:1;min-width:0}
+.item b{font-weight:500}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:4px 16px;font-size:14px}
+.kv dt{color:var(--sec)} .kv dd{margin:0}
+
+/* lesson rows */
+.lrow{display:grid;grid-template-columns:16px 34px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;padding:5px 8px;margin:0 -8px;border-radius:6px;font-size:14px;line-height:22px}
+.lrow:hover{background:var(--fill4)}
+.lrow .n{color:var(--sec);font-size:13px}
+.lrow .ti{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .meta{display:grid;grid-template-columns:16px 64px var(--mid,0px) 124px;gap:10px;align-items:center;color:var(--sec);font-size:13px;white-space:nowrap}
+.lrow .meta > span{overflow:hidden;text-overflow:ellipsis}
+.lrow .meta .tag{justify-self:start}
+.w-ms{--mid:64px} .w-part{--mid:150px}
+.st-done{color:var(--ok)} .st-review{color:var(--ink)} .st-none{color:var(--rule)} .st-gaps,.st-progress,.st-claimed{color:var(--sec)}
+.lrow.review .ti,.lrow.review .word{font-weight:600;color:var(--ink)}
+.part-h{display:flex;align-items:baseline;gap:12px;margin:28px 0 6px}
+.part-h h2{flex:none}
+.part-h .sec{font-size:13px}
+
+/* milestones strip */
+.ms{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--hair);border-radius:6px;margin-top:28px}
+.ms > div{padding:12px 16px}
+.ms > div + div{border-left:1px solid var(--hair)}
+.ms b{font-weight:500;font-size:14px;display:block}
+.ms span{display:block;font-size:13px;color:var(--sec)}
+
+/* lead */
+.lead{display:flex;gap:20px;align-items:center;margin-top:20px;padding-bottom:20px;border-bottom:1px solid var(--hair)}
+.lead .grow{flex:1;min-width:0}
+.lead h2{font:500 18px/1.3 var(--sans)}
+.report{margin-top:20px;padding:12px 16px;border:1px solid var(--hair);border-radius:6px;display:flex;gap:16px;align-items:flex-start}
+
+/* grid layout */
+.grid{display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr));margin-top:20px;border-top:1px solid var(--hair)}
+.grid > div{padding:10px 12px;border-bottom:1px solid var(--hair);min-width:0}
+.grid > div:not(.ph){border-left:1px solid var(--hair)}
+.grid .gh{position:sticky;top:0;background:var(--canvas);font-weight:500;z-index:1}
+.grid .gh span{display:block;font-weight:400;font-size:12px;color:var(--sec)}
+.grid .ph{font-weight:500;padding-left:0}
+.cell button{display:flex;gap:8px;align-items:flex-start;width:calc(100% + 12px);text-align:left;padding:3px 6px;margin:0 -6px;border-radius:5px;font-size:13px;line-height:18px}
+.cell button:hover{background:var(--fill4)}
+.cell button svg{margin-top:1px}
+.cell button.review{font-weight:600}
+
+/* stop */
+.prop{padding:18px 0;border-bottom:1px solid var(--hair);display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:24px}
+.prop h2{margin-bottom:6px}
+.prop .act{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.prop.ok .act .quiet.ap{background:var(--fill8);border-color:transparent}
+.pages{columns:2;column-gap:32px;font-size:13px;margin-top:8px}
+.pages div{display:flex;justify-content:space-between;align-items:center;gap:8px;break-inside:avoid;padding:2px 0}
+
+/* build */
+.stage{display:grid;grid-template-columns:16px 1fr;gap:12px;padding:10px 0}
+.stage.todo{color:var(--sec)}
+.chap{display:grid;grid-template-columns:16px 1fr auto;gap:10px;font-size:13px;padding:3px 0;color:var(--sec)}
+.chap.now{color:var(--ink);font-weight:500}
+.fail{border:1px solid var(--bad);border-radius:6px;padding:14px 16px;margin-top:12px}
+
+/* menu + dialog */
+.menu{position:absolute;right:20px;top:4px;background:var(--canvas);border:1px solid var(--rule);border-radius:8px;padding:4px;min-width:200px;box-shadow:0 6px 24px rgb(0 0 0 / .18);z-index:5}
+.menu button{display:block;width:100%;text-align:left;padding:5px 10px;border-radius:5px;font-size:13px}
+.menu button:hover{background:var(--fill8)}
+.menu hr{margin:4px 0}
+.veil{position:fixed;inset:0;background:rgb(0 0 0 / .2);display:grid;place-items:center;z-index:20}
+.alert{background:var(--canvas);border:1px solid var(--rule);border-radius:12px;padding:20px;width:300px;box-shadow:0 12px 40px rgb(0 0 0 / .3);text-align:center}
+.alert h2{font-size:14px;font-weight:600;margin-bottom:8px}
+.alert p{font-size:12.5px;line-height:1.4;margin-bottom:14px}
+.alert button{display:block;width:100%;padding:7px;border-radius:6px;background:var(--fill8);margin-top:6px;font-size:13px}
+.alert button.d{background:var(--bad);color:var(--canvas);font-weight:500}
+
+/* prototype bar: deliberately not part of the design */
+.proto{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#5b2bd9;color:#fff;border-radius:999px;padding:6px 8px;display:flex;gap:6px;align-items:center;font:500 12px/1 var(--sans);box-shadow:0 8px 30px rgb(0 0 0 / .35);z-index:50;white-space:nowrap}
+.proto button{color:#fff;padding:7px 10px;border-radius:999px}
+.proto button:hover{background:#7447ee}
+.proto button.on{background:#fff;color:#2a1070}
+.proto .lab{padding:0 6px;opacity:.75}
+.proto .sep{width:1px;height:18px;background:#8d6cf0}
+.foot{margin-top:40px;font-size:12px;color:var(--sec)}
+</style>
+</head>
+<body>
+<nav class="side" id="side"></nav>
+<div class="main">
+  <header class="bar" id="bar"></header>
+  <div class="scroll" id="scroll"><div id="page"></div></div>
+</div>
+<div class="proto" id="proto"></div>
+<div id="over"></div>
+
+<script>
+// ---------- illustrative data ----------
+const MS = ["Junior","Mid-level","Senior"];
+const COURSE = "Senior system design interviews";
+const RAW = [
+ ["Caching",[["What a cache is for",1,0],["Reading through a cache",1,1],["When a popular entry expires",2,1],["Choosing what to evict",2,1],["Keeping a cache and its source in step",2,0],["Caching at the edge",2,0],["Caches that span regions",3,0],["Sizing a cache from a traffic estimate",3,1]]],
+ ["Databases",[["Tables, keys and indexes",1,1],["Transactions and what they promise",1,0],["Choosing relational or not",1,0],["How an index speeds a read and slows a write",2,1],["Isolation levels in practice",2,1],["Splitting data across machines",2,0],["Choosing a partition key",3,0],["Rebalancing without downtime",3,0],["Schema changes on a live system",3,1]]],
+ ["Replication",[["Why copy data at all",1,0],["Leader and follower",1,1],["Reading your own writes",2,1],["Failover and what can go wrong",2,0],["Many leaders",3,0],["Leaderless reads and writes",3,0],["Conflicts and how they are resolved",3,0]]],
+ ["Consistency",[["What “consistent” means to a user",1,0],["Strong and eventual guarantees",2,0],["Quorums",2,1],["Ordering events without a shared clock",3,0],["Consensus in outline",3,0],["Choosing guarantees for a product",3,0]]],
+ ["Messaging and queues",[["Why put a queue between two services",1,0],["Delivery guarantees",2,0],["Doing the same work twice safely",2,1],["Logs versus queues",2,0],["Dead letters and retries",2,0],["Backpressure",3,1],["Ordering and partitions",3,0]]],
+ ["Load balancing",[["Spreading requests over servers",1,1],["Health checks",1,0],["Balancing algorithms",2,0],["Sticky sessions and their cost",2,0],["Consistent hashing",3,1],["Balancing across regions",3,0]]],
+ ["Networking and APIs",[["What happens between a click and a response",1,0],["Designing a request and a response",1,0],["Paging through large results",2,0],["Long polling, server-sent events and sockets",2,1],["Timeouts, retries and budgets",2,1],["Versioning an interface",3,0]]],
+ ["Rate limiting",[["Why limit at all",1,0],["Token bucket and leaky bucket",2,1],["Telling clients what to do next",2,0],["Limiting across many servers",3,1]]],
+ ["Storage",[["Blocks, files and objects",1,0],["Storing large files",2,0],["Durability and how it is bought",2,0],["Tiering hot and cold data",3,0],["Erasure coding in outline",3,0]]],
+ ["Search",[["How an inverted index answers a query",1,1],["Ranking results",2,0],["Keeping an index fresh",2,0],["Search across shards",3,0]]],
+ ["Reliability",[["Availability as a number",1,0],["Single points of failure",1,0],["Circuit breakers",2,1],["Degrading gracefully",2,0],["Failure across regions",3,0],["Rehearsing failure",3,1]]],
+ ["The interview itself",[["Estimating traffic and storage",1,0],["Turning a prompt into requirements",1,0],["Drawing the first design",2,0],["Finding the bottleneck",2,0],["Defending a trade-off",3,0],["Going deep on request",3,0]]],
+];
+const OVER = {"When a popular entry expires":"gaps","Leader and follower":"claimed","Availability as a number":"review","Isolation levels in practice":"progress","Quorums":"none"};
+const FLAG = {"Erasure coding in outline":"Failed the check twice: the material does not teach outcome 2.","Consensus in outline":"Failed the check twice: one reference points at a page with no matching text."};
+const LABOPEN = {"Tables, keys and indexes":1};
+const WORD = {done:"Done",gaps:"Finished with gaps",progress:"In progress",review:"Needs review",claimed:"Claimed",none:""};
+const PARTS = RAW.map(([name,ls],pi)=>({name,lessons:ls.map(([title,m,lab],li)=>{
+  let state = OVER[title] ?? (m===1 ? "done" : (m===2 && pi<4 ? "done" : "none"));
+  return {id:(pi+1)+"."+(li+1),title,m:m-1,lab:!!lab,labDone:!!lab && state==="done" && !LABOPEN[title],state,flag:FLAG[title],part:name,pi};
+})}));
+const ALL = PARTS.flatMap(p=>p.lessons);
+const PATH = [0,1,2].flatMap(m=>ALL.filter(l=>l.m===m));   // breadth first by milestone, part order within
+const byId = id => ALL.find(l=>l.id===id);
+const count = (ls,s) => ls.filter(l=>l.state===s).length;
+
+// ---------- icons (one stroke weight) ----------
+const I = {
+ done:'<svg class="ic st-done" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M5.3 8.3l1.9 1.9 3.6-4.2"/></svg>',
+ gaps:'<svg class="ic st-gaps" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M8 1.75a6.25 6.25 0 0 0 0 12.5z" fill="currentColor"/></svg>',
+ progress:'<svg class="ic st-progress" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>',
+ review:'<svg class="ic st-review" viewBox="0 0 16 16"><path d="M3.2 6.2A5.2 5.2 0 1 1 3 9.6"/><path d="M2.6 3.2v3.2h3.2"/></svg>',
+ claimed:'<svg class="ic st-claimed" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25" stroke-dasharray="2.2 2.2"/><path d="M5.3 8.3l1.9 1.9 3.6-4.2"/></svg>',
+ none:'<svg class="ic st-none" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/></svg>',
+ chev:'<svg class="ic" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></svg>',
+ back:'<svg class="ic" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>',
+ more:'<svg class="ic" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/></svg>',
+ warn:'<svg class="ic" viewBox="0 0 16 16"><path d="M8 2.2l6.2 11H1.8z"/><path d="M8 6.6v3.2M8 11.7v.1"/></svg>',
+ x:'<svg class="ic" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
+ folder:'<svg class="ic" viewBox="0 0 16 16"><path d="M1.8 4.2h4l1.4 1.6h7v6.9H1.8z"/></svg>',
+ doc:'<svg class="ic" viewBox="0 0 16 16"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 1.8V5h3.2"/></svg>',
+ link:'<svg class="ic" viewBox="0 0 16 16"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.7.7"/><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.7-.7"/></svg>',
+};
+
+// ---------- state in the URL ----------
+const SCREENS = [["new","New Course"],["proposals","Proposed sources"],["stop","The stop"],["build","Build in progress"],["course","Course page"],["lesson","A lesson"],["manage","Reset and delete"]];
+const q = new URLSearchParams(location.hash.slice(1));
+const S = {s:q.get("s")||"new", l:q.get("l")||"a", st:q.get("st")||"", id:q.get("id")||"1.3", rep:q.get("rep")!=="0", th:q.get("th")||""};
+function go(patch){ Object.assign(S,patch); const p=new URLSearchParams({s:S.s,l:S.l,id:S.id}); if(S.st)p.set("st",S.st); if(!S.rep)p.set("rep","0"); if(S.th)p.set("th",S.th); history.replaceState(null,"","#"+p); render(); document.getElementById("scroll").scrollTop=0; }
+const A = (fn,arg) => "data-a=\""+fn+"\" data-v=\""+(arg??"")+"\"";
+document.addEventListener("click",e=>{ const t=e.target.closest("[data-a]"); if(!t) return; const v=t.dataset.v;
+  ({screen:()=>go({s:v,st:""}), layout:()=>go({l:v}), state:()=>go({st:v}), lesson:()=>go({s:"lesson",id:v,st:""}), course:()=>go({s:"course",st:""}),
+    norep:()=>go({rep:false}), theme:()=>go({th:v}), approve:()=>{t.closest(".prop").classList.toggle("ok"); syncStop();}, rm:()=>t.closest("div").remove()})[t.dataset.a]?.(); });
+document.addEventListener("keydown",e=>{ if(/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; const i=SCREENS.findIndex(x=>x[0]===S.s);
+  if(e.key==="ArrowRight") go({s:SCREENS[(i+1)%SCREENS.length][0],st:""}); if(e.key==="ArrowLeft") go({s:SCREENS[(i+SCREENS.length-1)%SCREENS.length][0],st:""}); });
+
+// ---------- shared pieces ----------
+function lessonRow(l,{ms=false,part=false}={}){
+  return '<button class="lrow '+l.state+(ms?' w-ms':'')+(part?' w-part':'')+'" '+A("lesson",l.id)+'>'+I[l.state]+'<span class="n">'+l.id+'</span><span class="ti">'+l.title+'</span><span class="meta">'
+    +(l.flag?'<span title="'+l.flag+'" style="display:inline-flex;color:var(--bad)">'+I.warn+'</span>':'<span></span>')
+    +(l.lab?'<span class="tag">'+(l.labDone?'Lab done':'Lab')+'</span>':'<span></span>')
+    +'<span>'+(part?l.part:ms?MS[l.m]:'')+'</span>'
+    +'<span class="word">'+WORD[l.state]+'</span></span></button>';
+}
+function msLine(m){ const ls=ALL.filter(l=>l.m===m), d=count(ls,"done"); const extra=[["gaps","with gaps"],["claimed","claimed"],["review","needs review"],["progress","in progress"]].map(([s,w])=>count(ls,s)?count(ls,s)+" "+w:"").filter(Boolean).join(" · ");
+  return {d,n:ls.length,extra,reached:d===ls.length}; }
+function side(){
+  const building = S.s==="build", has = ["course","lesson","manage"].includes(S.s);
+  document.getElementById("side").innerHTML = '<h2>Courses</h2>'
+   +((building||has)?'<button class="row sel" '+A("course")+'>'+COURSE+'<small>'+(building?"Building · chapter 7 of 12":"Mid-level · "+msLine(1).d+" of "+msLine(1).n+" lessons done")+'</small></button>':'')
+   +'<button class="row">Rust for open-source contributors<small>Core · 6 of 22 lessons done</small></button>'
+   +'<h2>Today</h2><button class="row">Why does my Postgres query ignore the index?<small>Your answer · 3h</small></button>'
+   +'<h2>Previous 7 days</h2><button class="row">How TLS session resumption works</button><button class="row">Explain backoff with jitter</button>'
+   +'<h2>October</h2><button class="row">What a write-ahead log buys you</button>';
+}
+function bar(title,sub,right=""){ document.getElementById("bar").innerHTML='<span class="t">'+title+'</span>'+(sub?'<span class="s">'+sub+'</span>':'')+'<span class="sp"></span>'+right; }
+const foot = '<p class="foot">Design mock · illustrative course, sources, numbers and references</p>';
+
+// ---------- screens ----------
+const V = {};
+V.new = () => { bar("New Course","");
+ return '<div class="col narrow"><h1 style="font:600 26px/1.2 var(--sans)">What do you want to be able to do?</h1><p class="sec" style="font-size:15px;margin:8px 0 20px">Name the level if there is one. The builder turns your sources into lessons and stops for your approval before it builds any.</p>'
+ +'<div class="field">Pass senior system design interviews</div>'
+ +'<section><h2>Sources</h2><div class="list">'
+ +'<div class="item">'+I.folder+'<div class="grow"><b>SDE-Interview-and-Prep-Roadmap</b><div class="sec small">Folder · 68 files · ~/workspace</div></div><button class="text" title="Remove">'+I.x+'</button></div>'
+ +'<div class="item">'+I.doc+'<div class="grow"><b>Designing Data-Intensive Applications.pdf</b><div class="sec small">PDF · 613 pages · already in your archive</div></div><button class="text" title="Remove">'+I.x+'</button></div>'
+ +'<div class="item">'+I.link+'<div class="grow"><b>hellointerview.com/learn/system-design/in-a-hurry/introduction</b><div class="sec small">Link · this page and the pages its contents list links to. You approve the list before they are fetched.</div></div><button class="text" title="Remove">'+I.x+'</button></div>'
+ +'</div><div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="quiet">Add Folder…</button><button class="quiet">Add File…</button><button class="quiet">Add Link…</button><button class="quiet">From Archive…</button></div>'
+ +'<p class="sec small" style="margin-top:12px">Drag folders, files or links here. Sources are copied into your archive when you press Build. With no sources, the app looks for some and proposes them.</p></section>'
+ +'<div style="margin-top:28px;display:flex;justify-content:flex-end"><button class="btn" '+A("screen","stop")+'>Build</button></div>'+foot+'</div>'; };
+
+V.proposals = () => { bar("New Course","Proposed sources");
+ const c = (title,by,kind,level,size,rec,why,toc,first) => '<div class="item"><input type="checkbox" '+(first?"checked":"")+' style="margin-top:4px"><div class="grow"><b>'+title+'</b>'+(first?' <span class="tag">Recommended backbone</span>':'')+'<div class="sec small">'+by+' · '+kind+'</div>'
+  +'<dl class="kv" style="margin-top:8px"><dt>States its level</dt><dd>'+level+'</dd><dt>Size</dt><dd>'+size+'</dd><dt>Recommended by</dt><dd>'+rec+'</dd><dt>Why this place</dt><dd>'+why+' <span class="own">builder’s own</span></dd></dl>'
+  +'<details style="margin-top:8px"><summary>'+I.chev+'Contents list, as read</summary><div class="small sec">'+toc+'</div></details></div></div>';
+ return '<div class="col narrow"><h1>Three sources fit “Pass senior system design interviews”</h1><p class="sec" style="margin-top:6px">The builder opened each one and read its contents list and one unit. Tick the ones to build from.</p>'
+ +'<section><div class="list">'
+ +c("The System Design Primer","Donne Martin","Established course by a named author","“Learn how to design large-scale systems. Prep for the system design interview.”","29 sections · about 48,000 words","<a href='#'>3 university reading lists</a>, <a href='#'>2 forum threads</a> (regard only)","Covers 11 of the 12 topics your goal names; states an order.","Performance vs scalability · Latency vs throughput · CAP theorem · Consistency patterns · … 25 more",true)
+ +c("System Design in a Hurry","Hello Interview","Established course by a named publisher","“The fastest way to prepare for system design interviews.”","23 pages","<a href='#'>4 forum threads</a> (regard only)","Covers how the interview is run, which the Primer does not.","Introduction · How to prepare · Delivery framework · Core concepts · Key technologies · … 18 more")
+ +c("MIT 6.824 Distributed Systems","MIT","University course","Graduate level; assumes operating systems","23 lectures · 4 labs","<a href='#'>MIT course catalogue</a>","Deep on replication and consensus; has its own labs. Narrower than your goal.","Introduction · RPC and threads · GFS · Primary-backup replication · Raft · … 18 more")
+ +'</div></section>'
+ +'<section><h2>Well regarded, but the app can’t read them</h2><div class="list">'
+ +'<div class="item">'+I.doc+'<div class="grow"><b>System Design Interview, volume 1</b><div class="sec small">Alex Xu · paid book · recommended by <a href="#">6 forum threads</a></div></div><button class="quiet">Add the PDF…</button></div>'
+ +'</div></section>'
+ +'<section><details><summary>'+I.chev+'What was searched, kept and dropped</summary><div class="small sec">6 searches · 14 candidates opened · 3 kept · 1 unreadable · 10 dropped (anonymous posts, question lists with no teaching, pages behind a login)</div></details></section>'
+ +'<div style="margin-top:28px;display:flex;gap:8px;justify-content:flex-end"><button class="quiet">Add Your Own…</button><button class="btn" '+A("screen","stop")+'>Continue</button></div>'+foot+'</div>'; };
+
+V.stop = () => { bar("New Course","Approve the plan");
+ const p = (h,body) => '<div class="prop"><div><h2>'+h+'</h2>'+body+'</div><div class="act"><button class="quiet ap" '+A("approve")+'>Approve</button><input class="inp" placeholder="Or type a correction…"></div></div>';
+ const pages = ["Introduction","How to prepare","Delivery framework","Core concepts","Key technologies","Common patterns","Caching","Sharding","Consistent hashing","CAP theorem","Database indexing","Networking essentials"];
+ return '<div class="col"><h1>Before any lessons are built</h1><p class="sec" style="margin-top:6px;max-width:68ch">The builder has read the contents and headings of every source. Approve each proposal or type a correction. It revises and shows this page again.</p>'
+ +'<div style="margin-top:12px;border-top:1px solid var(--hair)">'
+ +p("What “senior” means, and the milestones on the way",'<div class="prose"><p><b style="font-weight:500">Junior.</b> Explains what each common building block is for and when to use it.</p><p><b style="font-weight:500">Mid-level.</b> Designs a working system for a stated load and names the first thing that breaks.</p><p><b style="font-weight:500">Senior.</b> Chooses between designs by their costs, and defends the choice when the requirements change.</p></div>'
+   +'<p class="small sec" style="margin-top:8px">From <a href="#">Dropbox engineering career framework</a> <span class="tag">Employer’s published ladder</span> and <a href="#">System Design in a Hurry, “Delivery framework”</a> <span class="tag">Established course</span></p>'
+   +'<details style="margin-top:8px"><summary>'+I.chev+'One other description differs</summary><div class="small sec">A second employer ladder puts “defends the choice” at staff level, not senior. <button class="text">Use that one instead</button></div></details>')
+ +p("The backbone",'<p><b style="font-weight:500">SDE-Interview-and-Prep-Roadmap</b> gives the course its parts and their order. Matching material from the book and the web course is attached to the same lessons.</p>')
+ +p("What is in and what is left out",'<p>12 of the roadmap’s 15 parts fit your goal.</p><p class="sec small" style="margin-top:4px">Left out: Behavioural interviews, Coding patterns, Front-end. Reason: not system design.</p>')
+ +p("Topics the roadmap names but says nothing about",'<p>41 topics have no text of their own. Material was found for 33.</p><dl class="kv" style="margin-top:8px"><dt>In your book</dt><dd>21 topics</dd><dt>In the web course</dt><dd>9 topics</dd><dt>Outside</dt><dd>3 topics, from <a href="#">2 university course pages</a></dd><dt>Left out</dt><dd>8 topics, nothing legitimate found</dd></dl>')
+ +p("Web pages to fetch",'<p>23 pages from Hello Interview’s contents list. Remove any you don’t want.</p><div class="pages">'+pages.map(x=>'<div><span>'+x+'</span><button class="text" title="Remove" '+A("rm")+'>'+I.x+'</button></div>').join("")+'</div><button class="text" style="margin-top:4px;margin-left:-8px">Show all 23</button>')
+ +p("How far the material reaches",'<p>It reaches <b style="font-weight:500">Senior</b> in 10 parts. For Storage and Search it stops at Mid-level.</p><p class="sec small" style="margin-top:4px">Add material for those two, or go ahead knowing that.</p>')
+ +p("Cost and time",'<p>About <b style="font-weight:500">$6 to $9</b> and <b style="font-weight:500">1½ to 2½ hours</b>. The app is busy while it builds. The build is saved after every chapter.</p>')
+ +'</div><div style="margin-top:20px;display:flex;gap:12px;justify-content:flex-end;align-items:center"><span class="sec small" id="stopn"></span><button class="btn" id="stopb" disabled '+A("screen","build")+'>Build Lessons</button></div>'+foot+'</div>'; };
+function syncStop(){ const n=document.querySelectorAll(".prop").length, k=document.querySelectorAll(".prop.ok").length; const b=document.getElementById("stopb"); if(!b) return; b.disabled=k<n; document.getElementById("stopn").textContent=k+" of "+n+" approved"; }
+
+V.build = () => { bar(COURSE,"Building");
+ const failed = S.st==="failed";
+ const chaps = PARTS.map((p,i)=> i<6 ? '<div class="chap">'+I.done+'<span>'+p.name+'</span><span>'+p.lessons.length+' lessons</span></div>'
+   : i===6 ? '<div class="chap now">'+(failed?'<span style="color:var(--bad);display:inline-flex">'+I.warn+'</span>':I.progress)+'<span>'+p.name+'</span><span>'+(failed?"failed":"reading")+'</span></div>'
+   : '<div class="chap">'+I.none+'<span>'+p.name+'</span><span></span></div>').join("");
+ return '<div class="col narrow"><h1>Building your course</h1><p class="sec" style="margin-top:6px">The app is busy until this finishes. You can quit; the build carries on from the last finished chapter when you come back.</p>'
+ +'<section>'
+ +'<div class="stage">'+I.done+'<div>Outline read</div></div>'
+ +'<div class="stage">'+I.done+'<div>Plan approved</div></div>'
+ +'<div class="stage">'+(failed?'<span style="color:var(--bad);display:inline-flex">'+I.warn+'</span>':I.progress)+'<div><b style="font-weight:500">Reading chapters and cutting lessons</b> <span class="sec">· 7 of 12</span><div style="margin-top:8px">'+chaps+'</div>'
+ +(failed?'<div class="fail"><b style="font-weight:500">“Networking and APIs” could not be built.</b><p class="small" style="margin-top:4px">The model stopped answering twice while reading this chapter. The six finished chapters are saved.</p><div style="display:flex;gap:8px;margin-top:12px"><button class="btn">Try Again</button><button class="quiet">Skip This Chapter</button><button class="quiet">End the Build</button></div></div>':'')
+ +'</div></div>'
+ +'<div class="stage todo">'+I.none+'<div>Joining lessons across chapters</div></div>'
+ +'<div class="stage todo">'+I.none+'<div>Checking every lesson</div></div>'
+ +'</section>'
+ +'<hr><div style="display:flex;align-items:center;gap:16px"><span class="sec">Spent so far <b style="color:var(--ink);font-weight:500">$3.12</b> of an estimated $6 to $9 · 52 minutes</span><span style="flex:1"></span>'+(failed?'':'<button class="quiet">Stop the Build</button>')+'</div>'+foot+'</div>'; };
+
+function courseHead(){
+  const next = ALL.find(l=>l.state==="progress") || PATH.find(l=>l.state==="none");
+  const look = ALL.filter(l=>l.state==="review"||l.state==="gaps");
+  return '<h1>'+COURSE+'</h1><p class="sec" style="margin-top:4px">Your goal: “Pass senior system design interviews” · '+ALL.length+' lessons in '+PARTS.length+' parts</p>'
+  +(S.rep?'<div class="report"><div style="flex:1"><b style="font-weight:500">Built today from 3 sources for $7.40.</b> <span class="sec">2 lessons failed the check and are marked. 8 topics and 3 parts were left out.</span><div style="margin-top:6px;display:flex;gap:4px;margin-left:-8px"><button class="text">Failed lessons</button><button class="text">What was left out</button><button class="text">Sources</button><button class="text">The level description</button></div></div><button class="text" title="Dismiss" '+A("norep")+'>'+I.x+'</button></div>':'')
+  +'<div class="lead"><div class="grow"><h2>'+next.title+'</h2><p class="sec" style="margin-top:2px">'+(next.state==="progress"?"You are part-way through this lesson":"Next on the recommended path")+' · '+next.part+' · '+MS[next.m]+(next.lab?' · has a lab':'')+'</p></div><button class="btn" '+A("lesson",next.id)+'>'+(next.state==="progress"?"Carry On":"Start")+'</button></div>'
+  +(look.length?'<div style="margin-top:16px"><p class="sec small" style="margin-bottom:4px">'+look.length+' lessons need another look</p>'+look.map(l=>lessonRow(l,{part:true})).join("")+'</div>':'');
+}
+function msStrip(){ return '<div class="ms">'+[0,1,2].map(m=>{const x=msLine(m);return '<div><b>'+MS[m]+(x.reached?' · reached':'')+'</b><span>'+x.d+' of '+x.n+' lessons done</span><span>'+(x.extra||"&nbsp;")+'</span></div>';}).join("")+'</div>'; }
+const moreBtn = '<button title="More" '+A("state","menu")+'>'+I.more+'</button>';
+V.course = () => { bar(COURSE,"Course",moreBtn);
+  let body="";
+  if(S.l==="a"){ body = msStrip()+PARTS.map(p=>{const d=count(p.lessons,"done");return '<div class="part-h"><h2>'+p.name+'</h2><span class="sec">'+d+' of '+p.lessons.length+' done</span></div>'+p.lessons.map(l=>lessonRow(l,{ms:true})).join("");}).join(""); }
+  if(S.l==="b"){ const desc=["Explains what each common building block is for and when to use it.","Designs a working system for a stated load and names the first thing that breaks.","Chooses between designs by their costs, and defends the choice when the requirements change."];
+    body = [0,1,2].map(m=>{const x=msLine(m);return '<div class="part-h" style="margin-top:36px"><h2>'+MS[m]+'</h2><span class="sec">'+x.d+' of '+x.n+' done'+(x.extra?' · '+x.extra:'')+(x.reached?' · reached':'')+'</span></div><p class="prose sec" style="font-size:15px;margin-bottom:8px">'+desc[m]+'</p>'+PATH.filter(l=>l.m===m).map(l=>lessonRow(l,{part:true})).join("");}).join(""); }
+  if(S.l==="c"){ body = '<div class="grid"><div class="gh ph"></div>'+[0,1,2].map(m=>{const x=msLine(m);return '<div class="gh">'+MS[m]+(x.reached?' · reached':'')+'<span>'+x.d+' of '+x.n+' done'+(x.extra?' · '+x.extra:'')+'</span></div>';}).join("")
+    +PARTS.map(p=>'<div class="ph">'+p.name+'</div>'+[0,1,2].map(m=>'<div class="cell">'+p.lessons.filter(l=>l.m===m).map(l=>'<button class="'+l.state+'" '+A("lesson",l.id)+' title="'+(WORD[l.state]||"Not started")+'">'+I[l.state]+'<span>'+l.title+(l.lab?' <span class="tag" style="font-size:11px;line-height:15px">'+(l.labDone?"Lab done":"Lab")+'</span>':'')+'</span></button>').join("")+'</div>').join("")).join("")+'</div>'; }
+  return '<div class="col">'+courseHead()+body+foot+'</div>';
+};
+
+V.lesson = () => { const l=byId(S.id)||byId("1.3"); const prev = l.pi===0 && l.id!=="1.1" ? byId("1.1") : null;
+  bar(l.title, COURSE+" · "+l.part, '<button '+A("course")+'>'+I.back+'Course</button>');
+  const act = {none:"Start",progress:"Carry On",gaps:"Take Again",review:"Take Again",done:"Take Again",claimed:"Start"}[l.state];
+  const o = l.state==="none"||l.state==="claimed" ? [["Not yet measured","",""],["Not yet measured","",""]]
+          : l.state==="gaps" ? [["Shown","0.93","3 answers"],["Not yet shown","0.50","1 answer"]] : l.state==="review" ? [["Shown","0.93","4 answers"],["Needs review","0.71","4 answers"]] : [["Shown","0.93","3 answers"],["Shown","0.95","4 answers"]];
+  const ans = '<div class="list small" style="margin-top:4px"><div class="item"><span class="st-done" style="display:inline-flex">'+I.done+'</span><div class="grow">Right, in your own words, no hint<div class="sec">14 Nov · this lesson, teaching</div></div><a href="#" class="sec">Open</a></div><div class="item"><span class="st-done" style="display:inline-flex">'+I.done+'</span><div class="grow">Right, multiple choice, 70% confident<div class="sec">14 Nov · this lesson, opening assessment</div></div><a href="#" class="sec">Open</a></div><div class="item"><span class="st-done" style="display:inline-flex">'+I.done+'</span><div class="grow">Right, in your own words, no hint<div class="sec">16 Nov · recall question at the start of 1.4</div></div><a href="#" class="sec">Open</a></div></div>';
+  const out = (text,i) => '<div class="item"><div class="grow"><p class="prose">'+text+'</p>'+(o[i][1]?'<details style="margin-top:6px"><summary>'+I.chev+o[i][2]+' behind this</summary><div>'+ans+'</div></details>':'')+'</div><div style="text-align:right;white-space:nowrap"><b style="font-weight:'+(o[i][0]==="Needs review"?600:500)+'">'+o[i][0]+'</b>'+(o[i][1]?'<div class="sec small">Score '+o[i][1]+' · pass mark 0.90</div>':'')+'</div></div>';
+  return '<div class="col"><div style="display:flex;gap:20px;align-items:flex-start"><div style="flex:1;min-width:0"><h1>'+l.title+'</h1><p class="sec" style="margin-top:4px">'+l.id+' · '+l.part+' · '+MS[l.m]+(WORD[l.state]?' · <b style="font-weight:500;color:var(--ink)">'+WORD[l.state]+'</b>':'')+'</p></div><div style="display:flex;gap:8px"><button class="quiet">Mark as Already Known</button><button class="btn">'+act+'</button></div></div>'
+  +(l.flag?'<div class="report" style="border-color:var(--bad)"><span style="color:var(--bad);display:inline-flex">'+I.warn+'</span><div>'+l.flag+' The lesson is kept so you can judge it.</div></div>':'')
+  +'<p class="prose" style="margin-top:16px">Predict what a cache-backed service does when a popular entry expires under load, and choose a way to prevent it.</p>'
+  +'<section><h2>What you should be able to do</h2><div class="list">'+out("Predict what happens to response time when a popular entry expires.",0)+out("Explain two ways to prevent it and what each costs.",1)+'</div></section>'
+  +'<section><h2>What good looks like at '+MS[l.m]+'</h2><p class="prose">Names the first thing that breaks when the entry expires, with a rough number for how bad it gets.</p><p class="small sec" style="margin-top:4px"><span class="own">builder’s own</span> · applies <a href="#">“Designs a working system for a stated load and names the first thing that breaks.”</a></p></section>'
+  +(l.lab?'<section><h2>Lab</h2><dl class="kv"><dt>Build</dt><dd>A small service that reads products through a cache.</dd><dt>Measure</dt><dd>Response time when a popular entry expires under load, before and after a fix.</dd><dt>Shows</dt><dd>Both outcomes above.</dd><dt>Continues</dt><dd><a href="#">1.2 Reading through a cache</a></dd><dt>Comes from</dt><dd><span class="own">builder’s own</span></dd></dl><p class="small sec" style="margin-top:8px">Hands-on work: '+(l.labDone?"done":"not done yet")+'. The lesson can be done without it.</p></section>'
+        :'<section><h2>Lab</h2><p class="sec">None. Nothing to build or measure here. <span class="own">builder’s own</span></p></section>')
+  +'<section><h2>Builds on</h2><div>'+(prev?lessonRow(prev):'<p class="sec">Nothing earlier in this course.</p>')+'</div><p class="small sec" style="margin-top:4px">A hint, <span class="own">builder’s own</span>. You can start this lesson whenever you like.</p></section>'
+  +'<section><h2>Material</h2><div class="list small"><div class="item">'+I.folder+'<div class="grow">SDE-Interview-and-Prep-Roadmap / caching / cache-stampede.md, lines 12 to 88</div></div><div class="item">'+I.doc+'<div class="grow">Designing Data-Intensive Applications, pages 161 to 163</div></div><div class="item">'+I.link+'<div class="grow">System Design in a Hurry, “Caching”, section “Cache stampede”</div></div></div></section>'
+  +(l.state==="none"||l.state==="claimed"?'':'<section><h2>Your attempts</h2><div class="list small"><div class="item"><div class="grow">14 November · finished with gaps</div><a href="#" class="sec">Open the lesson</a></div></div></section>')
+  +foot+'</div>'; };
+
+V.manage = () => { const html = V.course(); bar(COURSE,"Course",moreBtn); return html; };
+
+function overlays(){
+  const o = document.getElementById("over"); let h="";
+  const menu = '<div class="menu" style="position:fixed;top:44px">'+'<button>Sources</button><button>The Level Description</button><button>What Was Left Out</button><hr><button '+A("state","reset")+'>Reset Course…</button><button class="danger" '+A("state","delete")+'>Delete Course…</button></div>';
+  if(S.st==="menu" || (S.s==="manage" && !S.st)) h = menu;
+  if(S.st==="reset") h='<div class="veil"><div class="alert"><h2>Reset “'+COURSE+'”?</h2><p>Every attempt, result, score and claim in this course is deleted for good. The course, its lessons and your sources stay. You can’t undo this.</p><button class="d">Reset Course</button><button '+A("state","")+'>Cancel</button></div></div>';
+  if(S.st==="delete") h='<div class="veil"><div class="alert"><h2>Delete “'+COURSE+'”?</h2><p>The course, its results and all 31 lesson attempts are deleted for good. Its sources stay in your archive. You can’t undo this.</p><button class="d">Delete Course</button><button '+A("state","")+'>Cancel</button></div></div>';
+  o.innerHTML=h;
+}
+function proto(){
+  const i = SCREENS.findIndex(x=>x[0]===S.s), prev=SCREENS[(i+SCREENS.length-1)%SCREENS.length][0], next=SCREENS[(i+1)%SCREENS.length][0];
+  let h = '<button '+A("screen",prev)+' title="Previous screen (left arrow)">‹</button><span class="lab">'+(i+1)+' of '+SCREENS.length+' · '+SCREENS[i][1]+'</span><button '+A("screen",next)+' title="Next screen (right arrow)">›</button>';
+  if(S.s==="course"||S.s==="manage") h += '<span class="sep"></span><span class="lab">Layout</span>'+[["a","By part"],["b","By milestone"],["c","Grid"]].map(([k,n])=>'<button class="'+(S.l===k?"on":"")+'" '+A("layout",k)+'>'+n+'</button>').join("");
+  if(S.s==="build") h += '<span class="sep"></span>'+[["","Running"],["failed","A chapter failed"]].map(([k,n])=>'<button class="'+(S.st===k?"on":"")+'" '+A("state",k)+'>'+n+'</button>').join("");
+  if(S.s==="manage") h += '<span class="sep"></span>'+[["","Menu"],["reset","Reset"],["delete","Delete"]].map(([k,n])=>'<button class="'+(S.st===k?"on":"")+'" '+A("state",k)+'>'+n+'</button>').join("");
+  if(S.s==="lesson") h += '<span class="sep"></span>'+[["1.3","With gaps"],["11.1","Needs review"],["2.5","In progress"],["4.5","Failed the check"],["9.1","No lab"]].map(([k,n])=>'<button class="'+(S.id===k?"on":"")+'" '+A("lesson",k)+'>'+n+'</button>').join("");
+  h += '<span class="sep"></span>'+[["","Auto"],["light","Light"],["dark","Dark"]].map(([k,n])=>'<button class="'+(S.th===k?"on":"")+'" '+A("theme",k)+'>'+n+'</button>').join("");
+  document.getElementById("proto").innerHTML = h;
+}
+function render(){ document.documentElement.style.colorScheme = S.th || "light dark"; side(); document.getElementById("page").innerHTML = (V[S.s]||V.new)(); overlays(); proto(); syncStop(); }
+render();
+</script>
+</body>
+</html>
