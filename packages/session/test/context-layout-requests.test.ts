@@ -358,7 +358,8 @@ async function journey(
     }
     // A stamped model learns all references from annotations, never result prose or system.
     // The fixture still needs source content and discovery output before preparation.
-    const prepared = tools.some((tool) => tool.name === "probe_done");
+    const prepared =
+      savedPreparations(session.view().record.entries).length > 0;
     return probe(stamped && prepared ? annotationOnly(context) : context);
   };
   const scripted = faux(Array.from({ length: 80 }, () => reply));
@@ -495,22 +496,9 @@ function assertStable(requests: readonly Captured[]) {
   const tools = diffs.flatMap((difference, index) =>
     difference.kind === "tools" ? [index] : []
   );
-  assert.equal(tools.length, 1, JSON.stringify(diffs));
-  const step = requests[(tools[0] ?? -1) + 1];
+  assert.equal(tools.length, 0, JSON.stringify(diffs));
   assert.ok(
-    step?.context.tools?.some((tool) => tool.name === "probe_done") ??
-      step?.context.messages.some(
-        (message) =>
-          message.role === "system" &&
-          message.toolsAdded?.some((tool) => tool.name === "probe_done")
-      ),
-    "the single roster change is brief acceptance"
-  );
-  assert.ok(
-    diffs.every(
-      (difference) =>
-        difference.kind === "tools" || prefixes.has(difference.kind)
-    ),
+    diffs.every((difference) => prefixes.has(difference.kind)),
     JSON.stringify(diffs)
   );
 }
@@ -523,7 +511,7 @@ test("legacy catalog churn is observable in real Mistral payloads", async (t) =>
   );
 });
 
-test("stamped read/commit/check/pose/answer payloads append, except the first accepted-brief roster change", async (t) => {
+test("stamped read/commit/check/pose/answer payloads append without a roster change", async (t) => {
   const run = await journey(t, true);
   await run.answerNext(1);
   assertStable(run.requests);
@@ -559,6 +547,7 @@ test("stamped source-grounded journey concludes using references from annotation
   assert.equal(view.phaseEvents.length, 1);
   assert.equal(view.phaseEvents[0]?.completion?.kind, "complete");
   assert.equal(view.teacherHandoff.kind, "consumed");
+  assertStable(run.requests);
 });
 
 test("closing-prober estimates reuse its delivered projection after probe_done, not the teacher projection", async (t) => {

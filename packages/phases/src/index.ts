@@ -747,9 +747,9 @@ export function probeTurn(
 }
 
 /**
- * New-policy probe composition: graded probing and probe_done appear only after an accepted
- * brief; clarification, preparation and bounded source tools stay available throughout.
- * prepareTools are the session-owned probe_prepare/probe_evidence/probe_check/gap tools.
+ * Source-grounded composition: the session selects whether to offer the prepared roster.
+ * Layout-stamped probers always offer it; admission still requires an accepted brief.
+ * prepareTools are the session-owned preparation, checking and gap tools.
  */
 export function sourceGroundedProbeTurn(
   prompt: string,
@@ -757,7 +757,7 @@ export function sourceGroundedProbeTurn(
   readGate: (id: string) => ProbeGate,
   prepareTools: readonly AgentTool<TSchema>[],
   fileTools: readonly AgentTool<TSchema>[],
-  prepared: boolean,
+  offerPrepared: boolean,
   evidence = false
 ): PhaseTurn {
   const askOnly = questionTools(mechanics).filter(
@@ -768,11 +768,11 @@ export function sourceGroundedProbeTurn(
     kind: "probe",
     systemPrompt: prompt,
     tools: [
-      ...(prepared ? gradedQuestionTools(mechanics) : []),
+      ...(offerPrepared ? gradedQuestionTools(mechanics) : []),
       ...askOnly,
       ...prepareTools,
       ...fileTools,
-      ...(prepared ? [probeDoneTool(readGate, evidence)] : []),
+      ...(offerPrepared ? [probeDoneTool(readGate, evidence)] : []),
     ],
   };
 }

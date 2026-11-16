@@ -193,10 +193,26 @@ test("a stamped first prober request uses v2 text and annotations; legacy keeps 
   assert.notEqual(stamped.system, plain.system);
   assert.ok(!stamped.system.includes("SAVED EVIDENCE CATALOG"));
   assert.ok(plain.system.includes("SAVED EVIDENCE CATALOG"));
-  // B4 declares the read-only state tool last among the session-owned tools.
+  // B7 declares the prepared roster immediately; session_state remains before probe_done.
   assert.deepEqual(
     stamped.tools.map((tool) => tool.name),
-    [...plain.tools.map((tool) => tool.name), "session_state"]
+    [
+      "probe",
+      "ask_user_question",
+      "probe_prepare",
+      "probe_source_gap",
+      "probe_question_check",
+      "probe_finish_choice",
+      "read",
+      "ls",
+      "find",
+      "grep",
+      "pdf",
+      "web_search",
+      "web_fetch",
+      "session_state",
+      "probe_done",
+    ]
   );
   assert.notDeepEqual(stamped.tools.slice(0, -1), plain.tools);
   assert.equal(

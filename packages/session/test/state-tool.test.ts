@@ -303,7 +303,7 @@ test("an unstamped session declares today's teacher tools and no session_state",
   assert.deepEqual(seen[0], teacherTools);
 });
 
-test("a stamped probe declares session_state last and returns the catalog and saved state", async (t) => {
+test("a stamped probe declares the full roster with session_state before probe_done and returns saved state", async (t) => {
   const sources = await sourceFolder(t);
   const seen: string[][] = [];
   const { session } = await probeSession(t, {
@@ -320,7 +320,25 @@ test("a stamped probe declares session_state last and returns the catalog and sa
     sources,
   });
   await send(session, "goal", { kind: "message", text: goal });
-  assert.deepEqual(seen, [[...proberTools, "session_state"]]);
+  assert.deepEqual(seen, [
+    [
+      "probe",
+      "ask_user_question",
+      "probe_prepare",
+      "probe_source_gap",
+      "probe_question_check",
+      "probe_finish_choice",
+      "read",
+      "ls",
+      "find",
+      "grep",
+      "pdf",
+      "web_search",
+      "web_fetch",
+      "session_state",
+      "probe_done",
+    ],
+  ]);
   const text = stateText(session.view().record);
   assert.ok(text.includes(catalogStart), text);
   assert.ok(text.includes("- s1 [text]"), text);

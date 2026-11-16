@@ -48,6 +48,7 @@ import {
   type CommandId,
   type CommandReceipt,
   type CommitResult,
+  currentTarget,
   type DurableInput,
   learningSessionIdFor,
   openStore,
@@ -289,6 +290,9 @@ function proberPrompt(prompts: SessionPrompts, view: RecordView): string {
 }
 function stampedProber(view: RecordView, agent: PhaseTurn["kind"]): boolean {
   return agent === "probe" && view.contextLayout === "event-anchored";
+}
+function offerPreparedRoster(view: RecordView, v2: boolean): boolean {
+  return v2 || preparedTarget(view.entries);
 }
 function proberText(turn: PhaseTurn, view: RecordView): PhaseTurn {
   return stampedProber(view, turn.kind)
@@ -647,9 +651,8 @@ export class Session {
     this.#activity = { done, kind: "running", run };
   }
 
-  /** A fresh agent per turn, rebuilt from saved state before every request: historical records
-   * keep the baseline prober; stamped records get source-grounded preparation tools and only
-   * expose graded probing plus probe_done after an accepted brief. */
+  /** Rebuild from saved state before every request. Layout-stamped probers keep a stable
+   * prepared roster; historical source-grounded sessions still hide it until acceptance. */
   #planFor(view: RecordView, run: Run, models: TaskRuntimes): PhaseTurn {
     const { course, sources, pdf } = this.#prompts;
     // A run keeps the agent it started with: after probe_done saves, the closing request in
@@ -723,7 +726,7 @@ export class Session {
     const gate = (rawToolCallId: string) =>
       readGate(this.#record.view(), rawToolCallId);
     if (view.probePolicy === "source-grounded") {
-      const prepared = preparedTarget(view.entries);
+      const offerPrepared = offerPreparedRoster(view, v2);
       const context = {
         access: sources,
         runtime: models.checker,
@@ -734,8 +737,10 @@ export class Session {
       const prepare = [
         probePrepareTool(context),
         probeGapTool(context),
-        ...(prepared ? [probeCheckTool(context)] : []),
-        ...(prepared && view.probeConclusionPolicy ? [probeFinishTool()] : []),
+        ...(offerPrepared ? [probeCheckTool(context)] : []),
+        ...(offerPrepared && view.probeConclusionPolicy
+          ? [probeFinishTool()]
+          : []),
       ];
       const turn = sourceGroundedProbeTurn(
         proberPrompt(this.#prompts, view),
@@ -743,7 +748,7 @@ export class Session {
         gate,
         prepare,
         [...files, ...state],
-        prepared,
+        offerPrepared,
         view.probeConclusionPolicy !== undefined
       );
       return proberText(turn, view);
@@ -981,6 +986,23 @@ export class Session {
     { assistantMessage, toolCall }: BeforeToolCallContext
   ): BeforeToolCallResult | undefined {
     const view = this.#record.view();
+    if (
+      run.agent === "probe" &&
+      stampedProber(view, run.agent) &&
+      !preparedTarget(view.entries) &&
+      [
+        "probe",
+        "recall",
+        "probe_question_check",
+        "probe_finish_choice",
+        "probe_done",
+      ].includes(toolCall.name)
+    ) {
+      return {
+        block: true,
+        reason: `No diagnostic brief is accepted for target revision ${currentTarget(view.entries).revision}. Commit one with probe_prepare first.`,
+      };
+    }
     if (!isQuestionTool(toolCall.name)) {
       return;
     }

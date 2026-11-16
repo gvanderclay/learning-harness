@@ -7,6 +7,7 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import { faux } from "@learning-harness/models";
 import {
   NUDGE_TEXT,
   openStore,
@@ -26,8 +27,10 @@ import {
   only,
   pending,
   probeArgs,
+  promptsDirectory,
   send,
   start,
+  startSessions,
 } from "./support.ts";
 
 const toolUse = { stopReason: "toolUse" } as const;
@@ -351,41 +354,50 @@ test("teacher prose exhaustion projects reply-stalled and preserves its settled 
   assert.equal(reopened.scripted.remainingResponses(), 0);
 });
 
-test("an unprepared source-grounded stall points to committing the brief, and its answered nudge leaves the wire", async (t) => {
-  let nudged: Context | undefined;
-  let later: Context | undefined;
-  const { scripted, sessions } = await start(t, [
-    fauxAssistantMessage(""),
-    (context: Context) => {
-      nudged = context;
-      return card("ask_user_question", "q1");
-    },
-    (context: Context) => {
-      later = context;
-      return card("ask_user_question", "q2");
-    },
-  ]);
-  const session = await sessions.createLearning({
-    createId: "unprepared-stall",
-    mechanics: "choice",
+for (const contextLayout of [undefined, "event-anchored"] as const) {
+  test(`${contextLayout ?? "unstamped"} unprepared source-grounded stall points to committing the brief, and its answered nudge leaves the wire`, async (t) => {
+    let nudged: Context | undefined;
+    let later: Context | undefined;
+    const scripted = faux([
+      fauxAssistantMessage(""),
+      (context: Context) => {
+        nudged = context;
+        return card("ask_user_question", "q1");
+      },
+      (context: Context) => {
+        later = context;
+        return card("ask_user_question", "q2");
+      },
+    ]);
+    const sessions = await startSessions({
+      ...(contextLayout ? { contextLayout } : {}),
+      labsDirectory: await labsDirectory(t),
+      models: scripted.runtime,
+      promptsDirectory,
+    });
+    t.after(() => sessions.close());
+    const session = await sessions.createLearning({
+      createId: "unprepared-stall",
+      mechanics: "choice",
+    });
+    await send(session, "m1", opening);
+    const view = session.view().record;
+    const [nudge] = nudges(view);
+    assert.ok(nudge?.kind === "user");
+    assert.ok(nudged);
+    const text = textOf(nudged.messages.at(-1)?.content ?? "");
+    assert.equal(nudge.message.content, text);
+    assert.match(text, commitBrief);
+    assert.match(text, messageContext);
+    assert.doesNotMatch(text, concludeProbe);
+    assert.ok(!history(view).some((item) => item.id === nudge.id));
+    assert.ok(!catalogOf(view).some((item) => item.entryId === nudge.id));
+    await send(session, "a1", answer(only(pending(view)), ["Sketch it"]));
+    assert.ok(later);
+    assert.ok(!carriesNudge(later));
+    assert.equal(scripted.remainingResponses(), 0);
   });
-  await send(session, "m1", opening);
-  const view = session.view().record;
-  const [nudge] = nudges(view);
-  assert.ok(nudge?.kind === "user");
-  assert.ok(nudged);
-  const text = textOf(nudged.messages.at(-1)?.content ?? "");
-  assert.equal(nudge.message.content, text);
-  assert.match(text, commitBrief);
-  assert.match(text, messageContext);
-  assert.doesNotMatch(text, concludeProbe);
-  assert.ok(!history(view).some((item) => item.id === nudge.id));
-  assert.ok(!catalogOf(view).some((item) => item.entryId === nudge.id));
-  await send(session, "a1", answer(only(pending(view)), ["Sketch it"]));
-  assert.ok(later);
-  assert.ok(!carriesNudge(later));
-  assert.equal(scripted.remainingResponses(), 0);
-});
+}
 
 test("an empty prober reply after an answer gets one hidden nudge, and the same run asks the next question", async (t) => {
   let nudged: Context | undefined;
