@@ -3743,3 +3743,27 @@ real trial is recorded in `.scratch/reports/course-builder-step-4.md` in the
 full-build worktree. The owner’s eight-of-ten acceptance, large course cost,
 semantic repeat quality and later tutor integration remain separate checks.
 No tutor prompt, phase, question tool or teaching-method deviation changes.
+
+## 67. One ability per outcome; web headings checked when the plan is finished (coordinator-decided, 2026-11-17)
+
+Both changes come from reading the first whole-course trial (§66): four of 21 chapters, 32 lessons, in the `course-builder-full` worktree at `.scratch/learning-step4`.
+
+**One ability per outcome.** In that trial 23 of 32 lessons were rejected on their first check. Of the 40 rejections, 26 were the lab check, and nearly all gave the same reason: the lab showed part of an outcome it named, and the outcome joined two or three abilities in one sentence. The repair rounds answered by growing the labs (about 400 to 850 characters in the middle case), and two lessons were still failed after both rounds. Ticket 13 scores each outcome on its own from one answer, and ticket 07 makes a lesson a few outcomes, so a joined outcome was already against the design. `prompts/chapter.md` now says each outcome states one ability, a sentence that would join several is written as separate outcomes, and a lesson left with more than a few is cut into more lessons.
+
+Measured on one rebuild of the same chapter on a scratch copy (`.scratch/learning-step5`, chapter 3, Claude Code Opus writing, GPT checking):
+
+| | Before | After |
+|---|---:|---:|
+| Lessons | 7 | 11 |
+| Outcomes | 40 | 54 |
+| Lessons rejected on first check | 5 | 6 |
+| Rejections in all | 15 | 10 |
+| Lessons still failed | 2 | 0 |
+| Model calls | 19 | 22 |
+| Chapter time | 369 s | 434 s |
+
+This is one run of one chapter, so the size of the effect is not established. The cost is more lessons for the same material, so a whole course takes more calls than the §65 estimate assumes; the estimate has not been re-fitted. Some outcomes still join two abilities, and some became plain recall ("name", "state") where the source only names a thing.
+
+**Web headings.** A web reference names a saved page and a heading on it. The plan check only confirmed the page had been opened; the heading was first checked by the final check, after every chapter was paid for. In the trial the planning model joined a section and its sub-section into one title that is on no page, the plan was approved, and the final check then failed four level references. The one heading rule now lives in `src/references.ts` and runs both when the plan is finished and in the final check. A heading that is not on the saved page sends the plan back to the planning model with the page's real headings (20 at most). The rule proves the heading exists, not that the text under it supports the sentence.
+
+The same change prints every reference through one function, so milestone sentences show their heading, and groups the course page's left-out list by reason, keeping every unit.

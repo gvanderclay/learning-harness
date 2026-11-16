@@ -31,7 +31,11 @@ belong to the later joining pass.
 # Write every lesson
 
 Give a title, a one-sentence goal, and observable outcomes (abilities, not
-activities). For each title, goal and outcome use origin "source" only if the
+activities). Each outcome states one ability, because each is later checked and
+scored on its own, and a reference or a lab can support one ability without
+another. Where a sentence would join several abilities, write each as its own
+outcome. When that leaves a lesson with more than a few outcomes, cut it into
+more lessons. For each title, goal and outcome use origin "source" only if the
 source explicitly states it; otherwise use "builder". Deriving an ability from
 a source's explanation is your own outcome, even when its content is supported.
 Anything you add or infer is the builder's own, not the author's claim.
