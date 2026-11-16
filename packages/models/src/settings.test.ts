@@ -27,7 +27,15 @@ test("model settings default, strict validation, atomic replacement and repair",
   const file = join(directory, "models.json");
   const settings = new ModelSettings(
     file,
-    new CredentialFileStore(join(directory, "credentials.json"))
+    new CredentialFileStore(join(directory, "credentials.json")),
+    {
+      inspectClaude: () =>
+        Promise.resolve({
+          minimumVersion: "2.1.259",
+          state: "not-found",
+          version: null,
+        }),
+    }
   );
   const initial = await settings.describe();
   assert.equal(initial.choices.tutor.provider, "openai");
@@ -42,6 +50,9 @@ test("model settings default, strict validation, atomic replacement and repair",
       .map((m) => `${m.provider}/${m.id}`)
       .sort(),
     [
+      "claude-code/haiku",
+      "claude-code/opus",
+      "claude-code/sonnet",
       "mistral/deepseek-v4-1-flash-1017",
       "mistral/mistral-large-4",
       "mistral/mistral-medium-latest",
@@ -68,7 +79,7 @@ test("model settings default, strict validation, atomic replacement and repair",
   );
   assert.deepEqual(
     initial.providers.map((p) => p.available),
-    [false, false]
+    [false, false, false]
   );
   await assert.rejects(settings.resolve(), chatgptSettings);
   await assert.rejects(
@@ -120,7 +131,15 @@ test("Mistral key stays in credentials; task inheritance and explicit thinking r
   );
   const settings = new ModelSettings(
     join(directory, "models.json"),
-    credentials
+    credentials,
+    {
+      inspectClaude: () =>
+        Promise.resolve({
+          minimumVersion: "2.1.259",
+          state: "not-found",
+          version: null,
+        }),
+    }
   );
   const key = "synthetic-private-key";
   const state = await settings.setMistralKey(key);

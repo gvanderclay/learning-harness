@@ -3,6 +3,11 @@ import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { getSupportedThinkingLevels, type Models } from "@earendil-works/pi-ai";
+import type { ClaudeCodeStatus } from "./claude-code/contract.ts";
+import {
+  inspectClaudeInstallation,
+  installationMessage,
+} from "./claude-code/installation.ts";
 import type { CredentialFileStore } from "./credentials.ts";
 import {
   appModels,
@@ -44,7 +49,7 @@ export interface ModelsSettingsState {
     readonly id: string;
     readonly name: string;
     readonly available: boolean;
-    readonly billing: "plan" | "per-use";
+    readonly billing: "plan" | "per-use" | "cli";
     readonly reason?: string;
   }[];
 }
@@ -54,9 +59,13 @@ const CONFIG_ERROR =
 const PROVIDERS = [
   { billing: "plan", id: "openai", name: "ChatGPT" },
   { billing: "per-use", id: "mistral", name: "Mistral" },
+  { billing: "cli", id: "claude-code", name: "Claude Code" },
 ] as const;
 // Approved shortlist and its evidence/reason: docs/design/model-settings.md.
 const RECOMMENDED = new Set([
+  "claude-code/opus",
+  "claude-code/sonnet",
+  "claude-code/haiku",
   "openai/gpt-6.1-sol",
   "openai/gpt-6-luna",
   "mistral/deepseek-v4-1-flash-1017",
@@ -72,7 +81,14 @@ export class ModelSettings {
   readonly #path: string;
   #writing: Promise<unknown> = Promise.resolve();
 
-  constructor(path: string, credentials: CredentialFileStore) {
+  readonly #inspectClaude: () => Promise<ClaudeCodeStatus>;
+
+  constructor(
+    path: string,
+    credentials: CredentialFileStore,
+    options: { readonly inspectClaude?: () => Promise<ClaudeCodeStatus> } = {}
+  ) {
+    this.#inspectClaude = options.inspectClaude ?? inspectClaudeInstallation;
     this.#path = path;
     this.#credentials = credentials;
     this.#models = appModels(credentials);
@@ -173,6 +189,16 @@ export class ModelSettings {
     const saved = await this.#read();
     const providers = await Promise.all(
       PROVIDERS.map(async ({ billing, id, name }) => {
+        if (id === "claude-code") {
+          const status = await this.#inspectClaude();
+          return {
+            available: status.state === "meets-minimum",
+            billing,
+            id,
+            name,
+            reason: installationMessage(status),
+          };
+        }
         let available = false;
         try {
           const credential = await this.#credentials.read(id);
@@ -208,7 +234,8 @@ export class ModelSettings {
         id: model.id,
         image: model.input.includes("image"),
         name: model.name,
-        ...(Number.isFinite(model.cost.input) &&
+        ...(model.provider !== "claude-code" &&
+        Number.isFinite(model.cost.input) &&
         Number.isFinite(model.cost.output)
           ? { price: { input: model.cost.input, output: model.cost.output } }
           : {}),
@@ -295,6 +322,21 @@ export class ModelSettings {
         new ModelSettingsError(
           `${name} credentials are unavailable. Open Models in Settings${selection.provider === "openai" ? " and run just login" : " and save a Mistral API key"}, then retry the reply.`
         );
+      if (selection.provider === "claude-code") {
+        const status = await this.#inspectClaude();
+        if (status.state !== "meets-minimum") {
+          throw new ModelSettingsError(
+            `Claude Code: ${installationMessage(status)} Install or update Claude Code in Terminal, then retry the reply.`
+          );
+        }
+        const model = this.#models.getModel(selection.provider, selection.id);
+        if (!model) {
+          throw new ModelSettingsError(
+            "Unknown Claude Code model in Settings."
+          );
+        }
+        return runtimeFor(this.#models, model, selection.thinking);
+      }
       try {
         const credential = await this.#credentials.read(selection.provider);
         if (

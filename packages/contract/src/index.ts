@@ -828,7 +828,7 @@ export const ModelsSettingsSchema = named(
       providers: Type.Array(
         Type.Object({
           available: Type.Boolean(),
-          billing: Type.String({ enum: ["plan", "per-use"] }),
+          billing: Type.String({ enum: ["plan", "per-use", "cli"] }),
           id: Type.String(),
           name: Type.String(),
           reason: Type.Optional(Type.String()),

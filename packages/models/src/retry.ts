@@ -22,6 +22,9 @@ export function providerRetryPolicy(runtime: ModelRuntime): RetryPolicy {
 
 /** Exhausted transient errors may contain gateway HTML; preserve other failures verbatim. */
 export function providerErrorMessage(response: AssistantMessage): string {
+  if (response.provider === "claude-code") {
+    return `Claude Code: ${response.errorMessage ?? "the model call failed"}`;
+  }
   return isRetryableAssistantError(response)
     ? "The model request failed after several attempts. Try again."
     : (response.errorMessage ?? "the model call failed");

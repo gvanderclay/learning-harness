@@ -66,6 +66,10 @@ unlock:
 check-live:
     @mise exec -- node packages/models/scripts/check-live.ts
 
+# Real Claude Code; spends tokens, never part of check.
+check-claude-code:
+    @mise exec -- node packages/models/scripts/check-claude-code.ts
+
 app-resources:
     mise exec -- node scripts/app-resources.ts
 

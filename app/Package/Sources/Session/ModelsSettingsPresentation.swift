@@ -41,6 +41,7 @@ extension ModelsSettingsModel {
           let provider = settings?.providers.first(where: { $0.id == selected.provider })
     else { return nil }
     switch provider.billing {
+    case .cli: return ModelsSettingsCopy.cliBilling
     case .plan: return ModelsSettingsCopy.planBilling
     case .perUse:
       guard let price = catalogModel(for: task)?.price,
@@ -53,6 +54,9 @@ extension ModelsSettingsModel {
       )
     case nil: return nil
     }
+  }
+  var claudeCodeStatus: String {
+    settings?.providers.first(where: { $0.id == "claude-code" })?.reason ?? "Claude Code version could not be checked."
   }
   var mistralKeySaved: Bool {
     settings?.providers.first(where: { $0.id == "mistral" })?.available == true }

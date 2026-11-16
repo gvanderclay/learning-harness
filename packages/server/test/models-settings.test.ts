@@ -18,7 +18,15 @@ test("authenticated model settings API validates whole choices and never returns
   await mkdir(labs);
   const modelSettings = new ModelSettings(
     join(directory, "models.json"),
-    new CredentialFileStore(join(directory, "credentials.json"))
+    new CredentialFileStore(join(directory, "credentials.json")),
+    {
+      inspectClaude: () =>
+        Promise.resolve({
+          minimumVersion: "2.1.259",
+          state: "not-found",
+          version: null,
+        }),
+    }
   );
   const sessions = await startSessions({
     labsDirectory: labs,

@@ -7,12 +7,22 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct ModelsSettingsViewTests {
-  private func state(thinking: String = "medium") -> ModelsSettings {
+  private func state(
+    thinking: String = "medium",
+    claudeStatus: String = "Claude Code CLI not found."
+  ) -> ModelsSettings {
     .init(
       choices: .init(tutor: .init(provider: "openai", id: "luna", thinking: thinking)),
       providers: [
         .init(id: "openai", name: "ChatGPT", available: true, billing: .plan),
-        .init(id: "mistral", name: "Mistral", available: false, billing: .perUse)
+        .init(id: "mistral", name: "Mistral", available: false, billing: .perUse),
+        .init(
+          id: "claude-code",
+          name: "Claude Code",
+          available: false,
+          reason: claudeStatus,
+          billing: .cli
+        )
       ],
       models: [
         .init(provider: "openai", id: "luna", name: "GPT-6 Luna", image: true,
@@ -51,6 +61,49 @@ struct ModelsSettingsViewTests {
       .value(forKey: "accessibilityEnabled") as? Bool == false)
     #expect((try fixture.accessibilityElement("Show all models"))
       .value(forKey: "accessibilityEnabled") as? Bool == true)
+  }
+
+  // Static SwiftUI Text exposes AXValue. The shared control helper searches AXLabel
+  // and requires a press action, which is not the static-status text contract.
+  private func containsStaticText(_ text: String, in element: NSObject, depth: Int = 0) -> Bool {
+    func value(_ accessor: String) -> Any? {
+      let selector = NSSelectorFromString(accessor)
+      guard element.responds(to: selector) else { return nil }
+      return element.perform(selector)?.takeUnretainedValue()
+    }
+    if ["accessibilityValue", "accessibilityLabel"]
+      .contains(where: { (value($0) as? String)?.contains(text) == true }) { return true }
+    guard depth < 12 else { return false }
+    return ["accessibilityChildrenInNavigationOrder", "accessibilityChildren"]
+      .flatMap { value($0) as? [Any] ?? [] }.compactMap { $0 as? NSObject }
+      .contains { containsStaticText(text, in: $0, depth: depth + 1) }
+  }
+
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+      "Version 2.1.322. Sign-in is not checked.",
+      "Version 2.1.258; requires 2.1.259 or later.",
+      "Claude Code CLI not found.",
+      "Claude Code version could not be checked."
+    ]
+  )
+  func claudeStatusIsVisibleWithoutAnAppSignInFlow(status: String) async throws {
+    OffscreenReadingHost.requestAccessibilityTree()
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    let initial = state(claudeStatus: status)
+    let model = ModelsSettingsModel(transport: .init(
+      load: { initial },
+      save: { _ in initial },
+      saveKey: { _ in initial },
+      removeKey: { initial }
+    ))
+    fixture.host.rootView = AnyView(ModelsSettingsView(model: model))
+    try await fixture.wait("Claude Code installation text appears") {
+      containsStaticText(status, in: fixture.host)
+    }
+    #expect(containsStaticText(ModelsSettingsCopy.claudeCodeHelp, in: fixture.host))
   }
 
   @Test(.timeLimit(.minutes(1)))
