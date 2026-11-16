@@ -137,6 +137,8 @@ export const CallSchema = object({
 });
 export const EstimateSchema = object({
   allowances: strings(),
+  chapterCalls: Type.Optional(integer()),
+  chapterMs: Type.Optional(integer()),
   dollars: Type.Number(),
   rows: Type.Array(
     object({

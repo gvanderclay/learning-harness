@@ -40,6 +40,7 @@ export {
   providerSafePng,
   type RenderedPdfPage,
   type RenderPdfOptions,
+  renderDocumentPages,
 } from "./pdf-render.ts";
 export {
   type PdfEntry,

@@ -43,8 +43,14 @@ remain. There is no all-chapters build, joining pass or final course page yet.
   raw provider usage (whose CLI costs are placeholders) and an authoritative
   `listPrice: null`; no rate is invented. Other calls save a numeric list price.
 - `just build-course status <course>` reads state without inference.
-- Cost estimates use chapter-assigned units and explicit output/repair allowances.
-  A plan-billed model's list-price equivalent is not an additional charge.
+- Cost estimates scale measured writer/checker token, call and elapsed-time ratios
+  from three chapter trials (the matching writer subset when available; decision
+  §65), plus a separate unmeasured joining allowance. They are arithmetic, not a prediction or spending limit. Input
+  includes cache-read/write tokens priced with no cache discount. A plan-billed
+  model's list-price equivalent is not an additional charge.
+- A change to arithmetic reopens only cost approval, even for an already-approved
+  plan, without inference. Other answers and the prior stop revision are retained.
+  Reapprove the new cost, then run without `--chapter` to save approval.
 
 PDF units follow sorted top-level destinations, merging same-page titles.
 Ranges over 50,000 estimated tokens recursively use children, retain short parent
@@ -72,10 +78,23 @@ shapes remain supported in the shared type, but this step refuses them as chapte
 teaching material: approved outside pages are not fetched or assigned yet.
 The outline's initial excerpts and inventory remain bounded separately.
 
-A no-tools checker sees each lesson and exactly its reference text. It judges
-each outcome and the lab's named outcomes, not learner attainment. A rejection
-returns its reasons to the chapter agent for at most two replacement tries for
-that lesson; accepted other lessons stay unchanged. A third rejection is kept
+PDF pages flagged with `image_count > 0` are rendered by the existing native
+renderer at 100 DPI. Labelled PNGs accompany the numbered page text for models
+whose catalogue input includes images; the Claude Code adapter carries base64
+images too. Each image is at most 2 MiB, with at most 32 per request (or a lower
+catalogue limit); over-limit pages retain text only. Each check gets only images
+of pages that lesson references. The page lists writer/checker coverage and every
+omission, including text-only models. There is no OCR or provider workaround;
+the trial DeepSeek checker is text-only, so table-dependent outcomes may still
+be rejected even when the writer saw the table.
+
+A no-tools checker sees each lesson and exactly its reference text and eligible
+page images. It judges each outcome and the lab's named outcomes, not learner
+attainment. Checks run four at a time; abort or a failed call cancels in-flight
+siblings and waits for their accounting. Each round collects all rejected lessons
+into one writer request for numbered replacements; accepted lessons stay fixed.
+At most two such semantic repair rounds run, rechecking only replacements.
+A third rejection is kept
 as **failed check**, with the reason. Initial chapter submissions and replacements
 each allow two code/schema repairs; a malformed checker reply allows one
 structural repair, like the existing verifier. Exhaustion/provider failure saves
@@ -84,8 +103,9 @@ again. Existing three transient provider retries still apply.
 
 `chapters/<n>.json` is version 1, saved atomically after the readable
 `chapters/<n>.md`. JSON is the finished-chapter commit point. The page shows all
-lessons, origin labels, readable references, failed checks, omissions, models,
-calls, tokens, cost and elapsed time. `build.json` records every call and the
+lessons, an origin key with only source exceptions marked, numbered lab outcomes,
+readable references, failed checks, omissions, models, calls, tokens, cost and
+elapsed time. `build.json` records every call and the
 finished chapter index. `chapter-<n>-<run>.json` keeps the agent conversation
 and each checker packet/reply, including failures.
 

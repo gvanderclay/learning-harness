@@ -14,6 +14,7 @@ export interface Material {
     path: string;
     kind: "pdf" | "text";
     positions: Map<number, string>;
+    imagePages: Set<number>;
   }[];
   reads: DeliveredRange[];
   units: Unit[];
@@ -38,6 +39,13 @@ async function addUnit(
         ).pages.map((page, i) => {
           if (page.number !== i + 1) {
             throw new Error(`Invalid PDF page number: ${unit.path}`);
+          }
+          if (
+            page.image_count > 0 &&
+            page.number >= unit.start &&
+            page.number <= unit.end
+          ) {
+            material.imagePages.add(page.number);
           }
           return page.markdown;
         });
@@ -70,6 +78,7 @@ export async function chapterMaterial(
     );
     if (!material) {
       material = {
+        imagePages: new Set(),
         kind: unit.kind,
         path: unit.path,
         positions: new Map(),

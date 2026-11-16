@@ -36,6 +36,26 @@ export const ChapterDraftSchema = object({
   leftOut: Type.Array(object({ reason: text(), unit: text() })),
   lessons: Type.Array(LessonSchema),
 });
+export const ReplacementsSchema = object({
+  replacements: Type.Array(object({ lesson: LessonSchema, number: index() }), {
+    minItems: 1,
+  }),
+});
+export const ImageCoverageSchema = object({
+  dpi: index(),
+  maxBytes: index(),
+  maxPerRequest: index(),
+  pages: Type.Array(
+    object({
+      bytes: Type.Integer({ minimum: 0 }),
+      checker: text(),
+      page: index(),
+      path: text(),
+      source: text(),
+      writer: text(),
+    })
+  ),
+});
 export const VerdictSchema = object({
   lab: object({ reason: text(), showsOutcomes: Type.Boolean() }),
   outcomes: Type.Array(object({ reason: text(), taught: Type.Boolean() })),
@@ -47,6 +67,7 @@ export const ChapterSchema = object({
   chapter: index(),
   checker: SelectionSchema,
   elapsedMs: Type.Number({ minimum: 0 }),
+  images: Type.Optional(ImageCoverageSchema),
   leftOut: ChapterDraftSchema.properties.leftOut,
   lessons: Type.Array(
     object({

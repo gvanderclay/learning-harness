@@ -3600,3 +3600,68 @@ No alias-to-price mapping or rate is invented. The authorized comparison uses
 The provider's no-session-ID path returns authenticated final-tool batches and
 uses fresh transcript replay on repair (`models/src/claude-code/stream.ts`);
 no held CLI/session lifetime or new provider workaround is introduced.
+
+## 65. Chapter batching, visual material and measured estimates (coordinator-assigned, 2026-11-17)
+
+The first step-3 trial showed an estimate failure: 12,487 material tokens took
+29 calls/726 seconds/$0.7733; 13,539 took 57/1,597/$2.1863, against a roughly $6
+whole-course stop. Per-rejected-lesson writer calls replayed the entire growing
+chapter conversation and all checks were serial. The same trial's stored PDF
+text omitted tables on physical pages 35 and 38, so the checker rejected their
+abilities and the writer removed them. Defensive repair prose and repeated
+origin annotations made the readable page harder to review. Evidence:
+`.scratch/reports/course-builder-step-3.md` in the chapter worktree, opened by the
+coordinator; the follow-up is `.scratch/reports/course-builder-step-3b.md` in the
+chapter-2 worktree.
+
+**Coordinator's choice.** Check four lessons at a time; collect every rejected
+lesson into one numbered-replacement writer request per round; only recheck
+replacements. Keep two semantic rounds, separate structural allowances, whole-
+chapter validation, candidate/verdict history and call/transcript accounting.
+A failed call or external abort cancels siblings and waits for them to settle;
+saves are serialized.
+
+**Coordinator's choice: existing native page images, not new OCR.** Render each
+stored PDF page flagged `image_count > 0` and supply labelled images with numbered
+text to a catalogue image-capable writer. Checker images cover only the pages a
+lesson references. The existing `renderDocumentPages` is publicly exported from
+sources (parent-approved export only); no native renderer/provider behavior or
+dependency changes. Worker defaults: 100 DPI, at most 2 MiB/PNG and 32 images per
+request, honoring any lower catalogue count/byte limit. Beyond limits or for
+text-only models keep text and show the exact omitted pages/reasons. Native
+render failure fails the run, not an undocumented replacement.
+
+GPT and Claude Code chapter writers received all 28 flagged chapter-1 images;
+their paired calibration input deltas averaged 1,155 and 1,263.96 tokens/page
+respectively at 827×1170. Claude's existing adapter carries base64 image blocks.
+The assigned DeepSeek checker's installed catalogue input is text-only. Both
+final estimation lessons therefore still lost table-dependent abilities after
+checking, despite writer visibility; GPT's intermediate repair transcribed
+correct table numbers. This is an explicit unresolved provider limitation, not
+evidence that tables were verified. No checker substitution or workaround was
+authorized. Future full-build review must account for it.
+
+Repairs change/remove unsupported claims rather than adding “source lacks”,
+“lab does not test” or “must not infer” prose. Lesson cutting and size rules stay
+unchanged. Chapter pages explain origin once, mark source exceptions only, list
+lab outcome numbers, use singular/plural revision wording, and retain number/
+title-only lesson headings.
+
+**Measured arithmetic.** The follow-up estimate uses measured token/call/time
+ratios from the three assigned trial chapters (two GPT, one Claude, all DeepSeek
+checks), using the matching writer subset when available and pooled trials for
+unmeasured writers, plus an explicitly unmeasured joining allowance. A different
+checker is labelled unmeasured. Input includes cache read/write tiers with no
+discount. Unpriced Claude rows remain unknown/partial.
+The stop names the sample and selected-model mismatch when applicable; these
+few chapters are not a prediction or spending limit. Changed arithmetic reopens
+only cost approval, even for an already-approved or fully answered stop, without
+inference; other answers and the previous stop are retained. The owner must
+approve the revised estimate before fresh chapter work.
+
+Offline regression covers batched replacements, unchanged siblings, whole-
+chapter accounting, failure mid-wave, external abort, actual native image
+delivery, count/size/text-only omissions and both cost-approval refresh paths.
+Real runs establish request delivery, usage and a read-through of these chapter
+pages, not learning quality or a full-course cost/time guarantee. The full build
+and joining remain step 4; no tutor teaching-method or session behavior changes.
