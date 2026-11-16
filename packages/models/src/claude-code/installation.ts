@@ -44,7 +44,25 @@ export type ReadClaudeVersion = (
 /** No shell, auth-status command, model call, or credential-file inspection. */
 export const readClaudeVersion: ReadClaudeVersion = (binary, signal) =>
   new Promise((resolve, reject) => {
-    execFile(
+    const aborted = () =>
+      Object.assign(new Error("The version check was aborted."), {
+        cause: signal?.reason,
+        code: "ABORT_ERR",
+        name: "AbortError",
+      });
+    if (signal?.aborted) {
+      reject(aborted());
+      return;
+    }
+    // execFile's own `signal` option is not used: on abort it sends SIGTERM and
+    // ignores `killSignal`, which applies to its timeout only. Measured on Node
+    // 24.22.0, 2026-11-17: a child that ignores SIGTERM stayed alive after the
+    // abort until the five-second timeout. Abort therefore kills here.
+    const onAbort = () => {
+      child.kill("SIGKILL");
+      reject(aborted());
+    };
+    const child = execFile(
       binary,
       ["--version"],
       {
@@ -52,12 +70,19 @@ export const readClaudeVersion: ReadClaudeVersion = (binary, signal) =>
         env: externalCliEnv(),
         killSignal: "SIGKILL",
         maxBuffer: 4096,
-        signal,
         timeout: 5000,
         windowsHide: true,
       },
-      (error, stdout) => (error ? reject(error) : resolve(stdout))
+      (error, stdout) => {
+        signal?.removeEventListener("abort", onAbort);
+        if (error) {
+          reject(error);
+        } else {
+          resolve(stdout);
+        }
+      }
     );
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 
 export interface InstallationOptions {

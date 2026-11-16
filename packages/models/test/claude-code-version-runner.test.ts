@@ -35,6 +35,10 @@ function fixture(
   t.after(() => {
     try {
       const pid = Number(readFileSync(`${binary}.pid`, "utf8"));
+      // Never signal 0 or a negative number: those address a process group.
+      if (!(Number.isSafeInteger(pid) && pid > 1)) {
+        return;
+      }
       try {
         process.kill(pid, "SIGKILL");
       } catch (error) {
@@ -64,9 +68,13 @@ process.stdout.write("2.1.310 (Claude Code)\\n");
   const body =
     mode === "hang"
       ? `
-import { writeFileSync } from "node:fs";
-writeFileSync(process.argv[1] + ".pid", String(process.pid));
+import { renameSync, writeFileSync } from "node:fs";
+// Ignore SIGTERM before announcing the pid: announced first, a SIGTERM sent on
+// abort could end the fixture by default and let the abort test pass by luck.
 process.on("SIGTERM", () => {});
+// Rename, so a reader never sees the file created but not yet written.
+writeFileSync(process.argv[1] + ".pid.tmp", String(process.pid));
+renameSync(process.argv[1] + ".pid.tmp", process.argv[1] + ".pid");
 setInterval(() => {}, 1000);
 `
       : ordinary;
@@ -115,14 +123,17 @@ test("production version runner times out and SIGKILLs an uncooperative fixture"
 
 test("production version runner abort SIGKILLs an uncooperative fixture promptly", {
   skip: unsupportedShebang,
-  timeout: 10_000,
+  timeout: 15_000,
 }, async (t) => {
   const { binary } = fixture(t, "hang");
   const controller = new AbortController();
   const waiting = readClaudeVersion(binary, controller.signal);
   const rejected = assert.rejects(waiting, { name: "AbortError" });
-  // Wait for the fixture's startup evidence, not a guessed startup delay.
-  const deadline = Date.now() + 3000;
+  // Wait for the fixture's startup evidence, not a guessed startup delay. The
+  // bound stays under the runner's own five-second timeout, which would
+  // otherwise end the command before the abort under test.
+  const launched = Date.now();
+  const deadline = launched + 4000;
   for (;;) {
     try {
       readFileSync(`${binary}.pid`, "utf8");
@@ -146,7 +157,11 @@ test("production version runner abort SIGKILLs an uncooperative fixture promptly
     "abort does not wait for the five-second timeout"
   );
   const pid = Number(readFileSync(`${binary}.pid`, "utf8"));
-  // execFile's AbortError precedes the OS exit notification.
+  assert.ok(Number.isSafeInteger(pid) && pid > 1, "fixture wrote its pid");
+  // execFile's AbortError precedes the OS exit notification. This wait has its
+  // own bound from the abort: sharing the startup deadline left it no time
+  // when the fixture started slowly on a busy machine.
+  const exitDeadline = start + 3000;
   for (;;) {
     try {
       process.kill(pid, 0);
@@ -154,7 +169,10 @@ test("production version runner abort SIGKILLs an uncooperative fixture promptly
       assert.equal((error as NodeJS.ErrnoException).code, "ESRCH");
       break;
     }
-    assert.ok(Date.now() < deadline, "version fixture must exit after SIGKILL");
+    assert.ok(
+      Date.now() < exitDeadline,
+      `version fixture must exit after SIGKILL (started in ${start - launched} ms)`
+    );
     // biome-ignore lint/performance/noAwaitInLoops: Bounded wait for the OS to reap the killed fixture.
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
