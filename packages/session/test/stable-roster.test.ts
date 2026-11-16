@@ -12,6 +12,7 @@ import {
   savedReceipts,
 } from "@learning-harness/record";
 import { stallOf } from "../src/stall.ts";
+import { groundedProbeResponse } from "./helpers/grounded-probe.ts";
 import {
   handleFrom,
   handleFromMessages,
@@ -21,7 +22,14 @@ import {
   targetRevisionFrom,
   targetRevisionFromMessages,
 } from "./helpers/probe.ts";
-import { askArgs, assessment, pending, probeArgs, send } from "./support.ts";
+import {
+  askArgs,
+  assessment,
+  pending,
+  probeArgs,
+  send,
+  settled,
+} from "./support.ts";
 
 const toolUse = { stopReason: "toolUse" } as const;
 const goal = "Understand single-flight caching.";
@@ -212,6 +220,124 @@ test("a made-up pre-brief receipt is refused; repeated gated calls consume no st
   );
   assert.equal(started.scripted.remainingResponses(), 0);
 });
+
+for (const name of ["probe", "probe_finish_choice"]) {
+  for (const reopen of ["none", "same-batch", "earlier-batch"]) {
+    test(`stamped closing ${name} keeps the terminating post-conclusion refusal (reopen: ${reopen})`, async (t) => {
+      const source = await sourceFolder(t);
+      const grounded = groundedProbeResponse({
+        ability: "Explain a shared read",
+        assessment,
+        completion: "saved-bounds",
+        expectation: "Waiters share one read.",
+        goal,
+        guidance: {
+          file: "guide.md",
+          kind: "file",
+          quote: "later readers wait for that read.",
+        },
+        questions: [
+          { ...probeArgs, stem: probeArgs.question },
+          { ...probeArgs, stem: "Which read do later callers wait for?" },
+        ],
+      });
+      let closingRequests = 0;
+      const respond = (context: Context) => {
+        if (tools(context).some((tool) => tool.name === "plan_init")) {
+          return fauxAssistantMessage("Let's plan from your starting point.");
+        }
+        const concluded = context.messages.some(
+          (message) =>
+            message.role === "toolResult" &&
+            message.toolName === "probe_done" &&
+            (message.details as { ok?: boolean } | undefined)?.ok === true
+        );
+        if (!concluded) {
+          return grounded(context);
+        }
+        closingRequests += 1;
+        const question = fauxToolCall(name, preBriefArgs(name) as never, {
+          id: `closing-${closingRequests}`,
+        });
+        if (reopen !== "none" && closingRequests === 1) {
+          const target = fauxToolCall("probe_prepare", {
+            action: "reopen",
+            anchor: handleFromMessages(context, "learner"),
+            goal: "Understand cache expiry.",
+            targetRevision: 1,
+          });
+          return fauxAssistantMessage(
+            reopen === "same-batch" ? [target, question] : [target],
+            toolUse
+          );
+        }
+        return closingRequests <= (reopen === "none" ? 1 : 2)
+          ? fauxAssistantMessage(question, toolUse)
+          : fauxAssistantMessage("Your starting point is saved.");
+      };
+      const started = await probeSession(t, {
+        contextLayout: "event-anchored",
+        responses: Array.from({ length: 24 }, () => respond),
+        sources: source,
+      });
+      await send(started.session, "goal", { kind: "message", text: goal });
+      for (const [index, dontKnow] of [false, true].entries()) {
+        const [question] = pending(started.session.view().record);
+        assert.ok(question);
+        // biome-ignore lint/performance/noAwaitInLoops: each answer needs the preceding saved card.
+        await send(started.session, `answer-${index}`, {
+          answer: dontKnow
+            ? { dontKnow: true, kind: "submit", values: [] }
+            : { kind: "submit", values: ["many"] },
+          kind: "answer",
+          question,
+        });
+      }
+      await settled(started.session);
+      const view = started.session.view().record;
+      assert.equal(
+        view.phaseEvents.length,
+        1,
+        "probe_done saved the conclusion"
+      );
+      assert.equal(
+        currentTarget(view.entries).revision,
+        reopen === "none" ? 1 : 2
+      );
+      const refused = view.entries.filter(
+        (entry) =>
+          entry.kind === "tool" &&
+          entry.message.toolCallId.startsWith("closing-")
+      );
+      assert.equal(refused.length, reopen === "same-batch" ? 2 : 1);
+      for (const entry of refused) {
+        assert.ok(entry.kind === "tool");
+        assert.equal(entry.message.isError, true);
+        assert.deepEqual(entry.message.content, [
+          {
+            text: "The probe is already concluded, so no more questions can be posed. Say your closing sentence and end your turn.",
+            type: "text",
+          },
+        ]);
+      }
+      assert.equal(pending(view).length, 0);
+      assert.equal(
+        view.questions.length,
+        2,
+        "no post-conclusion card is saved"
+      );
+      assert.equal(
+        closingRequests,
+        reopen === "none" ? 1 : 2,
+        "the refused-only batch terminates the prober"
+      );
+      assert.ok(
+        view.entries.some((entry) => entry.kind === "probe-handoff"),
+        "the teacher follows"
+      );
+    });
+  }
+}
 
 for (const stamped of [true, false]) {
   for (const mechanics of ["choice", "recall"] as const) {

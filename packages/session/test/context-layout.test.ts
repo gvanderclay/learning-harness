@@ -214,7 +214,7 @@ test("a stamped first prober request uses v2 text and annotations; legacy keeps 
       "probe_done",
     ]
   );
-  assert.notDeepEqual(stamped.tools.slice(0, -1), plain.tools);
+  // context-layout-requests.test.ts pins every approved v2 description by hash.
   assert.equal(
     plain.tools.some((tool) => tool.name === "session_state"),
     false,

@@ -989,6 +989,7 @@ export class Session {
     if (
       run.agent === "probe" &&
       stampedProber(view, run.agent) &&
+      phase(view).kind === "probe" &&
       !preparedTarget(view.entries) &&
       [
         "probe",

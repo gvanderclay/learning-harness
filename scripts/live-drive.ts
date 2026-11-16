@@ -28,6 +28,7 @@ import { AnswerInputSchema } from "../packages/contract/src/index.ts";
 import { decodeFile } from "../packages/record/src/index.ts";
 import { completion, terminate } from "./live-backend-launch.ts";
 import { LaunchError, liveOptions } from "./live-config.ts";
+import { liveContextLayout } from "./live-context-layout.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const State = Type.Object({
@@ -96,6 +97,7 @@ async function start(
   backendModule?: string,
   override?: string
 ): Promise<void> {
+  const layout = liveContextLayout(process.env.LH_CONTEXT_LAYOUT);
   const slash = override?.indexOf("/") ?? -1;
   if (override && (slash < 1 || slash === override.length - 1)) {
     throw new LaunchError(
@@ -143,9 +145,7 @@ async function start(
     const config = {
       ...liveOptions([], root, {}),
       // The launcher reads this one variable; the backend process still sees only its allowlist.
-      ...(process.env.LH_CONTEXT_LAYOUT === "event-anchored"
-        ? { contextLayout: "event-anchored" as const }
-        : {}),
+      ...layout,
       debugCaptureDirectory: join(directory, "debug"),
       foldersFile,
       modelsFile: join(directory, "models.json"),

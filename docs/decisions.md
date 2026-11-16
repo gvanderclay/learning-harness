@@ -3210,7 +3210,9 @@ full-passage retention guarantee. Focused/sibling tests and the final full
 `.scratch/reports/question-evidence-followup.md`; all isolated backends were
 stopped without touching the owner's app or credentials.
 
-## 55. Event-anchored prober v2 wiring (draft for coordinator/owner finalisation, 2026-11-15)
+## 55. Event-anchored prober v2 wiring (final, 2026-11-15)
+
+**2026-11-16 update:** §59 flips the real-launcher default; §60 supersedes this section's roster-gate and unimplemented-B7 statements: stamped sessions offer the full prober tool list from the first request and refuse `probe`, `recall`, `probe_question_check`, `probe_finish_choice` and `probe_done` server-side until a brief is accepted; the original wiring scope and verification boundary below are retained as history.
 
 **Authorisation and scope.** The owner approved the five prober-v2 fragments and
 tool text on 2026-11-15. The coordinator's context-prompt-plan B3 ticket wires
@@ -3280,12 +3282,61 @@ independent strong review before merge/rollout; this draft claims neither.
 
 **Reopen only with** new evidence that the OpenAI models fill a union correctly, for example a different schema encoding or a library version that supports strict unions.
 
+## 59. Event-anchored layout is the default for new sessions (owner-approved, 2026-11-16)
+
+**Decision.** New learning sessions started through the real native launcher
+(`scripts/live-app.ts`, `just app-live`) or headless launcher
+(`scripts/live-drive.ts`) use the event-anchored layout by default. Unset or
+empty `LH_CONTEXT_LAYOUT` selects it; `LH_CONTEXT_LAYOUT=event-anchored`
+remains explicit selection. `LH_CONTEXT_LAYOUT=legacy` is the way back for
+new sessions, leaving them unstamped. Any other value fails at startup with
+the two valid values. This reverses catalog-in-system for new sessions
+(decision §28, spec §6.3), using §55's stable instructions and event-local state.
+With §60, stamped sessions offer the full prober tool list from the first
+request and refuse `probe`, `recall`, `probe_question_check`, `probe_finish_choice`
+and `probe_done` server-side until a brief is accepted; acceptance no longer
+changes the declarations.
+
+**Compatibility.** Old sessions keep the layout they were created with,
+including unstamped legacy sessions on reopen and idempotent create replay.
+No migration or saved-byte rewrite. The `Sessions` library default, faux app,
+test helpers and fixtures are unchanged: callers that pass no layout still
+create unstamped learning sessions. Practice is never layout-stamped.
+
+**Evidence.** The owner approved the flip after these small live comparisons,
+all measured before §60's stable-roster change:
+
+- Three old-layout DeepSeek runs had 27/24/34 prober requests whose
+  instructions changed and 3/6/6 append-only requests
+  (`.scratch/reports/context-ab-baseline.md`,
+  `.scratch/reports/context-ab-after-e.md`).
+- Two new-layout DeepSeek runs had 0 instruction changes, one tool-list change
+  each, and 33 and 32 append-only requests. Both reached a finish and two
+  correct teaching answers. Each had 6 tool errors, against 4, 5 and 7 on
+  the old layout (`.scratch/reports/context-ab-v2-1.md`,
+  `.scratch/reports/context-ab-v2-2.md`).
+- With the tutor on OpenAI `gpt-6.1-terra`, the new layout's cache share was
+  96.2% against 15.0% on the old layout, one run each
+  (`.scratch/reports/context-ab-terra.md`).
+- DeepSeek via Mistral cached 0.5–1.7% on the old layout and 2.4% and 9.5%
+  on the new. The Terra report attributes the low DeepSeek cache reuse to
+  the provider, rather than treating stable prefixes as guaranteed cache hits.
+
+**What is not shown.** Compaction and reopen were verified offline only, not
+in a live run. Difficulty did not consistently rise after confident correct
+answers in either new-layout run. The prefix-quote refusals were not exercised
+live. Each arm is a few runs, not a controlled causal estimate, a provider-cache
+guarantee or proof of teaching quality. These limits remain after the
+owner-approved rollout; the launcher tests establish configuration, saved
+stamps and unchanged legacy reopen/request bytes, not live model compliance.
+No live B7 result is claimed; §60's live acceptance remains coordinator-owned.
+
 ## 60. Stable prepared tool roster for layout-stamped probing (owner-approved B7, 2026-11-16)
 
 **Decision.** Supersede §55's one-time accepted-brief roster change for event-anchored learning sessions only. Declare the full prepared roster from the first probe request, in its existing order, across acceptance, replacement and target reopening. Mechanics selects `probe` or `recall`; `probe_finish_choice` remains choice/conclusion-policy-only, and web tools remain conditional on availability. Unstamped sessions retain their existing before/after-brief declarations and bytes.
 
 **Evidence and boundary.** The owner approved B7 after main-checkout `.scratch/reports/context-ab-terra.md` recorded zero cached tokens on Terra's sole tool-changing request (#6), while all 39 append-only requests cached at least 97.5681% of the preceding prompt. These are observed runs, not a controlled causal estimate or a provider cache guarantee. The server already refuses publication without a current exact single-use receipt, checking without an accepted brief, fixed finish proposals without current preparation, and conclusion without preparation. Only the declaration fence is removed; saved-prefix admission and receipt/conclusion validation remain unchanged.
 
-**Refusal and prompt.** On the stamped prober path, a schema-valid gated call with no current brief returns `No diagnostic brief is accepted for target revision <N>. Commit one with probe_prepare first.` as an error, without a card, receipt or conclusion; the turn continues. Pi 1.5.2 validates arguments before its supported `beforeToolCall` hook (`pi-agent-core/dist/agent-loop.js:487–508`), so malformed calls keep normal validation errors. The approved sentence already says “The check, graded-card and conclusion tools work only after a diagnostic brief is accepted for the current target.” It is unchanged, per coordinator confirmation. No teaching doctrine or prompt bytes change.
+**Refusal and prompt.** While the probe is open on the stamped prober path, a schema-valid gated call with no current brief returns `No diagnostic brief is accepted for target revision <N>. Commit one with probe_prepare first.` as an error, without a card, receipt or conclusion; the turn continues. Pi 1.5.2 validates arguments before its supported `beforeToolCall` hook (`pi-agent-core/dist/agent-loop.js:487–508`), so malformed calls keep normal validation errors. The approved sentence already says “The check, graded-card and conclusion tools work only after a diagnostic brief is accepted for the current target.” It is unchanged, per coordinator confirmation. No teaching doctrine or prompt bytes change. After a saved conclusion, question calls retain the terminating post-conclusion refusal even if the target is reopened in the closing request.
 
-**Stall and verification.** Refused tool calls neither terminate nor consume stall nudges or provider retries, like the prior unknown-tool path. A later empty/prose reply still uses the existing unprepared nudge and limits. Offline tests cover all five pre-brief refusals, a made-up receipt, repeated calls, exact roster bytes across state changes, full converted probe-journey prefix stability, unstamped legacy hashes, and the existing unprepared stall test under both layouts. Live A4, pre-brief gated-call counts (more than two requires wording review), saved-record inspection and independent second-model review remain coordinator-owned acceptance before merge; offline passes do not establish model compliance or future cache savings.
+**Stall and verification.** Pre-brief refused tool calls neither terminate nor consume stall nudges or provider retries, like the prior unknown-tool path. A later empty/prose reply still uses the existing unprepared nudge and limits. Offline tests cover all five pre-brief refusals, a made-up receipt, repeated calls, exact roster bytes across state changes, full converted probe-journey prefix stability, unstamped legacy hashes, and the existing unprepared stall test under both layouts. Closing-request regressions cover `probe` and `probe_finish_choice` after a saved conclusion, with no reopen or with same-batch/earlier-batch reopening, including refused-only batch termination and teacher handoff. Live A4, pre-brief gated-call counts (more than two requires wording review), saved-record inspection and independent second-model review remain coordinator-owned acceptance before merge; offline passes do not establish model compliance or future cache savings.
