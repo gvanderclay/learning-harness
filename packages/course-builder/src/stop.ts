@@ -15,15 +15,27 @@ const plain = (value: string) =>
     .replace(/\r/gu, "")
     .replace(/<!--/gu, "&lt;!--")
     .replace(/^Answer:/gmu, "Quoted answer:");
-function wrap(value: string): string {
-  return plain(value)
-    .split("\n")
-    .map((line) =>
-      line.includes("http://") || line.includes("https://")
-        ? line
-        : line.replace(/(?<line>.{1,86})(?:\s+|$)/gu, "$<line>\n").trimEnd()
-    )
-    .join("\n");
+const WIDTH = 86;
+const SPACES = /\s+/u;
+/** Wraps at spaces only, so a web address is never broken. `first` starts the
+ * text and `rest` starts each later line. */
+function wrap(value: string, first = "", rest = first): string {
+  const out: string[] = [];
+  for (const line of plain(value).split("\n")) {
+    let current = out.length ? rest : first;
+    let empty = true;
+    for (const word of line.split(SPACES).filter(Boolean)) {
+      if (!empty && current.length + 1 + word.length > WIDTH) {
+        out.push(current);
+        current = rest;
+        empty = true;
+      }
+      current += empty ? word : ` ${word}`;
+      empty = false;
+    }
+    out.push(empty ? "" : current);
+  }
+  return out.join("\n");
 }
 function pathName(build: Build, source: string, path: string): string {
   const folder = build.sources.find((s) => s.id === source)?.original;
@@ -31,12 +43,17 @@ function pathName(build: Build, source: string, path: string): string {
     build.sources.length > 1 && folder ? `${basename(folder)}/${path}` : path
   );
 }
+function range(one: string, many: string, start: number, end: number): string {
+  return start === end
+    ? `${one} ${number(start)}`
+    : `${many} ${number(start)}–${number(end)}`;
+}
 function place(ref: Reference): string {
   if ("pages" in ref) {
-    return `Pages ${number(ref.pages.start)}–${number(ref.pages.end)}`;
+    return range("Page", "Pages", ref.pages.start, ref.pages.end);
   }
   if ("lines" in ref) {
-    return `Lines ${number(ref.lines.start)}–${number(ref.lines.end)}`;
+    return range("Line", "Lines", ref.lines.start, ref.lines.end);
   }
   return `Heading: ${plain(ref.heading)}`;
 }
@@ -54,18 +71,33 @@ function sentenceText(build: Build, sentence: Sentence): string {
       : ["  The builder's own judgement."]),
   ].join("\n");
 }
+/** "all" suits left-out parts. "text" suits material that will be taught: a folder
+ * is shown as a count only when it holds whole text files and none of them carries
+ * its own left-out reason, so a book's chapters and every reason stay visible. */
+type Collapse = "all" | "text" | "none";
 function coveredFolder(
   build: Build,
   unit: Unit,
-  ids: readonly string[]
+  ids: readonly string[],
+  collapse: Collapse
 ): string | undefined {
+  if (collapse === "none") {
+    return;
+  }
   const pieces = unit.path.split("/");
   for (let i = 1; i < pieces.length; i += 1) {
     const prefix = `${pieces.slice(0, i).join("/")}/`;
     const under = build.units.filter(
       (u) => u.source === unit.source && u.path.startsWith(prefix)
     );
-    if (under.length && under.every((u) => ids.includes(u.id))) {
+    const whole =
+      collapse === "all" ||
+      under.every(
+        (u) =>
+          u.kind === "text" &&
+          !build.plan?.leftOut.some((item) => item.unit === u.id)
+      );
+    if (under.length && whole && under.every((u) => ids.includes(u.id))) {
       return prefix;
     }
   }
@@ -82,14 +114,15 @@ function fileLines(build: Build, groups: Iterable<Unit[]>): string[] {
     }
     lines.push(pathName(build, first.source, first.path));
     for (const unit of group) {
-      const location =
-        unit.kind === "pdf"
-          ? `Pages ${number(unit.start)}–${number(unit.end)}: ${plain(unit.title)}`
-          : `Lines ${number(unit.start)}–${number(unit.end)}`;
-      lines.push(`  ${location}`);
+      // A text unit is its whole file, so the path above already names it.
+      if (unit.kind === "pdf") {
+        lines.push(
+          `  ${range("Page", "Pages", unit.start, unit.end)}: ${plain(unit.title)}`
+        );
+      }
       const reason = omitted.get(unit.id);
       if (reason) {
-        lines.push(`    Left out: ${wrap(reason)}`);
+        lines.push(wrap(reason, "    Left out: ", "    "));
       }
     }
   }
@@ -98,7 +131,7 @@ function fileLines(build: Build, groups: Iterable<Unit[]>): string[] {
 function unitList(
   build: Build,
   ids: readonly string[],
-  collapse = false
+  collapse: Collapse
 ): string {
   const units = ids.map((id) => {
     const unit = build.units.find((u) => u.id === id);
@@ -111,7 +144,7 @@ function unitList(
   const folders = new Set<string>();
   const files = new Map<string, Unit[]>();
   for (const unit of units) {
-    const folder = collapse ? coveredFolder(build, unit, ids) : undefined;
+    const folder = coveredFolder(build, unit, ids, collapse);
     if (folder) {
       const key = JSON.stringify([unit.source, folder]);
       if (!folders.has(key)) {
@@ -162,10 +195,10 @@ export function stopSections(build: Build): StopSection[] {
         ? plan.level.differences.map(sentence)
         : ["None listed."]),
       "What the builder looked for:",
-      ...plan.level.searched.map(wrap),
+      ...plan.level.searched.map((line) => wrap(line)),
       "What is missing:",
       ...(plan.level.missing.length
-        ? plan.level.missing.map(wrap)
+        ? plan.level.missing.map((line) => wrap(line))
         : ["Nothing listed."]),
       "For a gap: point to material, accept the builder's own judgement, or ask for no level.",
     ].join("\n\n"),
@@ -205,7 +238,7 @@ export function stopSections(build: Build): StopSection[] {
             `${part.inScope ? "IN" : "LEFT OUT"}: ${plain(part.part)}`,
             `Size: ${size(build, part.units)}.`,
             wrap(part.reason),
-            unitList(build, part.units, !part.inScope),
+            unitList(build, part.units, part.inScope ? "text" : "all"),
           ].join("\n")
         )
         .join("\n\n"),
@@ -215,9 +248,14 @@ export function stopSections(build: Build): StopSection[] {
     {
       body: plan.gaps.length
         ? plan.gaps
-            .map(
-              (gap) =>
-                `${wrap(gap.topic)}\nLooked for: ${wrap(gap.searched.join("; "))}\nFound: ${wrap(gap.found)}`
+            .map((gap) =>
+              [
+                wrap(gap.topic),
+                "Looked for:",
+                ...gap.searched.map((item) => wrap(item, "  - ", "    ")),
+                "Found:",
+                wrap(gap.found, "  "),
+              ].join("\n")
             )
             .join("\n\n")
         : "None proposed.",
@@ -251,8 +289,7 @@ export function stopSections(build: Build): StopSection[] {
           ].join("\n")
         ),
         "What the arithmetic allows for:",
-        ...estimate.allowances.map(wrap),
-        `Outline calls so far: ${number(build.calls.length)}; catalogue/provider-reported total $${build.calls.reduce((sum, c) => sum + c.usage.cost.total, 0).toFixed(4)} (plan-billed models are not an additional charge).`,
+        ...estimate.allowances.map((line) => wrap(line)),
       ].join("\n\n"),
       id: "cost",
       title: "Cost estimate",
@@ -297,6 +334,12 @@ function skippedFiles(build: Build): string[] {
       ])
     : ["None."];
 }
+function planningCost(build: Build): string {
+  const dollars = build.calls.reduce((sum, c) => sum + c.usage.cost.total, 0);
+  return build.models.planning.planBilling
+    ? `$${dollars.toFixed(4)} at list price (billed to your plan, not an extra charge)`
+    : `$${dollars.toFixed(4)}`;
+}
 export function renderStop(
   build: Build,
   previous?: {
@@ -334,8 +377,12 @@ export function renderStop(
         "",
         ...(corrected
           ? [
-              `Your correction: ${wrap(prior)}`,
-              `What changed: ${wrap(explanation ?? "The proposal was recalculated.")}`,
+              wrap(prior, "Your correction: ", ""),
+              wrap(
+                explanation ?? "The proposal was recalculated.",
+                "What changed: ",
+                ""
+              ),
               "",
             ]
           : []),
@@ -350,7 +397,7 @@ export function renderStop(
     "",
     ...(build.plan?.chapters ?? []).map(
       (chapter, i) =>
-        `${i + 1}. ${plain(chapter.title)} — ${size(build, chapter.units)}; limit ${number(CHAPTER_MATERIAL_TOKENS)} estimated tokens.\n${unitList(build, chapter.units)}\n`
+        `${i + 1}. ${plain(chapter.title)} — ${size(build, chapter.units)}; limit ${number(CHAPTER_MATERIAL_TOKENS)} estimated tokens.\n${unitList(build, chapter.units, "text")}\n`
     ),
     "## Files not copied (information only)",
     "",
@@ -359,7 +406,7 @@ export function renderStop(
     "## Search and reading record (information only)",
     "",
     "Search queries:",
-    ...[...new Set(build.searches)].map(wrap),
+    ...[...new Set(build.searches)].map((line) => wrap(line)),
     "",
     "Web addresses opened:",
     ...[...new Set(build.opened)].map(plain),
@@ -375,6 +422,10 @@ export function renderStop(
     ],
     "",
     "This build uses the saved source copy, not later changes to the originals.",
+    "",
+    // Kept out of the answered cost section: it grows with every revision, and a
+    // changed section loses its approval.
+    `Planning calls so far: ${number(build.calls.length)}, ${planningCost(build)}.`,
     "",
   ].join("\n");
 }

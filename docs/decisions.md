@@ -3491,7 +3491,14 @@ to the search/page service. No further outbound-tool restriction is built here.
 Files not copied (grouped by reason), and one app-owned search/reading record
 outside all answered sections. Milestones display number/name; references show
 path/address, place and kind in words; units group by file; fully omitted folders
-collapse to file counts; sizes/costs use thousands separators. Only Answer lines
+collapse to file counts; sizes/costs use thousands separators. After reading the
+first real stop (667 lines, 17 November 2026) the coordinator shortened it: a whole
+text file shows its path without a line range; taught parts and chapters also
+collapse a folder to a count when it holds only whole text files with no left-out
+reason of their own, so book chapters and every reason stay listed; a one-page
+range reads "Page 46"; text wraps at spaces, never inside a web address; and what
+planning has used so far moved from the cost proposal to the end of the file,
+because it grew on each revision and cleared an unchanged cost approval. Only Answer lines
 are editable. Blank answers refuse without inference. A correction pass explains
 what changed or why not for every corrected section, displayed beside the owner's
 correction. Every corrected answer clears, even if its body is unchanged; other
