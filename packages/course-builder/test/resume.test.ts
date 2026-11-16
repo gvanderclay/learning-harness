@@ -3,7 +3,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { faux } from "@learning-harness/models";
-import { advanceBuild, loadBuild } from "../src/index.ts";
+import { advanceBuild, buildChapter, loadBuild } from "../src/index.ts";
 import { stopAnswers, stopSections } from "../src/stop.ts";
 import { call, finish, fixture, planFor, webFixture } from "./support.ts";
 
@@ -69,6 +69,50 @@ test("changing models reprices the saved plan and requires new cost approval wit
   );
   assert.equal(answers.get("cost"), "");
   assert.equal(answers.get("backbone"), "ok");
+});
+test("changed arithmetic reopens cost alone for an answered or approved stop, without inference", async (t) => {
+  for (const approved of [false, true]) {
+    const f = await stopped(t);
+    await writeFile(
+      f.path,
+      f.build.stopText!.replace(/^Answer: $/gmu, "Answer: ok")
+    );
+    const fail = () => {
+      throw new Error("Unexpected inference");
+    };
+    if (approved) {
+      await advanceBuild({ ...f, planning: fail, web: fail });
+    }
+    // Represent a saved stop from an earlier arithmetic version, not a model change.
+    f.build.estimate!.allowances.push("Earlier arithmetic assumptions.");
+    const { renderStop } = await import("../src/stop.ts");
+    f.build.stopText = renderStop(f.build).replace(
+      /^Answer: $/gmu,
+      "Answer: ok"
+    );
+    await writeFile(f.path, f.build.stopText);
+    const before = f.build.calls.length;
+    const result = approved
+      ? await buildChapter({ ...f, chapter: 1, chapters: fail, checker: fail })
+      : await advanceBuild({ ...f, planning: fail, web: fail });
+    assert.equal(result.code, 1);
+    assert.match(result.message, /Cost arithmetic changed/u);
+    assert.equal(f.build.stage, "stopped");
+    const answers = stopAnswers(
+      await readFile(f.path, "utf8"),
+      stopSections(f.build)
+    );
+    assert.equal(answers.get("cost"), "");
+    assert.equal(answers.get("backbone"), "ok");
+    assert.equal(f.build.calls.length, before);
+    assert.match(
+      await readFile(
+        join(f.root, "courses", f.build.course, `stop-${f.build.round - 1}.md`),
+        "utf8"
+      ),
+      /Earlier arithmetic assumptions/u
+    );
+  }
 });
 test("reference kinds are schema checked, missing in-scope coverage is rejected by the scripted loop", async (t) => {
   const f = await fixture(t);

@@ -297,7 +297,9 @@ test("cost is exact arithmetic at catalogue prices with stated assumptions and d
   assert.equal(estimate.tokens, tokens);
   assert.equal(
     estimate.rows[0]?.dollars,
-    ((tokens + 4000) * 2 + (Math.ceil(tokens * 0.15) + 2000) * 8) / 1_000_000
+    (Math.ceil((tokens * (176_279 + 93_240 + 229_064)) / 38_513) * 2 +
+      Math.ceil((tokens * (12_292 + 19_182 + 20_381)) / 38_513) * 8) /
+      1_000_000
   );
   assert.equal(
     estimate.dollars,

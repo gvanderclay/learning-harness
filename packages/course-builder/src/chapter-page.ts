@@ -7,8 +7,7 @@ import type { Build } from "./schema.ts";
 const number = (n: number) => n.toLocaleString("en-US");
 const plain = (s: string) => s.replace(/\r/gu, "").replace(/<!--/gu, "&lt;!--");
 const attributed = (value: { origin: "source" | "builder"; text: string }) =>
-  plain(value.text) +
-  (value.origin === "builder" ? " (the builder's own)" : " (from the source)");
+  plain(value.text) + (value.origin === "source" ? " (from the source)" : "");
 function reference(ref: Reference): string {
   const span = referenceSpan(ref);
   if (!span) {
@@ -30,11 +29,11 @@ function lessonPage(
   );
   const { lab } = lesson;
   return [
-    `## Lesson ${number(i + 1)}: ${attributed(lesson.title)}`,
+    `## Lesson ${number(i + 1)}: ${plain(lesson.title.text)}`,
     "",
     `Goal: ${attributed(lesson.goal)}`,
     "",
-    `Lowest milestone: ${plain(milestone?.name ?? "Unknown milestone")}${lesson.milestone.origin === "builder" ? " (the builder's own assignment)" : " (from the source)"}.`,
+    `Lowest milestone: ${plain(milestone?.name ?? "Unknown milestone")}${lesson.milestone.origin === "source" ? " (from the source)" : ""}.`,
     "",
     `### Outcomes (${number(lesson.outcomes.length)})`,
     "",
@@ -46,7 +45,7 @@ function lessonPage(
     "",
     ...(lesson.goodPerformance
       ? [
-          "### What good looks like (the builder's own application)",
+          "### What good looks like",
           "",
           plain(lesson.goodPerformance.text),
           "",
@@ -59,39 +58,68 @@ function lessonPage(
         ]),
     ...(lab.type === "lab"
       ? [
-          `### Lab (${lab.origin === "builder" ? "the builder's own" : "from the source"})`,
+          `### Lab${lab.origin === "source" ? " (from the source)" : ""}`,
           "",
           `Build or do: ${plain(lab.build)}`,
           "",
           `Measure or observe: ${plain(lab.measure)}`,
           "",
-          `Shows: ${lab.outcomes.map((n) => `outcome ${number(n)} — ${plain(lesson.outcomes[n - 1]?.text ?? "")}`).join("; ")}`,
+          `Shows: ${lab.outcomes.map(number).join(", ")}`,
           "",
           `Where it comes from: ${plain(lab.from)}`,
           "",
-          `Continues: ${lab.continues === null ? "no earlier lab" : `lesson ${number(lab.continues)} — ${plain(chapter.lessons[lab.continues - 1]?.lesson.title.text ?? "")} (the builder's own suggestion; not a requirement)`}.`,
+          `Continues: ${lab.continues === null ? "no earlier lab" : `lesson ${number(lab.continues)} — ${plain(chapter.lessons[lab.continues - 1]?.lesson.title.text ?? "")} (optional)`}.`,
           "",
         ]
-      : [
-          "### No lab",
-          "",
-          `${plain(lab.reason)} (the builder's own reason)`,
-          "",
-        ]),
+      : ["### No lab", "", plain(lab.reason), ""]),
     ...(checked.failedCheck
       ? [
           "### Failed check",
           "",
           plain(checked.failedCheck),
           "",
-          "Kept after two revision tries. This lesson needs review before use.",
+          "Kept after two revisions. This lesson needs review before use.",
           "",
         ]
       : [
-          `Check: accepted${checked.attempts.length > 1 ? ` after ${number(checked.attempts.length - 1)} revision tries` : ""}. This is a model's judgement, not proof of learning.`,
+          `Check: accepted${checked.attempts.length > 1 ? ` after ${number(checked.attempts.length - 1)} ${checked.attempts.length === 2 ? "revision" : "revisions"}` : ""}.`,
           "",
         ]),
   ];
+}
+function imageCoverage(chapter: Chapter): string[] {
+  if (!chapter.images) {
+    return ["Page images: this earlier build supplied text only.", ""];
+  }
+  const { images } = chapter;
+  const lines = [
+    "### Figures and tables",
+    "",
+    `Page images: ${number(images.dpi)} DPI; at most ${number(images.maxBytes)} PNG bytes per image and ${number(images.maxPerRequest)} images per request (or a lower catalogue limit). Pages beyond a limit keep text only and are listed below. Only pages flagged with images in the stored PDF text are rendered.`,
+    "",
+  ];
+  for (const role of ["writer", "checker"] as const) {
+    const omitted = images.pages.filter((p) => p[role] !== "supplied");
+    const supplied = images.pages.length - omitted.length;
+    lines.push(
+      `${role === "writer" ? "Writer" : "Checker"} saw ${number(supplied)} of ${number(images.pages.length)} pages' images.`,
+      ""
+    );
+    const groups = new Map<string, number[]>();
+    for (const page of omitted) {
+      const key = `${plain(page.path)} — ${page[role]}`;
+      groups.set(key, [...(groups.get(key) ?? []), page.page]);
+    }
+    for (const [key, pages] of groups) {
+      lines.push(
+        `- Figures and tables not seen by the ${role}: ${key}; pages ${pages.map(number).join(", ")}.`
+      );
+    }
+    if (omitted.length) {
+      lines.push("");
+    }
+  }
+  return lines;
 }
 export function renderChapter(chapter: Chapter, build: Build): string {
   const calls = build.calls.filter(
@@ -119,6 +147,26 @@ export function renderChapter(chapter: Chapter, build: Build): string {
     "",
     `List-price cost: $${dollars.toFixed(4)}${unpriced ? ` (partial total; unpriced calls left out: ${NO_LIST_PRICE})` : " (catalogue prices; plan-billed usage is not an extra charge)"}.`,
     "",
+    "Titles, goals, milestone assignments, labs, continuation hints and what-good-looks-like applications are the builder's own unless marked from the source. Checks are a model's judgement, not proof of learning.",
+    "",
+    ...(chapter.lessons.some((l) =>
+      l.lesson.outcomes.some((o) => o.origin === "source")
+    )
+      ? [
+          "Outcomes are the builder's wording unless marked from the source.",
+          "",
+        ]
+      : [
+          "The source states no learning outcomes; all outcomes are the builder's wording.",
+          "",
+        ]),
+    ...(chapter.lessons.some((l) => l.lesson.title.origin === "source")
+      ? [
+          `Titles from the source: lessons ${chapter.lessons.flatMap((l, i) => (l.lesson.title.origin === "source" ? [number(i + 1)] : [])).join(", ")}.`,
+          "",
+        ]
+      : []),
+    ...imageCoverage(chapter),
     ...chapter.lessons.flatMap((checked, i) =>
       lessonPage(checked, i, chapter, build)
     ),

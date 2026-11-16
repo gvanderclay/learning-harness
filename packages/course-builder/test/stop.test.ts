@@ -76,9 +76,12 @@ test("stop renders names, structured references, grouped omissions, sizes, reada
   assert.ok(text.includes(build.estimate.tokens.toLocaleString("en-US")));
   assert.ok(build.estimate.tokens.toLocaleString("en-US").includes(","));
   assert.match(text, /limit 100,000 estimated tokens/u);
+  assert.match(text, /Estimated chapter calls, including checks and repairs:/u);
+  assert.match(text, /Estimated chapter time:/u);
+  assert.match(text, /Joining time is not measured or included/u);
   assert.ok(
     text.indexOf("Estimated later-stage total:") <
-      text.indexOf("Chapter writing:")
+      text.indexOf("Chapter writing, including batched repairs:")
   );
   assert.ok(text.indexOf("Files not copied") > text.lastIndexOf("Answer:"));
   assert.ok(

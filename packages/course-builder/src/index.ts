@@ -223,6 +223,40 @@ async function publishStop(
   await writeJson(buildPath(root, build.course), BuildSchema, build);
   await atomicWrite(join(directory, "stop.md"), build.stopText);
 }
+async function refreshEstimate(
+  root: string,
+  build: Build
+): Promise<AdvanceResult | undefined> {
+  if (!(build.plan && build.stopText && build.estimate)) {
+    return;
+  }
+  const estimate = estimateCost(build, build.plan);
+  if (JSON.stringify(estimate) === JSON.stringify(build.estimate)) {
+    return;
+  }
+  const loaded = await answeredStop(
+    root,
+    build,
+    join(root, "courses", build.course, "stop.md")
+  );
+  if (typeof loaded !== "string") {
+    return loaded;
+  }
+  const sections = stopSections(build);
+  const answers = stopAnswers(loaded, sections);
+  build.estimate = estimate;
+  await publishStop(root, build, {
+    answers,
+    retainCorrections: true,
+    sections,
+  });
+  return {
+    build,
+    code: 1,
+    message:
+      "Cost arithmetic changed. Approve the revised cost estimate in stop.md, then run without --chapter to save approval. No model calls.",
+  };
+}
 function sameModels(
   left: Build["models"] | undefined,
   right: Build["models"]
@@ -251,7 +285,15 @@ async function pendingStop(
     message: `${message}\n${join(root, "courses", build.course, "stop.md")}`,
   };
 }
-export async function advanceBuild(input: {
+export async function advanceBuild(
+  input: Parameters<typeof advanceCurrentBuild>[0]
+): Promise<AdvanceResult> {
+  return (
+    (await refreshEstimate(input.root, input.build)) ??
+    advanceCurrentBuild(input)
+  );
+}
+async function advanceCurrentBuild(input: {
   root: string;
   build: Build;
   planning: () => Promise<ModelRuntime>;
@@ -361,6 +403,10 @@ export async function buildChapter(input: {
   onActivity?: (line: string) => void;
 }): Promise<AdvanceResult> {
   const { build, root, chapter } = input;
+  const repriced = await refreshEstimate(root, build);
+  if (repriced) {
+    return repriced;
+  }
   if (
     build.stage !== "approved" ||
     !build.approvedPlan ||

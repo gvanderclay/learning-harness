@@ -10,6 +10,7 @@ import type {
 import type { ModelRuntime } from "@learning-harness/models";
 import type { TSchema } from "typebox";
 import { Value } from "typebox/value";
+import { chapterImages, imageParts } from "./chapter-images.ts";
 import {
   chapterMaterial,
   chapterProblems,
@@ -21,7 +22,7 @@ import {
   type ChapterDraft,
   ChapterDraftSchema,
   type Lesson,
-  LessonSchema,
+  ReplacementsSchema,
   type Verdict,
   VerdictSchema,
 } from "./chapter-schema.ts";
@@ -40,10 +41,11 @@ interface Input {
   save: () => Promise<void>;
   signal?: AbortSignal;
 }
+export const CHAPTER_CHECK_CONCURRENCY = 4;
 const finishDescription = (name: string) =>
   name === "finish_chapter"
     ? "Submit every lesson and left-out unit of this chapter for code validation."
-    : "Submit the requested replacement lesson for code validation; other lessons stay unchanged.";
+    : "Submit all requested replacement lessons, each with its 1-based lesson number, for code validation; other lessons stay unchanged.";
 const result = (
   id: string,
   name: string,
@@ -121,14 +123,35 @@ export async function runChapter(input: Input): Promise<Chapter> {
     new URL("../prompts/checker.md", import.meta.url),
     "utf8"
   );
+  const images = await chapterImages(
+    input.root,
+    input.build,
+    material,
+    [input.chapters, input.checker],
+    input.signal
+  );
+  // Batch replies must not race publication of accounting or transcript snapshots.
+  let writes = Promise.resolve();
+  const enqueue = (action: () => Promise<void>) => {
+    writes = writes.then(action);
+    writes.catch(() => undefined);
+    return writes;
+  };
+  const save = () => enqueue(input.save);
   const messages: Message[] = [
     {
-      content: dataBlock(run, "CHAPTER INPUT", {
-        chapter: chapter.title,
-        goal: input.build.goal,
-        level: plan.level,
-        material: materialPacket(material),
-      }),
+      content: [
+        {
+          text: dataBlock(run, "CHAPTER INPUT", {
+            chapter: chapter.title,
+            goal: input.build.goal,
+            level: plan.level,
+            material: materialPacket(material),
+          }),
+          type: "text",
+        },
+        ...imageParts(images, input.chapters, "writer", run),
+      ],
       role: "user",
       timestamp: Date.now(),
     },
@@ -140,14 +163,16 @@ export async function runChapter(input: Input): Promise<Chapter> {
   };
   let failure: string | undefined;
   const saveTranscript = () =>
-    atomicWrite(
-      join(
-        input.root,
-        "courses",
-        input.build.course,
-        `chapter-${input.chapter}-${run}.json`
-      ),
-      `${JSON.stringify({ ...transcript, ...(failure ? { failure } : {}) }, null, 2)}\n`
+    enqueue(() =>
+      atomicWrite(
+        join(
+          input.root,
+          "courses",
+          input.build.course,
+          `chapter-${input.chapter}-${run}.json`
+        ),
+        `${JSON.stringify({ ...transcript, ...(failure ? { failure } : {}) }, null, 2)}\n`
+      )
     );
   async function request<T>(
     name: string,
@@ -169,6 +194,7 @@ export async function runChapter(input: Input): Promise<Chapter> {
         priced: input.build.models.chapters,
         run,
         runtime: input.chapters,
+        save,
         systemPrompt: prompt,
         tools: [tool],
       });
@@ -205,17 +231,27 @@ export async function runChapter(input: Input): Promise<Chapter> {
     }
     throw new Error("Unreachable chapter request.");
   }
-  async function check(lesson: Lesson, number: number): Promise<Verdict> {
+  async function check(
+    lesson: Lesson,
+    number: number,
+    signal: AbortSignal
+  ): Promise<Verdict> {
     const checkRun = `${run}/lesson-${number}/check-${transcript.checker.length + 1}`;
     const checkMessages: Message[] = [
       {
-        content: dataBlock(run, "LESSON AND REFERENCE TEXT", {
-          lesson,
-          references: lesson.references.map((ref) => ({
-            reference: ref,
-            text: referenceText(ref, material),
-          })),
-        }),
+        content: [
+          {
+            text: dataBlock(run, "LESSON AND REFERENCE TEXT", {
+              lesson,
+              references: lesson.references.map((ref) => ({
+                reference: ref,
+                text: referenceText(ref, material),
+              })),
+            }),
+            type: "text",
+          },
+          ...imageParts(images, input.checker, "checker", run, lesson),
+        ],
         role: "user",
         timestamp: Date.now(),
       },
@@ -229,6 +265,8 @@ export async function runChapter(input: Input): Promise<Chapter> {
         priced: input.build.models.checker,
         run: checkRun,
         runtime: input.checker,
+        save,
+        signal,
         systemPrompt: checkerPrompt,
         tools: [],
       });
@@ -276,42 +314,96 @@ export async function runChapter(input: Input): Promise<Chapter> {
       ChapterDraftSchema,
       (value) => chapterProblems(value, input.build, material)
     );
-    const lessons: Chapter["lessons"] = [];
-    for (const [i, original] of draft.lessons.entries()) {
-      let lesson = original;
-      const attempts: Chapter["lessons"][number]["attempts"] = [];
-      let failedCheck: string | null = null;
-      for (let repair = 0; repair <= 2; repair += 1) {
-        const verdict = await check(lesson, i + 1);
-        attempts.push({ lesson: structuredClone(lesson), verdict });
-        failedCheck = verdictReason(verdict);
-        if (!failedCheck || repair === 2) {
-          break;
-        }
-        messages.push({
-          content: dataBlock(run, "LESSON REPAIR", {
-            instruction:
-              "Replace only this lesson through finish_lesson. Keep unit accounting and the approved milestone requirements.",
-            lesson: i + 1,
-            previous: lesson,
-            reason: failedCheck,
-            triesRemaining: 2 - repair,
-          }),
-          role: "user",
-          timestamp: Date.now(),
-        });
-        lesson = await request<Lesson>(
-          "finish_lesson",
-          LessonSchema,
-          (value) => {
-            const changed = structuredClone(draft);
-            changed.lessons[i] = value;
-            return chapterProblems(changed, input.build, material);
-          }
-        );
-        draft.lessons[i] = lesson;
+    const lessons: Chapter["lessons"] = draft.lessons.map((lesson) => ({
+      attempts: [],
+      failedCheck: null,
+      lesson,
+    }));
+    const lessonAt = (i: number) => {
+      const item = lessons[i];
+      if (!item) {
+        throw new Error(`Missing lesson ${i + 1}.`);
       }
-      lessons.push({ attempts, failedCheck, lesson });
+      return item;
+    };
+    let pending = draft.lessons.map((_, i) => i);
+    for (let round = 0; round <= 2; round += 1) {
+      const controller = new AbortController();
+      const signal = input.signal
+        ? AbortSignal.any([input.signal, controller.signal])
+        : controller.signal;
+      // A failed request cancels its siblings; all are settled before saving/returning.
+      for (
+        let start = 0;
+        start < pending.length;
+        start += CHAPTER_CHECK_CONCURRENCY
+      ) {
+        signal.throwIfAborted();
+        const checked = await Promise.allSettled(
+          pending
+            .slice(start, start + CHAPTER_CHECK_CONCURRENCY)
+            .map(async (i) => {
+              try {
+                const item = lessonAt(i);
+                const verdict = await check(item.lesson, i + 1, signal);
+                item.attempts.push({
+                  lesson: structuredClone(item.lesson),
+                  verdict,
+                });
+                item.failedCheck = verdictReason(verdict);
+              } catch (error) {
+                controller.abort(error);
+                throw error;
+              }
+            })
+        );
+        const failed = checked.find((item) => item.status === "rejected");
+        if (failed?.status === "rejected") {
+          throw failed.reason;
+        }
+      }
+      pending = pending.filter((i) => lessonAt(i).failedCheck !== null);
+      const requested = [...pending];
+      if (!pending.length || round === 2) {
+        break;
+      }
+      messages.push({
+        content: dataBlock(run, "LESSON REPAIRS", {
+          replacements: pending.map((i) => ({
+            number: i + 1,
+            previous: lessonAt(i).lesson,
+            reason: lessonAt(i).failedCheck,
+          })),
+          triesRemaining: 2 - round,
+        }),
+        role: "user",
+        timestamp: Date.now(),
+      });
+      const replacements = await request<{
+        replacements: { number: number; lesson: Lesson }[];
+      }>("finish_lessons", ReplacementsSchema, (value) => {
+        const numbers = value.replacements.map(
+          (replacement) => replacement.number - 1
+        );
+        if (
+          new Set(numbers).size !== requested.length ||
+          numbers.length !== requested.length ||
+          numbers.some((i) => !requested.includes(i))
+        ) {
+          return [
+            "Replace every requested lesson exactly once, using its lesson number; no other lessons.",
+          ];
+        }
+        const changed = structuredClone(draft);
+        for (const replacement of value.replacements) {
+          changed.lessons[replacement.number - 1] = replacement.lesson;
+        }
+        return chapterProblems(changed, input.build, material);
+      });
+      for (const replacement of replacements.replacements) {
+        draft.lessons[replacement.number - 1] = replacement.lesson;
+        lessonAt(replacement.number - 1).lesson = replacement.lesson;
+      }
     }
     return {
       builtAt: new Date().toISOString(),
@@ -321,6 +413,7 @@ export async function runChapter(input: Input): Promise<Chapter> {
       chapter: input.chapter,
       checker: input.build.models.checker.selection,
       elapsedMs: Date.now() - started,
+      images: images.coverage,
       leftOut: draft.leftOut,
       lessons,
       model: input.build.models.chapters.selection,
@@ -332,7 +425,7 @@ export async function runChapter(input: Input): Promise<Chapter> {
     failure = String(error);
     throw error;
   } finally {
-    await input.save();
+    await save();
     await saveTranscript();
   }
 }

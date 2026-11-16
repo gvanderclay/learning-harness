@@ -186,9 +186,9 @@ test("a rejected lesson gets exactly two revisions then stays marked failed with
         JSON.stringify(context.messages.at(-1)),
         /does not explain the tradeoff/u
       );
-      return call("finish_lesson", lesson);
+      return call("finish_lessons", { replacements: [{ lesson, number: 1 }] });
     },
-    call("finish_lesson", lesson),
+    call("finish_lessons", { replacements: [{ lesson, number: 1 }] }),
   ]);
   const checker = faux([verdict(false), verdict(false), verdict(false)]);
   await buildChapter({
@@ -206,7 +206,7 @@ test("a rejected lesson gets exactly two revisions then stays marked failed with
   );
   const page = await readFile(`${path}.md`, "utf8");
   assert.match(page, /### Failed check/u);
-  assert.match(page, /Kept after two revision tries/u);
+  assert.match(page, /Kept after two revisions/u);
   assert.equal(writer.remainingResponses(), 0);
   assert.equal(checker.remainingResponses(), 0);
   const directory = join(f.root, "courses", f.build.course);
@@ -310,6 +310,12 @@ test("rendered chapter has no internal ids, names source and own work, milestone
   });
   const writer = faux([call("finish_chapter", draft)]);
   f.build.models.chapters.priceAvailable = false;
+  f.build.estimate = estimateCost(f.build, f.build.plan!);
+  f.build.stopText = renderStop(f.build).replace(/^Answer: $/gmu, "Answer: ok");
+  await writeFile(
+    join(f.root, "courses", f.build.course, "stop.md"),
+    f.build.stopText
+  );
   await buildChapter({
     ...f,
     chapter: 1,
@@ -345,6 +351,14 @@ test("rendered chapter has no internal ids, names source and own work, milestone
     assert.ok(page.includes(text), text);
   }
   assert.equal(callRecord.listPrice, null);
+  assert.match(page, /Shows: 1\n/u);
+  assert.ok(!page.includes("(the builder's own)"));
+  assert.ok(!page.includes("revision tries"));
+  assert.match(page, /Check: accepted\./u);
+  assert.match(
+    page,
+    /The source states no learning outcomes; all outcomes are the builder's wording/u
+  );
 });
 
 test("CLI models are accepted as unpriced without fabricating rates, estimate is explicitly partial and checker stays priced", async (t) => {

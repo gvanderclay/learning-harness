@@ -295,6 +295,16 @@ export function stopSections(build: Build): StopSection[] {
         `Estimated later-stage total: $${estimate.dollars.toFixed(4)}${estimate.rows.some((row) => row.model.priceAvailable === false) ? " (partial total; leaves out rows with no list price)" : ""}.`,
         "This is an estimate by arithmetic, not a model's cost prediction.",
         `Material assigned to chapters: ${number(estimate.tokens)} estimated tokens.`,
+        ...(estimate.chapterCalls === undefined
+          ? []
+          : [
+              `Estimated chapter calls, including checks and repairs: ${number(estimate.chapterCalls)}; joining adds at least one call.`,
+            ]),
+        ...(estimate.chapterMs === undefined
+          ? []
+          : [
+              `Estimated chapter time: ${number(Math.ceil(estimate.chapterMs / 60_000))} minutes (about ${(estimate.chapterMs / 3_600_000).toFixed(1)} hours), chapters run sequentially with four checks at a time. Joining time is not measured or included.`,
+            ]),
         ...estimate.rows.map((row) =>
           [
             `${row.role}: ${row.model.priceAvailable === false ? "price not available" : `$${row.dollars.toFixed(4)}`}`,
