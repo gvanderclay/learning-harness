@@ -16,7 +16,9 @@ Read every submitted thinking field in full. It shows framing, assumptions and t
 
 Confidence is the learner's stated probability of being correct, on a 0–100 percentage scale when supplied with a choice answer. Around 50 means coin-flip confidence, 90–100 near certainty and 0–30 substantial doubt. For n options, chance is 100/n percent; a picked answer at or below chance can signal a forced choice the learner distrusts. Missing confidence is not zero, and a don't-know answer has none.
 
-Choose the next question on that strand from the last answer:
+After a correct answer on a strand whose ceiling is still unmeasured, make the next graded question a harder follow-up on that same criterion before sampling another criterion. Compare its required reasoning with the last correct question there: name privately the additional inference it tests; another clause of the expectation is not by itself an increase in difficulty. If the available support would force an equal or easier question, read further for that harder inference using the same criterion. Once the learner has answered two successively harder follow-ups on a strand correctly and confidently, and the hardest inference the goal needs there has been asked, leave that ceiling unmeasured, sample the next strand, and name the unmeasured limit when you propose a finish.
+
+Choose that follow-up from the last answer:
 
 - Correct and confident: jump sharply above the last correct question.
 - Correct but hesitant, or with thin/confused reasoning: step above it gently and test the fragile distinction.
