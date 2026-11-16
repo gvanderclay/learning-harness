@@ -111,25 +111,29 @@ function assignmentProblems(plan: Plan, build: Build): string[] {
 function referenceProblems(
   plan: Plan,
   build: Build,
-  opened: ReadonlySet<string>
+  opened: ReadonlySet<string>,
+  pages: ReadonlyMap<string, string>
 ): string[] {
   return [
     ...plan.level.sentences,
     ...plan.level.differences,
     ...plan.level.milestones.flatMap((milestone) => milestone.sentences),
   ].flatMap((sentence) =>
-    sentence.references.flatMap((ref) => checkReference(ref, build, opened))
+    sentence.references.flatMap((ref) =>
+      checkReference(ref, build, opened, pages)
+    )
   );
 }
 export function planProblems(
   plan: Plan,
   build: Build,
-  opened: ReadonlySet<string>
+  opened: ReadonlySet<string>,
+  pages: ReadonlyMap<string, string>
 ): string[] {
   const problems = [
     ...scopeProblems(plan, build),
     ...assignmentProblems(plan, build),
-    ...referenceProblems(plan, build, opened),
+    ...referenceProblems(plan, build, opened, pages),
   ];
   if (
     !build.sources.some(

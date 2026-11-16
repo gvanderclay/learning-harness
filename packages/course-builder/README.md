@@ -82,6 +82,14 @@ shapes remain supported in the shared type, but this step refuses them as chapte
 teaching material: approved outside pages are not fetched or assigned yet.
 The outline's initial excerpts and inventory remain bounded separately.
 
+A web reference names a heading copied from the saved page. The one heading rule
+in `src/references.ts` is used both when the plan is finished and by the final
+check: the page must have been opened and saved in this build, including an
+earlier approval round, and its saved text must contain that heading. A heading
+that does not resolve returns the plan to the planning model through the usual
+problem list, naming the page, the heading and the headings the page does have
+(20 at most, then how many were left off). The final check is not relaxed.
+
 PDF pages flagged with `image_count > 0` are rendered by the existing native
 renderer at 100 DPI. Labelled PNGs accompany the numbered page text for models
 whose catalogue input includes images; the Claude Code adapter carries base64
@@ -155,8 +163,12 @@ A failure is named on the page and returns a nonzero exit after publication.
 Unbuilt units are explicitly left out with the skip/end reason, not reported as
 covered. Pages show the milestone path, lesson details in the chapter-page
 format, omissions, moves, post-stop gaps, failed checks, unbuilt chapters, chapter
-models, cost/time beside the estimate, and counts. JSON retains the source,
-chapter/checker and accounting records too.
+models, cost/time beside the estimate, and counts. Every reference on a course or
+review page is printed by the one label function in `src/chapter-page.ts`, so a
+web reference shows its heading wherever it appears. The left-out list prints each
+distinct reason once, marked as the builder's own, with every unit it covers
+beneath it; a unit whose title is its own path is named once. JSON retains the
+source, chapter/checker and accounting records too.
 
 ```sh
 just build-course review <course>

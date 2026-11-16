@@ -179,7 +179,9 @@ function checkedReference(ref: Reference, build: Build, material: Material) {
   const errors = referenceProblems(
     ref,
     { ...build, reads: material.reads },
-    new Set()
+    new Set(),
+    // A chapter's material is archived files only; web references are refused below.
+    new Map()
   );
   if (!ref.source) {
     errors.push(

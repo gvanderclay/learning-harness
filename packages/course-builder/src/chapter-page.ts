@@ -10,7 +10,8 @@ const number = (n: number) => n.toLocaleString("en-US");
 const plain = (s: string) => s.replace(/\r/gu, "").replace(/<!--/gu, "&lt;!--");
 const attributed = (value: { origin: "source" | "builder"; text: string }) =>
   plain(value.text) + (value.origin === "source" ? " (from the source)" : "");
-function reference(ref: Reference): string {
+/** The one way a reference is printed on the chapter, course and review pages. */
+export function referenceLabel(ref: Reference): string {
   const span = referenceSpan(ref);
   if (!span) {
     return `${plain(ref.path)} — heading: ${"heading" in ref ? plain(ref.heading) : ""}`;
@@ -54,7 +55,7 @@ export function lessonPage(
     "",
     "### Material",
     "",
-    ...lesson.references.map((ref) => `- ${reference(ref)}`),
+    ...lesson.references.map((ref) => `- ${referenceLabel(ref)}`),
     "",
     ...(lesson.goodPerformance
       ? [

@@ -18,6 +18,7 @@ import { Value } from "typebox/value";
 import { archiveText, loadPdf } from "./archive.ts";
 import { CHAPTER_MATERIAL_TOKENS } from "./limits.ts";
 import { planProblems } from "./plan.ts";
+import { openedWeb } from "./references.ts";
 import type { Build, Plan } from "./schema.ts";
 import { atomicWrite } from "./storage.ts";
 import {
@@ -182,11 +183,18 @@ async function processCall(
     corrections: NonNullable<OutlineInput["corrections"]>;
   }
 ): Promise<Plan | undefined> {
+  // Saved pages, not just this request: a page opened in an earlier approval
+  // round must still resolve its heading here. A corrupt archive is a build
+  // failure, not a plan repair, so it is read outside the repair counter.
+  const pages =
+    call.name === "finish_outline"
+      ? await openedWeb(context.root, context.build)
+      : new Map<string, string>();
   try {
     validateCall(call);
     if (call.name === "finish_outline") {
       const plan = call.arguments as Plan;
-      const problems = planProblems(plan, context.build, context.opened);
+      const problems = planProblems(plan, context.build, context.opened, pages);
       for (const correction of state.corrections) {
         if (
           plan.revisionChanges.filter(
