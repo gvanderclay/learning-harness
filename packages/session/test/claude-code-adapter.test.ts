@@ -2,14 +2,15 @@
 // our real Sessions gate replaces its chat-handler/settings/opt-in fixtures.
 import assert from "node:assert/strict";
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { test } from "node:test";
+import { access, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   appModels,
   CredentialFileStore,
   createClaudeCodeStreamFunction,
+  liveProcessCount,
   runtimeFor,
 } from "@learning-harness/models";
 import {
@@ -67,16 +68,113 @@ function askScenario(id: string): string[] {
     JSON.stringify({ fake: "reply" }),
   ];
 }
+async function heldSessions(t: TestContext, count: number) {
+  const labs = await labsDirectory(t);
+  const children: {
+    child: ChildProcessWithoutNullStreams;
+    cwd: string;
+    privateDir: string;
+    url: string;
+  }[] = [];
+  const models = appModels(
+    new CredentialFileStore(join(labs, "credentials.json"))
+  );
+  const model = models.getModel("claude-code", "sonnet");
+  assert.ok(model);
+  const stream = createClaudeCodeStreamFunction(async (args, options) => {
+    const number = children.length;
+    const scenario = join(labs, `held-${number}.jsonl`);
+    await writeFile(scenario, `${askScenario(`held-${number}`).join("\n")}\n`);
+    const configPath = args[args.indexOf("--mcp-config") + 1];
+    assert.ok(configPath);
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    const child = spawn(process.execPath, [fakeClaude, ...args], {
+      cwd: options.cwd,
+      env: { ...options.env, FAKE_CLAUDE_SCENARIO: scenario },
+      stdio: ["pipe", "pipe", "pipe", "ipc"],
+    }) as ChildProcessWithoutNullStreams;
+    children.push({
+      child,
+      cwd: options.cwd,
+      privateDir: dirname(configPath),
+      url: config.mcpServers.learnharness.url,
+    });
+    return child;
+  });
+  const sessions = await startSessions({
+    labsDirectory: labs,
+    models: { ...runtimeFor(models, model, "low"), stream },
+    promptsDirectory,
+  });
+  t.after(async () => {
+    await sessions.close();
+    assert.equal(liveProcessCount(), 0);
+    for (const { child } of children) {
+      assert.ok(
+        child.exitCode !== null || child.signalCode !== null,
+        "no CLI child survives sessions.close"
+      );
+    }
+  });
+  const held = await Promise.all(
+    Array.from({ length: count }, async (_, index) => {
+      const session = await historical(sessions, labs, `held-session-${index}`);
+      await send(session, `question-${index}`, {
+        kind: "message",
+        text: "Start.",
+      });
+      assert.equal(pending(session.view().record).length, 1);
+      return session;
+    })
+  );
+  assert.equal(liveProcessCount(), count);
+  return { children, held, sessions };
+}
+
+async function assertCleaned(
+  children: Awaited<ReturnType<typeof heldSessions>>["children"]
+) {
+  await Promise.all(
+    children.map(async ({ child, cwd, privateDir, url }) => {
+      assert.ok(
+        child.exitCode !== null || child.signalCode !== null,
+        "held CLI child exited"
+      );
+      await assert.rejects(access(cwd), { code: "ENOENT" });
+      await assert.rejects(access(privateDir), { code: "ENOENT" });
+      await assert.rejects(fetch(url), "bridge port closed");
+    })
+  );
+  assert.equal(liveProcessCount(), 0);
+}
+
+for (const action of ["abort", "delete", "close-all"] as const) {
+  test(`held CLI resources are removed on ${action}`, {
+    timeout: 15_000,
+  }, async (t) => {
+    const { sessions, held, children } = await heldSessions(
+      t,
+      action === "close-all" ? 2 : 1
+    );
+    const [session] = held;
+    assert.ok(session);
+    if (action === "abort") {
+      await session.abort();
+    } else if (action === "delete") {
+      await sessions.delete(session.id);
+    } else {
+      await sessions.close();
+    }
+    await assertCleaned(children);
+  });
+}
+
 test("the real session holds a CLI question, delivers its saved answer on continuation and preserves CLI identity", {
   timeout: 15_000,
 }, async (t) => {
   const labs = await labsDirectory(t);
   const children: ChildProcessWithoutNullStreams[] = [];
-  t.after(() => {
-    for (const child of children) {
-      child.kill("SIGKILL");
-    }
-  });
+
   const credentials = new CredentialFileStore(join(labs, "credentials.json"));
   const models = appModels(credentials);
   const model = models.getModel("claude-code", "sonnet");
@@ -121,7 +219,15 @@ test("the real session holds a CLI question, delivers its saved answer on contin
     models: runtime,
     promptsDirectory,
   });
-  t.after(() => sessions.close());
+  t.after(async () => {
+    await sessions.close();
+    for (const child of children) {
+      assert.ok(
+        child.exitCode !== null || child.signalCode !== null,
+        "sessions.close must end every CLI child"
+      );
+    }
+  });
   const session = await historical(sessions, labs, "cli-adapter");
   await send(session, "question", { kind: "message", text: "Start." });
   const question = only(pending(session.view().record));

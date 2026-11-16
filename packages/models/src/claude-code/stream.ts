@@ -1,5 +1,6 @@
 // Copied from LearnHarness cb25c8e, src/agent/claude-code/stream.ts (AGPL-3.0).
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { rmSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -583,6 +584,7 @@ class ClaudeProcess implements LiveProcess {
   private pendingError: string | undefined;
   private contextWindow: number | undefined;
   private contextProbe: ContextWindowProbe | undefined;
+  private readonly completion = Promise.withResolvers<void>();
 
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly bridge: ToolBridge;
@@ -723,6 +725,18 @@ class ClaudeProcess implements LiveProcess {
     this.child.kill();
     this.killTimer = setTimeout(() => this.child.kill("SIGKILL"), 1000);
     this.killTimer.unref();
+  }
+
+  end(): Promise<void> {
+    this.pendingError = undefined;
+    this.kill();
+    return this.completion.promise;
+  }
+
+  killOnExit(): void {
+    this.child.kill("SIGKILL");
+    rmSync(this.files.cwd, { force: true, recursive: true });
+    rmSync(this.files.privateDir, { force: true, recursive: true });
   }
 
   fail(message: string): void {
@@ -897,9 +911,11 @@ class ClaudeProcess implements LiveProcess {
       console.error("claude CLI stderr:", this.stderr.trim());
     }
     this.turn.fail(message, "error");
-    removeTurnResources(this.bridge, this.files).catch((error: unknown) => {
-      console.error("claude CLI cleanup failed:", error);
-    });
+    removeTurnResources(this.bridge, this.files)
+      .catch((error: unknown) => {
+        console.error("claude CLI cleanup failed:", error);
+      })
+      .finally(this.completion.resolve);
   }
 }
 
@@ -942,8 +958,8 @@ function continueLiveProcess(
 }
 
 function toClaudeEnv(): NodeJS.ProcessEnv {
-  // Preserve native CLI auth/routing, including launch-environment credentials.
-  // Claude Code chooses the account and billing method, not LearnHarness.
+  // Preserve only OS/locale context and an already-set CLI config directory.
+  // Ambient credentials/routing are dropped; the CLI owns its own saved sign-in.
   // Loading user settings also loads ~/.claude/CLAUDE.md and memory files;
   // the tutor's system prompt must not inherit them.
   return {
@@ -1010,7 +1026,10 @@ async function startProcess(
   }
 
   if (!child) {
-    turn.fail(ClaudeCodeError.CliNotFound, "error");
+    turn.fail(
+      "Claude Code was not found. Install it in Terminal, then retry the reply.",
+      "error"
+    );
     await removeTurnResources(bridge, files);
     return;
   }

@@ -9,21 +9,16 @@ import Testing
 struct ModelsSettingsViewTests {
   private func state(
     thinking: String = "medium",
-    claudeStatus: String = "Claude Code CLI not found."
+    claudeStatus: String? = "Not found."
   ) -> ModelsSettings {
     .init(
       choices: .init(tutor: .init(provider: "openai", id: "luna", thinking: thinking)),
       providers: [
         .init(id: "openai", name: "ChatGPT", available: true, billing: .plan),
-        .init(id: "mistral", name: "Mistral", available: false, billing: .perUse),
-        .init(
-          id: "claude-code",
-          name: "Claude Code",
-          available: false,
-          reason: claudeStatus,
-          billing: .cli
-        )
-      ],
+        .init(id: "mistral", name: "Mistral", available: false, billing: .perUse)
+      ] + (claudeStatus.map {
+        [.init(id: "claude-code", name: "Claude Code", available: false, reason: $0, billing: .cli)]
+      } ?? []),
       models: [
         .init(provider: "openai", id: "luna", name: "GPT-6 Luna", image: true,
               thinking: ["off", "medium"], defaultThinking: "medium", recommended: true),
@@ -83,9 +78,9 @@ struct ModelsSettingsViewTests {
     .timeLimit(.minutes(1)),
     arguments: [
       "Version 2.1.322. Sign-in is not checked.",
-      "Version 2.1.258; requires 2.1.259 or later.",
-      "Claude Code CLI not found.",
-      "Claude Code version could not be checked."
+      "Version 2.1.258 is too old; needs 2.1.259 or later.",
+      "Not found.",
+      "Version could not be checked."
     ]
   )
   func claudeStatusIsVisibleWithoutAnAppSignInFlow(status: String) async throws {
@@ -104,6 +99,25 @@ struct ModelsSettingsViewTests {
       containsStaticText(status, in: fixture.host)
     }
     #expect(containsStaticText(ModelsSettingsCopy.claudeCodeHelp, in: fixture.host))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func absentClaudeProviderHidesItsRowAndCaption() async throws {
+    OffscreenReadingHost.requestAccessibilityTree()
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    let initial = state(claudeStatus: nil)
+    let model = ModelsSettingsModel(transport: .init(
+      load: { initial }, save: { _ in initial }, saveKey: { _ in initial }, removeKey: { initial }
+    ))
+    fixture.host.rootView = AnyView(ModelsSettingsView(model: model))
+    try await fixture.wait("Settings without Claude Code loaded") {
+      model.settings != nil && containsStaticText(ModelsSettingsCopy.mistral, in: fixture.host)
+    }
+    #expect(model.claudeCodeStatus == nil)
+    #expect(containsStaticText(ModelsSettingsCopy.claudeCode, in: fixture.host) == false)
+    #expect(containsStaticText(ModelsSettingsCopy.claudeCodeHelp, in: fixture.host) == false)
+    #expect(containsStaticText(ModelsSettingsCopy.claudeCodeUnchecked, in: fixture.host) == false)
   }
 
   @Test(.timeLimit(.minutes(1)))

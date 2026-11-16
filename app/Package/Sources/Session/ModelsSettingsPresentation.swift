@@ -55,8 +55,10 @@ extension ModelsSettingsModel {
     case nil: return nil
     }
   }
-  var claudeCodeStatus: String {
-    settings?.providers.first(where: { $0.id == "claude-code" })?.reason ?? "Claude Code version could not be checked."
+  var claudeCodeStatus: String? {
+    guard let provider = settings?.providers.first(where: { $0.id == "claude-code" })
+    else { return nil }
+    return provider.reason ?? ModelsSettingsCopy.claudeCodeUnchecked
   }
   var mistralKeySaved: Bool {
     settings?.providers.first(where: { $0.id == "mistral" })?.available == true }

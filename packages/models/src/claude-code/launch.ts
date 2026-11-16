@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { getClaudeBinary } from "./binary.ts";
 import {
   inspectClaudeInstallation,
+  installationRunError,
   type ReadClaudeVersion,
   readClaudeVersion,
 } from "./installation.ts";
@@ -28,16 +29,11 @@ export function createClaudeLauncher({
     if (!binary) {
       return null;
     }
-    const status = await inspectClaudeInstallation(() => binary, readVersion);
-    if (status.state === "update-required") {
-      throw new ClaudeLaunchError(
-        `Claude Code ${status.version} requires an update. Learning Harness requires at least ${status.minimumVersion}; update Claude Code outside Learning Harness.`
-      );
-    }
+    const status = await inspectClaudeInstallation(() => binary, readVersion, {
+      signal: options.signal,
+    });
     if (status.state !== "meets-minimum") {
-      throw new ClaudeLaunchError(
-        "Claude Code's version could not be checked. Check your installation outside Learning Harness and try again."
-      );
+      throw new ClaudeLaunchError(installationRunError(status));
     }
     if (options.signal?.aborted) {
       throw new ClaudeLaunchError("Request was aborted");

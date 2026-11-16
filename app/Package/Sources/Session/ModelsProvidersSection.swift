@@ -33,10 +33,12 @@ struct ModelsProvidersSection: View {
         }
         .disabled(model.keyBusy || model.loading)
       }
-      LabeledContent(ModelsSettingsCopy.claudeCode) {
-        Text(model.claudeCodeStatus).foregroundStyle(.secondary)
+      if let status = model.claudeCodeStatus {
+        LabeledContent(ModelsSettingsCopy.claudeCode) {
+          Text(status).foregroundStyle(.secondary)
+        }
+        Text(ModelsSettingsCopy.claudeCodeHelp).font(.caption).foregroundStyle(.secondary)
       }
-      Text(ModelsSettingsCopy.claudeCodeHelp).font(.caption).foregroundStyle(.secondary)
       if let error = model.keyError {
         Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
       }

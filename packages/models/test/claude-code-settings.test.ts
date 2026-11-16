@@ -6,7 +6,10 @@ import { test } from "node:test";
 import { isRetryableAssistantError } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import type { ClaudeCodeStatus } from "../src/claude-code/contract.ts";
-import { installationMessage } from "../src/claude-code/installation.ts";
+import {
+  installationMessage,
+  installationRunError,
+} from "../src/claude-code/installation.ts";
 import {
   CredentialFileStore,
   ModelSettings,
@@ -19,8 +22,7 @@ const statuses: ClaudeCodeStatus[] = [
   { minimumVersion: "2.1.259", state: "update-required", version: "2.1.258" },
   { minimumVersion: "2.1.259", state: "meets-minimum", version: "2.1.322" },
 ];
-const recovery =
-  /Claude Code.*(?:not found|could not be checked|requires).*Terminal/u;
+
 for (const status of statuses) {
   test(`Settings reports ${status.state}, not authentication, and validates CLI aliases for every task`, async (t) => {
     const root = await mkdtemp(join(tmpdir(), "claude-settings-"));
@@ -82,10 +84,12 @@ for (const status of statuses) {
       assert.fail("CLI resolution must not read app credentials")
     );
     if (status.state !== "meets-minimum") {
-      await assert.rejects(settings.resolve(), recovery);
+      await assert.rejects(settings.resolve(), {
+        message: installationRunError(status),
+      });
       await assert.rejects(
         settings.resolveOverride({ id: "sonnet", provider: "claude-code" }),
-        recovery
+        { message: installationRunError(status) }
       );
       return;
     }
@@ -110,10 +114,41 @@ for (const status of statuses) {
     );
   });
 }
+test("Settings LOAD requests a fresh inspection; saves and task resolutions use the shared cache", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "claude-settings-fresh-"));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const fresh: (boolean | undefined)[] = [];
+  const settings = new ModelSettings(
+    join(root, "models.json"),
+    new CredentialFileStore(join(root, "credentials.json")),
+    {
+      inspectClaude: (options) => {
+        fresh.push(options?.fresh);
+        return Promise.resolve({
+          minimumVersion: "2.1.259",
+          state: "meets-minimum",
+          version: "2.1.322",
+        });
+      },
+    }
+  );
+  await settings.describe();
+  const tutor = { id: "sonnet", provider: "claude-code", thinking: "low" };
+  await settings.save({
+    checker: { ...tutor, id: "haiku" },
+    reading: { ...tutor, id: "opus" },
+    tutor,
+  });
+  await settings.resolve();
+  await settings.describe();
+  assert.deepEqual(fresh, [true, false, undefined, undefined, undefined, true]);
+});
+
 test("Claude Code errors retain CLI text and non-retryable setup/plan failures", () => {
   for (const errorMessage of [
     "claude CLI not found",
     "not signed in",
+    "Claude Code was not found. Install it in Terminal, then retry the reply.",
     "You've hit your limit · resets 5pm (Europe/Stockholm)",
   ]) {
     const response = {
@@ -125,7 +160,9 @@ test("Claude Code errors retain CLI text and non-retryable setup/plan failures",
     assert.equal(isRetryableAssistantError(response), false);
     assert.equal(
       providerErrorMessage(response),
-      `Claude Code: ${errorMessage}`
+      errorMessage.startsWith("Claude Code")
+        ? errorMessage
+        : `Claude Code: ${errorMessage}`
     );
   }
 });

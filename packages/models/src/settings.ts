@@ -5,8 +5,10 @@ import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { getSupportedThinkingLevels, type Models } from "@earendil-works/pi-ai";
 import type { ClaudeCodeStatus } from "./claude-code/contract.ts";
 import {
+  type InstallationOptions,
   inspectClaudeInstallation,
   installationMessage,
+  installationRunError,
 } from "./claude-code/installation.ts";
 import type { CredentialFileStore } from "./credentials.ts";
 import {
@@ -81,14 +83,23 @@ export class ModelSettings {
   readonly #path: string;
   #writing: Promise<unknown> = Promise.resolve();
 
-  readonly #inspectClaude: () => Promise<ClaudeCodeStatus>;
+  readonly #inspectClaude: (
+    options?: InstallationOptions
+  ) => Promise<ClaudeCodeStatus>;
 
   constructor(
     path: string,
     credentials: CredentialFileStore,
-    options: { readonly inspectClaude?: () => Promise<ClaudeCodeStatus> } = {}
+    options: {
+      readonly inspectClaude?: (
+        options?: InstallationOptions
+      ) => Promise<ClaudeCodeStatus>;
+    } = {}
   ) {
-    this.#inspectClaude = options.inspectClaude ?? inspectClaudeInstallation;
+    this.#inspectClaude =
+      options.inspectClaude ??
+      ((inspection) =>
+        inspectClaudeInstallation(undefined, undefined, inspection));
     this.#path = path;
     this.#credentials = credentials;
     this.#models = appModels(credentials);
@@ -185,12 +196,12 @@ export class ModelSettings {
     }
   }
 
-  async describe(): Promise<ModelsSettingsState> {
+  async describe(fresh = true): Promise<ModelsSettingsState> {
     const saved = await this.#read();
     const providers = await Promise.all(
       PROVIDERS.map(async ({ billing, id, name }) => {
         if (id === "claude-code") {
-          const status = await this.#inspectClaude();
+          const status = await this.#inspectClaude({ fresh });
           return {
             available: status.state === "meets-minimum",
             billing,
@@ -263,7 +274,7 @@ export class ModelSettings {
       } finally {
         await rm(temp, { force: true });
       }
-      return this.describe();
+      return this.describe(false);
     });
     this.#writing = next.catch(() => undefined);
     return await next;
@@ -277,12 +288,12 @@ export class ModelSettings {
     await this.#credentials.modify("mistral", () =>
       Promise.resolve({ key, type: "api_key" })
     );
-    return this.describe();
+    return this.describe(false);
   }
 
   async removeMistralKey(): Promise<ModelsSettingsState> {
     await this.#credentials.delete("mistral");
-    return this.describe();
+    return this.describe(false);
   }
 
   /** Headless override is run-local, never a write to app-wide choices. */
@@ -325,9 +336,7 @@ export class ModelSettings {
       if (selection.provider === "claude-code") {
         const status = await this.#inspectClaude();
         if (status.state !== "meets-minimum") {
-          throw new ModelSettingsError(
-            `Claude Code: ${installationMessage(status)} Install or update Claude Code in Terminal, then retry the reply.`
-          );
+          throw new ModelSettingsError(installationRunError(status));
         }
         const model = this.#models.getModel(selection.provider, selection.id);
         if (!model) {

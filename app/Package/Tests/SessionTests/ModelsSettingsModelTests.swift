@@ -165,9 +165,9 @@ struct ModelsSettingsModelTests {
     #expect(model.billing(for: .tutor) == ModelsSettingsCopy.cliBilling)
     for status in [
       "Version 2.1.322. Sign-in is not checked.",
-      "Version 2.1.258; requires 2.1.259 or later.",
-      "Claude Code CLI not found.",
-      "Claude Code version could not be checked."
+      "Version 2.1.258 is too old; needs 2.1.259 or later.",
+      "Not found.",
+      "Version could not be checked."
     ] {
       await backend.configureClaude(available: status.hasPrefix("Version 2.1.322"), status: status)
       await model.load()

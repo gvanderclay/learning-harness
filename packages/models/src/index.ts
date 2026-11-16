@@ -18,6 +18,10 @@ import { streamClaudeCode } from "./claude-code/stream.ts";
 import { CredentialFileStore } from "./credentials.ts";
 
 // biome-ignore lint/performance/noBarrelFile: public models boundary; callers must not import private modules.
+export {
+  endClaudeCodeProcesses,
+  liveProcessCount,
+} from "./claude-code/live-processes.ts";
 export { createClaudeCodeStreamFunction } from "./claude-code/stream.ts";
 export { CredentialFileStore } from "./credentials.ts";
 export {

@@ -32,7 +32,24 @@ function fixture(
   name = "claude"
 ) {
   const dir = mkdtempSync(join(tmpdir(), "lh-version-runner-"));
-  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  t.after(() => {
+    try {
+      const pid = Number(readFileSync(`${binary}.pid`, "utf8"));
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+          throw error;
+        }
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
   const bin = join(dir, "bin");
   mkdirSync(bin);
   const binary = join(bin, name);
@@ -59,6 +76,7 @@ setInterval(() => {}, 1000);
 
 test("production version runner directly executes a spaced/metacharacter filename with only --version", {
   skip: unsupportedShebang,
+  timeout: 10_000,
 }, async (t) => {
   const { binary } = fixture(t, "normal", "claude ; fixture");
   assert.equal(await readClaudeVersion(binary), "2.1.310 (Claude Code)\n");
@@ -66,6 +84,7 @@ test("production version runner directly executes a spaced/metacharacter filenam
 
 test("production version runner bounds stdout", {
   skip: unsupportedShebang,
+  timeout: 10_000,
 }, async (t) => {
   const { binary } = fixture(t, "oversize");
   await assert.rejects(
@@ -94,8 +113,56 @@ test("production version runner times out and SIGKILLs an uncooperative fixture"
   );
 });
 
+test("production version runner abort SIGKILLs an uncooperative fixture promptly", {
+  skip: unsupportedShebang,
+  timeout: 10_000,
+}, async (t) => {
+  const { binary } = fixture(t, "hang");
+  const controller = new AbortController();
+  const waiting = readClaudeVersion(binary, controller.signal);
+  const rejected = assert.rejects(waiting, { name: "AbortError" });
+  // Wait for the fixture's startup evidence, not a guessed startup delay.
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    try {
+      readFileSync(`${binary}.pid`, "utf8");
+      break;
+    } catch (error) {
+      if (
+        (error as NodeJS.ErrnoException).code !== "ENOENT" ||
+        Date.now() >= deadline
+      ) {
+        throw error;
+      }
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: Bounded wait for fixture startup evidence.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  const start = Date.now();
+  controller.abort();
+  await rejected;
+  assert.ok(
+    Date.now() - start < 1000,
+    "abort does not wait for the five-second timeout"
+  );
+  const pid = Number(readFileSync(`${binary}.pid`, "utf8"));
+  // execFile's AbortError precedes the OS exit notification.
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      assert.equal((error as NodeJS.ErrnoException).code, "ESRCH");
+      break;
+    }
+    assert.ok(Date.now() < deadline, "version fixture must exit after SIGKILL");
+    // biome-ignore lint/performance/noAwaitInLoops: Bounded wait for the OS to reap the killed fixture.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+});
+
 test("relative PATH is resolved at server cwd and stays the same for probe and model launch", {
   skip: unsupportedShebang,
+  timeout: 10_000,
 }, async (t) => {
   const { dir, binary } = fixture(t, "normal");
   const found = resolveClaudeBinary({

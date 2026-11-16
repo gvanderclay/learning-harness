@@ -14,6 +14,7 @@ import test from "node:test";
 import type { Tool, ToolResultMessage } from "@earendil-works/pi-ai";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { Type } from "typebox";
 import {
   BRIDGE_SERVER_NAME,
@@ -85,6 +86,31 @@ function toolResult(
     toolName: "read",
   };
 }
+
+test("a throwing MCP close still closes the HTTP listening port", {
+  timeout: 5000,
+}, async (t) => {
+  const bridge = await createToolBridge([READ_TOOL]);
+  const { url } = getServerConfig(bridge);
+  const failure = new Error("MCP close failed");
+  const close = t.mock.method(Server.prototype, "close", () =>
+    Promise.reject(failure)
+  );
+  t.after(async () => {
+    close.mock.restore();
+    await bridge.close().catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ERR_SERVER_NOT_RUNNING") {
+        throw error;
+      }
+    });
+  });
+  await assert.rejects(bridge.close(), (error) => error === failure);
+  close.mock.restore();
+  await assert.rejects(
+    fetch(url),
+    "HTTP port must close even when MCP close rejects"
+  );
+});
 
 test("lists exactly the given tools with their JSON schemas", async (t) => {
   const bridge = await createToolBridge([READ_TOOL, SCREENSHOT_TOOL]);

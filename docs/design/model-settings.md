@@ -20,7 +20,7 @@ Sections, in order:
    - ChatGPT LabeledContent: Signed in / Not signed in. Signed-out secondary caption: “Run just login in Terminal, then reopen Settings.”
    - Mistral without key: SecureField with hidden visible label and accessible label “Mistral API key”, prompt “Paste API key”, Save button disabled for empty/whitespace; Return saves.
    - Mistral with key: Key saved + Remove, no confirmation.
-   - Claude Code: one status-only LabeledContent row, showing version meets minimum / update required / version unchecked / CLI not found from the backend. A runnable version is not sign-in status. Caption: “Install and sign in to Claude Code in Terminal, outside this app. The app does not check sign-in.” No sign-in, install or update button. This is the coordinator-approved minimal extension for decision §63; native window inspection remains separate.
+   - Claude Code: one status-only LabeledContent row, showing version meets minimum / update required / version unchecked / CLI not found from the backend. Status text: “Version <v>. Sign-in is not checked.” / “Version <v> is too old; needs <minimum> or later.” / “Not found.” / “Version could not be checked.” If the backend does not offer this provider, hide both row and caption; for a present provider without status use the centralized “Version could not be checked.” fallback. A runnable version is not sign-in status. Caption: “Install and sign in to Claude Code in Terminal, outside this app, then reopen Settings. The app does not check sign-in.” No sign-in, install or update button. This is the coordinator-approved minimal extension for decision §63; native window inspection remains separate.
    - Footer: “Keys stay on this Mac and are never shown again. The key is checked the first time the tutor uses it.” Link Get a Mistral API key → https://console.mistral.ai
 
 Accessible control labels: Tutor model / Tutor thinking, Question checker model / thinking, Reading and figures model / thinking.
@@ -35,7 +35,7 @@ Offer supported thinking only, ordered Off, Minimal, Low, Medium, High, Extra hi
 
 For built-in providers, names, image support, thinking levels and prices come from the pinned pi-ai catalog at runtime. Claude Code uses the copied provider catalog; its zero costs are unknown placeholders, never offered as a free price. Don't copy them into this doc or into tests: a Pi upgrade that changes them should need no edit here. Tests check that every shortlisted ID resolves in the installed catalog, plus our own rules (default order, image-only Reading). A saved thinking level the new catalog no longer supports goes through the invalid-settings repair path; decision §47 records the 1.5.2 Mistral Large 4 change.
 
-Billing appears only in selected task footer, never menu. ChatGPT: “Uses your ChatGPT plan.” Mistral: “Billed by Mistral per use: $1.50 per million tokens in, $7.50 out.” Values come from catalog per-million rates with normal currency formatting; omit unknown/zero cost. Claude Code: “The Claude Code CLI decides what is charged, using a plan or API key as it is set up. This app shows no price for it.”
+Billing appears only in selected task footer, never menu. ChatGPT: “Uses your ChatGPT plan.” Mistral: “Billed by Mistral per use: $1.50 per million tokens in, $7.50 out.” Values come from catalog per-million rates with normal currency formatting; omit unknown/zero cost. Claude Code: “Claude Code decides what is charged, from the sign-in set up in Claude Code itself. This app shows no price for it.”
 
 ## States
 

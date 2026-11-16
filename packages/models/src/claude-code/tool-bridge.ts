@@ -313,8 +313,11 @@ export async function createToolBridge(
     allowedTools: tools.map((tool) => `${MCP_TOOL_PREFIX}${tool.name}`),
     close: async () => {
       queue.clear();
-      await mcpServer.close();
-      await closeHttpServer(httpServer);
+      try {
+        await mcpServer.close();
+      } finally {
+        await closeHttpServer(httpServer);
+      }
     },
     getPendingToolCalls: () => queue.list(),
     mcpConfig: toMcpConfig(port, authorization),

@@ -1084,7 +1084,7 @@ test("usage maps input/output/cacheRead/cacheWrite with zero cost, message_delta
   });
 });
 
-test('missing binary → error "claude CLI not found"', {
+test("missing binary gives external installation recovery", {
   timeout: 15_000,
 }, async () => {
   const [model] = CLAUDE_CODE_MODELS;
@@ -1109,7 +1109,10 @@ test('missing binary → error "claude CLI not found"', {
     ["error"]
   );
 
-  assert.equal(getErrorMessage(events), ClaudeCodeError.CliNotFound);
+  assert.equal(
+    getErrorMessage(events),
+    "Claude Code was not found. Install it in Terminal, then retry the reply."
+  );
   await waitForRemoval(cwd);
 });
 
