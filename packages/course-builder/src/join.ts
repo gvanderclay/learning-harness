@@ -13,7 +13,11 @@ import { approvedPlan, required } from "./required.ts";
 import type { Build } from "./schema.ts";
 import { atomicWrite, sha256 } from "./storage.ts";
 
-export const JOIN_PACKET_BYTES = 320_000;
+/** Tokens the joining model can take in one request: its context window less its
+ * largest reply (decision §68). Compared with the builder's bytes/4 estimate, not a
+ * tokenizer count. */
+export const joinPacketTokens = (model: ModelRuntime["model"]) =>
+  model.contextWindow - model.maxTokens;
 export interface CourseLesson {
   buildsOn: string[];
   chapter: number;
@@ -428,9 +432,11 @@ export async function runJoining(input: {
     milestones: approvedPlan(input.build).level.milestones,
     parts: courseParts(input.build),
   };
-  if (Buffer.byteLength(JSON.stringify(packet)) > JOIN_PACKET_BYTES) {
+  const tokens = Math.ceil(Buffer.byteLength(JSON.stringify(packet)) / 4);
+  const room = joinPacketTokens(input.runtime.model);
+  if (tokens > room) {
     throw new Error(
-      `Joining packet exceeds ${JOIN_PACKET_BYTES} bytes. Nothing was truncated or sent. Finish a smaller build with --end or reduce the approved scope in a new build.`
+      `Joining packet is an estimated ${tokens} tokens; ${input.runtime.model.provider}/${input.runtime.model.id} takes ${room} in one request. Nothing was truncated or sent. Choose a planning model with a larger context window, or reduce the approved scope in a new build.`
     );
   }
   const messages: Message[] = [

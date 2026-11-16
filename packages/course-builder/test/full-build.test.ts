@@ -24,8 +24,8 @@ import { buildChapter, loadBuild } from "../src/index.ts";
 import {
   applyJoining,
   initialLessons,
-  JOIN_PACKET_BYTES,
   joiningProblems,
+  joinPacketTokens,
   runJoining,
 } from "../src/join.ts";
 import type { Joining } from "../src/join-schema.ts";
@@ -406,15 +406,20 @@ test("joining sets earlier builds-on and cross-chapter lab links, permits only j
     joiningProblems(joined, f.build, chapters).join(),
     /earlier in the recommended/u
   );
-  chapters[0]!.lessons[0]!.lesson.title.text = "x".repeat(JOIN_PACKET_BYTES);
+  const { runtime } = faux([]);
+  const room = joinPacketTokens(runtime.model);
+  chapters[0]!.lessons[0]!.lesson.title.text = "x".repeat(room * 4);
   await assert.rejects(
     runJoining({
       ...f,
       chapters,
-      runtime: faux([]).runtime,
+      runtime,
       save: () => Promise.resolve(),
     }),
-    /Nothing was truncated or sent/u
+    new RegExp(
+      `${runtime.model.id} takes ${room} in one request\\. Nothing was truncated or sent`,
+      "u"
+    )
   );
 });
 

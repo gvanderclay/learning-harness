@@ -152,8 +152,9 @@ visible when material is attached; a failed-check lesson cannot be removed as a 
 Unmatched extra lessons retain approved source parts after the backbone parts;
 matching extras can go in a backbone part. Moves must preserve milestone/part
 grouping and follow a later prerequisite in the same milestone. One complete
-joining packet has a 320,000-byte UTF-8 ceiling and refuses rather than truncating
-or chunking. Two repairs are allowed. Joining is saved with a fingerprint of the
+joining packet goes to the planning model: when its estimated tokens (UTF-8 bytes
+/ 4) exceed that model's context window less its largest reply, joining refuses
+rather than truncating or chunking. Two repairs are allowed. Joining is saved with a fingerprint of the
 plan, finished chapter records, skips and end state; resume reuses it.
 
 `course.json` and `course.md` are published after three code checks: references
