@@ -24,7 +24,7 @@ public struct ModelsSettings: Sendable, Equatable {
     }
   }
   public struct Provider: Sendable, Equatable, Identifiable {
-    public enum Billing: String, Sendable { case plan, perUse = "per-use" }
+    public enum Billing: String, Sendable { case plan, perUse = "per-use", cli }
     public let id: String
     public let name: String
     public let available: Bool

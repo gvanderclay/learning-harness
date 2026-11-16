@@ -194,11 +194,13 @@ test("OpenCode request payload ignores ambient cache retention", async (t) => {
 test("launch environment includes only named variables without mutating input", () => {
   const input = {
     ANTHROPIC_API_KEY: "no",
+    CLAUDE_CONFIG_DIR: "/home/learner/.claude-custom",
     HOME: "/home/learner",
     LANG: "en_US.UTF-8",
     LC_ALL: "",
     LC_CTYPE: "UTF-8",
     LH_OTHER: "no",
+    LOGNAME: "learner",
     NODE_OPTIONS: "--import=untrusted",
     OPENAI_API_KEY: "no",
     OPENCODE_API_KEY: "key",
@@ -207,16 +209,20 @@ test("launch environment includes only named variables without mutating input", 
     PI_CACHE_RETENTION: "long",
     TMPDIR: "/tmp/learner",
     TZ: "UTC",
+    USER: "learner",
   };
   const expected = {
+    CLAUDE_CONFIG_DIR: "/home/learner/.claude-custom",
     HOME: "/home/learner",
     LANG: "en_US.UTF-8",
     LC_ALL: "",
     LC_CTYPE: "UTF-8",
+    LOGNAME: "learner",
     OPENCODE_API_KEY: "key",
     PATH: "/usr/bin",
     TMPDIR: "/tmp/learner",
     TZ: "UTC",
+    USER: "learner",
   };
   assert.deepEqual(allowedEnvironment(input), expected);
   assert.equal(input.PI_CACHE_RETENTION, "long");

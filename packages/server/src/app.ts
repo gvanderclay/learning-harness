@@ -27,7 +27,10 @@ import {
   StreamEventSchema,
   schemas,
 } from "@learning-harness/contract";
-import { ModelSettingsError } from "@learning-harness/models";
+import {
+  endClaudeCodeProcesses,
+  ModelSettingsError,
+} from "@learning-harness/models";
 import { ReviewError } from "@learning-harness/review";
 import {
   SessionAccessError,
@@ -236,6 +239,7 @@ export async function createServer(input: {
     for (const stop of streams) {
       stop();
     }
+    await endClaudeCodeProcesses();
     await input.sessions?.close();
   });
   registerRoutes(

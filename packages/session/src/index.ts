@@ -20,6 +20,7 @@ import type { LabsWire, StreamEvent } from "@learning-harness/contract";
 import {
   type DebugCapture,
   debugCapture,
+  endClaudeCodeProcesses,
   type ModelRuntime,
   type ModelSettings,
   ModelSettingsError,
@@ -398,6 +399,7 @@ export class Session {
       Promise.resolve({ settling: this.#stop() })
     );
     await settling;
+    await endClaudeCodeProcesses(this.id);
   }
 
   /** Gate commands in the acceptance lane before aborting, so no new turn can sneak in
@@ -433,6 +435,7 @@ export class Session {
   }
 
   #stop(): Promise<void> {
+    endClaudeCodeProcesses(this.id).catch(noop);
     const activity = this.#activity;
     switch (activity.kind) {
       case "idle":
@@ -548,6 +551,7 @@ export class Session {
   }
 
   #end(reason: unknown): void {
+    endClaudeCodeProcesses(this.id).catch(noop);
     const activity = this.#activity;
     if (activity.kind === "closed") {
       return;
@@ -1543,6 +1547,7 @@ export class Sessions {
   delete(id: SessionId): Promise<void> {
     return this.#own(id, async () => {
       this.#assertOpen();
+      await endClaudeCodeProcesses(id);
       const remove = () => this.#store.deleteLearning(id);
       const session = this.#live.get(id);
       try {
@@ -1604,6 +1609,7 @@ export class Sessions {
 
   async #release(): Promise<void> {
     this.#shutdown.abort(new Error("The session manager is closed."));
+    await endClaudeCodeProcesses();
     const modelClosed = this.pdfModel.close();
     try {
       await Promise.allSettled(

@@ -734,7 +734,15 @@ async function runFauxCommand(): Promise<void> {
     // These choices never turn its scripted runtime into live inference.
     modelSettings: new ModelSettings(
       join(pdfRoot, "models.json"),
-      new CredentialFileStore(join(pdfRoot, "credentials.json"))
+      new CredentialFileStore(join(pdfRoot, "credentials.json")),
+      {
+        inspectClaude: () =>
+          Promise.resolve({
+            minimumVersion: "2.1.259",
+            state: "not-found",
+            version: null,
+          }),
+      }
     ),
     models,
     pdf: {
