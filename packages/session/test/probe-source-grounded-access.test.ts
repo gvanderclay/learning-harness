@@ -14,8 +14,13 @@ import {
   type RecordView,
   savedReceipts as receiptsOfView,
 } from "@learning-harness/record";
-import { decodedTextHash, type memoryFolders } from "@learning-harness/sources";
+import {
+  decodedTextHash,
+  type memoryFolders,
+  type SourceReadDetails,
+} from "@learning-harness/sources";
 import { history } from "../src/history.ts";
+import { catalogOf, resolveEvidence } from "../src/probe-evidence.ts";
 import {
   briefIdFrom,
   guide,
@@ -375,6 +380,85 @@ test("A9: a deleted original keeps the saved text snapshot authoritative while a
   assert.equal(
     history(view).filter((item) => item.kind === "source-read").length,
     1
+  );
+});
+
+test("relative and absolute rereads retain canonical catalog targets, occurrence handles and resolvable citations in both layouts", async (t) => {
+  const source = await sourceFolder(t);
+  const path = `${source}/guide.md`;
+  await Promise.all(
+    ([undefined, "event-anchored"] as const).map(async (contextLayout) => {
+      const results = await Promise.all(
+        ["guide.md", path].map(async (secondPath) => {
+          const started = await probeSession(t, {
+            ...(contextLayout ? { contextLayout } : {}),
+            responses: [
+              readStep(path),
+              readStep(secondPath),
+              fauxAssistantMessage("Stopped."),
+            ],
+            sources: source,
+          });
+          await send(started.session, "goal", {
+            kind: "message",
+            text: "I want to understand single-flight caching.",
+          });
+          const reopened = await started.sessions.open(started.session.id);
+          const view = reopened.view().record;
+          const reads = view.entries.filter(
+            (entry) =>
+              entry.kind === "tool" && entry.message.toolName === "read"
+          );
+          assert.equal(reads.length, 2);
+          for (const entry of reads) {
+            assert.ok(entry.kind === "tool");
+            assert.equal(entry.message.isError, false);
+            const details = entry.message
+              .details as unknown as SourceReadDetails;
+            assert.equal(details.provenance?.canonicalPath, path);
+            assert.equal(
+              details.provenance.snapshotHash,
+              decodedTextHash(guide)
+            );
+          }
+          const catalog = catalogOf(view).filter(
+            (item) => item.kind === "text"
+          );
+          assert.deepEqual(
+            catalog.map(({ handle, target }) => ({ handle, target })),
+            [
+              { handle: "s1", target: path },
+              { handle: "s2", target: path },
+            ]
+          );
+          const resolved = resolveEvidence(view, [
+            { handle: "s1", lineEnd: 1, lineStart: 1 },
+            { handle: "s2", lineEnd: 1, lineStart: 1 },
+          ]);
+          assert.ok("evidence" in resolved, JSON.stringify(resolved));
+          assert.deepEqual(resolved.evidence.canonicalPaths, [path]);
+          return {
+            catalog: catalog.map(({ handle, target, label }) => ({
+              handle,
+              label,
+              target,
+            })),
+            sources: resolved.evidence.evidence.map((item) => {
+              assert.equal(item.kind, "text");
+              assert.ok(item.kind === "text");
+              const { canonicalPath, snapshotHash, quote, handle } = item;
+              assert.equal(quote, guide.trimEnd());
+              return { canonicalPath, handle, quote, snapshotHash };
+            }),
+          };
+        })
+      );
+      assert.deepEqual(
+        results[0],
+        results[1],
+        "relative+absolute has the same canonical evidence as absolute+absolute"
+      );
+    })
   );
 });
 
