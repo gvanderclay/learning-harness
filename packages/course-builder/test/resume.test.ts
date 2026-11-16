@@ -3,10 +3,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { faux } from "@learning-harness/models";
-import { Value } from "typebox/value";
 import { advanceBuild, loadBuild } from "../src/index.ts";
-import { planProblems } from "../src/plan.ts";
-import { PlanSchema } from "../src/schema.ts";
 import { stopAnswers, stopSections } from "../src/stop.ts";
 import { call, finish, fixture, planFor, webFixture } from "./support.ts";
 
@@ -95,10 +92,32 @@ test("reference kinds are schema checked, missing in-scope coverage is rejected 
       ],
     },
   };
-  assert.equal(Value.Check(PlanSchema, invalid), false);
-  plan.chapters[0]!.units = [];
-  assert.match(
-    planProblems(plan, f.build, new Set()).join("\n"),
-    /exactly one chapter/u
-  );
+  const missing = structuredClone(plan);
+  missing.chapters[0]!.units = [];
+  const runtime = faux([
+    call("web_search", { query: "stages" }),
+    call("web_fetch", { url: "https://example.org/stages" }),
+    call("finish_outline", invalid as Parameters<typeof call>[1]),
+    (context) => {
+      assert.match(
+        JSON.stringify(context.messages.at(-1)),
+        /Invalid finish_outline arguments/u
+      );
+      return finish(missing);
+    },
+    (context) => {
+      assert.match(
+        JSON.stringify(context.messages.at(-1)),
+        /exactly one chapter/u
+      );
+      return finish(plan);
+    },
+  ]);
+  await advanceBuild({
+    ...f,
+    planning: () => Promise.resolve(runtime.runtime),
+    web: () => webFixture(),
+  });
+  assert.equal(runtime.remainingResponses(), 0);
+  assert.equal(f.build.stage, "stopped");
 });

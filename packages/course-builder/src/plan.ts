@@ -1,7 +1,7 @@
-import type { Build, Plan } from "./schema.ts";
-import { localKey } from "./tools.ts";
+import { CHAPTER_MATERIAL_TOKENS } from "./limits.ts";
+import { referenceProblems as checkReference } from "./references.ts";
+import type { Build, Plan, Unit } from "./schema.ts";
 
-export const CHAPTER_MATERIAL_TOKENS = 100_000;
 function scopeProblems(plan: Plan, build: Build): string[] {
   const problems: string[] = [];
   const scoped = new Set<string>();
@@ -27,6 +27,32 @@ function scopeProblems(plan: Plan, build: Build): string[] {
     if (!scoped.has(unit.id)) {
       problems.push(`Unit ${unit.id} has no scope decision.`);
     }
+  }
+  return problems;
+}
+function chapterSourceProblems(title: string, material: Unit[]): string[] {
+  const problems: string[] = [];
+  const pdf = material.find((u) => u.kind === "pdf");
+  if (
+    pdf &&
+    material.some(
+      (u) => u.kind !== "pdf" || u.source !== pdf.source || u.path !== pdf.path
+    )
+  ) {
+    problems.push(
+      `Chapter ${title} mixes a PDF with other material. Use only units of that PDF.`
+    );
+  }
+  if (
+    pdf &&
+    material.some((u, i) => u.start <= (material[i - 1]?.start ?? 0))
+  ) {
+    problems.push(
+      `Chapter ${title} must keep PDF units in ascending page order.`
+    );
+  }
+  if (new Set(material.map((u) => u.source)).size > 1) {
+    problems.push(`Chapter ${title} must use one source only.`);
   }
   return problems;
 }
@@ -56,6 +82,8 @@ function assignmentProblems(plan: Plan, build: Build): string[] {
         `Chapter ${chapter.title} has ${tokens} material tokens; limit ${CHAPTER_MATERIAL_TOKENS}. Split it.`
       );
     }
+    const material = chapter.units.flatMap((id) => units.get(id) ?? []);
+    problems.push(...chapterSourceProblems(chapter.title, material));
     for (const id of chapter.units) {
       account(id);
       if (!included.has(id)) {
@@ -90,20 +118,7 @@ function referenceProblems(
     ...plan.level.differences,
     ...plan.level.milestones.flatMap((milestone) => milestone.sentences),
   ].flatMap((sentence) =>
-    sentence.references.flatMap((ref) => {
-      if (!ref.source) {
-        return opened.has(ref.path)
-          ? []
-          : [`Web reference not opened and saved in this run: ${ref.path}`];
-      }
-      const source = build.sources.find((entry) => entry.id === ref.source);
-      const exists = source?.files.some(
-        (entry) => entry.path === ref.path && entry.kind !== "binary"
-      );
-      return exists && opened.has(localKey(ref.source, ref.path))
-        ? []
-        : [`Reference not opened in this run: ${ref.source}/${ref.path}`];
-    })
+    sentence.references.flatMap((ref) => checkReference(ref, build, opened))
   );
 }
 export function planProblems(

@@ -1,15 +1,16 @@
 import { randomBytes } from "node:crypto";
-import { open, readdir, readFile, rm } from "node:fs/promises";
+import { open, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { ModelRuntime } from "@learning-harness/models";
 import type { WebClient } from "@learning-harness/web";
-import { archiveSources } from "./archive.ts";
+import { archiveSources, validateSourceNames } from "./archive.ts";
 import { estimateCost } from "./cost.ts";
 import { runOutline } from "./outline.ts";
 import { type Build, BuildSchema, SourceSchema } from "./schema.ts";
 import { renderStop, stopAnswers, stopSections } from "./stop.ts";
 import {
   atomicWrite,
+  learningRoot,
   optionalText,
   privateDirectory,
   readJson,
@@ -46,6 +47,54 @@ export async function loadBuild(root: string, course: string): Promise<Build> {
   }
   return build;
 }
+export async function originalPaths(
+  paths: readonly string[]
+): Promise<string[]> {
+  return [
+    ...new Set(
+      await Promise.all(
+        paths.map(async (path) => {
+          try {
+            return await realpath(resolve(path));
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+              return resolve(path);
+            }
+            throw error;
+          }
+        })
+      )
+    ),
+  ].sort();
+}
+export async function findBuild(
+  root: string,
+  goal: string,
+  paths: readonly string[]
+): Promise<Build | undefined> {
+  await validateSourceNames(paths);
+  const originals = await originalPaths(paths);
+  const match = sha256(JSON.stringify([goal.trim(), originals]));
+  await learningRoot(root);
+  await privateDirectory(join(root, "courses"));
+  for (const course of (await readdir(join(root, "courses"))).sort()) {
+    if (!COURSE_ID.test(course)) {
+      continue;
+    }
+    let build: Build;
+    try {
+      build = await loadBuild(root, course);
+    } catch (error) {
+      console.warn(
+        `Skipping unreadable course folder ${course}: ${String(error)}`
+      );
+      continue;
+    }
+    if (build.match === match) {
+      return build;
+    }
+  }
+}
 export async function prepareBuild(input: {
   root: string;
   goal: string;
@@ -58,22 +107,15 @@ export async function prepareBuild(input: {
   if (!(input.goal.trim() && input.originals.length)) {
     throw new Error("Supply a goal and one or more local source paths.");
   }
-  const originals = [
-    ...new Set(input.originals.map((path) => resolve(path))),
-  ].sort();
-  const match = sha256(JSON.stringify([input.goal.trim(), originals]));
-  await privateDirectory(root);
-  await privateDirectory(join(root, "courses"));
-  for (const course of (await readdir(join(root, "courses"))).sort()) {
-    if (!COURSE_ID.test(course)) {
-      continue;
-    }
-    const build = await loadBuild(root, course);
-    if (build.match === match) {
-      return build;
-    }
+  // Refuse a root by its supplied name before canonicalizing resume identity.
+  // archiveSources also validates roots before it copies.
+  const existing = await findBuild(root, input.goal, input.originals);
+  if (existing) {
+    return existing;
   }
-  const { sources, pdfs } = await archiveSources(root, originals, {
+  const originals = await originalPaths(input.originals);
+  const match = sha256(JSON.stringify([input.goal.trim(), originals]));
+  const { sources, pdfs } = await archiveSources(root, input.originals, {
     ...(input.appPdfDirectory
       ? { appPdfDirectory: input.appPdfDirectory }
       : {}),
@@ -97,6 +139,7 @@ export async function prepareBuild(input: {
     models: input.models,
     opened: [],
     originals,
+    reads: [],
     round: 0,
     searches: [],
     sources,
@@ -176,6 +219,34 @@ async function publishStop(
   await writeJson(buildPath(root, build.course), BuildSchema, build);
   await atomicWrite(join(directory, "stop.md"), build.stopText);
 }
+function sameModels(
+  left: Build["models"] | undefined,
+  right: Build["models"]
+): boolean {
+  return !left || JSON.stringify(left) === JSON.stringify(right);
+}
+async function pendingStop(
+  root: string,
+  build: Build,
+  models: Build["models"] | undefined,
+  previous: NonNullable<Parameters<typeof renderStop>[1]>,
+  unanswered: ReturnType<typeof stopSections>
+): Promise<AdvanceResult> {
+  let message =
+    "Unanswered sections: " +
+    unanswered.map((section) => section.title).join("; ");
+  if (models && !sameModels(models, build.models) && build.plan) {
+    build.models = models;
+    build.estimate = estimateCost(build, build.plan);
+    await publishStop(root, build, { ...previous, retainCorrections: true });
+    message = `Model choices changed and the cost was recalculated. ${message}`;
+  }
+  return {
+    build,
+    code: 1,
+    message: `${message}\n${join(root, "courses", build.course, "stop.md")}`,
+  };
+}
 export async function advanceBuild(input: {
   root: string;
   build: Build;
@@ -194,11 +265,13 @@ export async function advanceBuild(input: {
     code: 0,
     message: "Plan approved. Building chapters is not built yet.",
   });
-  if (build.stage === "approved") {
+  if (build.stage === "approved" && sameModels(input.models, build.models)) {
     return approved();
   }
   let previous: Parameters<typeof renderStop>[1];
-  let corrections: string | undefined;
+  let corrections:
+    | { section: string; title: string; correction: string }[]
+    | undefined;
   if (build.plan && build.stopText) {
     const loaded = await answeredStop(root, build, stopPath);
     if (typeof loaded !== "string") {
@@ -209,23 +282,19 @@ export async function advanceBuild(input: {
     const answers = stopAnswers(current, sections);
     const unanswered = sections.filter((section) => !answers.get(section.id));
     if (unanswered.length) {
-      return {
+      return pendingStop(
+        root,
         build,
-        code: 1,
-        message:
-          "Unanswered sections: " +
-          unanswered.map((section) => section.title).join("; ") +
-          "\n" +
-          stopPath,
-      };
+        input.models,
+        { answers, sections },
+        unanswered
+      );
     }
     const corrected = sections.filter(
       (section) => answers.get(section.id)?.toLowerCase() !== "ok"
     );
     previous = { answers, sections };
-    const changedModels =
-      input.models &&
-      JSON.stringify(input.models) !== JSON.stringify(build.models);
+    const changedModels = !sameModels(input.models, build.models);
     if (changedModels && input.models) {
       build.models = input.models;
     }
@@ -247,9 +316,11 @@ export async function advanceBuild(input: {
       await save();
       return approved();
     }
-    corrections = corrected
-      .map((section) => `${section.title}: ${answers.get(section.id)}`)
-      .join("\n");
+    corrections = corrected.map((section) => ({
+      correction: answers.get(section.id) ?? "",
+      section: section.id,
+      title: section.title,
+    }));
   }
   if (!build.plan && input.models) {
     build.models = input.models;
@@ -272,13 +343,51 @@ export async function advanceBuild(input: {
   await publishStop(root, build, previous);
   return { build, code: 0, message: `Plan ready. Read and answer ${stopPath}` };
 }
+async function recoverLock(root: string, path: string): Promise<void> {
+  const recoveryPath = join(root, "build.lock-recovery");
+  let recovery: Awaited<ReturnType<typeof open>>;
+  try {
+    recovery = await open(recoveryPath, "wx", 0o600);
+  } catch (error) {
+    throw new Error(
+      `Another course build is running or recovering its lock: ${path}`,
+      { cause: error }
+    );
+  }
+  try {
+    const pid = Number(await optionalText(path));
+    if (!Number.isSafeInteger(pid) || pid < 1) {
+      throw new Error(
+        `Another course build is running or initializing its lock. If interrupted, inspect ${path}.`
+      );
+    }
+    let stale = false;
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      if (code === "ESRCH") {
+        stale = true;
+      } else if (code !== "EPERM") {
+        throw error;
+      }
+    }
+    if (!stale) {
+      throw new Error(`Another course build is running (PID ${pid}).`);
+    }
+    await rm(path, { force: true });
+  } finally {
+    await recovery.close();
+    await rm(recoveryPath, { force: true });
+  }
+}
 /** One writer per learning root. A stale PID lock is recovered on the next command;
  * no model or copy starts while another command owns it. */
 export async function withBuildLock<T>(
   root: string,
   action: () => Promise<T>
 ): Promise<T> {
-  await privateDirectory(root);
+  await learningRoot(root);
   const path = join(root, "build.lock");
   let handle: Awaited<ReturnType<typeof open>>;
   try {
@@ -287,24 +396,9 @@ export async function withBuildLock<T>(
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
       throw error;
     }
-    const pid = Number(await readFile(path, "utf8"));
-    if (!Number.isSafeInteger(pid) || pid < 1) {
-      throw new Error(`Build lock is invalid; inspect ${path}`, {
-        cause: error,
-      });
-    }
-    try {
-      process.kill(pid, 0);
-    } catch (probe) {
-      if ((probe as NodeJS.ErrnoException).code === "ESRCH") {
-        await rm(path);
-        return withBuildLock(root, action);
-      }
-      throw probe;
-    }
-    throw new Error(`Another course build is running (PID ${pid}).`, {
-      cause: error,
-    });
+    // Serialize stale removers and re-read the PID under the recovery claim.
+    await recoverLock(root, path);
+    return withBuildLock(root, action);
   }
   try {
     await handle.writeFile(String(process.pid));

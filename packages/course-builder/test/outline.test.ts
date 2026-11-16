@@ -10,9 +10,10 @@ import {
 } from "@learning-harness/models";
 import { estimateCost } from "../src/cost.ts";
 import { advanceBuild, loadBuild, withBuildLock } from "../src/index.ts";
+import { CHAPTER_MATERIAL_TOKENS } from "../src/limits.ts";
 import { courseModels, DEFAULT_MODELS } from "../src/models.ts";
 import { OUTLINE_ITERATIONS } from "../src/outline.ts";
-import { CHAPTER_MATERIAL_TOKENS, planProblems } from "../src/plan.ts";
+import { planProblems } from "../src/plan.ts";
 import { stopAnswers, stopSections } from "../src/stop.ts";
 import { localKey, TOOL_TEXT_CHARS } from "../src/tools.ts";
 import {
@@ -75,7 +76,7 @@ test("faux outline reads numbered archive lines, fetches and saves a page before
       assert.match(rejection, /Unknown unit does-not-exist/u);
       assert.match(
         rejection,
-        /Web reference not opened and saved in this run/u
+        /Web reference not opened and saved in this build/u
       );
       assert.match(rejection, /https:\/\/example.org\/unopened/u);
       return finish(plan);
@@ -166,6 +167,12 @@ test("corrections cause one revision pass, preserve earlier answered stop and cl
   await writeFile(path, answered);
   const revised = structuredClone(plan);
   revised.reaches.explanation = "It stops at Core, not beyond.";
+  revised.revisionChanges = [
+    {
+      section: "reaches",
+      summary: "Clarified that the material stops at Core.",
+    },
+  ];
   const revision = faux([
     (context) => {
       assert.match(JSON.stringify(context.messages), /Say it stops at Core/u);
@@ -208,11 +215,18 @@ test("validation rejects unopened references, duplicate/missing units, unknown k
   plan.level.sentences[0]!.references = [
     {
       kind: "named-book-or-course",
-      location: "lines 1-2",
+      lines: { end: 2, start: 1 },
       path: "README.md",
       source: source.id,
     },
   ];
+  f.build.reads.push({
+    end: 2,
+    kind: "text",
+    path: "README.md",
+    source: source.id,
+    start: 1,
+  });
   assert.deepEqual(
     planProblems(plan, f.build, new Set([localKey(source.id, "README.md")])),
     []

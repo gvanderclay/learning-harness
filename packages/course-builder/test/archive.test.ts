@@ -109,8 +109,13 @@ test("archive folders and files are private, old modes repaired and corrupt file
     0o700
   );
   await chmod(join(f.root, "archive/files"), 0o755);
+  await chmod(join(f.root, "archive/files", file.hash), 0);
   await archiveSources(f.root, [f.source], { home: f.directory });
   assert.equal((await stat(join(f.root, "archive/files"))).mode & 0o777, 0o700);
+  assert.equal(
+    (await stat(join(f.root, "archive/files", file.hash))).mode & 0o777,
+    0o600
+  );
   await writeFile(join(f.root, "archive/files", file.hash), "Corrupt");
   await assert.rejects(
     archiveSources(f.root, [f.source], { home: f.directory }),

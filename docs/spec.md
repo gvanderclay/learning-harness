@@ -260,7 +260,7 @@ The command writes `courses/<course>/stop.md`: level and milestones, backbone,
 scope, gaps, proposed later page fetches, material reach, arithmetic cost estimate,
 then the informational chapters. Edit only its `Answer:` lines. Empty answers
 refuse without inference; corrections run one bounded outline revision and keep
-`stop-N.md`; unchanged sections retain answers and changed sections clear them.
+`stop-N.md`; unchanged approved sections retain answers, while changed sections and every corrected section clear them. Corrected sections show the correction and the model's account of what changed or why not. Search/read records and files not copied appear after all answered sections.
 Unsupported level/milestone sentences are explicitly the builder's own judgement
 and need separate approval. All approvals save the approved plan and exit:
 chapter writing, checking/joining, the course/review pages and app screens are
@@ -270,8 +270,8 @@ not built yet.
 the latter two only price the estimate in this step. The checker must differ
 from the chapter model. Credentials use the existing app store, not a new sign-in.
 `just build-course status <course>` reads the saved stage without inference.
-Repeating the exact trimmed goal and set of absolute source paths resumes the
-archived snapshot, even if originals changed. Decision §64 records the detailed
+Repeating the exact trimmed goal and set of canonical source paths resumes the
+archived snapshot, even if originals changed (a comparison warns and says the saved copy is used). Model choices are saved and reused unless explicitly overridden; relative paths use the command invocation directory. New or empty learning folders are marked as builder-owned; non-empty unmarked folders refuse without writes or permission changes. Hidden files/folders, credential-shaped names and files over 128 MiB are skipped with reasons. PDF duplicate destinations merge; oversized parent ranges recursively split at child entries, retaining openings and parent titles (§64). Decision §64 records the detailed
 limits and defaults. Tutor prompts, access policy, Settings and saved lessons
 are unchanged; this is not yet a change to the copied teaching method (§2/§11).
 

@@ -29,9 +29,10 @@ into a new ladder.
 
 Write each level or milestone claim as one sentence, with its references and
 each reference's kind. A reference names an archived source ID and file path,
-or a saved web address with an empty source ID; location names the lines,
-pages or heading. Read the relevant local text or web page in this run before
-citing it. Separate sentences that have different support.
+or a saved web address with an empty source ID. Local references give inclusive
+pages {start, end} for a PDF or lines {start, end} for text. Web references give
+a heading. location is only an optional note. Cite only ranges delivered in the
+initial request or by a successful read in this build, including earlier rounds. Separate sentences that have different support.
 When no legitimate material is found, list what you searched and what is
 missing. Leave unsupported sentences unreferenced: the stop file will label
 each as the builder's own judgement for separate approval. The learner may
@@ -45,8 +46,13 @@ Scope by top-level parts, not by target level: lower-level material belongs
 at an earlier milestone rather than being discarded.
 Account for every unit in scope exactly once, in a chapter or left out with
 a reason. Account for all other units as out of scope with reasons.
-Use the source's listed order. A chapter is a batch for the later writer,
-not a lesson. Keep each chapter within the material-token limit in the packet.
+A chapter is a piece of work for the lesson-writing stage, not a lesson.
+Each chapter holds units of one book only, or one group of files from the same
+source, in that source's own order. Put the backbone's chapters first, followed
+by the chapters of each other in-scope source. Do not match material across
+sources in this pass; the later joining pass does that. Chapter titles carry
+no numbers: the app numbers them. Keep each chapter within the material-token
+limit in the packet.
 
 For topics the backbone names but says nothing about, look first in the
 learner's other archived sources, then in legitimate outside material.
@@ -58,5 +64,10 @@ as a course crawl now.
 
 Say which named milestone the supplied material reaches and what remains
 below the target. Do not claim that a reading list establishes performance.
+For a revision, revisionChanges gives each corrected section ID and a short
+account of what changed or why it did not. Initial plans use an empty list.
+Keep approved proposals unchanged unless the correction requires a change.
+level.searched is a short account of what you looked for, not a list of queries,
+addresses or tool reads; the app lists its search and reading record separately.
 Finish with the seven proposals and chapters; code adds the cost estimate.
 Use plain language, full addresses, and no lesson teaching or questions.

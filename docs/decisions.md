@@ -3375,95 +3375,140 @@ No live B7 result is claimed; §60's live acceptance remains coordinator-owned.
 
 ## 64. Course-builder archive and outline stop (coordinator-assigned, 2026-11-17)
 
-**Authority and boundary.** Implement steps 1–2 of
-`curriculum-builder/slice-1-build-plan.md`, from tickets 06/07/08/10/14/16/17/18.
-The new command/package archives local sources, inventories units, researches and
-validates an outline, and obtains stop-file approval/corrections. A build is not a
-session. Chapter agents/checker/joining, course/review pages, Settings/model-file
-keys, tutor policy and app screens remain later work. No teaching-method change
-is claimed before a course actually supplies material to the tutor.
+**Authority and boundary.** Steps 1–2 of
+`curriculum-builder/slice-1-build-plan.md`, from tickets 06/07/08/10/14/16/17/18,
+archive local sources, inventory units, research/check an outline, and obtain
+stop-file approval/corrections. A build is not a session. Chapter agents,
+checker/joining, course/review pages, Settings/model-file keys, tutor policy
+and app screens remain later work. No teaching-method change is claimed before
+a course supplies material to the tutor.
 
-**Coordinator choices implemented.** Root `~/.learningharness`, with
-`LH_LEARNING_DIR` for trials; shared archive and `courses/<slug>-<random>/build.json`;
-versioned JSON, owner-only directories/files, file-sync/atomic rename/directory-sync
-writes. Sources retain original location/date, paths and hashes; all actual builder
-reads use archive copies. PDF page text remains the app's version-3 format.
-The archive uses exported `storedPdf`/`openPdfBytes` and `validPdfEntry`, not
-`PdfLibrary`: the latter's learner-source authorization cannot admit the archive
-without changing tutor policy. Existing app paths resolve through
-`defaultAppPaths`; a matching validated app text store is copied, never moved.
+**Storage and ownership.** Root `~/.learningharness` (`LH_LEARNING_DIR` for
+trials), shared archive and `courses/<slug>-<random>/build.json`. Versioned JSON,
+owner-only files/directories, file-sync/atomic rename/directory-sync writes.
+The `.course-builder-root` mark establishes ownership: new roots are marked
+and private; an existing empty root may be adopted and made 0700; a non-empty
+unmarked root refuses before any write or chmod. Marked builder directories
+retain mode repair. Earlier unmarked trial folders are not migrated.
 
-Text-file units and PDF top-level contents entries (otherwise 20-page blocks)
-are counted without inference; sizes use bytes, whitespace words and the existing
-`ceil(characters/4)` estimate. Heading ranges ignore backtick/tilde fences.
-The hand-rolled planning loop uses `completeAssistant`, app-owned credential/model
-resolution and TypeBox tool validation, with at most two invalid-plan repairs.
-Chapter material has a named 100,000-estimated-token bound. Reference admission
-checks the opened local file or web address and reference kind, not semantic
-entailment of the sentence. Unsupported sentences remain the builder's own and
-each requires its own approval. Legitimate-material hierarchy, one published
-ladder rather than a blend, stages even without a named level, one backbone,
-top-level scope and named-but-unwritten gaps are in the independent outline
-prompt, not the tutor's prompts.
+Sources retain original location/date, paths and hashes; builder reads use only
+archive copies. Bare SHA-256 archive names deduplicate identical bytes across
+extensions. Source IDs hash original path and sorted path/hash inventory.
+Hashes and copies use streams; the named 128-MiB file limit, unreadable entries
+and files that disappear produce visible skips, not a whole-copy failure.
+The tutor's noise and sensitive-location predicates stay imported, not forked.
+The builder adds credential-shaped names (not ordinary security topic titles or
+all `.key` files), and skips every hidden file/folder. A link is followed only
+inside the supplied folder when its target's own name and every ancestor inside
+the source would themselves be copied. Escaping/broken links and cycles are
+skipped with reasons. Skipped root names refuse explicitly. Every source root
+is checked for overlap with the learning root before any copying. This is not
+a content-secret scanner or hostile-filesystem sandbox.
 
-The stop follows ticket 16's seven proposals, with chapters for information.
-Only `Answer:` lines are editable; blank answers refuse without inference.
-Corrections start one revision pass with the same tools; changed sections clear
-answers, unchanged sections retain them, earlier answered files remain
-`stop-N.md`. All ok persists the approved plan and stops with an explicit
-“building chapters is not built yet” message.
+PDF page text retains the app's validated version-3 format. The archive uses
+exported `storedPdf`/`openPdfBytes`/`validPdfEntry`, not `PdfLibrary` or widened
+tutor policy. Existing app paths use `defaultAppPaths`; a compatible text store
+is copied, never moved or modified. An incompatible app cache is a miss; a
+corrupt archived store refuses rather than silently replacing saved data.
 
-Model options are run-local `provider/model:thinking`, defaults planning/chapters
-`openai/gpt-6.1-sol:high`, checker
-`mistral/deepseek-v4-1-flash-1017:max`. Same provider/model for chapters and
-checker is refused even with different thinking. Only planning resolves
-credentials here; chapter/checker catalogue prices feed arithmetic. Plan-billed
-models are labelled “billed to your plan, shown at list price”.
+**Units — coordinator's choice after the real trial.** Sizes use bytes,
+whitespace words and `ceil(characters/4)`, not a tokenizer. Text-file units and
+headings (ignoring backtick/tilde fences) are model-free. PDF top-level entries
+with pages are sorted; titles on the same page join with " / ". Pages before
+the first entry remain Front matter. A range over the named **50,000 estimated
+tokens** recursively uses its children; pages before its first child retain
+the parent title. Split titles carry parents. A childless range over the
+**100,000-token chapter bound** becomes 20-page blocks titled
+"<entry title>, pages a-b". No usable contents list means 20-page blocks.
+The first trial's duplicate final page had discarded a whole book's outline,
+and its oversized Parts needed chapters, not matching page blocks against
+another book; this evidence replaces the earlier top-level-only rule.
 
-**Implementation decisions left open by the plan.**
-- Resume identity is SHA-256 of the trimmed, case-sensitive goal and sorted,
-  deduplicated absolute input paths, not live source contents. A resumed build
-  keeps its immutable archive snapshot even if originals change/disappear.
-  Matching approved builds also reopen without starting another build; no refresh
-  or rebuild flag is introduced.
-- Files use the bare SHA-256 as their archive name (the extension is retained in
-  the manifest), so identical bytes with different extensions are stored once.
-  Source IDs hash original path plus the sorted path/hash inventory.
-- Import the tutor's noise and sensitive-location predicates; add a builder-only
-  conservative credential/private-key filename rule. Internal links are followed
-  only within the supplied folder, avoiding cycles and hidden/noisy targets;
-  escaping and broken links are recorded as skipped. Binary assets are archived
-  but not text units. No content-secret scanner or hostile-filesystem sandbox is
-  claimed.
-- Malformed/duplicate/reversed PDF top-level destinations fall back to disjoint
-  20-page blocks; pages before the first valid entry form a front-matter unit.
-  An individual oversize unit cannot be split by the model: it must be left out
-  with a reason until a later unit-splitting design exists.
-- The outline cap is 32 assistant requests (each retains the existing provider's
-  three transient retries). Text/PDF tool ranges are bounded to 16,000 characters;
-  saved web pages return 16,000-character parts with continuation offsets. Entire
-  READMEs/contents lists and all headings are in the initial packet, without body
-  text for other files. This is not compaction or an unlimited reading window.
-- Each completed response, including transient failures, records usage/cost and
-  effective model in build.json; versioned outline transcripts save exact tool
-  results for review. Successful searches and opened page addresses are recorded.
-  A private PID lock serializes commands per learning root; dead locks are
-  recoverable, malformed/active locks refuse.
-- Arithmetic allowances: chapter input once plus 4,000 tokens/chapter, output
-  15% plus 2,000/chapter; checker input three times/output 15%; two chapter repairs
-  input twice/output 30%; joining input 15% plus 4,000/output 10% plus 2,000.
-  No cache discount; later web material, retries and more outline work are not
-  a capped budget. A changed model choice after all answers are filled reprices
-  the cost section for approval without inference.
-- Saved stop text and a round marker repair an interrupted publication without
-  treating stale approvals as approval of a new proposal. Unexpected edits
-  outside answer lines refuse, rather than silently changing the plan or
-  overwriting the person's changes.
+**Planning and reference checks.** The independent prompt follows the legitimate
+material hierarchy, one published ladder (not a blend), named stages even with
+no target level, a backbone, top-level scope and named-but-unwritten gaps.
+A chapter is work for the lesson-writing stage, not a lesson: one book only or
+a group of files from one source, in that source's order. Backbone chapters come
+first, then each other source. Matching material belongs to the later joining
+pass. Titles carry no numbers; the app numbers them. Code rejects PDF chapters
+mixed with other material and nonascending PDF units.
 
-**Verification boundary.** Offline faux/fixture tests cover the copy, PDF-store
-reuse/extraction, units, code checks, bounded/saved web reads, repair/iteration
-bounds, usage, stop approval/revision, resume and arithmetic; they do not establish
+The `completeAssistant` loop uses app credentials/model resolution, TypeBox tool
+validation, two invalid-plan repairs, and at most 32 assistant requests. Existing
+three transient-provider retries remain. Each completed response's effective
+model, usage and cost are saved. A finally-save preserves a failing request's
+transcript, rejection, searches and opened ranges before raising the error.
+Text/PDF reads and saved web continuations are 16,000 characters. Initial
+contents-file excerpts are bounded to 24,000 characters each and 96,000 total,
+on whole lines; cuts are labelled and tools reach the rest. Headings/outlines
+and units accompany them. A named 512,000-byte packet ceiling (about 128,000
+estimated tokens, leaving room for tools/output in the 250,000-token trial
+model) refuses an oversized inventory before inference. No compaction or
+unlimited reading window is claimed.
+
+The reusable `packages/course-builder/src/references.ts` type/check gives local
+PDF pages or text lines, web address/heading, kind and an optional note. Local
+ranges must exist and be covered by material actually delivered in this build:
+tool reads, prior rounds, or only the lines included in initial excerpts.
+Saved web addresses must have been opened. Neither check establishes semantic
+entailment, source reputation or performance attainment. Unsupported sentences
+remain explicitly the builder's own judgement, each separately approved.
+
+Untrusted data follows the tutor's labelled JSON-escaped framing
+(`packages/session/src/probe-verifier.ts`), with a random run value in the
+delimiters. Escaped newlines prevent data from supplying its own end line.
+**Remaining risk accepted for this slice:** source text can still influence a
+search query or public address chosen by the model, potentially disclosing text
+to the search/page service. No further outbound-tool restriction is built here.
+
+**Stop and resume.** Ticket 16's seven proposals, with informational chapters,
+Files not copied (grouped by reason), and one app-owned search/reading record
+outside all answered sections. Milestones display number/name; references show
+path/address, place and kind in words; units group by file; fully omitted folders
+collapse to file counts; sizes/costs use thousands separators. Only Answer lines
+are editable. Blank answers refuse without inference. A correction pass explains
+what changed or why not for every corrected section, displayed beside the owner's
+correction. Every corrected answer clears, even if its body is unchanged; other
+changed proposals clear answers while unchanged approvals remain. Earlier
+answered stops remain `stop-N.md`. Saved stop text and round markers repair
+interrupted publication without interpreting stale approvals as new approval.
+All ok saves the approved plan and exits: chapter writing is not built yet.
+
+Resume identity is SHA-256 of the trimmed, case-sensitive goal and sorted,
+deduplicated canonical source paths (absolute named paths if missing). Originals
+may change/disappear; the saved copy stays immutable. A model-free comparison
+warns about differences and says the build uses the copy. Unloadable course
+folders are skipped with printed warnings during discovery, so a crash before
+the initial build.json rename does not block future builds. No refresh/rebuild
+flag is introduced. Relative sources and `LH_LEARNING_DIR` resolve against the
+invocation directory, carried by just 1.59.0's `invocation_directory()`: checked
+against installed `--help`/`--man` and the
+[1.59.0 README](https://github.com/casey/just/blob/1.59.0/README.md#invocation-directory).
+
+Model choices are saved and reused when flags are absent; explicit
+`--planning`/`--chapters`/`--checker` changes print a notice and reprice the stop.
+Unknown saved choices name the replacement flag instead of silently defaulting.
+Defaults: planning/chapters `openai/gpt-6.1-sol:high`, checker
+`mistral/deepseek-v4-1-flash-1017:max`. Checker and chapters must differ by
+provider/model even when thinking differs. Only planning resolves credentials;
+other roles supply catalogue prices. Plan billing is labelled list-price
+arithmetic, not an additional charge.
+
+The private PID lock uses exclusive create; an exclusive recovery claim
+serializes stale removers so they cannot delete a fresh live lock. Dead PID locks
+recover; live, initializing or malformed locks report another build. A crash
+during recovery or an unrelated process reusing the PID requires manual inspection.
+
+Arithmetic counts only chapter-assigned units. Chapter input: material once plus
+4,000/chapter; output 15% plus 2,000/chapter. Checks: input three times/output 15%;
+two chapter repairs: input twice/output 30%; joining: input 15% plus 4,000/output
+10% plus 2,000. No cache discount or spending cap; later pages/retries/outline work
+can change the total.
+
+**Verification boundary.** Offline fixtures exercise storage, filtering,
+streamed copy, units, delivered-range/reference checks, loop repairs/failures,
+stop correction/publication/resume, models and arithmetic. They do not establish
 curriculum quality, legitimate-source choice, actual performance reach or a
-reliable cost prediction. The authorized real-source trial is under this worker's
-`.scratch/learning`, never the owner's default learning folder. The coordinator
-owns review/merge and the owner-facing stop-file run.
+reliable cost prediction. The coordinator-authorized real source trials for this
+fix use only `.scratch/learning-third`, never the owner's default folder. The
+fix report records one outline and one correction run; later stages remain unbuilt.

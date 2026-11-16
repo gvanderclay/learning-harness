@@ -5,9 +5,7 @@ export function estimateCost(
   build: Build,
   plan: NonNullable<Build["plan"]>
 ): Estimate {
-  const included = new Set(
-    plan.scope.filter((part) => part.inScope).flatMap((part) => part.units)
-  );
+  const included = new Set(plan.chapters.flatMap((chapter) => chapter.units));
   const tokens = build.units
     .filter((unit) => included.has(unit.id))
     .reduce((sum, unit) => sum + unit.size.tokens, 0);

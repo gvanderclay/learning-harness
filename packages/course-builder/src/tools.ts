@@ -110,7 +110,11 @@ async function fetchPage(
     context.pages.set(fetched.url, page);
     context.opened.add(args.url);
     context.opened.add(fetched.url);
-    context.build.opened.push(fetched.url);
+    for (const url of [args.url, fetched.url]) {
+      if (!context.build.opened.includes(url)) {
+        context.build.opened.push(url);
+      }
+    }
   }
   const offset = args.offset ?? 0;
   if (offset > page.text.length) {
@@ -172,6 +176,10 @@ async function readArchive(
       `Range has ${result.length} characters, limit ${TOOL_TEXT_CHARS}. Request a smaller range.`
     );
   }
+  context.build.reads.push({
+    ...args,
+    kind: name === "archive_pdf" ? "pdf" : "text",
+  });
   context.opened.add(localKey(args.source, args.path));
   return result;
 }

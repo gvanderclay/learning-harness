@@ -1,4 +1,5 @@
 import { type Static, Type } from "typebox";
+import { DeliveredRangeSchema, ReferenceSchema } from "./references.ts";
 
 const text = () => Type.String({ minLength: 1, pattern: "\\S" });
 const strings = () => Type.Array(text());
@@ -52,17 +53,6 @@ export const UnitSchema = object({
   start: Type.Integer({ minimum: 1 }),
   title: text(),
 });
-export const ReferenceSchema = object({
-  kind: Type.Union([
-    Type.Literal("level-setting-body"),
-    Type.Literal("named-book-or-course"),
-  ]),
-  location: text(),
-  path: text(),
-  source: Type.String({
-    description: "Source ID for a local file; empty for web.",
-  }),
-});
 // A sentence without references is deliberately retained as the builder's own judgement.
 export const SentenceSchema = object({
   references: Type.Array(ReferenceSchema),
@@ -95,6 +85,7 @@ export const PlanSchema = object({
   }),
   pagesToFetch: Type.Array(object({ reason: text(), url: text() })),
   reaches: object({ explanation: text(), milestone: text() }),
+  revisionChanges: Type.Array(object({ section: text(), summary: text() })),
   scope: Type.Array(
     object({
       inScope: Type.Boolean(),
@@ -171,6 +162,7 @@ export const BuildSchema = object({
   opened: Type.Array(text()),
   originals: strings(),
   plan: Type.Optional(PlanSchema),
+  reads: Type.Array(DeliveredRangeSchema),
   round: integer(),
   searches: strings(),
   sources: Type.Array(SourceSchema),

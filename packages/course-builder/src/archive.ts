@@ -1,5 +1,16 @@
-import type { Stats } from "node:fs";
-import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { createReadStream, type Stats } from "node:fs";
+import {
+  chmod,
+  lstat,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import {
   basename,
@@ -22,9 +33,12 @@ import { defaultAppPaths } from "@learning-harness/storage";
 import { type ArchiveFile, type Source, SourceSchema } from "./schema.ts";
 import {
   atomicWrite,
+  exists,
+  learningRoot,
   optionalText,
   privateDirectory,
   sha256,
+  syncDirectory,
   writeJson,
 } from "./storage.ts";
 import { headingsOf, sizeOf } from "./units.ts";
@@ -39,7 +53,9 @@ const contains = (path: string, root: string) => {
 /** Extra builder copy protection, not a change to tutor authorization. Existing
  * .env/home-path and litter rules below are imported, never duplicated. */
 const CREDENTIAL_NAME =
-  /^(?:(?:credentials?|auth|secrets?)(?:[._-].*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|.*\.(?:pem|key|p12|pfx))$/iu;
+  /^(?:(?:auth|oauth|credentials?|(?:access[._-]|refresh[._-])?tokens?|secrets?)(?:\.(?:json|ya?ml|toml|env|txt))?|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|(?:private|secret)[._-]key(?:\.[^.]+)?|.*\.(?:pem|p12|pfx|jks|keystore))$/iu;
+
+export const MAX_SOURCE_FILE_BYTES = 128 * 1024 * 1024;
 
 export async function loadPdf(path: string): Promise<PdfEntry> {
   const raw: unknown = JSON.parse(await readFile(path, "utf8"));
@@ -56,7 +72,8 @@ async function ensurePdf(
   source: Source
 ): Promise<PdfEntry> {
   const target = join(root, "archive/pdf-text", hash, "text.json");
-  if ((await optionalText(target)) !== undefined) {
+  if (await exists(target)) {
+    await chmod(target, 0o600);
     source.pdfReused += 1;
     return loadPdf(target);
   }
@@ -93,7 +110,7 @@ function describeFile(path: string, data: Buffer, hash: string): ArchiveFile {
   } else if (data.subarray(0, 8192).includes(0)) {
     kind = "binary";
   }
-  const text = data.toString("utf8");
+  const text = kind === "text" ? data.toString("utf8") : "";
   return {
     archivePath: `files/${hash}`,
     hash,
@@ -107,32 +124,67 @@ function describeFile(path: string, data: Buffer, hash: string): ArchiveFile {
         : { bytes: data.length, tokens: 0, words: 0 },
   };
 }
+export async function hashFile(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) {
+    hash.update(chunk);
+  }
+  return hash.digest("hex");
+}
 async function copyFile(
   root: string,
   canonical: string,
   path: string,
   source: Source
 ): Promise<{ file: ArchiveFile; data: Buffer }> {
-  const data = await readFile(canonical);
-  const hash = sha256(data);
-  const target = join(root, "archive/files", hash);
-  if ((await optionalText(target)) === undefined) {
-    await atomicWrite(target, data);
-    source.copied += 1;
-  } else {
-    if (sha256(await readFile(target)) !== hash) {
-      throw new Error(`Corrupt archive file: ${target}`);
+  const temp = join(root, "archive/files", `${randomUUID()}.tmp`);
+  const handle = await open(temp, "wx", 0o600);
+  const hashState = createHash("sha256");
+  let bytes = 0;
+  try {
+    try {
+      for await (const chunk of createReadStream(canonical)) {
+        bytes += chunk.length;
+        if (bytes > MAX_SOURCE_FILE_BYTES) {
+          throw Object.assign(new Error("file grew past size limit"), {
+            code: "EFBIG",
+          });
+        }
+        hashState.update(chunk);
+        await handle.writeFile(chunk);
+      }
+      await handle.sync();
+    } finally {
+      await handle.close();
     }
-    source.reused += 1;
+    const hash = hashState.digest("hex");
+    const target = join(root, "archive/files", hash);
+    if (await exists(target)) {
+      await chmod(target, 0o600);
+      if ((await hashFile(target)) !== hash) {
+        throw new Error(`Corrupt archive file: ${target}`);
+      }
+      source.reused += 1;
+    } else {
+      await rename(temp, target);
+      await syncDirectory(join(root, "archive/files"));
+      source.copied += 1;
+    }
+    // Decoding/extraction is bounded by MAX_SOURCE_FILE_BYTES; copy/hash never
+    // buffers a source or decodes an archived file just to test its existence.
+    const data = await readFile(target);
+    const file = describeFile(path, data, hash);
+    source.files.push(file);
+    return { data, file };
+  } finally {
+    await rm(temp, { force: true });
   }
-  const file = describeFile(path, data, hash);
-  source.files.push(file);
-  return { data, file };
 }
 interface WalkContext {
   appPdfDirectory: string;
   boundary: string;
   denied: (path: string) => boolean;
+  inspectOnly?: boolean;
   pdfs: Map<string, PdfEntry>;
   realRoot: string;
   root: string;
@@ -162,11 +214,8 @@ function skipReason(
   ) {
     return "OS, git, vendor or cache litter";
   }
-  if (
-    info.isDirectory() &&
-    (basename(named).startsWith(".") || basename(canonical).startsWith("."))
-  ) {
-    return "hidden folder";
+  if (basename(named).startsWith(".") || basename(canonical).startsWith(".")) {
+    return "hidden file or folder";
   }
   if (info.isDirectory() && ancestors.has(canonical)) {
     return "symlink cycle";
@@ -176,6 +225,26 @@ function skipReason(
   }
 }
 async function visit(
+  context: WalkContext,
+  named: string,
+  path: string,
+  ancestors: ReadonlySet<string>
+): Promise<void> {
+  try {
+    await visitEntry(context, named, path, ancestors);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code && ["ENOENT", "EACCES", "EPERM", "EFBIG"].includes(code)) {
+      context.source.skipped.push({
+        path: path || basename(named),
+        reason: `unreadable, vanished or too large (${code})`,
+      });
+      return;
+    }
+    throw error;
+  }
+}
+async function visitEntry(
   context: WalkContext,
   named: string,
   path: string,
@@ -203,10 +272,13 @@ async function visit(
       .slice(0, -1);
     if (
       segments.some(
-        (segment) => segment.startsWith(".") || isDiscoveryNoise(segment, true)
+        (segment) =>
+          segment.startsWith(".") ||
+          isDiscoveryNoise(segment, true) ||
+          CREDENTIAL_NAME.test(segment)
       )
     ) {
-      reason = "symlink enters a hidden or noisy folder";
+      reason = "symlink enters a hidden, sensitive or noisy folder";
     }
   }
   if (reason) {
@@ -224,6 +296,20 @@ async function visit(
         next
       );
     }
+    return;
+  }
+  if (targetInfo.size > MAX_SOURCE_FILE_BYTES) {
+    context.source.skipped.push({
+      path,
+      reason: `file exceeds ${MAX_SOURCE_FILE_BYTES.toLocaleString("en-US")}-byte copy limit`,
+    });
+    return;
+  }
+  if (context.inspectOnly) {
+    context.source.files.push({
+      hash: await hashFile(canonical),
+      path,
+    } as ArchiveFile);
     return;
   }
   const { file, data } = await copyFile(
@@ -245,11 +331,34 @@ async function visit(
     );
   }
 }
+export async function validateSourceNames(
+  originals: readonly string[]
+): Promise<void> {
+  for (const original of originals) {
+    const name = basename(resolve(original));
+    let directory = false;
+    try {
+      directory = (await stat(original)).isDirectory();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+    }
+    if (
+      name.startsWith(".") ||
+      CREDENTIAL_NAME.test(name) ||
+      isDiscoveryNoise(name, directory)
+    ) {
+      throw new Error(`Source refused by its own name: ${original}`);
+    }
+  }
+}
 export async function archiveSources(
   root: string,
   originals: readonly string[],
   options: { appPdfDirectory?: string; home?: string } = {}
 ): Promise<{ sources: Source[]; pdfs: Map<string, PdfEntry> }> {
+  await validateSourceNames(originals);
   const home = options.home ?? homedir();
   const defaults = defaultAppPaths(home);
   const denied = deniedCheck({
@@ -257,7 +366,36 @@ export async function archiveSources(
     protectedRoots: [dirname(defaults.credentialsFile)],
   });
   const appPdfDirectory = options.appPdfDirectory ?? defaults.pdfStoreDirectory;
-  await privateDirectory(root);
+  // Validate every source before copying any bytes, even when a later source
+  // overlaps storage. The root exists before canonical containment checks.
+  await learningRoot(root);
+  const prepared: {
+    namedRoot: string;
+    realRoot: string;
+    directory: boolean;
+  }[] = [];
+  for (const original of originals) {
+    const namedRoot = resolve(original);
+    const realRoot = await realpath(namedRoot);
+    if (contains(realRoot, root) || contains(root, realRoot)) {
+      throw new Error(`Source overlaps the learning folder: ${namedRoot}`);
+    }
+    const info = await stat(realRoot);
+    const dummy: WalkContext = {
+      appPdfDirectory,
+      boundary: info.isDirectory() ? realRoot : dirname(realRoot),
+      denied,
+      pdfs: new Map(),
+      realRoot,
+      root,
+      source: {} as Source,
+    };
+    const reason = skipReason(dummy, namedRoot, realRoot, info, new Set());
+    if (reason) {
+      throw new Error(`Source refused: ${namedRoot}: ${reason}`);
+    }
+    prepared.push({ directory: info.isDirectory(), namedRoot, realRoot });
+  }
   await privateDirectory(join(root, "archive"));
   await Promise.all(
     ["files", "sources", "pdf-text", "web"].map((name) =>
@@ -266,16 +404,7 @@ export async function archiveSources(
   );
   const pdfs = new Map<string, PdfEntry>();
   const sources: Source[] = [];
-  for (const original of originals) {
-    const namedRoot = resolve(original);
-    if (denied(namedRoot)) {
-      throw new Error(`Sensitive source refused: ${namedRoot}`);
-    }
-    const realRoot = await realpath(namedRoot);
-    if (denied(realRoot)) {
-      throw new Error(`Sensitive source refused: ${namedRoot}`);
-    }
-    const directory = (await stat(realRoot)).isDirectory();
+  for (const { namedRoot, realRoot, directory } of prepared) {
     const source: Source = {
       copied: 0,
       copiedAt: new Date().toISOString(),
@@ -310,6 +439,55 @@ export async function archiveSources(
     sources.push(source);
   }
   return { pdfs, sources };
+}
+export async function sourceDifferences(
+  sources: readonly Source[],
+  root: string
+): Promise<string[]> {
+  const defaults = defaultAppPaths(homedir());
+  const denied = deniedCheck({
+    home: homedir(),
+    protectedRoots: [root, dirname(defaults.credentialsFile)],
+  });
+  const differences: string[] = [];
+  for (const original of sources) {
+    const observed = { ...original, files: [], skipped: [] } as Source;
+    try {
+      const realRoot = await realpath(original.original);
+      const directory = (await stat(realRoot)).isDirectory();
+      await visit(
+        {
+          appPdfDirectory: "",
+          boundary: directory ? realRoot : dirname(realRoot),
+          denied,
+          inspectOnly: true,
+          pdfs: new Map(),
+          realRoot,
+          root,
+          source: observed,
+        },
+        original.original,
+        directory ? "" : basename(original.original),
+        new Set()
+      );
+      const inventory = (source: Source) =>
+        JSON.stringify(
+          source.files
+            .map((f) => ({ hash: f.hash, path: f.path }))
+            .sort((a, b) => a.path.localeCompare(b.path))
+        );
+      if (inventory(original) !== inventory(observed)) {
+        differences.push(
+          `Sources on disk differ from the saved copy: ${original.original}. This build uses the saved copy.`
+        );
+      }
+    } catch (error) {
+      differences.push(
+        `Cannot compare source on disk: ${original.original} (${String(error)}). This build uses the saved copy.`
+      );
+    }
+  }
+  return differences;
 }
 export async function archiveText(
   root: string,

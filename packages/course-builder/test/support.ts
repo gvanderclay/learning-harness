@@ -97,8 +97,8 @@ export function planFor(build: Build): Plan {
         {
           references: [
             {
+              heading: "Stage",
               kind: "level-setting-body",
-              location: "Stage",
               path: "https://example.org/stages",
               source: "",
             },
@@ -110,6 +110,7 @@ export function planFor(build: Build): Plan {
     },
     pagesToFetch: [],
     reaches: { explanation: "Material reaches Core.", milestone: "core" },
+    revisionChanges: [],
     scope: [
       {
         inScope: true,

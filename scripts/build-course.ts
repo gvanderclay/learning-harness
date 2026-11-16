@@ -1,13 +1,16 @@
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   advanceBuild,
   courseModels,
   DEFAULT_MODELS,
+  findBuild,
   learningDirectory,
   loadBuild,
   prepareBuild,
   withBuildLock,
 } from "@learning-harness/course-builder";
+import { sourceDifferences } from "../packages/course-builder/src/archive.ts";
 import { createWebClient } from "../packages/web/src/index.ts";
 
 export async function buildCourseCommand(
@@ -24,7 +27,7 @@ export async function buildCourseCommand(
     );
     return 0;
   }
-  const models = { ...DEFAULT_MODELS };
+  const explicit: Partial<typeof DEFAULT_MODELS> = {};
   const positional: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? "";
@@ -43,26 +46,53 @@ export async function buildCourseCommand(
           "Use --planning, --chapters or --checker provider/model:thinking."
         );
       }
-      models[key] = value;
+      explicit[key] = value;
     } else {
       positional.push(arg);
     }
   }
-  const [goal, ...originals] = positional;
+  const [goal, ...sourcePaths] = positional;
+  const originals = sourcePaths.map((path) =>
+    resolve(process.env.LH_INVOCATION_DIR ?? process.cwd(), path)
+  );
   if (!(goal && originals.length)) {
     throw new Error(
       "Usage: just build-course GOAL SOURCE... [--planning provider/model:thinking] [--chapters ...] [--checker ...]"
     );
   }
   return await withBuildLock(root, async () => {
-    const selected = await courseModels(models);
-    const build = await prepareBuild({
-      goal,
-      models: selected.models,
-      originals,
-      root,
+    const existing = await findBuild(root, goal, originals);
+    const savedOptions = existing
+      ? Object.fromEntries(
+          Object.entries(existing.models).map(([role, model]) => [
+            role,
+            `${model.selection.provider}/${model.selection.id}:${model.selection.thinking}`,
+          ])
+        )
+      : {};
+    const selected = await courseModels({
+      ...DEFAULT_MODELS,
+      ...savedOptions,
+      ...explicit,
     });
-    // Resume keeps the archived snapshot but resolves model choices at this run's start.
+    if (
+      existing &&
+      Object.keys(explicit).length &&
+      JSON.stringify(selected.models) !== JSON.stringify(existing.models)
+    ) {
+      console.log(
+        "Explicit model options change the saved choices; the next proposal will use these choices."
+      );
+    }
+    const build =
+      existing ??
+      (await prepareBuild({
+        goal,
+        models: selected.models,
+        originals,
+        root,
+      }));
+    // Absent flags reuse saved choices, including for a correction pass.
     const controller = new AbortController();
     const abort = () =>
       controller.abort(new Error("Course build interrupted; rerun to resume."));
@@ -70,7 +100,15 @@ export async function buildCourseCommand(
     process.once("SIGTERM", abort);
     try {
       console.log(
-        `${build.course}: ${build.units.length} units; sources copied ${build.sources.reduce((sum, source) => sum + source.copied, 0)}, reused ${build.sources.reduce((sum, source) => sum + source.reused, 0)}.`
+        `${build.course}: ${build.units.length} units. ${existing ? "Resuming from the saved source copy." : `Source files copied ${build.sources.reduce((sum, source) => sum + source.copied, 0)}, reused ${build.sources.reduce((sum, source) => sum + source.reused, 0)}.`}`
+      );
+      if (existing) {
+        for (const warning of await sourceDifferences(build.sources, root)) {
+          console.warn(warning);
+        }
+      }
+      console.log(
+        `Files not copied: ${build.sources.reduce((sum, source) => sum + source.skipped.length, 0)}; reasons appear at the end of the stop file.`
       );
       const result = await advanceBuild({
         build,

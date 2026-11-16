@@ -1,4 +1,5 @@
 import type { PdfEntry } from "@learning-harness/sources";
+import { CHAPTER_MATERIAL_TOKENS } from "./limits.ts";
 import type { ArchiveFile, Source, Unit } from "./schema.ts";
 import { sha256 } from "./storage.ts";
 
@@ -65,26 +66,104 @@ export function headingsOf(text: string): ArchiveFile["headings"] {
   }
   return headings;
 }
-function pdfStarts(pdf: PdfEntry) {
-  const top = pdf.outline.flatMap((entry) =>
-    entry.depth === 0 && entry.page !== null
-      ? [{ page: entry.page, title: entry.title }]
-      : []
-  );
-  // Unresolvable, duplicate or reversed destinations cannot form disjoint ranges.
-  const usable =
-    top.length > 0 &&
-    top.every((entry, i) => i === 0 || entry.page > (top[i - 1]?.page ?? 0));
-  if (usable) {
-    return [
-      ...((top[0]?.page ?? 1) > 1 ? [{ page: 1, title: "Front matter" }] : []),
-      ...top,
-    ];
+export const PDF_SPLIT_TOKENS = 50_000;
+interface PdfNode {
+  children: PdfNode[];
+  page: number;
+  title: string;
+}
+function pageGroups(nodes: PdfNode[], start: number, end: number): PdfNode[] {
+  const groups: PdfNode[] = [];
+  for (const node of nodes
+    .filter((n) => n.page >= start && n.page <= end)
+    .sort((a, b) => a.page - b.page)) {
+    const last = groups.at(-1);
+    if (last?.page === node.page) {
+      last.title += ` / ${node.title}`;
+      last.children.push(...node.children);
+    } else {
+      groups.push({ ...node, children: [...node.children] });
+    }
   }
-  return Array.from({ length: Math.ceil(pdf.pageCount / 20) }, (_, i) => ({
-    page: i * 20 + 1,
-    title: `Pages ${i * 20 + 1}-${Math.min(pdf.pageCount, (i + 1) * 20)}`,
-  }));
+  return groups;
+}
+function pdfRanges(pdf: PdfEntry) {
+  const roots: PdfNode[] = [];
+  const stack: { depth: number; node: PdfNode }[] = [];
+  for (const entry of pdf.outline) {
+    while ((stack.at(-1)?.depth ?? -1) >= entry.depth) {
+      stack.pop();
+    }
+    if (
+      entry.page === null ||
+      entry.page > pdf.pageCount ||
+      (entry.depth > 0 && !stack.length)
+    ) {
+      continue;
+    }
+    const node: PdfNode = {
+      children: [],
+      page: entry.page,
+      title: entry.title,
+    };
+    (stack.at(-1)?.node.children ?? roots).push(node);
+    stack.push({ depth: entry.depth, node });
+  }
+  const ranges: { page: number; end: number; title: string }[] = [];
+  const tokens = (start: number, end: number) =>
+    sizeOf(
+      pdf.pages
+        .slice(start - 1, end)
+        .map((p) => p.markdown)
+        .join("\n")
+    ).tokens;
+  const blocks = (start: number, end: number, title?: string) => {
+    for (let page = start; page <= end; page += 20) {
+      const last = Math.min(end, page + 19);
+      ranges.push({
+        end: last,
+        page,
+        title: title
+          ? `${title}, pages ${page}-${last}`
+          : `Pages ${page}-${last}`,
+      });
+    }
+  };
+  const split = (nodes: PdfNode[], start: number, end: number, parent = "") => {
+    const groups = pageGroups(nodes, start, end);
+    const [first] = groups;
+    if (!first) {
+      if (parent && tokens(start, end) <= CHAPTER_MATERIAL_TOKENS) {
+        ranges.push({ end, page: start, title: parent });
+      } else {
+        blocks(start, end, parent || undefined);
+      }
+      return;
+    }
+    if (first.page > start) {
+      ranges.push({
+        end: first.page - 1,
+        page: start,
+        title: parent || "Front matter",
+      });
+    }
+    for (const [i, node] of groups.entries()) {
+      const last = (groups[i + 1]?.page ?? end + 1) - 1;
+      const title = parent ? `${parent}: ${node.title}` : node.title;
+      const children = node.children.filter(
+        (n) => n.page >= node.page && n.page <= last
+      );
+      if (tokens(node.page, last) > PDF_SPLIT_TOKENS && children.length) {
+        split(children, node.page, last, title);
+      } else if (tokens(node.page, last) > CHAPTER_MATERIAL_TOKENS) {
+        blocks(node.page, last, title);
+      } else {
+        ranges.push({ end: last, page: node.page, title });
+      }
+    }
+  };
+  split(roots, 1, pdf.pageCount);
+  return ranges;
 }
 export function unitsFor(
   source: Source,
@@ -115,9 +194,8 @@ export function unitsFor(
     if (!pdf) {
       throw new Error(`Missing stored PDF: ${file.path}`);
     }
-    const starts = pdfStarts(pdf);
-    return starts.map((entry, i) => {
-      const end = (starts[i + 1]?.page ?? pdf.pageCount + 1) - 1;
+    return pdfRanges(pdf).map((entry) => {
+      const { end } = entry;
       const text = pdf.pages
         .slice(entry.page - 1, end)
         .map((page) => page.markdown)

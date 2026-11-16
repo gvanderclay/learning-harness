@@ -42,8 +42,15 @@ export async function courseModels(
   ) as Record<keyof ModelOptions, ModelSelection>;
   // validate is app-owned catalogue/provider/thinking admission, without resolving
   // credentials for the two models used only by arithmetic in this step.
-  for (const selection of Object.values(selections)) {
-    settings.validate({ tutor: selection });
+  for (const [role, selection] of Object.entries(selections)) {
+    try {
+      settings.validate({ tutor: selection });
+    } catch (error) {
+      throw new Error(
+        `Invalid Course ${role} model ${selection.provider}/${selection.id}:${selection.thinking}. Change it with --${role} provider/model:thinking. ${String(error)}`,
+        { cause: error }
+      );
+    }
   }
   if (
     selections.checker.provider === selections.chapters.provider &&
