@@ -49,6 +49,11 @@ export function estimateCost(
       "Chapter input: material once plus 4,000 tokens per chapter; output: 15% of material plus 2,000 tokens per chapter.",
       "Checks: material three times; output: 15% of material. Chapter repairs: material twice; output: 30%.",
       "Joining: input 15% of material plus 4,000; output 10% plus 2,000.",
+      ...(rows.some((row) => row.model.priceAvailable === false)
+        ? [
+            "The total leaves out rows with no available list price; it is a partial total.",
+          ]
+        : []),
       "No cache discount. Further outline revisions, web pages approved for later fetching, provider retries and unbounded lesson counts can change the total.",
       "This estimates the later stages, not a spending limit. What planning has used so far is at the end of this file.",
     ],

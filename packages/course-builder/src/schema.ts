@@ -106,6 +106,7 @@ export const PricedModelSchema = object({
   input: Type.Number({ minimum: 0 }),
   output: Type.Number({ minimum: 0 }),
   planBilling: Type.Boolean(),
+  priceAvailable: Type.Optional(Type.Boolean()),
   selection: SelectionSchema,
 });
 const cost = object({
@@ -128,6 +129,8 @@ const usage = object({
 });
 export const CallSchema = object({
   at: text(),
+  elapsedMs: Type.Optional(Type.Number({ minimum: 0 })),
+  listPrice: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
   model: SelectionSchema,
   run: text(),
   usage,
@@ -149,6 +152,9 @@ export const EstimateSchema = object({
 export const BuildSchema = object({
   approvedPlan: Type.Optional(PlanSchema),
   calls: Type.Array(CallSchema),
+  chapters: Type.Optional(
+    Type.Array(object({ chapter: Type.Integer({ minimum: 1 }), run: text() }))
+  ),
   course: text(),
   createdAt: text(),
   estimate: Type.Optional(EstimateSchema),

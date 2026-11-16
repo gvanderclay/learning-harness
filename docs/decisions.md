@@ -3544,4 +3544,59 @@ stop correction/publication/resume, models and arithmetic. They do not establish
 curriculum quality, legitimate-source choice, actual performance reach or a
 reliable cost prediction. The coordinator-authorized real source trials for this
 fix use only `.scratch/learning-third`, never the owner's default folder. The
-fix report records one outline and one correction run; later stages remain unbuilt.
+fix report records one outline and one correction run. This is the step-2
+verification boundary; step 3 follows below.
+
+**One-chapter step (coordinator-assigned, 2026-11-17).** `--chapter <n>` builds
+exactly one already-approved chapter, with all of its archived material numbered
+and supplied in full. Final-tool-call TypeBox validation reuses the outline's
+two code-repair allowance. Shared reference checks use only this chapter's
+delivered ranges (not prior outline reads); nonempty archived text and unit
+accounting are checked before inference by the checker. A unit is counted by an
+overlapping reference, not exhaustive paragraph coverage. An omitted unit needs
+a reason and cannot also be taught. No lesson/outcome count cap was added.
+
+The no-tools checker returns one support judgement/reason per outcome and one
+lab judgement/reason. It allows the existing verifier's one structural repair.
+A semantic rejection permits two replacement tries for that lesson, with other
+lessons fixed; the third rejected candidate stays with its failure reason and
+all three candidate/verdict pairs. Replacements must preserve chapter accounting.
+A checker/provider/structural failure saves calls/transcript but no finished
+chapter. Existing transient-provider retries remain three. Step 4 owns skip/end,
+cross-chapter resume, joining and final course checks. Ticket 07 describes the
+checker after joining; the assigned step-3 trial deliberately checks provisional
+chapter lessons now, as the build plan says. A joining pass that changes their
+outcomes/references will need fresh checks, not reuse of these verdicts.
+
+Worker's choices: source/builder origin is explicit on titles/goals too, because
+ticket 06 marks all inferred content, not only outcomes. A lab's continuation is
+a 1-based earlier lesson within this chapter and must itself have a lab; cross-
+chapter links wait for joining. A performance line applies a numbered sentence
+of that lesson's own milestone (ticket 17); null is required for milestones with
+no description, rather than inventing one. Blank-only reference ranges refuse;
+blank lines within a range containing text remain ordinary source text. Shared
+web reference shapes remain, but unassigned outside pages cannot support a
+chapter before the later approved-page fetch. No source text is put in prompts.
+
+Version-1 `chapters/<n>.json` is the finished-chapter commit point. The atomic
+readable `<n>.md` is published first, then JSON, then the build's chapter index.
+A repeat restores the page/index without inference; `--again` explicitly replaces
+the chapter and keeps earlier call records/transcripts. This is restart from a
+finished chapter, not partial-chapter resume. Each run has a transcript including
+the exact source packet and checker packets/replies, and each completed provider
+response is accounted before continuation. A failed replacement leaves the
+previous finished chapter intact. Changed model choices still require a repriced
+stop approval before fresh work.
+
+**Unpriced Claude Code — coordinator's choice.** The installed models catalogue
+deliberately exposes no Claude Code price; its raw usage cost fields are protocol
+placeholders, not zero charges. Planning/chapters now accept that provider and
+save `listPrice: null` as authoritative beside raw usage. Price metadata has an
+explicit unavailable flag; arithmetic leaves those rows out. Every human-facing
+cost names “no list price; billed through your Claude Code plan”; mixed totals
+say partial. The checker stays catalogue-priced and different from chapters.
+No alias-to-price mapping or rate is invented. The authorized comparison uses
+`claude-code/opus:high`, with tokens/time but no cost comparison to GPT.
+The provider's no-session-ID path returns authenticated final-tool batches and
+uses fresh transcript replay on repair (`models/src/claude-code/stream.ts`);
+no held CLI/session lifetime or new provider workaround is introduced.

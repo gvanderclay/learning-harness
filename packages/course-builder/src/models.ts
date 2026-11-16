@@ -20,6 +20,8 @@ export async function courseModels(
   injectedSettings?: ModelSettings
 ): Promise<{
   models: Build["models"];
+  chapters: () => Promise<ModelRuntime>;
+  checker: () => Promise<ModelRuntime>;
   planning: () => Promise<ModelRuntime>;
 }> {
   const paths = defaultAppPaths(homedir());
@@ -68,19 +70,27 @@ export async function courseModels(
     const provider = state.providers.find(
       (entry) => entry.id === selection.provider
     );
-    if (!(model?.price && provider)) {
+    if (!(model && provider) || (!model.price && provider.billing !== "cli")) {
       throw new Error(
         `Catalogue price unavailable: ${selection.provider}/${selection.id}`
       );
     }
     return {
-      input: model.price.input,
-      output: model.price.output,
-      planBilling: provider.billing === "plan",
+      input: model.price?.input ?? 0,
+      output: model.price?.output ?? 0,
+      ...(model.price ? {} : { priceAvailable: false }),
+      planBilling: provider.billing === "plan" || provider.billing === "cli",
       selection,
     };
   };
+  if (priced(selections.checker).priceAvailable === false) {
+    throw new Error("Course checker requires a catalogue-priced model.");
+  }
   return {
+    chapters: async () =>
+      (await settings.resolve({ tutor: selections.chapters })).tutor,
+    checker: async () =>
+      (await settings.resolve({ tutor: selections.checker })).tutor,
     models: {
       chapters: priced(selections.chapters),
       checker: priced(selections.checker),

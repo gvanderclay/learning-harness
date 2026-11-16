@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   advanceBuild,
+  buildChapter,
   courseModels,
   DEFAULT_MODELS,
   findBuild,
@@ -13,6 +14,55 @@ import {
 import { sourceDifferences } from "../packages/course-builder/src/archive.ts";
 import { createWebClient } from "../packages/web/src/index.ts";
 
+const CHAPTER_NUMBER = /^[1-9][0-9]*$/u;
+function modelOption(
+  key: string,
+  value: string | undefined
+): { key: keyof typeof DEFAULT_MODELS; value: string } {
+  if (
+    !(
+      (key === "planning" || key === "chapters" || key === "checker") &&
+      value
+    ) ||
+    value.startsWith("--")
+  ) {
+    throw new Error(
+      "Use --planning, --chapters or --checker provider/model:thinking."
+    );
+  }
+  return { key, value };
+}
+function parseOptions(args: readonly string[]) {
+  const explicit: Partial<typeof DEFAULT_MODELS> = {};
+  const positional: string[] = [];
+  let chapter: number | undefined;
+  let again = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (arg === "--again") {
+      again = true;
+    } else if (arg === "--chapter") {
+      i += 1;
+      const value = args[i] ?? "";
+      if (
+        !(CHAPTER_NUMBER.test(value) && Number.isSafeInteger(Number(value)))
+      ) {
+        throw new Error("Use --chapter with a positive chapter number.");
+      }
+      chapter = Number(value);
+    } else if (arg.startsWith("--")) {
+      i += 1;
+      const { key, value } = modelOption(arg.slice(2), args[i]);
+      explicit[key] = value;
+    } else {
+      positional.push(arg);
+    }
+  }
+  if (again && chapter === undefined) {
+    throw new Error("--again requires --chapter <n>.");
+  }
+  return { again, chapter, explicit, positional };
+}
 export async function buildCourseCommand(
   args: readonly string[]
 ): Promise<number> {
@@ -27,37 +77,14 @@ export async function buildCourseCommand(
     );
     return 0;
   }
-  const explicit: Partial<typeof DEFAULT_MODELS> = {};
-  const positional: string[] = [];
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i] ?? "";
-    if (arg.startsWith("--")) {
-      const key = arg.slice(2);
-      i += 1;
-      const value = args[i];
-      if (
-        !(
-          (key === "planning" || key === "chapters" || key === "checker") &&
-          value
-        ) ||
-        value.startsWith("--")
-      ) {
-        throw new Error(
-          "Use --planning, --chapters or --checker provider/model:thinking."
-        );
-      }
-      explicit[key] = value;
-    } else {
-      positional.push(arg);
-    }
-  }
+  const { again, chapter, explicit, positional } = parseOptions(args);
   const [goal, ...sourcePaths] = positional;
   const originals = sourcePaths.map((path) =>
     resolve(process.env.LH_INVOCATION_DIR ?? process.cwd(), path)
   );
   if (!(goal && originals.length)) {
     throw new Error(
-      "Usage: just build-course GOAL SOURCE... [--planning provider/model:thinking] [--chapters ...] [--checker ...]"
+      "Usage: just build-course GOAL SOURCE... [--planning provider/model:thinking] [--chapters ...] [--checker ...] [--chapter <n> [--again]]"
     );
   }
   return await withBuildLock(root, async () => {
@@ -75,15 +102,6 @@ export async function buildCourseCommand(
       ...savedOptions,
       ...explicit,
     });
-    if (
-      existing &&
-      Object.keys(explicit).length &&
-      JSON.stringify(selected.models) !== JSON.stringify(existing.models)
-    ) {
-      console.log(
-        "Explicit model options change the saved choices; the next proposal will use these choices."
-      );
-    }
     const build =
       existing ??
       (await prepareBuild({
@@ -92,6 +110,14 @@ export async function buildCourseCommand(
         originals,
         root,
       }));
+    if (
+      Object.keys(explicit).length &&
+      JSON.stringify(selected.models) !== JSON.stringify(build.models)
+    ) {
+      console.log(
+        "Explicit model options change the saved choices; the next proposal will use these choices."
+      );
+    }
     // Absent flags reuse saved choices, including for a correction pass.
     const controller = new AbortController();
     const abort = () =>
@@ -110,6 +136,21 @@ export async function buildCourseCommand(
       console.log(
         `Files not copied: ${build.sources.reduce((sum, source) => sum + source.skipped.length, 0)}; reasons appear at the end of the stop file.`
       );
+      if (chapter !== undefined) {
+        const result = await buildChapter({
+          again,
+          build,
+          chapter,
+          chapters: selected.chapters,
+          checker: selected.checker,
+          models: selected.models,
+          onActivity: (line) => console.log(line),
+          root,
+          signal: controller.signal,
+        });
+        console.log(result.message);
+        return result.code;
+      }
       const result = await advanceBuild({
         build,
         models: selected.models,
