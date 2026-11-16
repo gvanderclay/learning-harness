@@ -2554,7 +2554,8 @@
                   "type": "string",
                   "enum": [
                     "plan",
-                    "per-use"
+                    "per-use",
+                    "cli"
                   ]
                 },
                 "id": {

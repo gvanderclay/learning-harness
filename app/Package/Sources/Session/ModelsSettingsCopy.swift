@@ -12,6 +12,10 @@ public enum ModelsSettingsCopy {
   static let providers = "Providers"
   static let chatGPT = "ChatGPT"
   static let mistral = "Mistral"
+  static let claudeCode = "Claude Code"
+  static let claudeCodeUnchecked = "Version could not be checked."
+  static let claudeCodeHelp = "Install and sign in to Claude Code in Terminal, outside this app, then reopen Settings. The app does not check sign-in."
+  static let cliBilling = "Claude Code decides what is charged, from the sign-in set up in Claude Code itself. This app shows no price for it."
   static let signedIn = "Signed in"
   static let signedOut = "Not signed in"
   static let signInHelp = "Run just login in Terminal, then reopen Settings."
@@ -49,10 +53,15 @@ public enum ModelsSettingsCopy {
     }
   }
   static func unavailableHeader(_ provider: String) -> String {
-    provider == "mistral" ? "Mistral — add an API key below" : "ChatGPT — not signed in"
+    if provider == "claude-code" { return "Claude Code — check installation below" }
+    return provider == "mistral" ? "Mistral — add an API key below" : "ChatGPT — not signed in"
   }
   static func unavailableWarning(_ provider: String) -> String {
-    provider == "mistral"
+    if provider ==
+      "claude-code" {
+      return "Claude Code is unavailable. Check its installation in Terminal, or choose another model."
+    }
+    return provider == "mistral"
       ? "Mistral has no API key. Add one below, or choose another model."
       : "ChatGPT isn't signed in. Run just login in Terminal, or choose another model."
   }

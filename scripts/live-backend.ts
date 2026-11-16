@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CredentialFileStore,
+  endClaudeCodeProcesses,
   type ModelRuntime,
   ModelSettings,
   type TaskRuntimes,
@@ -61,6 +62,7 @@ export function runBackend(
     closing = true;
     starting
       .then(async () => {
+        await endClaudeCodeProcesses();
         await server?.close();
         await sessions?.close();
       })

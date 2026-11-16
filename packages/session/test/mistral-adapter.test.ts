@@ -22,7 +22,14 @@ test("native Mistral adapter keeps stored-key auth, thinking, saved identities a
   t.after(() => rm(root, { force: true, recursive: true }));
   const captures = join(root, "captures");
   const credentials = new CredentialFileStore(join(root, "credentials.json"));
-  const settings = new ModelSettings(join(root, "models.json"), credentials);
+  const settings = new ModelSettings(join(root, "models.json"), credentials, {
+    inspectClaude: () =>
+      Promise.resolve({
+        minimumVersion: "2.1.259",
+        state: "not-found",
+        version: null,
+      }),
+  });
   const secret = "synthetic-mistral-private-key";
   const state = await settings.setMistralKey(secret);
   const model = state.models.find(

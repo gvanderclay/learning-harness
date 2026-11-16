@@ -14,6 +14,10 @@ private actor ModelsBackend {
   var removals = 0
   var failSave = false
   var failKey = false
+  var claudeAvailable = true
+  var claudeStatus = "Version 2.1.322. Sign-in is not checked."
+  func configureClaude(available: Bool, status: String) {
+    claudeAvailable = available; claudeStatus = status }
   var mistralAvailable = true
   var problem: String?
   var heldSave: AsyncStream<Void>?
@@ -32,9 +36,25 @@ private actor ModelsBackend {
       providers: [
         .init(id: "openai", name: "ChatGPT", available: true, billing: .plan),
         .init(id: "mistral", name: "Mistral", available: mistralAvailable, billing: .perUse),
+        .init(
+          id: "claude-code",
+          name: "Claude Code",
+          available: claudeAvailable,
+          reason: claudeStatus,
+          billing: .cli
+        ),
         .init(id: "unavailable", name: "Unavailable", available: false)
       ],
       models: [
+        .init(
+          provider: "claude-code",
+          id: "sonnet",
+          name: "Claude Sonnet",
+          image: true,
+          thinking: ["low", "medium", "high", "xhigh", "max"],
+          defaultThinking: "medium",
+          recommended: true
+        ),
         .init(
           provider: "openai",
           id: "tutor",
@@ -135,6 +155,31 @@ struct ModelsSettingsModelTests {
     #expect(model.selection(.reading)?.id == "image")
   }
 
+  @Test func claudeCodeUsesBackendInstallationStatusAndCLIBilling() async {
+    let backend = ModelsBackend()
+    let model = ModelsSettingsModel(transport: backend.transport)
+    await model.load()
+    await model.choose("claude-code/sonnet", for: .tutor)
+    #expect(model.selection(.tutor)?.thinking == "medium")
+    #expect(model.thinkingLevels(for: .tutor) == ["low", "medium", "high", "xhigh", "max"])
+    #expect(model.billing(for: .tutor) == ModelsSettingsCopy.cliBilling)
+    for status in [
+      "Version 2.1.322. Sign-in is not checked.",
+      "Version 2.1.258 is too old; needs 2.1.259 or later.",
+      "Not found.",
+      "Version could not be checked."
+    ] {
+      await backend.configureClaude(available: status.hasPrefix("Version 2.1.322"), status: status)
+      await model.load()
+      #expect(model.claudeCodeStatus == status)
+    }
+    #expect(model
+      .warning(for: .tutor) ==
+      "Claude Code is unavailable. Check its installation in Terminal, or choose another model.")
+    #expect(model.groups(for: .tutor, showAll: false).first { $0.id == "claude-code" }?
+      .title == "Claude Code — check installation below")
+  }
+
   @Test func refusedSaveKeepsLastConfirmedChoices() async {
     let backend = ModelsBackend()
     let model = ModelsSettingsModel(transport: backend.transport)
@@ -164,9 +209,10 @@ struct ModelsSettingsModelTests {
     await model.load()
     #expect(model.groups(for: .tutor, showAll: false).flatMap(\.models).map(\.key) == [
       "openai/tutor",
-      "mistral/image"
+      "mistral/image",
+      "claude-code/sonnet"
     ])
-    #expect(model.groups(for: .tutor, showAll: true).flatMap(\.models).count == 5)
+    #expect(model.groups(for: .tutor, showAll: true).flatMap(\.models).count == 6)
     #expect(model.groups(for: .reading, showAll: true).flatMap(\.models).allSatisfy { $0.image })
     await model.choose("openai/other", for: .tutor)
     #expect(model.groups(for: .tutor, showAll: false).flatMap(\.models)

@@ -13,9 +13,16 @@ import {
 import { mistralProvider } from "@earendil-works/pi-ai/providers/mistral";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
+import { createClaudeCodeProvider } from "./claude-code/provider.ts";
+import { streamClaudeCode } from "./claude-code/stream.ts";
 import { CredentialFileStore } from "./credentials.ts";
 
 // biome-ignore lint/performance/noBarrelFile: public models boundary; callers must not import private modules.
+export {
+  endClaudeCodeProcesses,
+  liveProcessCount,
+} from "./claude-code/live-processes.ts";
+export { createClaudeCodeStreamFunction } from "./claude-code/stream.ts";
 export { CredentialFileStore } from "./credentials.ts";
 export {
   type DebugCapture,
@@ -113,6 +120,7 @@ export function appModels(credentials: CredentialFileStore): Models {
   });
   models.setProvider(openaiProvider());
   models.setProvider(mistralProvider());
+  models.setProvider(createClaudeCodeProvider(streamClaudeCode));
   return models;
 }
 
@@ -179,11 +187,14 @@ export function defaultThinking(model: Model<Api>): ThinkingLevel {
 const ENVIRONMENT_KEYS = [
   "PATH",
   "HOME",
+  "USER",
+  "LOGNAME",
   "TMPDIR",
   "LANG",
   "LC_ALL",
   "LC_CTYPE",
   "TZ",
+  "CLAUDE_CONFIG_DIR",
   "OPENCODE_API_KEY",
 ];
 
