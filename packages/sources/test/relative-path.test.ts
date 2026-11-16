@@ -60,27 +60,27 @@ test("relative reads use an allowed root or its own name and save canonical prov
   const f = await fixture(t);
   const absolute = await f.call("read", { path: join(f.root, "intro.md") });
   await Promise.all(
-    ["intro.md", "followup-study/intro.md", "./followup-study/intro.md"].map(
-      async (path) => {
-        const result = await f.call("read", { path });
-        assert.equal(result.isError, undefined, body(result));
-        assert.equal(body(result), body(absolute));
-        const details = result.details as SourceReadDetails;
-        assert.deepEqual(
-          details.provenance,
-          (absolute.details as SourceReadDetails).provenance
-        );
-        assert.equal(
-          details.provenance?.canonicalPath,
-          join(f.root, "intro.md")
-        );
-        assert.equal(
-          details.source.target,
-          path,
-          "the requested target stays verbatim"
-        );
-      }
-    )
+    [
+      "intro.md",
+      "followup-study/intro.md",
+      "followup-study/intro.md/",
+      "./followup-study/intro.md",
+    ].map(async (path) => {
+      const result = await f.call("read", { path });
+      assert.equal(result.isError, undefined, body(result));
+      assert.equal(body(result), body(absolute));
+      const details = result.details as SourceReadDetails;
+      assert.deepEqual(
+        details.provenance,
+        (absolute.details as SourceReadDetails).provenance
+      );
+      assert.equal(details.provenance?.canonicalPath, join(f.root, "intro.md"));
+      assert.equal(
+        details.source.target,
+        path,
+        "the requested target stays verbatim"
+      );
+    })
   );
 });
 
@@ -124,6 +124,11 @@ test("relative ambiguity refuses and lists canonical matches, including same-bas
   await mkdir(second, { recursive: true });
   await writeFile(join(second, "intro.md"), "Other\n");
   await f.folders.write({ folders: [f.root, second] });
+  const matches = [join(f.root, "intro.md"), join(second, "intro.md")];
+  assert.equal(
+    body(await f.call("read", { path: "intro.md" })),
+    `Access denied: relative path "intro.md" is ambiguous. Matching absolute paths: ${JSON.stringify(matches)}. Use one of these absolute paths.`
+  );
   await Promise.all(
     ["intro.md", "followup-study/intro.md"].map(async (path) => {
       const result = await f.call("read", { path });
@@ -236,4 +241,84 @@ test("ls, find, grep and PDF operations share relative path resolution", async (
     await library.info(join(f.root, "book.pdf"), f.access)
   );
   assert.equal(relative.path, join(f.root, "book.pdf"));
+});
+
+test("a protected location inside an allowed root is refused through a relative path", async (t) => {
+  const f = await fixture(t);
+  const sessions = join(f.root, "sessions");
+  await mkdir(sessions);
+  await writeFile(join(sessions, "x.md"), "Session record\n");
+  const tools = sourceTools({
+    folders: f.folders,
+    protection: { home: f.home, protectedRoots: [f.privateRoot, sessions] },
+  });
+  const read = tools.find((tool) => tool.name === "read");
+  assert.ok(read);
+  const absolute = await read.execute("test", {
+    path: join(sessions, "x.md"),
+  } as never);
+  assert.equal(absolute.isError, true);
+  assert.ok(body(absolute).includes("is a protected location"), body(absolute));
+  const relative = await read.execute("test", {
+    path: "sessions/x.md",
+  } as never);
+  assert.equal(relative.isError, true);
+  const text = body(relative);
+  assert.ok(!text.includes("Session record"), text);
+  // A denied candidate is dropped silently, so the refusal keeps the unmatched-relative
+  // wording: decision §62 forbids disclosing a protected candidate's existence.
+  assert.ok(text.startsWith(legacyRefusal("sessions/x.md")), text);
+  assert.ok(text.includes(f.root), text);
+});
+
+test("an existing outside file and a missing outside path get the same refusal", async (t) => {
+  const f = await fixture(t);
+  await writeFile(join(f.home, "notes.md"), "Home note\n");
+  const existing = await f.call("read", { path: "notes.md" });
+  const missing = await f.call("read", { path: "absent.md" });
+  assert.equal(existing.isError, true);
+  assert.equal(missing.isError, true);
+  assert.ok(!body(existing).includes("Home note"));
+  const appendedText = (
+    result: { content: readonly { type: string }[] },
+    path: string
+  ) => {
+    const refusal = legacyRefusal(path);
+    assert.ok(body(result).startsWith(refusal), body(result));
+    return body(result).slice(refusal.length);
+  };
+  // Identical apart from the requested path, which the caller already supplied.
+  assert.equal(
+    appendedText(existing, "notes.md"),
+    appendedText(missing, "absent.md")
+  );
+  // The same path refuses identically before and after the file exists.
+  await rm(join(f.home, "notes.md"));
+  assert.equal(
+    body(await f.call("read", { path: "notes.md" })),
+    body(existing)
+  );
+});
+
+test("a first segment differing only in case does not resolve from the root's parent", async (t) => {
+  const f = await fixture(t);
+  const variant = `${basename(f.root).toUpperCase()}/intro.md`;
+  const result = await f.call("read", { path: variant });
+  assert.equal(result.isError, true);
+  assert.ok(body(result).startsWith(legacyRefusal(variant)), body(result));
+});
+
+test("a deleted allowed folder refuses with the unchanged message", async (t) => {
+  const f = await fixture(t);
+  await rm(f.root, { force: true, recursive: true });
+  const result = await f.call("read", { path: "intro.md" });
+  assert.equal(result.isError, true);
+  assert.equal(body(result), legacyRefusal("intro.md"));
+});
+
+test("a dot path lists the allowed root instead of the home directory", async (t) => {
+  const f = await fixture(t);
+  const result = await f.call("ls", { path: "." });
+  assert.equal(result.isError, undefined, body(result));
+  assert.equal(body(result), "intro.md");
 });
