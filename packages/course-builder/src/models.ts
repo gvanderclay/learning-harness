@@ -10,8 +10,8 @@ import type { Build, PricedModel } from "./schema.ts";
 
 const MODEL_OPTION = /^(?<provider>[^/]+)\/(?<id>.+):(?<thinking>[^:]+)$/u;
 export const DEFAULT_MODELS = {
-  chapters: "openai/gpt-6.1-sol:high",
-  checker: "mistral/deepseek-v4-1-flash-1017:max",
+  chapters: "claude-code/opus:high",
+  checker: "openai/gpt-6.1-sol:high",
   planning: "openai/gpt-6.1-sol:high",
 };
 export type ModelOptions = typeof DEFAULT_MODELS;
@@ -76,6 +76,7 @@ export async function courseModels(
       );
     }
     return {
+      images: model.image,
       input: model.price?.input ?? 0,
       output: model.price?.output ?? 0,
       ...(model.price ? {} : { priceAvailable: false }),

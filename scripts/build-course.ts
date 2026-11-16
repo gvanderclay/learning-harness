@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   advanceBuild,
+  buildAll,
   buildChapter,
   courseModels,
   DEFAULT_MODELS,
@@ -10,6 +11,7 @@ import {
   loadBuild,
   prepareBuild,
   withBuildLock,
+  writeReview,
 } from "@learning-harness/course-builder";
 import { sourceDifferences } from "../packages/course-builder/src/archive.ts";
 import { createWebClient } from "../packages/web/src/index.ts";
@@ -32,24 +34,37 @@ function modelOption(
   }
   return { key, value };
 }
+function chapterNumber(value: string | undefined, flag: string): number {
+  if (
+    !(
+      value &&
+      CHAPTER_NUMBER.test(value) &&
+      Number.isSafeInteger(Number(value))
+    )
+  ) {
+    throw new Error(`Use ${flag} with a positive chapter number.`);
+  }
+  return Number(value);
+}
 function parseOptions(args: readonly string[]) {
   const explicit: Partial<typeof DEFAULT_MODELS> = {};
   const positional: string[] = [];
   let chapter: number | undefined;
   let again = false;
+  let end = false;
+  let skipChapter: number | undefined;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? "";
-    if (arg === "--again") {
+    if (arg === "--end") {
+      end = true;
+    } else if (arg === "--skip-chapter") {
+      i += 1;
+      skipChapter = chapterNumber(args[i], "--skip-chapter");
+    } else if (arg === "--again") {
       again = true;
     } else if (arg === "--chapter") {
       i += 1;
-      const value = args[i] ?? "";
-      if (
-        !(CHAPTER_NUMBER.test(value) && Number.isSafeInteger(Number(value)))
-      ) {
-        throw new Error("Use --chapter with a positive chapter number.");
-      }
-      chapter = Number(value);
+      chapter = chapterNumber(args[i], "--chapter");
     } else if (arg.startsWith("--")) {
       i += 1;
       const { key, value } = modelOption(arg.slice(2), args[i]);
@@ -61,7 +76,34 @@ function parseOptions(args: readonly string[]) {
   if (again && chapter === undefined) {
     throw new Error("--again requires --chapter <n>.");
   }
-  return { again, chapter, explicit, positional };
+  if (chapter !== undefined && (end || skipChapter !== undefined)) {
+    throw new Error(
+      "--chapter cannot be combined with --end or --skip-chapter."
+    );
+  }
+  return { again, chapter, end, explicit, positional, skipChapter };
+}
+async function printBuildStart(
+  build: Awaited<ReturnType<typeof loadBuild>>,
+  root: string,
+  existing: boolean
+) {
+  console.log(
+    `${build.course}: ${build.units.length} units. ${existing ? "Resuming from the saved source copy." : `Source files copied ${build.sources.reduce((sum, s) => sum + s.copied, 0)}, reused ${build.sources.reduce((sum, s) => sum + s.reused, 0)}.`}`
+  );
+  if (existing) {
+    for (const warning of await sourceDifferences(build.sources, root)) {
+      console.warn(warning);
+    }
+  }
+  console.log(
+    `Files not copied: ${build.sources.reduce((sum, s) => sum + s.skipped.length, 0)}; reasons appear at the end of the stop file.`
+  );
+}
+function printCheckerNotice(build: Awaited<ReturnType<typeof loadBuild>>) {
+  if (build.checkerImageNotice) {
+    console.warn(build.checkerImageNotice);
+  }
 }
 export async function buildCourseCommand(
   args: readonly string[]
@@ -77,14 +119,33 @@ export async function buildCourseCommand(
     );
     return 0;
   }
-  const { again, chapter, explicit, positional } = parseOptions(args);
+  if (args[0] === "review") {
+    if (
+      !args[1] ||
+      (args.length !== 2 &&
+        !(args.length === 4 && args[2] === "--seed" && args[3]))
+    ) {
+      throw new Error(
+        "Usage: just build-course review <course> [--seed <seed>]"
+      );
+    }
+    const [, course] = args;
+    return withBuildLock(root, async () => {
+      const build = await loadBuild(root, course);
+      const review = await writeReview(root, build, args[3]);
+      console.log(`Review seed: ${review.seed}\n${review.path}`);
+      return 0;
+    });
+  }
+  const { again, chapter, end, skipChapter, explicit, positional } =
+    parseOptions(args);
   const [goal, ...sourcePaths] = positional;
   const originals = sourcePaths.map((path) =>
     resolve(process.env.LH_INVOCATION_DIR ?? process.cwd(), path)
   );
   if (!(goal && originals.length)) {
     throw new Error(
-      "Usage: just build-course GOAL SOURCE... [--planning provider/model:thinking] [--chapters ...] [--checker ...] [--chapter <n> [--again]]"
+      "Usage: just build-course GOAL SOURCE... [--planning provider/model:thinking] [--chapters ...] [--checker ...] [--chapter <n> [--again] | --skip-chapter <n> | --end]"
     );
   }
   return await withBuildLock(root, async () => {
@@ -125,17 +186,7 @@ export async function buildCourseCommand(
     process.once("SIGINT", abort);
     process.once("SIGTERM", abort);
     try {
-      console.log(
-        `${build.course}: ${build.units.length} units. ${existing ? "Resuming from the saved source copy." : `Source files copied ${build.sources.reduce((sum, source) => sum + source.copied, 0)}, reused ${build.sources.reduce((sum, source) => sum + source.reused, 0)}.`}`
-      );
-      if (existing) {
-        for (const warning of await sourceDifferences(build.sources, root)) {
-          console.warn(warning);
-        }
-      }
-      console.log(
-        `Files not copied: ${build.sources.reduce((sum, source) => sum + source.skipped.length, 0)}; reasons appear at the end of the stop file.`
-      );
+      await printBuildStart(build, root, Boolean(existing));
       if (chapter !== undefined) {
         const result = await buildChapter({
           again,
@@ -149,6 +200,7 @@ export async function buildCourseCommand(
           signal: controller.signal,
         });
         console.log(result.message);
+        printCheckerNotice(build);
         return result.code;
       }
       const result = await advanceBuild({
@@ -161,7 +213,24 @@ export async function buildCourseCommand(
         web: createWebClient,
       });
       console.log(result.message);
-      return result.code;
+      printCheckerNotice(build);
+      if (result.code !== 0 || build.stage !== "approved") {
+        return result.code;
+      }
+      const finished = await buildAll({
+        build,
+        chapters: selected.chapters,
+        checker: selected.checker,
+        models: selected.models,
+        planning: selected.planning,
+        root,
+        ...(end ? { end } : {}),
+        ...(skipChapter === undefined ? {} : { skipChapter }),
+        onActivity: (line) => console.log(line),
+        signal: controller.signal,
+      });
+      console.log(finished.message);
+      return finished.code;
     } finally {
       process.removeListener("SIGINT", abort);
       process.removeListener("SIGTERM", abort);

@@ -99,6 +99,7 @@ export function estimateCost(
   }));
   return {
     allowances: [
+      ...(build.checkerImageNotice ? [build.checkerImageNotice] : []),
       "Material tokens use ceil(characters / 4), not a tokenizer.",
       `Calibration: 3 trial chapters: two ${GPT}, one ${CLAUDE}; all checked by ${CHECKER}. These few chapters are not a prediction.`,
       `Using ${trials.length} ${matched.length ? "matching-writer" : "pooled (selected writer unmeasured)"} trials; ${material.toLocaleString("en-US")} material tokens. Models, lesson count, image density and source depth can change these ratios.`,
@@ -110,7 +111,7 @@ export function estimateCost(
             "The selected checker was not measured; its workload and time use the trial checker's ratios.",
           ]),
       "Input includes cache-read/write tokens, charged at the input rate with no cache discount; output includes provider-reported reasoning where counted. Image tokens are included at the trials' density, not a per-page guarantee.",
-      "Joining is not built or measured: retain input 15% of material plus 4,000; output 10% plus 2,000; at least one call. Its time is not included.",
+      "Joining allowance remains unmeasured: input 15% of material plus 4,000; output 10% plus 2,000; at least one call. Its time is not included.",
       ...(rows.some((row) => row.model.priceAvailable === false)
         ? [
             "The total leaves out rows with no available list price; it is a partial total.",

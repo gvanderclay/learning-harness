@@ -1,4 +1,5 @@
 import { type Static, Type } from "typebox";
+import { JoinedSchema } from "./join-schema.ts";
 import { DeliveredRangeSchema, ReferenceSchema } from "./references.ts";
 
 const text = () => Type.String({ minLength: 1, pattern: "\\S" });
@@ -103,6 +104,7 @@ export const SelectionSchema = object({
   thinking: text(),
 });
 export const PricedModelSchema = object({
+  images: Type.Optional(Type.Boolean()),
   input: Type.Number({ minimum: 0 }),
   output: Type.Number({ minimum: 0 }),
   planBilling: Type.Boolean(),
@@ -157,10 +159,13 @@ export const BuildSchema = object({
   chapters: Type.Optional(
     Type.Array(object({ chapter: Type.Integer({ minimum: 1 }), run: text() }))
   ),
+  checkerImageNotice: Type.Optional(text()),
   course: text(),
   createdAt: text(),
+  ended: Type.Optional(Type.Boolean()),
   estimate: Type.Optional(EstimateSchema),
   goal: text(),
+  joined: Type.Optional(JoinedSchema),
   match: text(),
   models: object({
     chapters: PricedModelSchema,
@@ -173,6 +178,11 @@ export const BuildSchema = object({
   reads: Type.Array(DeliveredRangeSchema),
   round: integer(),
   searches: strings(),
+  skippedChapters: Type.Optional(
+    Type.Array(
+      object({ chapter: Type.Integer({ minimum: 1 }), reason: text() })
+    )
+  ),
   sources: Type.Array(SourceSchema),
   stage: Type.Union([
     Type.Literal("copied"),

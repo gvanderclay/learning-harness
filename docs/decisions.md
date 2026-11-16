@@ -3665,3 +3665,81 @@ delivery, count/size/text-only omissions and both cost-approval refresh paths.
 Real runs establish request delivery, usage and a read-through of these chapter
 pages, not learning quality or a full-course cost/time guarantee. The full build
 and joining remain step 4; no tutor teaching-method or session behavior changes.
+
+## 66. Whole-course build, joining and review (coordinator-assigned, 2026-11-17)
+
+Step 4 reuses the one-chapter runner sequentially after stop approval, saves each
+chapter, and resumes from the first unfinished one. A failed chapter prints its
+reason and the three choices: run again, `--skip-chapter <n>`, `--end`.
+An interruption restarts that unfinished chapter, not its partial draft; finished
+JSON, call accounting and transcripts remain. The joining result is saved in
+build.json before course publication, keyed by a fingerprint of the approved
+plan, full chapter records, skipped chapters and end state. A repeat repairs
+readable/JSON course output without repeating matching inference. Rebuilding or
+adding a chapter changes the fingerprint.
+
+**Choices the tickets did not settle, chosen by the worker.**
+
+- **Repeat:** only complete outcome coverage at the same milestone, one numbered
+  mapping per removed outcome to a kept outcome. The earlier source lesson stays;
+  all removed references attach to it. Partial overlaps remain separate lessons.
+  This retains distinct depth and every material unit without rewriting outcomes.
+  Whether a mapped ability really is covered remains the planner’s judgment.
+- **Parts:** use approved in-scope top-level scope parts, backbone-file parts first
+  (not merely a matching archive source ID: a folder can contain several works).
+  An unmatched extra lesson retains its source’s approved part; a matching extra
+  may be placed in a backbone part. This introduces no hand-picked subject groups.
+  A justified cross-part move puts the moved lesson in its prerequisite’s part,
+  within the same milestone, preserving the breadth-first milestone/part path.
+- **Joining size:** one complete packet, at most 320,000 UTF-8 bytes (roughly
+  80,000 chars/4 tokens for ASCII, not a tokenizer guarantee). Beyond that, refuse
+  before inference with the limit and no truncation. No multi-pass/chunk heuristic
+  is introduced because it could miss cross-chunk repeats or prerequisites.
+- **End:** `--end` is sticky, retaining all completed chapters and explicitly
+  putting every unfinished chapter’s units on the left-out list with an end
+  reason, while also listing its unbuilt chapter. A later ordinary run does not
+  silently resume spending. An explicit `--chapter` may still add material.
+- **Review constraint conflict:** fewer than ten course lessons means all of them;
+  milestone minima exceeding ten refuse with the number required. There is no
+  possible ten-lesson sample in that case; neither requirement is silently weakened.
+  Selection uses SHA-256 seeded per-lesson ordering, takes minima then fills to
+  ten, and prints/accepts its seed. Failed lessons follow separately, even if sampled.
+
+**Code owns the join.** A final-tool schema permits only lesson IDs, part IDs,
+numbered repeat coverage, links, reasons and post-stop gaps. It cannot return
+rewritten lessons, outcome wording or new references. Kept lessons retain their
+original checked support. Reference additions are copied from original donor
+lessons, never a cascading mutated donor; donor failures remain visible. Added
+matching references are the joining model’s judgment, not a new semantic verdict;
+no original support is removed, so the original outcome-support judgment is not
+replaced. This narrows §64’s warning about changing checked references: rewriting
+or replacing support would still require fresh checks, and is not allowed here.
+Two repairs, then stage failure; rejected replies and usage remain saved.
+
+The three final code checks resolve archived text and saved/opened web headings,
+account for every in-scope unit, and require opened support or exact separate
+own-judgment approval for every level sentence. Each failure appears on course.md;
+course.json and the page are written before a nonzero exit. The course retains
+source manifests, original chapter/checker records, calls, estimates and join
+decisions. Lesson rendering reuses chapter-page.ts’s origin key and line formats.
+Costs remain list-price/partial where unpriced; finished-stage wall time excludes
+waiting, failed/interrupted work and historical outline time that was not saved.
+
+**Owner-assigned defaults and deferral.** Planning stays
+`openai/gpt-6.1-sol:high`; chapters become `claude-code/opus:high`; checker becomes
+`openai/gpt-6.1-sol:high`. The coordinator supplied trial evidence: the earlier
+text-only checker saw 0/28 images and caused both writers to remove table-dependent
+material; the selected pair saw 28/28 and kept it. This is a model-input observation,
+not a learning-quality claim. Catalogue image capability is stored with the
+builder’s model choices. For a text-only checker and planned PDF image pages,
+the cost approval and command line name the limitation without refusing.
+The owner explicitly defers models.json/backend Settings integration to the
+slice adding the build screens; only command options/build.json change here.
+
+Offline scripted tests exercise all-chapter resume, failure choices, skip/end,
+joining operations/repair/refusal, final-check faults and publication, seeded
+review minima/failures, packet refusal and the image-blind notice. The bounded
+real trial is recorded in `.scratch/reports/course-builder-step-4.md` in the
+full-build worktree. The owner’s eight-of-ten acceptance, large course cost,
+semantic repeat quality and later tutor integration remain separate checks.
+No tutor prompt, phase, question tool or teaching-method deviation changes.

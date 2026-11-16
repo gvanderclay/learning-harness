@@ -1,9 +1,10 @@
-# Course builder: archive, outline and one chapter
+# Course builder: archive, approve, build and review
 
 `just build-course GOAL SOURCE...` copies local sources, inventories units, then
 runs an outline pass and writes `courses/<course>/stop.md`. Read the stop and
 edit only its Answer lines: ok or a correction. Run without `--chapter` again
-to revise or save approval. Then build one chapter:
+to revise or save approval and build every unfinished chapter, one at a time.
+The same command resumes from the first unfinished chapter. To try just one:
 
 ```sh
 just build-course GOAL SOURCE... --chapter 1
@@ -15,7 +16,7 @@ The plan must already be approved, with every answer ok. Chapter numbers are
 no more model work unless `--again` is supplied. The command restores its readable
 page and build index from the finished JSON if publication was interrupted.
 `--again` replaces that chapter's files; earlier call accounting and transcripts
-remain. There is no all-chapters build, joining pass or final course page yet.
+remain. See “Finishing and review” below for all-chapters resume, joining and publication.
 
 ## Storage and models
 
@@ -37,6 +38,9 @@ remain. There is no all-chapters build, joining pass or final course page yet.
   Choices are saved; omitted flags retain them. An explicit change reprices the
   stop before a new chapter run. The checker must differ from chapters and have
   a catalogue price. Only the selected stage resolves runtime credentials.
+  Defaults: planning `openai/gpt-6.1-sol:high`, chapters `claude-code/opus:high`,
+  checker `openai/gpt-6.1-sol:high`. These are command/build.json choices only;
+  models.json/backend Settings integration is deferred to the screen-building slice.
 - Claude Code chapters/planning are accepted without a catalogue price. Every
   displayed cost says “no list price; billed through your Claude Code plan”.
   Estimate totals leave those rows out and say they are partial. Calls retain
@@ -85,8 +89,10 @@ images too. Each image is at most 2 MiB, with at most 32 per request (or a lower
 catalogue limit); over-limit pages retain text only. Each check gets only images
 of pages that lesson references. The page lists writer/checker coverage and every
 omission, including text-only models. There is no OCR or provider workaround;
-the trial DeepSeek checker is text-only, so table-dependent outcomes may still
-be rejected even when the writer saw the table.
+a text-only checker may reject table-dependent outcomes even when the writer
+saw the table. If planned PDF chapters have images and the selected checker is
+text-only, the stop cost section and command line say so without refusing.
+The default checker now supports images; the earlier DeepSeek trials saw none.
 
 A no-tools checker sees each lesson and exactly its reference text and eligible
 page images. It judges each outcome and the lab's named outcomes, not learner
@@ -113,3 +119,53 @@ Source data uses labelled JSON escaping and random run delimiters. The outline
 has guarded public web tools; source text can still influence queries/addresses
 sent to web services (decision §64). Chapter/checker stages have no outbound
 tools. No tutor prompt, access policy or session behavior is changed.
+
+## Finishing and review
+
+A failed chapter stops with its reason and three choices: run again,
+`--skip-chapter <n>`, or `--end` to finish with what is built. Ctrl-C preserves
+finished chapters, accounting and the interrupted transcript; that unfinished
+chapter restarts, not its partial draft. A skipped chapter is not built on resume.
+`--chapter <n>` can explicitly build it later and removes the skip. `--end` is
+sticky: subsequent all-chapters runs republish the partial course rather than
+silently spending on the remaining chapters. Explicit single-chapter runs can
+still add material, invalidating the joining fingerprint.
+
+After the last chapter or `--end`, the planning model joins the finished lessons.
+Code applies ID-only operations: same-milestone repeats need a mapping for every
+removed outcome to a kept outcome; all original references are retained or copied
+to the kept lesson, and no outcome wording can be changed. A lesson with any
+uncovered outcome stays. Matching material can also be attached without removal.
+Dependency/lab hints, attachments, repeats and justified moves are the builder’s
+own. Earlier checked support stays intact; extra supporting material is the
+joining model’s judgment, not a fresh semantic verdict. Failed donor checks stay
+visible when material is attached; a failed-check lesson cannot be removed as a repeat.
+
+Unmatched extra lessons retain approved source parts after the backbone parts;
+matching extras can go in a backbone part. Moves must preserve milestone/part
+grouping and follow a later prerequisite in the same milestone. One complete
+joining packet has a 320,000-byte UTF-8 ceiling and refuses rather than truncating
+or chunking. Two repairs are allowed. Joining is saved with a fingerprint of the
+plan, finished chapter records, skips and end state; resume reuses it.
+
+`course.json` and `course.md` are published after three code checks: references
+resolve to archived text, in-scope units are taught or explicitly left out, and
+level sentences have opened/saved support or exact separate own-judgment approval.
+A failure is named on the page and returns a nonzero exit after publication.
+Unbuilt units are explicitly left out with the skip/end reason, not reported as
+covered. Pages show the milestone path, lesson details in the chapter-page
+format, omissions, moves, post-stop gaps, failed checks, unbuilt chapters, chapter
+models, cost/time beside the estimate, and counts. JSON retains the source,
+chapter/checker and accounting records too.
+
+```sh
+just build-course review <course>
+just build-course review <course> --seed repeatable-seed
+```
+
+Review uses no model: ten distinct randomly selected lessons, at least three per
+milestone (all when fewer), exact numbered reference text and four answer spaces;
+then every failed-check lesson, including repeats of selected failures. The seed
+is printed. A course with fewer than ten shows all lessons. If the per-milestone
+minimum itself exceeds ten, review refuses with that conflict rather than
+silently violating either rule.
