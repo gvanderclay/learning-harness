@@ -3,12 +3,14 @@ set shell := ["sh", "-cu"]
 v1_swift := "app/App app/Package/Package.swift app/Package/Sources app/Package/Tests"
 # Gated Biome paths, shared by check and fmt; add new top-level source directories here.
 biome_paths := "package.json tsconfig.json biome.jsonc packages scripts"
-# Lower priority and fewer compile jobs keep the Mac usable during builds and checks (copied from
-# color-game scripts/check). Not `taskpolicy -b`: it confines work to the two efficiency cores and
-# stalls builds. Put it on leaf commands only; `nice` adds up when one niced recipe runs another.
-# For a slower Node test stage, set LH_TEST_JOBS, e.g. `LH_TEST_JOBS=4 just check`.
+# Lower priority and fewer jobs keep the Mac usable during builds and checks (docs/decisions.md §56).
+# Not `taskpolicy -b`: it confines work to the two efficiency cores and stalls builds. Put
+# `gentle` on leaf commands only; `nice` adds up when one niced recipe runs another.
+# Priority does not reduce how many cores a check uses; the caps do: four compile jobs here, four
+# Node test files at once (`LH_TEST_JOBS=<n>` or `LH_TEST_JOBS=max just check` to change it), and
+# one check at a time across every worktree (scripts/check-receipt.ts).
 gentle := "nice -n 10"
-build_jobs := "6"
+build_jobs := "4"
 renderer_resources := "app/Package/Sources/Questions/Resources/diagrams.js app/Package/Sources/Questions/Resources/renderer.js app/Package/Sources/Questions/Resources/index.html app/Package/Sources/Questions/Resources/lesson.css"
 
 # Reuse only a success receipt covering the current inputs; force also checks unlisted machine state.

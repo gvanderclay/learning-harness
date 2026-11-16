@@ -807,7 +807,7 @@ async function runFauxCommand(): Promise<void> {
           "test",
           // Same compile-job cap as the justfile's build_jobs; priority comes from the niced recipe.
           "--jobs",
-          "6",
+          "4",
           "--package-path",
           join(root, "app/Package"),
           "--filter",

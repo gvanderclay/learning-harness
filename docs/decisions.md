@@ -3260,6 +3260,14 @@ independent strong review before merge/rollout; this draft claims neither.
 
 **Not measured.** The effect on `just check` wall time and on how responsive the Mac is during a check, with or without `LH_TEST_JOBS`.
 
+**Amended 2026-11-17 (owner-requested): fewer cores, not only lower priority.** The owner asked again for builds that use less of the CPU. The load average was 52 on a ten-core Mac while two agents' checks ran at once, each with one Node test file per core. Lower priority decides who goes first; it does not reduce how many cores a check uses. Three caps now apply:
+
+- **Node test files:** four at once when `LH_TEST_JOBS` is unset. `LH_TEST_JOBS=<n>` sets another cap and `LH_TEST_JOBS=max` restores Node's default. This reverses the paragraph above that left the default concurrency unchanged.
+- **Compile jobs:** `build_jobs` is 4, in the justfile and in `scripts/faux-app.ts`.
+- **One check at a time:** `scripts/check-receipt.ts` takes a turn file in the Git directory all worktrees share (`learning-harness/check.lock`) before it runs the stages, and a second check waits, printing which worktree it waits for. A turn whose process has exited, or that is over two hours old, is taken over. After a wait the inputs are fingerprinted again. The turn limits load and protects no data. `check status` and a check covered by a receipt never wait.
+
+The four and the four are the coordinator's numbers for a ten-core machine. One measurement with the caps: a full `just check` took 3 minutes 54 seconds, with four to six check processes busy at a time, while other programs on the Mac held the load average near 15. A full check without the caps was not timed on the same day, so the slowdown is not known.
+
 ## 57. Numbered local reads for the stamped prober (owner-approved, 2026-11-16)
 
 **Decision.** For event-anchored probe-phase requests only, deliver each successful local text read body line as `N|text`, with absolute 1-based unpadded file-line numbers. Split on LF only and preserve CR and all source whitespace. Number exactly the saved provenance body, inside E5's SOURCE CONTENT labels and before APP STATE, never generated continuation notices. The read declaration's stamped-prober variant explains citing those numbers and leaving prefixes out of exact quotes. Teacher/practice delivery has labels only, and unstamped bytes remain unchanged. The five approved prober-v2 prompt files are not changed.

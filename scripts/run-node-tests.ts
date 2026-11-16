@@ -6,8 +6,9 @@
  * keeps the order it is given (Node 24.22 lib/internal/test_runner/runner.js, `run` and
  * `createTestFileList`). Measured gain: docs/decisions.md §45.
  *
- * `LH_TEST_JOBS=<n>` caps how many test files run at once, for a slower run that leaves the
- * machine usable (docs/decisions.md §56). Unset keeps Node's default.
+ * At most four test files run at once, so a check leaves most of the machine free
+ * (docs/decisions.md §56). `LH_TEST_JOBS=<n>` sets another cap; `LH_TEST_JOBS=max` restores
+ * Node's default, which is one file per core.
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -112,14 +113,20 @@ function writeDurations(file: string, durations: Durations): void {
 
 const positiveInteger = /^[1-9]\d*$/u;
 
-/** `run()`'s concurrency: Node's default when `LH_TEST_JOBS` is unset or empty, else that many files at once. */
+/** Test files run at once when `LH_TEST_JOBS` is unset or empty. */
+const defaultJobs = 4;
+
+/** `run()`'s concurrency: `defaultJobs` when `LH_TEST_JOBS` is unset or empty, Node's default for `max`, else that many files at once. */
 export function concurrencyFrom(value: string | undefined): true | number {
   if (value === undefined || value === "") {
+    return defaultJobs;
+  }
+  if (value === "max") {
     return true;
   }
   if (!positiveInteger.test(value)) {
     throw new Error(
-      `LH_TEST_JOBS must be a positive whole number of test files to run at once; got ${JSON.stringify(value)}.`
+      `LH_TEST_JOBS must be a positive whole number of test files to run at once, or max; got ${JSON.stringify(value)}.`
     );
   }
   return Number(value);

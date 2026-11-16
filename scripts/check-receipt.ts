@@ -15,10 +15,12 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { explanatoryDocs } from "./check-docs.ts";
 
@@ -26,6 +28,12 @@ const execute = promisify(execFile);
 const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const maxDifferences = 20;
 const hashPattern = /^[a-f0-9]{64}$/u;
+/** A waiting check looks again this often. */
+const turnWaitMs = 2000;
+/** Longer than any check takes; covers a dead holder whose process id was given to another program. */
+const turnMaxAgeMs = 2 * 60 * 60 * 1000;
+/** A turn file this young may be between its creation and its first write. */
+const turnSettleMs = 10_000;
 
 type Entries = Record<string, string>;
 interface Snapshot {
@@ -53,6 +61,14 @@ export interface CheckOptions {
   readonly status?: boolean;
   /** Test seam: production always probes the installed tools. */
   readonly versions?: () => Promise<Entries>;
+  /** Test seam: how long a check waits before looking again for its turn. */
+  readonly waitMs?: number;
+}
+interface Holder {
+  readonly pid: number;
+  readonly root: string;
+  readonly started: string;
+  readonly token: string;
 }
 
 function git(cwd: string, args: string[]): string {
@@ -344,6 +360,118 @@ function uncovered(
   }
 }
 
+/** Shared by every worktree of the repository, unlike the receipt. */
+function turnPath(cwd: string): string {
+  const common = git(cwd, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]).trim();
+  return path.join(common, "learning-harness", "check.lock");
+}
+
+function readHolder(file: string): Holder | undefined {
+  try {
+    const data: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (
+      record(data) &&
+      typeof data.pid === "number" &&
+      Number.isInteger(data.pid) &&
+      typeof data.root === "string" &&
+      typeof data.started === "string" &&
+      typeof data.token === "string"
+    ) {
+      return data as unknown as Holder;
+    }
+  } catch {
+    // Missing, half-written or foreign content: the caller decides by the file's age.
+  }
+  return undefined;
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM means the process exists and belongs to someone else.
+    return error instanceof Error && "code" in error && error.code === "EPERM";
+  }
+}
+
+/** True when no running gate can still own this turn file. */
+function abandoned(file: string): boolean {
+  const holder = readHolder(file);
+  if (holder === undefined) {
+    try {
+      return Date.now() - statSync(file).mtimeMs > turnSettleMs;
+    } catch {
+      return true;
+    }
+  }
+  const age = Date.now() - Date.parse(holder.started);
+  return !(alive(holder.pid) && age < turnMaxAgeMs);
+}
+
+/**
+ * One gate at a time for every worktree of this repository, so checks started by several
+ * agents queue instead of sharing the cores (docs/decisions.md §56). This limits load and
+ * guards no data: two checks that find an abandoned turn file at the same moment both start.
+ */
+async function gateTurn(
+  cwd: string,
+  waitMs: number
+): Promise<{ readonly release: () => void; readonly waited: boolean }> {
+  const file = turnPath(cwd);
+  mkdirSync(path.dirname(file), { recursive: true });
+  const token = randomUUID();
+  let waited = false;
+  while (!takeTurn(file, cwd, token)) {
+    if (abandoned(file)) {
+      rmSync(file, { force: true });
+      continue;
+    }
+    if (!waited) {
+      console.log(
+        `check: waiting for the check running in ${readHolder(file)?.root ?? "another worktree"}; one runs at a time`
+      );
+      waited = true;
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: Each look must follow the previous wait.
+    await sleep(waitMs);
+  }
+  return {
+    release: () => {
+      if (readHolder(file)?.token === token) {
+        rmSync(file, { force: true });
+      }
+    },
+    waited,
+  };
+}
+
+/** Creates the turn file; false when another check already holds it. */
+function takeTurn(file: string, cwd: string, token: string): boolean {
+  try {
+    writeFileSync(
+      file,
+      JSON.stringify({
+        pid: process.pid,
+        root: cwd,
+        started: new Date().toISOString(),
+        token,
+      } satisfies Holder),
+      { flag: "wx" }
+    );
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+      return false;
+    }
+    throw error;
+  }
+}
+
 export async function check(options: CheckOptions): Promise<number> {
   const cwd = realpathSync(options.cwd);
   const file = receiptPath(cwd);
@@ -374,7 +502,16 @@ export async function check(options: CheckOptions): Promise<number> {
     return 1;
   }
 
-  return await runGate(options, cwd, file, versions, before);
+  const turn = await gateTurn(cwd, options.waitMs ?? turnWaitMs);
+  try {
+    if (turn.waited) {
+      // The inputs may have changed during the wait; the receipt must describe what ran.
+      before = await snapshot(cwd, versions).catch(() => undefined);
+    }
+    return await runGate(options, cwd, file, versions, before);
+  } finally {
+    turn.release();
+  }
 }
 
 async function runGate(

@@ -18,12 +18,13 @@ const jobsError = /LH_TEST_JOBS must be a positive whole number/u;
 const overlapProbe =
   'import { writeFileSync } from "node:fs";\nimport { test } from "node:test";\nimport { setTimeout as sleep } from "node:timers/promises";\ntest("overlap probe", async () => {\n  const name = process.argv[1].endsWith("a.test.ts") ? "a" : "b";\n  writeFileSync(name + ".start", String(Date.now()));\n  await sleep(400);\n  writeFileSync(name + ".end", String(Date.now()));\n});\n';
 
-test("LH_TEST_JOBS caps concurrency and rejects values that are not positive whole numbers", () => {
-  assert.equal(concurrencyFrom(undefined), true);
-  assert.equal(concurrencyFrom(""), true);
+test("four test files run at once unless LH_TEST_JOBS names another cap or max", () => {
+  assert.equal(concurrencyFrom(undefined), 4);
+  assert.equal(concurrencyFrom(""), 4);
+  assert.equal(concurrencyFrom("max"), true);
   assert.equal(concurrencyFrom("1"), 1);
-  assert.equal(concurrencyFrom("4"), 4);
-  for (const bad of ["0", "-1", "2.5", "four", " 3"]) {
+  assert.equal(concurrencyFrom("9"), 9);
+  for (const bad of ["0", "-1", "2.5", "four", " 3", "MAX"]) {
     assert.throws(() => concurrencyFrom(bad), jobsError, bad);
   }
 });

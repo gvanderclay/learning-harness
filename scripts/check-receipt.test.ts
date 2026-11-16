@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { check } from "./check-receipt.ts";
@@ -27,6 +28,7 @@ const versions = async (): Promise<Record<string, string>> => ({
 });
 const receipt = (root: string): string =>
   join(root, ".git/learning-harness/check-receipt.json");
+const turnFile = ".git/learning-harness/check.lock";
 
 async function put(root: string, file: string, content: string): Promise<void> {
   await mkdir(dirname(join(root, file)), { recursive: true });
@@ -219,4 +221,66 @@ test("linked worktrees cannot reuse another tree's success receipt", async (t) =
     existsSync(join(stdout.trim(), "learning-harness/check-receipt.json")),
     true
   );
+});
+
+test("a second check waits for the first, even from another worktree", async (t) => {
+  const root = await repository(t);
+  // Outside the repository: a nested worktree would be an unclassifiable input of the first tree.
+  const linked = await mkdtemp(join(tmpdir(), "check-receipt-linked-"));
+  t.after(() => rm(linked, { force: true, recursive: true }));
+  await run("git", ["worktree", "add", "--quiet", "-b", "linked", linked], {
+    cwd: root,
+  });
+  const order: string[] = [];
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const first = check({
+    cwd: root,
+    stages: async () => {
+      order.push("first starts");
+      started.resolve();
+      await finish.promise;
+      order.push("first ends");
+      return 0;
+    },
+    versions,
+    waitMs: 10,
+  });
+  await started.promise;
+  const second = check({
+    cwd: linked,
+    stages: () => {
+      order.push("second starts");
+      return Promise.resolve(0);
+    },
+    versions,
+    waitMs: 10,
+  });
+  await sleep(150);
+  assert.deepEqual(order, ["first starts"], "the second gate must not start");
+  finish.resolve();
+  assert.deepEqual(await Promise.all([first, second]), [0, 0]);
+  assert.deepEqual(order, ["first starts", "first ends", "second starts"]);
+  assert.equal(existsSync(join(root, turnFile)), false);
+});
+
+test("a turn left by a process that has exited does not block a check", async (t) => {
+  const root = await repository(t);
+  const child = spawn(process.execPath, ["--version"], { stdio: "ignore" });
+  await once(child, "close");
+  await put(
+    root,
+    turnFile,
+    JSON.stringify({
+      pid: child.pid,
+      root,
+      started: new Date().toISOString(),
+      token: "left behind",
+    })
+  );
+  assert.equal(
+    await check({ cwd: root, stages: async () => 0, versions, waitMs: 10 }),
+    0
+  );
+  assert.equal(existsSync(join(root, turnFile)), false);
 });
