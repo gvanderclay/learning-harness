@@ -108,6 +108,7 @@ import { visualTool } from "./visual.ts";
 import { webTools } from "./web.ts";
 
 // biome-ignore lint/performance/noBarrelFile: session exposes diagnostics through its public boundary.
+export { LessonMaterialError } from "@learning-harness/course-builder";
 export { CourseLessonBoundError } from "./courses.ts";
 export { debugSession } from "./debug-timeline.ts";
 

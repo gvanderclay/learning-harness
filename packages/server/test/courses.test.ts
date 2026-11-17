@@ -31,6 +31,7 @@ import {
 import {
   courseFixtureDirectory,
   courseFixtureId,
+  courseFixtureWeb,
 } from "../../../scripts/fixtures/course-fixture.ts";
 
 import { createServer } from "../src/app.ts";
@@ -57,7 +58,10 @@ function preparationOf(view: ReturnType<Session["view"]>["record"]) {
       preparation: {
         goal: string;
         targetRevision: number;
-        criteria: { ability: string; evidence: { kind: string }[] }[];
+        criteria: {
+          ability: string;
+          evidence: { kind: string; snapshotHash?: string }[];
+        }[];
       };
     }
   ).preparation;
@@ -509,7 +513,12 @@ test("HTTP course attempt opens once, freezes its packet, starts a question and 
     ["probe_prepare", "probe_question_check", "probe"]
   );
   assert.equal(packet.otherLessons.length, 7);
-  assert.equal(packet.material.length, 1);
+  assert.equal(packet.material.length, 2);
+  assert.deepEqual(packet.material[1], {
+    hash: createHash("sha256").update(courseFixtureWeb.section).digest("hex"),
+    label: `${courseFixtureWeb.url} — heading: ${courseFixtureWeb.heading}`,
+    text: courseFixtureWeb.section,
+  });
   assert.ok(packet.goodPerformance?.sentence);
   const coursePath = join(learning, "courses", courseFixtureId, "course.json");
   const course = JSON.parse(await readFile(coursePath, "utf8"));
@@ -551,6 +560,91 @@ test("HTTP course attempt opens once, freezes its packet, starts a question and 
   assert.deepEqual(
     (await app.inject({ headers, method: "POST", url: attemptUrl })).json(),
     { id }
+  );
+});
+
+test("an archived web heading supplies only its subtree and its quote supports a brief without grants", async (t) => {
+  const { app, core, sessions } = await fixture(t);
+  core.setResponses(
+    Array.from({ length: 8 }, () => (context) => {
+      const response = courseAttemptResponse(context);
+      if (!response) {
+        return acceptedChecker();
+      }
+      for (const block of response.content) {
+        if (block.type === "toolCall" && block.name === "probe_prepare") {
+          const brief = block.arguments.brief as ReturnType<
+            typeof courseBrief
+          >["brief"];
+          for (const criterion of brief.criteria) {
+            criterion.evidence = [
+              { handle: "m2", quote: courseFixtureWeb.quote },
+            ];
+          }
+        }
+      }
+      return response;
+    })
+  );
+  const response = await app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  const { id } = response.json<{ id: SessionId }>();
+  await settled(sessions, id);
+  const { record } = (await sessions.open(id)).view();
+  const evidence = preparationOf(record).criteria[0]?.evidence[0];
+  assert.equal(evidence?.kind, "lesson");
+  assert.equal(
+    evidence?.snapshotHash,
+    createHash("sha256").update(courseFixtureWeb.section).digest("hex")
+  );
+});
+
+test("missing archived web pages and headings name the reference and create no attempt", async (t) => {
+  await Promise.all(
+    (["page", "heading"] as const).map((fault) =>
+      t.test(fault, async (subtest) => {
+        const { app, learning } = await fixture(subtest);
+        const coursePath = join(
+          learning,
+          "courses",
+          courseFixtureId,
+          "course.json"
+        );
+        const course = JSON.parse(await readFile(coursePath, "utf8"));
+        const reference = course.lessons[0].checked.lesson.references.find(
+          (item: { heading?: string }) => item.heading
+        );
+        assert.ok(reference);
+        if (fault === "page") {
+          await rm(join(learning, "archive/web"), { recursive: true });
+        } else {
+          reference.heading = "Missing heading";
+          await writeFile(coursePath, JSON.stringify(course));
+        }
+        const response = await app.inject({
+          headers,
+          method: "POST",
+          url: attemptUrl,
+        });
+        assert.equal(response.statusCode, 422, response.body);
+        assert.ok(
+          response.json().message.includes(reference.path),
+          response.body
+        );
+        assert.ok(
+          response.json().message.includes(reference.heading),
+          response.body
+        );
+        await assert.rejects(
+          readdir(join(learning, "courses", courseFixtureId, "lessons")),
+          { code: "ENOENT" }
+        );
+      })
+    )
   );
 });
 

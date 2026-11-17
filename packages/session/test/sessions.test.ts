@@ -29,6 +29,7 @@ test("the package exposes session handles, read-only diagnostics and typed bound
   const exported = await import("../src/index.ts");
   assert.deepEqual(Object.keys(exported).toSorted(), [
     "CourseLessonBoundError",
+    "LessonMaterialError",
     "Session",
     "SessionAccessError",
     "SessionNotFoundError",

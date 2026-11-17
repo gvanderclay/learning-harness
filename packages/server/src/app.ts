@@ -39,6 +39,7 @@ import {
 import { ReviewError } from "@learning-harness/review";
 import {
   CourseLessonBoundError,
+  LessonMaterialError,
   SessionAccessError,
   SessionNotFoundError,
   type Sessions,
@@ -402,7 +403,10 @@ function registerRoutes(
           request.params.lesson
         );
       } catch (error) {
-        if (error instanceof CourseLessonBoundError) {
+        if (
+          error instanceof CourseLessonBoundError ||
+          error instanceof LessonMaterialError
+        ) {
           return reply
             .code(422)
             .send({ code: "invalid", message: error.message });

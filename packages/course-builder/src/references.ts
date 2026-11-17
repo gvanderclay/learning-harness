@@ -71,7 +71,7 @@ export const WEB_HEADINGS_SHOWN = 20;
  * in an earlier approval round stay resolvable in a later one. */
 export async function openedWeb(
   root: string,
-  build: Build
+  build: Pick<Build, "opened">
 ): Promise<Map<string, string>> {
   const pages = new Map<string, string>();
   let names: string[];

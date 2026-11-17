@@ -36,7 +36,7 @@
       }
     }
   },
-  "opened": [],
+  "opened": ["https://example.test/tide-notes"],
   "originals": ["/invented/tides-notes"],
   "reads": [],
   "round": 0,

@@ -1221,6 +1221,12 @@
               },
               "path": "notes/foundations.md",
               "source": "s-0123456789abcdef0123"
+            },
+            {
+              "heading": "Local tidal range",
+              "kind": "named-book-or-course",
+              "path": "https://example.test/tide-notes",
+              "source": ""
             }
           ],
           "title": {
