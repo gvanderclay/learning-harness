@@ -217,19 +217,14 @@ function detailFor(
  * request does not read the 5.8 MB course file again. */
 export class CourseCatalog {
   readonly #cache = new Map<string, CachedCourse>();
-  readonly #directory: string | undefined;
+  readonly #directory: string;
 
-  constructor(learningDirectory: string | undefined) {
-    this.#directory = learningDirectory
-      ? resolve(learningDirectory)
-      : undefined;
+  constructor(learningDirectory: string) {
+    this.#directory = resolve(learningDirectory);
   }
 
   async list(): Promise<CourseListWire> {
     const directory = this.#directory;
-    if (!directory) {
-      return { courses: [], unavailable: 0 };
-    }
     let names: string[];
     try {
       names = await readdir(join(directory, "courses"));
@@ -294,9 +289,6 @@ export class CourseCatalog {
 
   async #load(id: string): Promise<Loaded> {
     const directory = this.#directory;
-    if (!directory) {
-      return { kind: "missing" };
-    }
     const folder = join(directory, "courses", id);
     const courseSignature = await signature(join(folder, "course.json"));
     if (!courseSignature) {
@@ -342,7 +334,7 @@ export class CourseCatalog {
       return entry.units;
     }
     const units = new Map<string, Unit>();
-    if (entry.buildSignature && this.#directory) {
+    if (entry.buildSignature) {
       try {
         const raw: unknown = JSON.parse(
           await readFile(

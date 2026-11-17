@@ -1477,7 +1477,7 @@ export class Sessions {
       ...(options.contextLayout
         ? { contextLayout: options.contextLayout }
         : {}),
-      courses: new CourseCatalog(options.learningDirectory),
+      courses: new CourseCatalog(learning),
       ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
       learningPrompt,
       models: options.models,
