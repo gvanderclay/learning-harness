@@ -7,12 +7,16 @@ public enum SidebarSelection: Hashable, Sendable {
   case session(SessionID)
 }
 
-/// The window shows a course page (optionally one lesson's details) or a saved session.
-/// Choosing either clears the other, so the sidebar never highlights both.
+/// The window shows a course page (optionally one lesson's details), a course lesson's
+/// conversation, or a saved session. Choosing either destination clears the other, so the
+/// sidebar never highlights both; a course lesson's conversation keeps its course selected.
 public struct WindowSelection: Equatable, Sendable {
   public private(set) var course: CourseID?
   public private(set) var lesson: String?
   public private(set) var session: SessionID?
+  /// The open conversation of one of the course's lessons. The course row stays selected and
+  /// the course page is replaced until the learner returns to it.
+  public private(set) var courseLesson: SessionID?
 
   public init() {}
 
@@ -28,10 +32,12 @@ public struct WindowSelection: Equatable, Sendable {
       course = id
       lesson = nil
       session = nil
+      courseLesson = nil
     case .session(let id):
       session = id
       course = nil
       lesson = nil
+      courseLesson = nil
     }
   }
 
@@ -41,10 +47,21 @@ public struct WindowSelection: Equatable, Sendable {
   }
 
   public mutating func closeLesson() { lesson = nil }
+
+  /// Shows a lesson's conversation without leaving the course's sidebar selection.
+  public mutating func openCourseLesson(_ session: SessionID) {
+    guard course != nil else { return }
+    courseLesson = session
+    lesson = nil
+    self.session = nil
+  }
+
+  public mutating func closeCourseLesson() { courseLesson = nil }
   public mutating func closeSession() { session = nil }
 
   public mutating func closeCourse() {
     course = nil
     lesson = nil
+    courseLesson = nil
   }
 }

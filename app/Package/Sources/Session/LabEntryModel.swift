@@ -140,15 +140,29 @@ public final class LabEntryModel {
   }
 
   public func resume(_ saved: LabCatalog.SavedSession) async {
-    _ = await open(saved)
+    _ = await open(saved.id)
   }
 
   /// Opens a sidebar row in this window through the same path as Resume. The previous
   /// session is closed, not aborted: a running turn keeps running on the backend.
   public func openSaved(_ id: SessionID) async {
     guard canOpenSaved, id != openSessionID,
-          let saved = catalog?.learningSessions.first(where: { $0.id == id }) else { return }
-    _ = await open(saved)
+          catalog?.learningSessions.contains(where: { $0.id == id }) == true else { return }
+    _ = await open(id)
+  }
+
+  /// Opens a course lesson's attempt through the same path as a sidebar row. It has no row:
+  /// course attempts are left out of the typed-goal list.
+  public func openCourseLesson(_ id: SessionID) async {
+    guard canOpenSaved, id != openSessionID else { return }
+    _ = await open(id)
+  }
+
+  /// Leaves the open session for its course page. The session is closed, not aborted, so a
+  /// running turn keeps running, as for a saved session.
+  public func closeSession() {
+    showingSession = false
+    opened = nil
   }
 
   public func deleteSaved(_ id: SessionID) async throws {
@@ -209,9 +223,8 @@ public final class LabEntryModel {
     restoreCurrent()
   }
 
-  private func open(_ saved: LabCatalog.SavedSession) async -> Bool {
-    guard entryStateKnown, !busy, !hasPendingStart, let catalog, memory != nil,
-          catalog.learningSessions.contains(where: { $0.id == saved.id })
+  private func open(_ id: SessionID) async -> Bool {
+    guard entryStateKnown, !busy, !hasPendingStart, let catalog, memory != nil
     else { return false }
     notice = nil
     transactionMessage = "Opening your session…"
@@ -219,9 +232,9 @@ public final class LabEntryModel {
     error = nil
     defer { busy = false }
     do {
-      try durableStart.saveCurrent(saved.id, scope: catalog.storeID)
-      opened = saved.id
-      try await openSession(saved.id)
+      try durableStart.saveCurrent(id, scope: catalog.storeID)
+      opened = id
+      try await openSession(id)
       try Task.checkCancellation()
       showingSession = true
       return true

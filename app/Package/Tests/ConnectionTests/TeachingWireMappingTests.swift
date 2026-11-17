@@ -119,6 +119,20 @@ struct TeachingWireMappingTests {
     }
   }
 
+  @Test func snapshotCarriesACourseLessonAndTypedGoalsHaveNone() throws {
+    let base = "{\"id\":\"\(id)\",\"revision\":4,\"history\":[],\"phase\":\"probe\","
+      + "\"continuation\":\"teacher\",\"recovery\":{\"kind\":\"none\"}"
+    let lesson = ",\"lesson\":{\"course\":\"tides-5f3a9c21\",\"goal\":\"Explain the bulges.\","
+      + "\"lesson\":\"c1-l1\",\"number\":\"1.1\",\"title\":\"The Moon and the ocean\"}"
+    let withLesson = try WireMapping.snapshot(
+      decode(Components.Schemas.Snapshot.self, base + lesson + "}"))
+    #expect(withLesson.lesson == SessionLesson(
+      course: CourseID("tides-5f3a9c21"), lesson: "c1-l1", number: "1.1",
+      title: "The Moon and the ocean", goal: "Explain the bulges."))
+    #expect(try WireMapping.snapshot(
+      decode(Components.Schemas.Snapshot.self, base + "}")).lesson == nil)
+  }
+
   @Test func savedSessionPhaseMapsTeachAsStarted() async throws {
     let phases = ["probe": false, "plan": true, "teach": true]
     for (phase, completed) in phases {

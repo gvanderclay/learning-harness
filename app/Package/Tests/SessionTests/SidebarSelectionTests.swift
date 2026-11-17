@@ -57,6 +57,38 @@ struct SidebarSelectionTests {
     #expect(selection.sidebar == nil)
   }
 
+  @Test func aCourseLessonKeepsTheCourseSelected() {
+    var selection = WindowSelection()
+    selection.choose(.course(course))
+    selection.openCourseLesson(session)
+    #expect(selection.courseLesson == session)
+    #expect(selection.course == course, "The lesson's conversation keeps its course selected")
+    #expect(selection.session == nil)
+    #expect(selection.sidebar == .course(course))
+    selection.closeCourseLesson()
+    #expect(selection.courseLesson == nil)
+    #expect(selection.course == course, "Returning to the course page keeps the course")
+    #expect(selection.sidebar == .course(course))
+  }
+
+  @Test func choosingASavedSessionLeavesTheCourseLesson() {
+    var selection = WindowSelection()
+    selection.choose(.course(course))
+    selection.openCourseLesson(session)
+    let other = SessionID("learning_" + String(repeating: "b", count: 32))
+    selection.choose(.session(other))
+    #expect(selection.courseLesson == nil)
+    #expect(selection.course == nil)
+    #expect(selection.sidebar == .session(other))
+  }
+
+  @Test func aCourseLessonCannotOpenWithoutACourse() {
+    var selection = WindowSelection()
+    selection.openCourseLesson(session)
+    #expect(selection.courseLesson == nil)
+    #expect(selection.sidebar == nil)
+  }
+
   @Test func closingTheCourseClearsItsLesson() {
     var selection = WindowSelection()
     selection.choose(.course(course))

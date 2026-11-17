@@ -135,7 +135,7 @@ struct CourseSidebarRow: View {
       Text(course.goal)
         .lineLimit(2)
         .truncationMode(.tail)
-      Text(CourseText.lessons(course.lessons))
+      Text(CourseText.lessons(course.lessons, inProgress: course.inProgress))
         .font(.system(size: 11.5))
         .foregroundStyle(.secondary)
         .lineLimit(1)
@@ -147,7 +147,7 @@ struct CourseSidebarRow: View {
   }
 
   static func label(_ course: CourseSummary) -> String {
-    "\(course.goal), \(CourseText.lessons(course.lessons))"
+    "\(course.goal), \(CourseText.lessons(course.lessons, inProgress: course.inProgress))"
   }
 }
 

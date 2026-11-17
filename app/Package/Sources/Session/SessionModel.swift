@@ -55,11 +55,11 @@ public final class SessionModel {
   public var lab: String? { state.lab }
   /// A learning session keeps its saved goal as title even after a lab is chosen.
   public var title: String { state.title ?? state.lab ?? "Learning" }
-  /// A bounded, single-line window label; the saved goal and conversation stay intact.
-  public var windowTitle: String {
-    let line = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    return line.count > 80 ? String(line.prefix(79)) + "…" : line
-  }
+  /// The built-course lesson this conversation is an attempt at, when it is one.
+  public var courseLesson: SessionLesson? { state.lesson }
+  /// A bounded, single-line window label: the lesson's title while a course lesson is open,
+  /// else the saved goal. The saved goal and conversation stay intact.
+  public var windowTitle: String { WindowTitle.bounded(courseLesson?.title ?? title) }
   /// The lab explicitly chosen within a learning session.
   public var associatedLab: String? { state.lab }
   public var isRunning: Bool { state.isRunning }
@@ -93,7 +93,8 @@ public final class SessionModel {
   var reading: SessionReadingContent {
     SessionReadingContent(
       entries: entries, progress: progress, progressMessage: progressMessage,
-      position: learningPosition, expandedDisclosures: expandedDisclosures
+      position: learningPosition, expandedDisclosures: expandedDisclosures,
+      outsideLessonMaterial: courseLesson != nil
     )
   }
   private var pendingQuestion: QuestionCard? { SessionReadingContent.firstPending(in: entries) }

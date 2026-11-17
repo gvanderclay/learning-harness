@@ -67,6 +67,32 @@ struct CourseTextTests {
     #expect(CourseText.lessons(8) == "8 lessons")
   }
 
+  @Test func inProgressCountsAppearOnlyAboveZero() {
+    #expect(CourseText.lessons(8, inProgress: 0) == "8 lessons")
+    #expect(CourseText.lessons(8, inProgress: 2) == "8 lessons · 2 in progress")
+    #expect(CourseText.lessons(1, inProgress: 1) == "1 lesson · 1 in progress")
+  }
+
+  @Test func theStartButtonIsCarryOnForAnInProgressLesson() {
+    #expect(CourseText.startLabel(.notStarted) == "Start")
+    #expect(CourseText.startLabel(.inProgress) == "Carry On")
+  }
+
+  @Test func aRetryableFailureBecomesRetryAndARefusalDoesNot() {
+    let retryable = CourseLessonStartFailure(
+      lesson: "c1-l1", message: "This creation id already names a different session.",
+      canRetry: true
+    )
+    #expect(CourseText.startLabel(.notStarted, failure: retryable) == "Retry")
+    #expect(CourseText.startLabel(.inProgress, failure: retryable) == "Retry")
+    let refused = CourseLessonStartFailure(
+      lesson: "c1-l1", message: "The lesson exceeds the brief bounds.", canRetry: false
+    )
+    #expect(CourseText.startLabel(.notStarted, failure: refused) == "Start",
+            "A refused lesson offers no Retry")
+    #expect(CourseText.startLabel(.inProgress, failure: refused) == "Carry On")
+  }
+
   @Test func aMilestoneWithoutSentencesSaysSo() {
     #expect(CourseText.milestoneSentences([])
       == ["The builder wrote no sentences for this milestone."])

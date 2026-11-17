@@ -257,6 +257,10 @@ enum WireMapping {
       id: SessionID(value.id), lab: value.lab, revision: value.revision,
       history: try value.history.map(item), phase: phase, continuation: nil,
       recovery: try recovery(value.recovery), title: value.title,
+      lesson: value.lesson.map {
+        SessionLesson(course: CourseID($0.course), lesson: $0.lesson, number: $0.number,
+                      title: $0.title, goal: $0.goal)
+      },
       standing: try value.plan.map { try standing($0) },
       queuedSteers: (value.queuedSteers ?? []).map { QueuedSteer(id: $0.id, text: $0.text) }
     )

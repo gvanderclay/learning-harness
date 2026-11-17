@@ -11,7 +11,8 @@ struct SessionReadingContent {
   init(
     entries: [SessionModel.Entry], progress: String, progressMessage: String? = nil,
     position: LearningPosition = .none,
-    expandedDisclosures: Set<String> = [], allowReview: Bool = false
+    expandedDisclosures: Set<String> = [], allowReview: Bool = false,
+    outsideLessonMaterial: Bool = false
   ) {
     var sections: [LessonSection] = []
     var practicing = false
@@ -25,7 +26,8 @@ struct SessionReadingContent {
         if reads != nil { sections.removeLast() }
         reads = group
         sections.append(Self.sourceSection(
-          id: group.first, group.sources, expanded: expandedDisclosures.contains(group.first)))
+          id: group.first, group.sources, expanded: expandedDisclosures.contains(group.first),
+          outsideLessonMaterial: outsideLessonMaterial))
         continue
       }
       reads = nil
@@ -177,9 +179,10 @@ struct SessionReadingContent {
 
   /// One tutor reply's file and web reads: one disclosure row, then each step
   /// exactly as the tutor received it behind one disclosure. Each step's text is plain output,
-  /// capped with its own Show all, never rendered as markdown.
+  /// capped with its own Show all, never rendered as markdown. A course lesson hands over its
+  /// material, so anything the tutor read with a tool came from outside it.
   static func sourceSection(
-    id: String, _ sources: [SourceRead], expanded: Bool
+    id: String, _ sources: [SourceRead], expanded: Bool, outsideLessonMaterial: Bool = false
   ) -> LessonSection {
     let steps = sources.map(SourceStep.init)
     let web = sources.contains { [.webSearch, .webFetch].contains($0.tool) }
@@ -199,7 +202,8 @@ struct SessionReadingContent {
     }
     return LessonSection(id: id, blocks: [
       .init(.process, summary, children: children),
-    ], expanded: expanded)
+    ] + (outsideLessonMaterial ? [.init(.label, "Outside this lesson's material")] : []),
+    expanded: expanded)
   }
 
   /// First unresolved card in saved order, regardless of reveal or submission state.

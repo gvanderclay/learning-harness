@@ -153,6 +153,42 @@ struct SessionReadingContentTests {
     #expect(model.reading.sections[0].expanded)
   }
 
+  /// A course lesson hands over its material, so a tool read in one is labelled as outside it.
+  /// Typed-goal sessions keep their unchanged presentation.
+  @Test func theOutsideReadingLineFollowsTheSnapshotLesson() async throws {
+    func blocks(_ lesson: SessionLesson?) async throws -> [LessonBlock] {
+      let snapshot = SessionSnapshot(
+        id: SessionID("course-lesson"), revision: 1,
+        history: [
+          .sourceRead(id: "read", source: .init(
+            tool: .read, target: "~/notes/tides.md", text: "# Tides"
+          )),
+        ],
+        phase: .probe, continuation: nil, lesson: lesson
+      )
+      let model = SessionModel(transport: .init(
+        watch: { _ in
+          AsyncThrowingStream { feed in
+            feed.yield(.restored(snapshot))
+            feed.yield(.ended(revision: 1, continuation: nil))
+          }
+        },
+        submit: { _, _, _ in throw ConnectionFailure.invalidResponse }, abort: { _ in }
+      ))
+      defer { model.close() }
+      try await model.open(snapshot.id)
+      return model.reading.sections.first?.blocks ?? []
+    }
+    #expect(try await blocks(nil).map(\.kind) == [.process], "Typed-goal sessions are unchanged")
+    let lesson = SessionLesson(
+      course: CourseID("tides-5f3a9c21"), lesson: "c1-l1", number: "1.1",
+      title: "The Moon and the ocean", goal: "Explain the bulges."
+    )
+    let labelled = try await blocks(lesson)
+    #expect(labelled.map(\.kind) == [.process, .label])
+    #expect(labelled.last == .init(.label, "Outside this lesson's material"))
+  }
+
   @Test func adjacentReadsShareOneLineAndDisclosure() {
     let roadmap = "~/workspace/SDE-Roadmap"
     let entries: [SessionModel.Entry] = [

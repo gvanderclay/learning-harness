@@ -81,7 +81,8 @@ final class OffscreenReadingHost {
   }
 
   func open(
-    history: [ConversationItem]? = nil, phase: SessionSnapshot.Phase = .probe
+    history: [ConversationItem]? = nil, phase: SessionSnapshot.Phase = .probe,
+    lesson: SessionLesson? = nil
   ) async throws {
     let id = SessionID(String(repeating: "a", count: 32))
     sink.yield(.restored(.init(
@@ -92,7 +93,7 @@ final class OffscreenReadingHost {
         text: Self.passages,
         failed: false
       )],
-      phase: phase, continuation: nil
+      phase: phase, continuation: nil, lesson: lesson
     )))
     sink.yield(.ended(revision: 0, continuation: nil))
     try await model.open(id)

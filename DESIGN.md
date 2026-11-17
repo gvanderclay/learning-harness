@@ -392,6 +392,14 @@ shadows are limited to the shell exception above.
   line says "Searching the web…" during search, "Reading a web page…" during
   fetch, and "Reading your files…" for read/PDF. Native-window visual acceptance
   of these web rows remains pending; offline checks are not a running-app review.
+- **Outside reading in a course lesson** (ticket 06). A course lesson's material
+  is handed over with the lesson, so anything the tutor read with a tool came from
+  outside it. Each saved read group in such a conversation carries one quiet 14 pt
+  review-secondary line, **Outside this lesson's material**, directly under its
+  folder-icon row and above the tutor's prose. It is a label, not a badge, border
+  or fill. Typed-goal sessions keep their unchanged rows. Checked offscreen at
+  1036 and 480 pt in both appearances (`outside-reading-*.png`); the line is
+  absent unless the session snapshot carries `lesson`.
 - **Review later** is a 13 pt review-secondary text button with a 14 pt bookmark,
   6 pt corners and a 6%-ink hover fill, not a web-blue link.
 - An empty interrupted tutor reply is one quiet “Reply didn't finish” history marker;
@@ -702,16 +710,21 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   the focused window. It is disabled during an open/start or development
   transaction. The entry page offers inline reload only for a failed foreground
   catalog load; Start/open errors and failed background refreshes do not expose it.
-- **Courses** (ticket 04) sits above the date sections, one row per built course:
-  the goal in the system sidebar font (two lines, tail-truncated) and one 11.5 pt
-  secondary line, **N lessons** (singular for one). The section is absent when the
-  list is empty. Lessons are not sidebar rows; they open from the course page.
-  Course rows use the same unmodified system sidebar selection, grey in an inactive
-  window. The full goal and lesson count remain in help and the accessible name.
+- **Courses** (tickets 04 and 06) sits above the date sections, one row per built
+  course: the goal in the system sidebar font (two lines, tail-truncated) and one
+  11.5 pt secondary line, **N lessons** (singular for one), becoming **N lessons ·
+  K in progress** when K is above zero. The section is absent when the list is
+  empty. Lessons are not sidebar rows; they open from the course page. Course rows
+  use the same unmodified system sidebar selection, grey in an inactive window. The
+  full goal and lesson count remain in help and the accessible name. The count
+  comes from the course list, so it refreshes when a start completes and on ⌘R,
+  not on every page load.
 - A course or a saved session is this window's one selection. Choosing a course
   clears the session (a running turn keeps running) and choosing a session clears
   the course; the two are never selected together. A lesson's details are not a
-  sidebar selection: the course row stays selected while a lesson shows.
+  sidebar selection: the course row stays selected while a lesson shows. A course
+  lesson's conversation is not a sidebar row either: the course row stays selected
+  while it is open, and **Course** in the toolbar returns to the page.
 - A course folder that cannot be listed, or a failed course-list request, shows one
   wrapped secondary line in the Courses section, like an unavailable saved session.
   **Reload Saved Learning** (⌘R) reloads courses too.
@@ -721,7 +734,19 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   padding. The goal is the page title at 26 pt semibold.
 - **Next lesson** is a 13 pt secondary label above a plain button: the recommended
   lesson's title at 20 pt medium and **part · milestone** at 14 pt secondary. The
-  whole block opens the lesson's details. There is no start button yet (ticket 06).
+  whole block opens the lesson's details.
+- **Start / Carry On** is the prominent (`.borderedProminent`) button 10 pt below
+  that block, labelled from the lesson's saved state: **Start** when not started,
+  **Carry On** when in progress. It sends one idempotent attempt request and opens
+  the returned conversation; a second click never creates a second lesson. It is
+  disabled while that request or the open after it is unfinished, and the same
+  button appears on the lesson details page. A failed request keeps the page in
+  place: the backend's own message appears under the button in system red with a
+  warning symbol, and the button reads **Retry**, because repeating it could
+  succeed. A refused lesson (422: the lesson exceeds the brief bounds or its
+  material cannot be resolved) shows its message with the state's label and a
+  disabled button, since no retry can succeed. Checked offscreen at 1036 and 480 pt
+  in both appearances (`course-page-start-*`, `course-page-failed-*`).
 - **Build report** is a flat section (no border or fill) under a `.headline`
   **Build report** label with a borderless xmark dismiss button at the trailing
   edge. It reads **Built <long date> from N sources.**, **Cost $X.XX.** (or
@@ -734,11 +759,13 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   menu clears that record and shows the report again (disabled while it is
   visible). A new build date shows the report again.
 - **Milestones** follow in the given order: a `.headline` name, a 13 pt secondary
-  **N lessons**, the milestone's sentences at 15 pt secondary, then its lessons in
-  the given order. Rows are separated by 1 pt dividers in a lazy stack, so a
-  200-lesson course builds only visible rows.
+  **N lessons** (with **· K in progress** when K is above zero), the milestone's
+  sentences at 15 pt secondary, then its lessons in the given order. Rows are
+  separated by 1 pt dividers in a lazy stack, so a 200-lesson course builds only
+  visible rows.
 - **Lesson row** is a plain button with a 13 pt monospaced-digit number in a 24 pt
-  column, the title, the part name at 13 pt secondary, and marks: a test tube for a
+  column, the title, the part name at 13 pt secondary, and marks: a half-filled
+  circle with the words **In progress** for a started lesson, a test tube for a
   lab, a red warning triangle for a failed check, and a turn-down-right arrow for a
   lesson moved out of the source order. At the wide width the part and marks sit at
   the trailing edge; at the 480 pt content minimum (424 pt inside the gutters) they
@@ -754,13 +781,16 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 ### Lesson details
 - A full page in the same 980/28 column, with a toolbar **Course** button
   (chevron-left) back to the course page. The course row stays selected in the
-  sidebar.
+  sidebar. The window title is the lesson's title, one line and at most 80
+  characters, like a saved goal.
 - A failed check shows first, in system red with a warning symbol: **Failed the
   check: <reason>**.
 - **Lesson N.N** is 13 pt secondary above the title at 26 pt semibold. The goal is
   a **Goal** section.
 - The milestone and part are one 15 pt secondary line, **Milestone · Part**; a
   builder's-own milestone carries the mark beside its name.
+- The lesson's **Start / Carry On** button follows that line, before **Outcomes**,
+  with the same label, gate, failure message and Retry rule as the course page.
 - **Outcomes** is a `.headline` with a bulleted list. When every outcome is the
   builder's own, the mark sits once beside the heading; otherwise each builder
   outcome carries it.
@@ -777,6 +807,21 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   reason below in secondary.
 - **Builder's own** is 12 pt italic secondary, inline after the text it marks. It is
   not a badge, border or fill.
+
+### Running course lesson
+- While a course lesson's conversation is open, the sidebar keeps the course row
+  selected. The window title is the lesson's title, one line and at most 80
+  characters, with the existing quiet phase · position subtitle; the toolbar's
+  leading chevron is the **Course** back button (its name and help read Course) and
+  returns to the course page, which loads again so its state is current. Leaving
+  does not stop a running turn, as for a saved session. The reading column,
+  open question and composer are the unchanged session ones.
+- Inspected in the running app at the tiled window size (1776 × 1114 pt, dark
+  appearance) with the fixture course: Start opened the lesson and its first
+  question, Course returned to the page showing the lesson in progress and Carry
+  On, and Carry On reopened the same conversation. The 1036 × 800 default and
+  480 × 420 minimum are covered by offscreen captures in both appearances, because
+  the window manager tiles the running window.
 
 ### Assessment
 - "Your starting point" as a page section: headline, then a short learner-facing

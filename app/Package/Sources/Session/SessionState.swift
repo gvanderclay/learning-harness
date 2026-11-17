@@ -3,6 +3,8 @@ import Connection
 struct SessionState {
   var lab: String?
   var title: String?
+  /// Set only for a built-course lesson's attempt; it never appears in typed-goal entry.
+  var lesson: SessionLesson?
   private(set) var history: [ConversationItem] = []
   private var historyIndex: [String: Int] = [:]
   var queuedSteers: [QueuedSteer] = []
@@ -72,6 +74,7 @@ struct SessionState {
     case .restored(let snapshot):
       lab = snapshot.lab
       title = snapshot.title
+      lesson = snapshot.lesson
       snapshotPhase = snapshot.phase
       concluded = false
       queuedSteers = snapshot.queuedSteers

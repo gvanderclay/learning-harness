@@ -79,7 +79,7 @@ struct CourseConnectionTests {
   }
   """#
 
-  private func connection(_ transport: CourseTransport) throws -> BackendConnection {
+  private func connection(_ transport: any ClientTransport) throws -> BackendConnection {
     let url = try #require(URL(string: "http://127.0.0.1:1234"))
     return BackendConnection(client: Client(serverURL: url, transport: transport,
                                             middlewares: [BearerAuth(token: "test-secret")]))
@@ -183,6 +183,69 @@ struct CourseConnectionTests {
       return
     }
     #expect(reason == "No safe measurement.")
+  }
+
+  private static let lessonSession = SessionID("learning_" + String(repeating: "c", count: 32))
+
+  @Test func attemptOpensTheReturnedSessionThroughOnePost() async throws {
+    let transport = CourseStatusTransport(
+      status: .ok, response: "{\"id\":\"\(Self.lessonSession.value)\"}"
+    )
+    let attempt = try await connection(transport)
+      .attemptCourseLesson(course: CourseID("tides-5f3a9c21"), lesson: "c1-l1")
+    #expect(attempt == .opened(Self.lessonSession))
+    #expect(await transport.path == "/v1/courses/tides-5f3a9c21/lessons/c1-l1/attempt")
+    #expect(await transport.method == .post)
+  }
+
+  @Test func attemptKeepsTheBackendsConflictAndRefusalMessages() async throws {
+    let conflict = CourseStatusTransport(
+      status: .conflict,
+      response: #"{"code":"busy","message":"This creation id already names a different session."}"#
+    )
+    do {
+      _ = try await connection(conflict)
+        .attemptCourseLesson(course: CourseID("tides-5f3a9c21"), lesson: "c1-l1")
+      Issue.record("Expected a conflict")
+    } catch ConnectionFailure.conflict(let message) {
+      #expect(message == "This creation id already names a different session.")
+    }
+
+    let refused = CourseStatusTransport(
+      status: .unprocessableContent,
+      response: #"{"code":"invalid","message":"The lesson exceeds the brief bounds."}"#
+    )
+    #expect(try await connection(refused)
+      .attemptCourseLesson(course: CourseID("tides-5f3a9c21"), lesson: "c1-l1")
+      == .refused("The lesson exceeds the brief bounds."))
+  }
+
+  @Test func attemptRefusesAMalformedLessonIdentifierBeforeSending() async throws {
+    let transport = CourseStatusTransport(status: .ok, response: #"{"id":"x"}"#)
+    await #expect(throws: ConnectionFailure.self) {
+      _ = try await connection(transport)
+        .attemptCourseLesson(course: CourseID("tides-5f3a9c21"), lesson: "../etc")
+    }
+    #expect(await transport.path == nil)
+  }
+}
+
+private actor CourseStatusTransport: ClientTransport {
+  let status: HTTPResponse.Status
+  let response: String
+  var path: String?
+  var method: HTTPRequest.Method?
+  init(status: HTTPResponse.Status, response: String) {
+    self.status = status
+    self.response = response
+  }
+
+  func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL,
+            operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    path = request.path
+    method = request.method
+    return (HTTPResponse(status: status, headerFields: [.contentType: "application/json"]),
+            HTTPBody(response))
   }
 }
 

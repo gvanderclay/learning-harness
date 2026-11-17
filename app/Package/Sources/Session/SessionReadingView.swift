@@ -19,7 +19,8 @@ struct SessionReadingView: View {
                                         progressMessage: model.progressMessage,
                                         position: model.learningPosition,
                                         expandedDisclosures: model.expandedDisclosures,
-                                        allowReview: review != nil)
+                                        allowReview: review != nil,
+                                        outsideLessonMaterial: model.courseLesson != nil)
     let card = displayedCard ?? reading.pending
     let handoff = card.flatMap { $0.result == nil ? nil : "saved:" + $0.id.value }
     ScrollView {

@@ -25,10 +25,17 @@ public struct CourseAttributed: Equatable, Sendable {
   }
 }
 
-/// Until lesson state exists, the backend reports every lesson as not started.
 public enum CourseLessonState: String, Sendable, Equatable {
   case notStarted = "not-started"
   case inProgress = "in-progress"
+}
+
+/// What one attempt request answered. A refusal is the backend's own reason and repeating the
+/// request cannot succeed, so the page shows it without a Retry.
+public enum CourseLessonAttempt: Sendable, Equatable {
+  case opened(SessionID)
+  /// The lesson exceeds the brief bounds or its material cannot be resolved (422).
+  case refused(String)
 }
 
 public struct CourseSummary: Identifiable, Equatable, Sendable {

@@ -3,8 +3,20 @@ import Foundation
 
 /// Wording for the course page and lesson details, kept apart from the views so it is testable.
 enum CourseText {
-  static func lessons(_ count: Int) -> String {
-    count == 1 ? "1 lesson" : "\(count) lessons"
+  /// **N lessons**, with **· K in progress** only when K is above zero.
+  static func lessons(_ count: Int, inProgress: Int = 0) -> String {
+    let line = count == 1 ? "1 lesson" : "\(count) lessons"
+    guard inProgress > 0 else { return line }
+    return "\(line) · \(inProgress) in progress"
+  }
+
+  /// The prominent button's label. A failed request that could succeed on a retry becomes an
+  /// explicit Retry; a refused lesson keeps the state's label and its button is disabled.
+  static func startLabel(
+    _ state: CourseLessonState, failure: CourseLessonStartFailure? = nil
+  ) -> String {
+    if failure?.canRetry == true { return "Retry" }
+    return state == .inProgress ? "Carry On" : "Start"
   }
 
   static func built(_ page: CoursePage, locale: Locale = .autoupdatingCurrent) -> String {

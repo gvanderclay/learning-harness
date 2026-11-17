@@ -97,21 +97,18 @@ struct SessionWindow: View {
       if showingReview, let review {
         ReviewBankView(model: review, openSource: openReviewSource)
       } else if let course = selection.course, let courses {
-        if let lesson = selection.lesson {
+        if selection.courseLesson != nil, let model {
+          session(model)
+        } else if let lesson = selection.lesson {
           CourseLessonView(model: courses, courseID: course, lessonID: lesson,
-                           openLesson: openLesson, back: backToCourse)
+                           openLesson: openLesson, startLesson: startLesson,
+                           back: backToCourse)
         } else {
-          CoursePageView(model: courses, courseID: course, openLesson: openLesson)
+          CoursePageView(model: courses, courseID: course, openLesson: openLesson,
+                         startLesson: startLesson)
         }
-      } else if let model, showingDevelopmentSession || entry?.showingSession == true {
-        SessionView(model: model, labs: entry?.catalog?.labs ?? [], review: review, startPractice: {
-          guard let source = model.sessionID, let entry else { return }
-          try await entry.startPractice(from: source)
-          showingDevelopmentSession = false
-        }, practiceStartPending: entry?.hasPendingStart == true,
-        practiceStartBusy: entry?.busy == true) {
-          developmentControls
-        }
+      } else if let model, showsSession {
+        session(model)
       } else if let entry {
         LabEntryView(model: entry).disabled(createRequest != nil)
       } else {
@@ -127,10 +124,7 @@ struct SessionWindow: View {
     .background(Color(nsColor: .textBackgroundColor))
     .toolbarBackground(Color(nsColor: .textBackgroundColor), for: .windowToolbar)
     .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-    .navigationTitle(
-      showingReview ? "Review" : selection.course != nil ? "Course" :
-        showingSession ? (model?.windowTitle ?? "Learning") : "Learning Harness"
-    )
+    .navigationTitle(windowTitle)
     .toolbar {
       ToolbarItem {
         Button(
@@ -142,10 +136,16 @@ struct SessionWindow: View {
         .labelStyle(.titleAndIcon)
         .disabled(review == nil || !canSwitchDevelopmentSession)
       }
-      if !showingReview && (showingDevelopmentSession || entry?.showingSession == true) {
+      if !showingReview && (courseLessonOpen || showsSession) {
         ToolbarItem(placement: .navigation) {
-          Button("Learning", systemImage: "chevron.left", action: returnToEntry)
-            .disabled(!canSwitchDevelopmentSession)
+          if courseLessonOpen {
+            Button("Course", systemImage: "chevron.left", action: returnToCourse)
+              .help("Back to the course")
+              .disabled(!canSwitchDevelopmentSession)
+          } else {
+            Button("Learning", systemImage: "chevron.left", action: returnToEntry)
+              .disabled(!canSwitchDevelopmentSession)
+          }
         }
       }
       if showingReview || !showingSession {
@@ -200,9 +200,14 @@ struct SessionWindow: View {
 
   private func openCourse(_ id: CourseID) {
     guard canSwitchDevelopmentSession else { return }
+    let wasCourseLesson = courseLessonOpen
     selection.choose(.course(id))
     if showingReview { showingReview = false }
-    if showingSession { returnToEntry() }
+    if wasCourseLesson {
+      leaveCourseLesson()
+    } else if showingSession {
+      returnToEntry()
+    }
   }
 
   private func openLesson(_ id: String) {
@@ -213,8 +218,79 @@ struct SessionWindow: View {
     selection.closeLesson()
   }
 
+  /// One request for a lesson's Start or Carry On. It is safe to repeat, so a second click
+  /// while the request or the open is unfinished does nothing.
+  private func startLesson(_ lesson: String) {
+    guard let courses, let course = selection.course, let entry else { return }
+    actionTask = Task {
+      await courses.start(lesson, course: course) { id in
+        await entry.openCourseLesson(id)
+        guard entry.showingSession, !Task.isCancelled else { return false }
+        showingDevelopmentSession = false
+        selection.openCourseLesson(id)
+        return true
+      }
+      // The sidebar's in-progress count comes from the course list, not the page.
+      guard courses.startFailure == nil, !Task.isCancelled else { return }
+      await courses.load()
+    }
+  }
+
+  /// Back from a course lesson to its course page, which loads again so its state is current.
+  private func returnToCourse() {
+    guard canSwitchDevelopmentSession else { return }
+    selection.closeCourseLesson()
+    leaveCourseLesson()
+  }
+
+  /// The session is closed, not aborted: a running turn keeps running, as for a saved session.
+  private func leaveCourseLesson() {
+    entry?.closeSession()
+    model?.close()
+  }
+
+  private var courseLessonOpen: Bool { selection.courseLesson != nil }
+
   private var showingSession: Bool {
     showingDevelopmentSession || entry?.showingSession == true
+  }
+
+  /// A course lesson's conversation shows only while it is the window's open session.
+  private var showsSession: Bool {
+    showingSession || courseLessonOpen
+  }
+
+  /// The toolbar title: the course goal on its page, the lesson title on its details or while
+  /// its conversation is open, and the saved goal while a saved session shows.
+  private var windowTitle: String {
+    if showingReview { return "Review" }
+    if let course = selection.course, let courses {
+      if let id = selection.courseLesson {
+        guard let model, model.sessionID == id, model.courseLesson != nil else {
+          return "Lesson"
+        }
+        return model.windowTitle
+      }
+      if let lesson = selection.lesson {
+        let loaded = courses.detail?.id == lesson ? courses.detail?.title.text : nil
+        return WindowTitle.bounded(loaded ?? courses.page?.lesson(lesson)?.title ?? "Lesson")
+      }
+      if let page = courses.page, page.id == course { return WindowTitle.bounded(page.goal) }
+      return "Course"
+    }
+    if showsSession { return model?.windowTitle ?? "Learning" }
+    return "Learning Harness"
+  }
+
+  private func session(_ model: SessionModel) -> some View {
+    SessionView(model: model, labs: entry?.catalog?.labs ?? [], review: review, startPractice: {
+      guard let source = model.sessionID, let entry else { return }
+      try await entry.startPractice(from: source)
+      showingDevelopmentSession = false
+    }, practiceStartPending: entry?.hasPendingStart == true,
+    practiceStartBusy: entry?.busy == true) {
+      developmentControls
+    }
   }
 
   private var developmentControls: some View {

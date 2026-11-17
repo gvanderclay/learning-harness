@@ -59,6 +59,30 @@ extension BackendConnection {
     }
   }
 
+  /// Opens or reopens this lesson's one attempt. The request is safe to repeat, so the app
+  /// keeps no start intent for it.
+  public func attemptCourseLesson(
+    course: CourseID, lesson: String
+  ) async throws -> CourseLessonAttempt {
+    guard course.isValid else { throw ConnectionFailure.invalid("Invalid course identifier.") }
+    guard lesson.wholeMatch(of: /c[0-9]+-l[0-9]+/) != nil else {
+      throw ConnectionFailure.invalid("Invalid course lesson identifier.")
+    }
+    switch try await client.attemptCourseLesson(
+      .init(path: .init(course: course.value, lesson: lesson))
+    ) {
+    case .ok(let response): return .opened(SessionID(try response.body.json.id))
+    case .unprocessableContent(let r): return .refused(try r.body.json.message)
+    case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let r): throw ConnectionFailure.conflict(try r.body.json.message)
+    case .internalServerError(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .serviceUnavailable(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   private static func courseSummary(
     _ wire: Components.Schemas.CourseSummary
   ) -> CourseSummary {

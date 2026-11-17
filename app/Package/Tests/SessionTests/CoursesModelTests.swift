@@ -54,7 +54,8 @@ struct CoursesModelTests {
     let model = CoursesModel(transport: .init(
       list: { .init() },
       page: { try await gate.page($0) },
-      lesson: { _, _ in throw ConnectionFailure.invalidResponse }
+      lesson: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _ in throw ConnectionFailure.invalidResponse }
     ))
     let first = Task { await model.loadPage(CourseID("a-00000000")) }
     await gate.wait(for: "a-00000000")
@@ -66,6 +67,94 @@ struct CoursesModelTests {
     await gate.resume("a-00000000", coursePage(id: "a-00000000"))
     await first.value
     #expect(model.page?.id.value == "b-11111111", "The stale response finished last but lost")
+  }
+
+  @Test func aDoubleClickSendsOneRequestAndOpensOneLesson() async throws {
+    let gate = StartGate()
+    let model = CoursesModel(transport: .init(
+      list: { .init() },
+      page: { _ in coursePage() },
+      lesson: { _, _ in courseDetail() },
+      attempt: { _, _ in try await gate.attempt() }
+    ))
+    let opened = OpenLog()
+    let first = Task {
+      await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { id in
+        await opened.record(id)
+        return true
+      }
+    }
+    await gate.waitForRequest()
+    #expect(model.isStarting, "Every start button is disabled while the request is unfinished")
+    // The second click lands while the first request is still unfinished.
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { id in
+      await opened.record(id)
+      return true
+    }
+    await gate.resume(.opened(lessonSession))
+    await first.value
+    #expect(await gate.attempts == 1, "A second click never creates a second lesson")
+    #expect(await opened.ids == [lessonSession])
+    #expect(model.startFailure == nil)
+    #expect(!model.isStarting)
+  }
+
+  @Test func aFailedRequestShowsTheMessageAndReEnablesTheButton() async throws {
+    let backend = CoursesBackend()
+    await backend.failAttempt(.conflict("This creation id already names a different session."))
+    let model = CoursesModel(transport: backend.transport)
+    let opened = OpenLog()
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { id in
+      await opened.record(id)
+      return true
+    }
+    #expect(model.startFailure?.lesson == "c1-l1")
+    #expect(model.startFailure?.message == "This creation id already names a different session.")
+    #expect(model.startFailure?.canRetry == true)
+    #expect(!model.isStarting, "The button is enabled again")
+    #expect(await opened.ids.isEmpty, "A failed request opens nothing")
+    #expect(CourseText.startLabel(.notStarted, failure: model.startFailure) == "Retry")
+
+    // The retry is the same request, and the page keeps its place until it succeeds.
+    await backend.setAttempt(.opened(lessonSession))
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { id in
+      await opened.record(id)
+      return true
+    }
+    #expect(model.startFailure == nil)
+    #expect(await opened.ids == [lessonSession])
+  }
+
+  @Test func aRefusedLessonShowsTheBackendMessageWithoutARetry() async throws {
+    let backend = CoursesBackend()
+    await backend.setAttempt(.refused(
+      "The lesson exceeds the brief bounds: 12 outcomes, at most 8."
+    ))
+    let model = CoursesModel(transport: backend.transport)
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { _ in true }
+    #expect(model.startFailure?.message
+      == "The lesson exceeds the brief bounds: 12 outcomes, at most 8.")
+    #expect(model.startFailure?.canRetry == false, "Retrying a refused lesson cannot succeed")
+    #expect(CourseText.startLabel(.notStarted, failure: model.startFailure) == "Start")
+  }
+
+  @Test func aFailedOpenKeepsThePageAndOffersARetry() async throws {
+    let backend = CoursesBackend()
+    let model = CoursesModel(transport: backend.transport)
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { _ in false }
+    #expect(model.startFailure?.message == "The lesson could not be opened. Retry.")
+    #expect(model.startFailure?.canRetry == true)
+    #expect(!model.isStarting)
+  }
+
+  @Test func aFreshPageLoadClearsTheLastStartFailure() async throws {
+    let backend = CoursesBackend()
+    await backend.failAttempt(.unavailable("The backend is restarting."))
+    let model = CoursesModel(transport: backend.transport)
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { _ in true }
+    #expect(model.startFailure?.message == "The backend is restarting.")
+    await model.loadPage(CourseID("tides-5f3a9c21"))
+    #expect(model.startFailure == nil)
   }
 
   @Test func dismissingTheReportIsRememberedPerCourseAndBuildDate() async throws {
@@ -107,6 +196,33 @@ struct CoursesModelTests {
   }
 }
 
+private let lessonSession = SessionID("learning_" + String(repeating: "b", count: 32))
+
+private actor OpenLog {
+  private(set) var ids: [SessionID] = []
+  func record(_ id: SessionID) { ids.append(id) }
+}
+
+/// Holds the first attempt request open so a second click can land while it is unfinished.
+private actor StartGate {
+  private var waiting: CheckedContinuation<CourseLessonAttempt, any Error>?
+  private(set) var attempts = 0
+
+  func attempt() async throws -> CourseLessonAttempt {
+    attempts += 1
+    return try await withCheckedThrowingContinuation { waiting = $0 }
+  }
+
+  func waitForRequest() async {
+    while waiting == nil { await Task.yield() }
+  }
+
+  func resume(_ attempt: CourseLessonAttempt) {
+    waiting?.resume(returning: attempt)
+    waiting = nil
+  }
+}
+
 private func courseSummary() -> CourseSummary {
   .init(id: CourseID("tides-5f3a9c21"), goal: "Understand tides", lessons: 8, inProgress: 0)
 }
@@ -136,12 +252,17 @@ private actor CoursesBackend {
   private var pageResult: Result<CoursePage, ConnectionFailure> = .success(coursePage())
   private var lessonResult: Result<CourseLessonDetail, ConnectionFailure> =
     .success(courseDetail())
+  private var attemptResult: Result<CourseLessonAttempt, ConnectionFailure> =
+    .success(.opened(SessionID("learning_" + String(repeating: "a", count: 32))))
+  /// Every attempt request, in order, so a double click's one request is observable.
+  private(set) var attempts: [String] = []
 
   nonisolated var transport: CoursesTransport {
     CoursesTransport(
       list: { try await self.listResult.get() },
       page: { _ in try await self.pageResult.get() },
-      lesson: { _, _ in try await self.lessonResult.get() }
+      lesson: { _, _ in try await self.lessonResult.get() },
+      attempt: { _, lesson in try await self.attempt(lesson) }
     )
   }
 
@@ -151,6 +272,13 @@ private actor CoursesBackend {
   func failPage(_ failure: ConnectionFailure) { pageResult = .failure(failure) }
   func setLesson(_ lesson: CourseLessonDetail) { lessonResult = .success(lesson) }
   func failLesson(_ failure: ConnectionFailure) { lessonResult = .failure(failure) }
+  func setAttempt(_ attempt: CourseLessonAttempt) { attemptResult = .success(attempt) }
+  func failAttempt(_ failure: ConnectionFailure) { attemptResult = .failure(failure) }
+
+  private func attempt(_ lesson: String) throws -> CourseLessonAttempt {
+    attempts.append(lesson)
+    return try attemptResult.get()
+  }
 }
 
 private actor PageGate {

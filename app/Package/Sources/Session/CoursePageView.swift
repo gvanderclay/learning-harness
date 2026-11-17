@@ -1,27 +1,31 @@
 import Connection
 import SwiftUI
 
-/// One course: the next lesson, the build report, every lesson by milestone, and what was not
-/// built. Lessons open as full pages; this page never starts one.
+/// One course: the next lesson and its Start/Carry On button, the build report, every lesson
+/// by milestone, and what was not built. Lesson rows open the full details page.
 public struct CoursePageView: View {
   @Bindable private var model: CoursesModel
   private let courseID: CourseID
   private let openLesson: (String) -> Void
+  private let startLesson: (String) -> Void
   @State private var action: Task<Void, Never>?
   @State private var loadingShown = false
   private let delayLoading: @MainActor (Duration) async throws -> Void
 
   public init(model: CoursesModel, courseID: CourseID,
-              openLesson: @escaping (String) -> Void) {
+              openLesson: @escaping (String) -> Void,
+              startLesson: @escaping (String) -> Void = { _ in }) {
     self.init(model: model, courseID: courseID, openLesson: openLesson,
-              delayLoading: { try await Task.sleep(for: $0) })
+              startLesson: startLesson, delayLoading: { try await Task.sleep(for: $0) })
   }
 
   init(model: CoursesModel, courseID: CourseID, openLesson: @escaping (String) -> Void,
+       startLesson: @escaping (String) -> Void = { _ in },
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
     self.model = model
     self.courseID = courseID
     self.openLesson = openLesson
+    self.startLesson = startLesson
     self.delayLoading = delayLoading
   }
 
@@ -97,7 +101,7 @@ public struct CoursePageView: View {
   }
 
   private func nextLesson(_ page: CoursePage, _ lesson: CourseLessonSummary) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 10) {
       Text("Next lesson")
         .font(.system(size: 13))
         .foregroundStyle(.secondary)
@@ -115,7 +119,14 @@ public struct CoursePageView: View {
       }
       .buttonStyle(.plain)
       .help("Open lesson details")
+      CourseStartButton(state: lesson.state, busy: model.isStarting,
+                        failure: failure(for: lesson.id)) { startLesson(lesson.id) }
     }
+  }
+
+  /// A failure belongs to the lesson it names; another lesson's page keeps the plain button.
+  private func failure(for lesson: String) -> CourseLessonStartFailure? {
+    model.startFailure.flatMap { $0.lesson == lesson ? $0 : nil }
   }
 
   private func buildReport(_ page: CoursePage) -> some View {
@@ -175,9 +186,11 @@ public struct CoursePageView: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           Text(milestone.name).font(.headline)
-          Text(CourseText.lessons(lessons.count))
-            .font(.system(size: 13))
-            .foregroundStyle(.secondary)
+          Text(CourseText.lessons(
+            lessons.count, inProgress: lessons.filter { $0.state == .inProgress }.count
+          ))
+          .font(.system(size: 13))
+          .foregroundStyle(.secondary)
         }
         ForEach(CourseText.milestoneSentences(milestone.sentences), id: \.self) { sentence in
           Text(sentence)
@@ -270,6 +283,9 @@ struct CourseLessonRow: View {
 
   private var marks: some View {
     HStack(spacing: 6) {
+      if lesson.state == .inProgress {
+        Label("In progress", systemImage: "circle.lefthalf.filled")
+      }
       if lesson.hasLab {
         Image(systemName: "testtube.2")
           .help("Has a lab")
@@ -294,6 +310,7 @@ struct CourseLessonRow: View {
 
   static func label(_ lesson: CourseLessonSummary, part: String, moved: Bool) -> String {
     var parts = ["\(lesson.number) \(lesson.title)", part]
+    if lesson.state == .inProgress { parts.append("in progress") }
     if lesson.hasLab { parts.append("has a lab") }
     if lesson.failedCheck { parts.append("failed the check") }
     if moved { parts.append("moved out of the source order") }

@@ -1,31 +1,38 @@
 import Connection
 import SwiftUI
 
-/// One lesson's full page: what it teaches, what good looks like, its lab, what it builds on and
-/// where its material comes from. It never starts the lesson.
+/// One lesson's full page: its Start/Carry On button, what it teaches, what good looks like,
+/// its lab, what it builds on and where its material comes from.
 public struct CourseLessonView: View {
   @Bindable private var model: CoursesModel
   private let courseID: CourseID
   private let lessonID: String
   private let openLesson: (String) -> Void
+  private let startLesson: (String) -> Void
   private let back: () -> Void
   @State private var action: Task<Void, Never>?
   @State private var loadingShown = false
   private let delayLoading: @MainActor (Duration) async throws -> Void
 
   public init(model: CoursesModel, courseID: CourseID, lessonID: String,
-              openLesson: @escaping (String) -> Void, back: @escaping () -> Void) {
+              openLesson: @escaping (String) -> Void,
+              startLesson: @escaping (String) -> Void = { _ in },
+              back: @escaping () -> Void) {
     self.init(model: model, courseID: courseID, lessonID: lessonID, openLesson: openLesson,
-              back: back, delayLoading: { try await Task.sleep(for: $0) })
+              startLesson: startLesson, back: back,
+              delayLoading: { try await Task.sleep(for: $0) })
   }
 
   init(model: CoursesModel, courseID: CourseID, lessonID: String,
-       openLesson: @escaping (String) -> Void, back: @escaping () -> Void,
+       openLesson: @escaping (String) -> Void,
+       startLesson: @escaping (String) -> Void = { _ in },
+       back: @escaping () -> Void,
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
     self.model = model
     self.courseID = courseID
     self.lessonID = lessonID
     self.openLesson = openLesson
+    self.startLesson = startLesson
     self.back = back
     self.delayLoading = delayLoading
   }
@@ -113,6 +120,10 @@ public struct CourseLessonView: View {
       }
       .font(.system(size: 15))
       .foregroundStyle(.secondary)
+      CourseStartButton(state: detail.state, busy: model.isStarting,
+                        failure: model.startFailure.flatMap {
+                          $0.lesson == detail.id ? $0 : nil
+                        }) { startLesson(detail.id) }
       outcomes(detail)
       goodPerformance(detail)
       lab(detail)
