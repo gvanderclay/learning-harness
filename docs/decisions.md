@@ -3874,7 +3874,10 @@ live under `<labs>/.learning-harness/`. Admission is the builder's ownership
 rule, not a content check: a marked folder is accepted, a missing or empty one
 is created at mode 0700 with the mark, and a symlinked or non-empty unmarked
 folder stops the launch with an error naming `--learning` before anything in it
-changes. `Sessions.start`'s option is optional so offline fixtures without a
-learning folder keep working; every real launcher passes it. Offline tests
-cover the admission outcomes, the launcher defaults and tool-level refusals; no
-live provider request or native window was exercised.
+changes, and a relative `learningDirectory` is refused before the backend
+creates anything. `Sessions.start`'s option is optional so offline fixtures
+without a learning folder keep working; every real launcher passes it. Offline
+tests cover the admission outcomes, the launcher defaults, the relative-value
+refusal and tool-level refusals, including the pdf tool refusing a
+learning-folder PDF before any nested reader request; no live provider request
+or native window was exercised.

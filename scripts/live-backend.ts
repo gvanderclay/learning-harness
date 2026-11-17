@@ -1,5 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CredentialFileStore,
@@ -31,6 +31,17 @@ async function realLabs(path: string): Promise<string> {
       { cause: error }
     );
   }
+}
+/** The backend contract is an absolute path. A relative value would resolve against the
+ * backend's working directory, admitting a folder the launcher never chose, so refuse it
+ * before any resource is acquired or created. */
+function absoluteLearning(path: string): string {
+  if (!isAbsolute(path)) {
+    throw new LaunchError(
+      "The learning folder must be an absolute path. Use an absolute --learning directory or set LH_LEARNING_DIR to one."
+    );
+  }
+  return path;
 }
 /** The builder's admission rule, applied before any resource is acquired: a marked folder is
  * accepted, a missing or empty one is created and marked, and a symlinked or non-empty
@@ -99,10 +110,9 @@ export function runBackend(
     starting = (async () => {
       try {
         const config = backendConfig(value);
+        const requestedLearning = absoluteLearning(config.learningDirectory);
         const labsDirectory = await realLabs(config.labsDirectory);
-        const learningDirectory = await admittedLearning(
-          config.learningDirectory
-        );
+        const learningDirectory = await admittedLearning(requestedLearning);
         if (stopped) {
           return;
         }

@@ -13,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { type TestContext, test } from "node:test";
 import { allowedEnvironment } from "@learning-harness/models";
 import { type BackendConfig, liveOptions } from "./live-config.ts";
@@ -26,6 +26,7 @@ const settingsError = /Settings/u;
 const optionError = /--labs.*--model.*--mechanics/u;
 const startupError = /labs directory/u;
 const learningError = /learning folder.*--learning/u;
+const relativeLearningError = /learning folder must be an absolute path/u;
 const learningMarker = "learning-harness course builder v1\n";
 const appError = /app could not run/u;
 const timedOut = /timed out/u;
@@ -256,6 +257,29 @@ test("learning admission creates a missing folder and refuses unmarked or symlin
   );
   assert.equal((await lstat(link)).isSymbolicLink(), true);
   assert.deepEqual(await readdir(target), [".course-builder-root"]);
+});
+
+test("relative learning directory refuses the launch before anything is created", async (t) => {
+  const f = await fixture(t);
+  const relativeLearning = relative(
+    process.cwd(),
+    join(f.directory, "relative-learning")
+  );
+  assert.equal(
+    resolve(relativeLearning),
+    join(f.directory, "relative-learning")
+  );
+  await assert.rejects(
+    launchLive({
+      ...f.input,
+      backendModule: join(import.meta.dirname, "live-backend.ts"),
+      config: { ...f.config, learningDirectory: relativeLearning },
+    }),
+    relativeLearningError
+  );
+  await assert.rejects(stat(join(f.directory, "relative-learning")), {
+    code: "ENOENT",
+  });
 });
 
 test("bad labs refuse startup; missing or corrupt credentials do not prevent opening Settings", async (t) => {

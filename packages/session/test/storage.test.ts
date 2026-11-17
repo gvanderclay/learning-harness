@@ -334,7 +334,7 @@ test("setup composes course-record denials and leaves allowed folders and sensit
   });
 });
 
-test("the admitted learning folder is refused by every learner-file tool and still reads siblings", async (t) => {
+test("the admitted learning folder is refused by the learner text tools and the PDF library and still reads siblings", async (t) => {
   const { home, labs, pdf, root } = await fixture(t);
   const allowed = join(root, "allowed");
   const learning = join(allowed, "learning");
@@ -412,6 +412,8 @@ test("the admitted learning folder is refused by every learner-file tool and sti
     ),
     "sibling.md:1: Shared work"
   );
+  // The pdf AgentTool's own refusal, before any nested reader request, is covered in
+  // pdf.test.ts ("the pdf tool refuses a learning-folder PDF...").
   const library = new PdfLibrary({
     protection: setup.sources.protection,
     storeDirectory: setup.storeDirectory,
