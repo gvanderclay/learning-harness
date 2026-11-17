@@ -15,6 +15,7 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import {
+  copyCourseFixture,
   fauxAppLaunch,
   fauxAppReopenMs,
   fauxAppStartupMs,
@@ -22,6 +23,10 @@ import {
   launchFauxApp,
   reopenFauxApp,
 } from "./faux-app.ts";
+import {
+  courseFixtureDirectory,
+  courseFixtureId,
+} from "./fixtures/course-fixture.ts";
 
 const exec = promisify(execFile);
 const root = join(import.meta.dirname, "..");
@@ -621,6 +626,23 @@ test("faux launches keep their learning folder inside the checkout scratch, neve
     fauxFolders({ LH_FAUX_LABS: root }, scratch),
     outsideScratch
   );
+});
+
+test("faux launches copy the invented course into their learning folder", async (t) => {
+  await mkdir(join(root, ".scratch/tmp"), { recursive: true });
+  const learning = await mkdtemp(join(root, ".scratch/tmp/faux-course-"));
+  t.after(() => rm(learning, { force: true, recursive: true }));
+  await copyCourseFixture(learning);
+  const names = ["course.json", "build.json"];
+  const copied = await Promise.all(
+    names.map((name) =>
+      readFile(join(learning, "courses", courseFixtureId, name), "utf8")
+    )
+  );
+  const source = await Promise.all(
+    names.map((name) => readFile(join(courseFixtureDirectory, name), "utf8"))
+  );
+  assert.deepEqual(copied, source);
 });
 
 test("faux capture flag is explicit and defaults off", async () => {

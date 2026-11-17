@@ -7,6 +7,11 @@ import {
   AllowedFoldersUpdateSchema,
   type AllowedFoldersWire,
   CommandSchema,
+  CourseLessonDetailSchema,
+  CourseLessonParamsSchema,
+  CourseListSchema,
+  CoursePageSchema,
+  CourseParamsSchema,
   CreatedSchema,
   CreateLearningSchema,
   HealthSchema,
@@ -320,6 +325,59 @@ function registerRoutes(
       labs: await readySessions().list(),
       ...(await readySessions().listLearning()),
     })
+  );
+  routes.get(
+    "/v1/courses",
+    {
+      schema: {
+        operationId: "listCourses",
+        response: { ...failureResponses, 200: ref(CourseListSchema) },
+      },
+    },
+    () => readySessions().listCourses()
+  );
+  routes.get(
+    "/v1/courses/:course",
+    {
+      schema: {
+        operationId: "openCourse",
+        params: ref(CourseParamsSchema),
+        response: { ...failureResponses, 200: ref(CoursePageSchema) },
+      },
+    },
+    async (request, reply) => {
+      const page = await readySessions().coursePage(request.params.course);
+      if (!page) {
+        return reply.code(404).send({
+          code: "missing",
+          message: "The course does not exist.",
+        });
+      }
+      return page;
+    }
+  );
+  routes.get(
+    "/v1/courses/:course/lessons/:lesson",
+    {
+      schema: {
+        operationId: "openCourseLesson",
+        params: ref(CourseLessonParamsSchema),
+        response: { ...failureResponses, 200: ref(CourseLessonDetailSchema) },
+      },
+    },
+    async (request, reply) => {
+      const lesson = await readySessions().courseLesson(
+        request.params.course,
+        request.params.lesson
+      );
+      if (!lesson) {
+        return reply.code(404).send({
+          code: "missing",
+          message: "The lesson does not exist.",
+        });
+      }
+      return lesson;
+    }
   );
   routes.get(
     "/v1/settings/allowed-folders",

@@ -247,6 +247,9 @@ importers:
       '@learning-harness/contract':
         specifier: workspace:*
         version: link:../contract
+      '@learning-harness/course-builder':
+        specifier: workspace:*
+        version: link:../course-builder
       '@learning-harness/models':
         specifier: workspace:*
         version: link:../models

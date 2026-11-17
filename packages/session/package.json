@@ -9,6 +9,7 @@
     "@earendil-works/pi-agent-core": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",
     "@learning-harness/contract": "workspace:*",
+    "@learning-harness/course-builder": "workspace:*",
     "@learning-harness/models": "workspace:*",
     "@learning-harness/pdf-reader": "workspace:*",
     "@learning-harness/pdf-search": "workspace:*",

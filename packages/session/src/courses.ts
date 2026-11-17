@@ -1,0 +1,365 @@
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import type {
+  CourseLessonWire,
+  CourseListWire,
+  CoursePageWire,
+} from "@learning-harness/contract";
+import {
+  BuildSchema,
+  type Course,
+  CourseSchema,
+  callPrice,
+  isCourseId,
+  leftOutUnitLabel,
+  referenceLabel,
+  type Unit,
+} from "@learning-harness/course-builder";
+import { Value } from "typebox/value";
+
+const LESSON_ID = /^c[0-9]+-l[0-9]+$/u;
+
+interface FileSignature {
+  readonly mtimeMs: number;
+  readonly size: number;
+}
+
+interface CachedCourse {
+  readonly buildSignature: FileSignature | undefined;
+  readonly course: Course;
+  readonly courseSignature: FileSignature;
+  units?: ReadonlyMap<string, Unit>;
+}
+
+type Loaded =
+  | { readonly kind: "missing" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "course"; readonly entry: CachedCourse };
+
+function same(
+  left: FileSignature | undefined,
+  right: FileSignature | undefined
+): boolean {
+  return left?.mtimeMs === right?.mtimeMs && left?.size === right?.size;
+}
+
+async function signature(path: string): Promise<FileSignature | undefined> {
+  try {
+    const info = await stat(path);
+    return { mtimeMs: info.mtimeMs, size: info.size };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/** The builder's own number for a lesson: the part's 1-based position, then the
+ * lesson's 1-based position among that part's lessons in path order. */
+function lessonNumber(
+  course: Course,
+  lesson: Course["lessons"][number]
+): string {
+  const part = course.parts.findIndex((item) => item.id === lesson.part) + 1;
+  const position =
+    course.lessons
+      .filter((item) => item.part === lesson.part)
+      .findIndex((item) => item.id === lesson.id) + 1;
+  return `${part}.${position}`;
+}
+
+function pageFor(
+  course: Course,
+  units: ReadonlyMap<string, Unit>
+): CoursePageWire {
+  const leftOut = new Map<string, string[]>();
+  for (const item of course.leftOut) {
+    leftOut.set(item.reason, [
+      ...(leftOut.get(item.reason) ?? []),
+      leftOutUnitLabel(units.get(item.unit), item.unit),
+    ]);
+  }
+  const dollars = course.calls.reduce(
+    (sum, call) => sum + (callPrice(call) ?? 0),
+    0
+  );
+  return {
+    builtAt: course.at,
+    goal: course.goal,
+    id: course.course,
+    lessons: course.lessons.map((lesson) => ({
+      failedCheck: lesson.checked.failedCheck !== null,
+      hasLab: lesson.checked.lesson.lab.type === "lab",
+      id: lesson.id,
+      milestone: lesson.checked.lesson.milestone.id,
+      number: lessonNumber(course, lesson),
+      part: lesson.part,
+      state: "not-started",
+      title: lesson.checked.lesson.title.text,
+    })),
+    milestones: course.level.milestones.map((milestone) => ({
+      id: milestone.id,
+      lessons: course.lessons
+        .filter((lesson) => lesson.checked.lesson.milestone.id === milestone.id)
+        .map((lesson) => lesson.id),
+      name: milestone.name,
+      sentences: milestone.sentences.map((sentence) => sentence.text),
+    })),
+    parts: course.parts.map(({ id, name }) => ({ id, name })),
+    recommended: course.lessons[0]?.id ?? null,
+    report: {
+      checks: course.failures.map(({ check, lesson, reason }) => ({
+        check,
+        lesson,
+        reason,
+      })),
+      dollars,
+      dollarsPartial: course.calls.some((call) => callPrice(call) === null),
+      failed: course.lessons.flatMap((lesson) =>
+        lesson.checked.failedCheck === null
+          ? []
+          : [{ lesson: lesson.id, reason: lesson.checked.failedCheck }]
+      ),
+      gaps: course.joined.result.gaps,
+      leftOut: [...leftOut].map(([reason, labels]) => ({
+        reason,
+        units: labels,
+      })),
+      moved: course.joined.result.moves.map(({ after, lesson, reason }) => ({
+        after,
+        lesson,
+        reason,
+      })),
+      notBuilt: course.notBuilt.map(({ chapter, reason, title }) => ({
+        chapter,
+        reason,
+        title,
+      })),
+      sources: course.sources.length,
+    },
+  };
+}
+
+function detailFor(
+  course: Course,
+  lesson: Course["lessons"][number]
+): CourseLessonWire {
+  const byId = new Map(course.lessons.map((item) => [item.id, item]));
+  const link = (id: string) => {
+    const target = byId.get(id);
+    return target
+      ? {
+          lesson: id,
+          number: lessonNumber(course, target),
+          title: target.checked.lesson.title.text,
+        }
+      : undefined;
+  };
+  const milestone = course.level.milestones.find(
+    (item) => item.id === lesson.checked.lesson.milestone.id
+  );
+  const part = course.parts.find((item) => item.id === lesson.part);
+  const move = course.joined.result.moves.find(
+    (item) => item.lesson === lesson.id
+  );
+  const checked = lesson.checked.lesson;
+  const good = checked.goodPerformance;
+  return {
+    buildsOn: lesson.buildsOn.flatMap((id) => {
+      const value = link(id);
+      return value ? [value] : [];
+    }),
+    failedCheck: lesson.checked.failedCheck,
+    goal: checked.goal,
+    goodPerformance: good
+      ? {
+          sentence: milestone?.sentences[good.sentence - 1]?.text ?? "",
+          text: good.text,
+        }
+      : null,
+    id: lesson.id,
+    lab:
+      checked.lab.type === "lab"
+        ? {
+            build: checked.lab.build,
+            continues: lesson.continues
+              ? (link(lesson.continues) ?? null)
+              : null,
+            from: checked.lab.from,
+            measure: checked.lab.measure,
+            origin: checked.lab.origin,
+            shows: checked.lab.outcomes,
+            type: "lab",
+          }
+        : { reason: checked.lab.reason, type: "none" },
+    milestone: {
+      id: checked.milestone.id,
+      name: milestone?.name ?? checked.milestone.id,
+      origin: checked.milestone.origin,
+    },
+    moved: move ? { after: move.after, reason: move.reason } : null,
+    number: lessonNumber(course, lesson),
+    outcomes: checked.outcomes,
+    part: { id: lesson.part, name: part?.name ?? lesson.part },
+    references: checked.references.map((reference) =>
+      referenceLabel(reference)
+    ),
+    state: "not-started",
+    title: checked.title,
+  };
+}
+
+/** Reads the built courses in one learning folder. A course is
+ * `courses/<id>/course.json`, validated with the builder's CourseSchema; its
+ * sibling build.json supplies the builder's left-out unit labels and nothing
+ * else. Both files are cached by size and modification time, so a repeated
+ * request does not read the 5.8 MB course file again. */
+export class CourseCatalog {
+  readonly #cache = new Map<string, CachedCourse>();
+  readonly #directory: string | undefined;
+
+  constructor(learningDirectory: string | undefined) {
+    this.#directory = learningDirectory
+      ? resolve(learningDirectory)
+      : undefined;
+  }
+
+  async list(): Promise<CourseListWire> {
+    const directory = this.#directory;
+    if (!directory) {
+      return { courses: [], unavailable: 0 };
+    }
+    let names: string[];
+    try {
+      names = await readdir(join(directory, "courses"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return { courses: [], unavailable: 0 };
+      }
+      throw error;
+    }
+    const courses: CourseListWire["courses"] = [];
+    let unavailable = 0;
+    for (const id of names.sort()) {
+      if (!isCourseId(id)) {
+        continue;
+      }
+      // biome-ignore lint/performance/noAwaitInLoops: Each course folder is validated in id order.
+      const loaded = await this.#load(id);
+      if (loaded.kind === "missing") {
+        continue;
+      }
+      if (loaded.kind === "invalid") {
+        unavailable += 1;
+        continue;
+      }
+      courses.push({
+        goal: loaded.entry.course.goal,
+        id,
+        inProgress: 0,
+        lessons: loaded.entry.course.lessons.length,
+      });
+    }
+    return { courses, unavailable };
+  }
+
+  async page(id: string): Promise<CoursePageWire | undefined> {
+    if (!isCourseId(id)) {
+      return undefined;
+    }
+    const loaded = await this.#load(id);
+    if (loaded.kind !== "course") {
+      return undefined;
+    }
+    return pageFor(loaded.entry.course, await this.#units(id, loaded.entry));
+  }
+
+  async lesson(
+    courseId: string,
+    lessonId: string
+  ): Promise<CourseLessonWire | undefined> {
+    if (!(isCourseId(courseId) && LESSON_ID.test(lessonId))) {
+      return undefined;
+    }
+    const loaded = await this.#load(courseId);
+    if (loaded.kind !== "course") {
+      return undefined;
+    }
+    const lesson = loaded.entry.course.lessons.find(
+      (item) => item.id === lessonId
+    );
+    return lesson ? detailFor(loaded.entry.course, lesson) : undefined;
+  }
+
+  async #load(id: string): Promise<Loaded> {
+    const directory = this.#directory;
+    if (!directory) {
+      return { kind: "missing" };
+    }
+    const folder = join(directory, "courses", id);
+    const courseSignature = await signature(join(folder, "course.json"));
+    if (!courseSignature) {
+      this.#cache.delete(id);
+      return { kind: "missing" };
+    }
+    const buildSignature = await signature(join(folder, "build.json"));
+    const cached = this.#cache.get(id);
+    if (
+      cached &&
+      same(cached.courseSignature, courseSignature) &&
+      same(cached.buildSignature, buildSignature)
+    ) {
+      return { entry: cached, kind: "course" };
+    }
+    try {
+      const raw: unknown = JSON.parse(
+        await readFile(join(folder, "course.json"), "utf8")
+      );
+      if (!Value.Check(CourseSchema, raw) || raw.course !== id) {
+        this.#cache.delete(id);
+        return { kind: "invalid" };
+      }
+      const entry: CachedCourse = {
+        buildSignature,
+        course: raw,
+        courseSignature,
+      };
+      this.#cache.set(id, entry);
+      return { entry, kind: "course" };
+    } catch {
+      // A folder whose course.json cannot be read or parsed is counted unavailable.
+      this.#cache.delete(id);
+      return { kind: "invalid" };
+    }
+  }
+
+  async #units(
+    id: string,
+    entry: CachedCourse
+  ): Promise<ReadonlyMap<string, Unit>> {
+    if (entry.units) {
+      return entry.units;
+    }
+    const units = new Map<string, Unit>();
+    if (entry.buildSignature && this.#directory) {
+      try {
+        const raw: unknown = JSON.parse(
+          await readFile(
+            join(this.#directory, "courses", id, "build.json"),
+            "utf8"
+          )
+        );
+        if (Value.Check(BuildSchema, raw)) {
+          for (const unit of raw.units) {
+            units.set(unit.id, unit);
+          }
+        }
+      } catch {
+        // A missing or invalid build index only loses the builder's unit labels.
+      }
+    }
+    entry.units = units;
+    return units;
+  }
+}

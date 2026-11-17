@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  realpath,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -28,7 +34,6 @@ import {
   groundedProbeResponse,
   isGroundedProbeRequest,
 } from "../packages/session/test/helpers/grounded-probe.ts";
-
 import { scrollPreviewDispatch } from "./faux-dispatch.ts";
 import { conversationResponse } from "./faux-practice.ts";
 import {
@@ -43,6 +48,10 @@ import {
   scrollWebClient,
 } from "./faux-scroll.ts";
 import { measuredLabSpec } from "./faux-teaching.ts";
+import {
+  courseFixtureDirectory,
+  courseFixtureId,
+} from "./fixtures/course-fixture.ts";
 import { previewControlPath, writePreviewControl } from "./preview-append.ts";
 
 const execute = promisify(execFile);
@@ -679,6 +688,17 @@ export async function fauxFolders(
       : await mkdtemp(join(scratch, "faux-learning-")),
   };
 }
+/** Copies the invented course into a learning folder so every faux launch has one. */
+export async function copyCourseFixture(learning: string): Promise<void> {
+  const directory = join(learning, "courses", courseFixtureId);
+  await mkdir(directory, { mode: 0o700, recursive: true });
+  await Promise.all(
+    ["course.json", "build.json"].map((name) =>
+      copyFile(join(courseFixtureDirectory, name), join(directory, name))
+    )
+  );
+}
+
 async function runFauxCommand(): Promise<void> {
   const options = fauxOptions(process.argv.slice(2));
   const { mode } = options;
@@ -690,6 +710,8 @@ async function runFauxCommand(): Promise<void> {
   const scratch = await realpath(join(root, ".scratch/tmp"));
   const { labs, learning } = await fauxFolders(process.env, scratch);
   await learningRoot(learning);
+  // A saved course makes the course page and its lesson details visible in every faux launch.
+  await copyCourseFixture(learning);
   await mkdir(join(labs, "cache-stampede"), { recursive: true });
   await writeFile(join(labs, "cache-stampede/spec.md"), measuredLabSpec);
   const reference = join(labs, "reference");

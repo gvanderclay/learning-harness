@@ -25,16 +25,24 @@ import {
 import { unitsFor } from "./units.ts";
 
 // biome-ignore lint/performance/noBarrelFile: public package boundary for command and test callers.
+export { referenceLabel } from "./chapter-page.ts";
+export type { Course } from "./course.ts";
+export { CourseSchema, leftOutUnitLabel } from "./course.ts";
 export { buildAll } from "./full-build.ts";
+export { callPrice } from "./model-call.ts";
 export { courseModels, DEFAULT_MODELS } from "./models.ts";
 export { writeReview } from "./review.ts";
-export type { Build } from "./schema.ts";
+export { type Build, BuildSchema, type Unit } from "./schema.ts";
 export { learningDirectory } from "./storage.ts";
 
 const TRAILING_DASH = /-$/u;
 const COURSE_ID = /^[a-z0-9][a-z0-9-]*-[a-f0-9]{8}$/u;
+/** The builder's own course folder rule; the backend lists and opens only these. */
+export function isCourseId(course: string): boolean {
+  return COURSE_ID.test(course);
+}
 export function buildPath(root: string, course: string): string {
-  if (!COURSE_ID.test(course)) {
+  if (!isCourseId(course)) {
     throw new Error("Invalid course folder name.");
   }
   return join(root, "courses", course, "build.json");

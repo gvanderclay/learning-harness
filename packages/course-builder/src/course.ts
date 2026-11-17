@@ -341,6 +341,15 @@ function unitLabel(unit: Unit | undefined, id: string): string {
   // A text unit's title is its path; name it once.
   return unit.title === unit.path ? path : `${plain(unit.title)} — ${path}`;
 }
+/** The one way a left-out unit is printed on the course page: its name and the
+ * file range or page range it covers. The backend calls this too. */
+export function leftOutUnitLabel(unit: Unit | undefined, id: string): string {
+  if (!unit) {
+    return unitLabel(unit, id);
+  }
+  const place = ` (${unit.kind === "pdf" ? "pages" : "lines"} ${unit.start}–${unit.end})`;
+  return `${unitLabel(unit, id)}${place}`;
+}
 /** One line per unit repeated the same reason sentence dozens of times. Group
  * the units under one copy of each reason; every unit keeps its file and range. */
 function leftOutLines(course: Course, build: Build): string[] {
@@ -350,12 +359,11 @@ function leftOutLines(course: Course, build: Build): string[] {
   const groups = new Map<string, string[]>();
   for (const item of course.leftOut) {
     const unit = build.units.find((u) => u.id === item.unit);
-    const name = unitLabel(unit, item.unit);
-    const place = unit
-      ? ` (${unit.kind === "pdf" ? "pages" : "lines"} ${unit.start}–${unit.end})`
-      : "";
     const reason = oneLine(item.reason);
-    groups.set(reason, [...(groups.get(reason) ?? []), `- ${name}${place}`]);
+    groups.set(reason, [
+      ...(groups.get(reason) ?? []),
+      `- ${leftOutUnitLabel(unit, item.unit)}`,
+    ]);
   }
   return [...groups].flatMap(([reason, units]) => [
     `### ${reason} (the builder's own reason)`,

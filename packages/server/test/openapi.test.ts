@@ -49,6 +49,9 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
   assert.ok(Value.Check(documentSchema, document));
   assert.deepEqual(Object.keys(document.paths).sort(), [
     "/health",
+    "/v1/courses",
+    "/v1/courses/{course}",
+    "/v1/courses/{course}/lessons/{lesson}",
     "/v1/labs",
     "/v1/learning-sessions",
     "/v1/review",

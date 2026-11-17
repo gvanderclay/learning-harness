@@ -903,6 +903,285 @@ export const SessionParamsSchema = named(
   )
 );
 
+/** A built course in the learning folder. Until lesson state exists (slice 2, ticket 05),
+ * every lesson is not-started and inProgress is zero. */
+const CourseId = Type.String({
+  description:
+    "The builder's course folder id: lowercase words, a dash, then eight hex characters.",
+  maxLength: 200,
+  minLength: 1,
+});
+const CourseLessonId = Type.String({
+  description: "A course lesson id: c<chapter>-l<number>.",
+  maxLength: 200,
+  minLength: 1,
+});
+const CourseOrigin = Type.Union([
+  Type.Literal("source"),
+  Type.Literal("builder"),
+]);
+const CourseState = Type.Union([
+  Type.Literal("not-started"),
+  Type.Literal("in-progress"),
+]);
+const CourseAttributedSchema = named(
+  Type.Object(
+    { origin: CourseOrigin, text: Type.String() },
+    { $id: "CourseAttributed", additionalProperties: false }
+  )
+);
+const CourseSummarySchema = named(
+  Type.Object(
+    {
+      goal: Type.String(),
+      id: CourseId,
+      inProgress: Type.Integer({ minimum: 0 }),
+      lessons: Type.Integer({ minimum: 0 }),
+    },
+    { $id: "CourseSummary", additionalProperties: false }
+  )
+);
+export const CourseListSchema = named(
+  Type.Object(
+    {
+      courses: Type.Array(ref(CourseSummarySchema)),
+      unavailable: Type.Integer({ minimum: 0 }),
+    },
+    { $id: "CourseList", additionalProperties: false }
+  )
+);
+const CoursePartSchema = named(
+  Type.Object(
+    { id: Id, name: Type.String() },
+    { $id: "CoursePart", additionalProperties: false }
+  )
+);
+const CourseMilestoneSchema = named(
+  Type.Object(
+    {
+      id: Id,
+      lessons: Type.Array(CourseLessonId),
+      name: Type.String(),
+      sentences: Type.Array(Type.String()),
+    },
+    { $id: "CourseMilestone", additionalProperties: false }
+  )
+);
+const CourseLessonSummarySchema = named(
+  Type.Object(
+    {
+      failedCheck: Type.Boolean(),
+      hasLab: Type.Boolean(),
+      id: CourseLessonId,
+      milestone: Id,
+      number: Type.String(),
+      part: Id,
+      session: Type.Optional(Id),
+      state: CourseState,
+      title: Type.String(),
+    },
+    { $id: "CourseLessonSummary", additionalProperties: false }
+  )
+);
+const CourseFailedSchema = named(
+  Type.Object(
+    { lesson: CourseLessonId, reason: Type.String() },
+    { $id: "CourseFailedLesson", additionalProperties: false }
+  )
+);
+const CourseCheckSchema = named(
+  Type.Object(
+    {
+      check: Type.String(),
+      lesson: Type.Unsafe<string | null>({
+        ...CourseLessonId,
+        type: ["null", "string"],
+      }),
+      reason: Type.String(),
+    },
+    { $id: "CourseCheck", additionalProperties: false }
+  )
+);
+const CourseLeftOutSchema = named(
+  Type.Object(
+    { reason: Type.String(), units: Type.Array(Type.String()) },
+    { $id: "CourseLeftOut", additionalProperties: false }
+  )
+);
+const CourseNotBuiltSchema = named(
+  Type.Object(
+    {
+      chapter: Type.Integer({ minimum: 1 }),
+      reason: Type.String(),
+      title: Type.String(),
+    },
+    { $id: "CourseNotBuilt", additionalProperties: false }
+  )
+);
+const CourseMoveSchema = named(
+  Type.Object(
+    {
+      after: CourseLessonId,
+      lesson: CourseLessonId,
+      reason: Type.String(),
+    },
+    { $id: "CourseMove", additionalProperties: false }
+  )
+);
+const CourseReportSchema = named(
+  Type.Object(
+    {
+      checks: Type.Array(ref(CourseCheckSchema)),
+      dollars: Type.Number(),
+      dollarsPartial: Type.Boolean(),
+      failed: Type.Array(ref(CourseFailedSchema)),
+      gaps: Type.Array(Type.String()),
+      leftOut: Type.Array(ref(CourseLeftOutSchema)),
+      moved: Type.Array(ref(CourseMoveSchema)),
+      notBuilt: Type.Array(ref(CourseNotBuiltSchema)),
+      sources: Type.Integer({ minimum: 0 }),
+    },
+    { $id: "CourseReport", additionalProperties: false }
+  )
+);
+export const CoursePageSchema = named(
+  Type.Object(
+    {
+      builtAt: Type.String(),
+      goal: Type.String(),
+      id: CourseId,
+      lessons: Type.Array(ref(CourseLessonSummarySchema)),
+      milestones: Type.Array(ref(CourseMilestoneSchema)),
+      parts: Type.Array(ref(CoursePartSchema)),
+      recommended: Type.Unsafe<string | null>({
+        ...CourseLessonId,
+        type: ["null", "string"],
+      }),
+      report: ref(CourseReportSchema),
+    },
+    { $id: "CoursePage", additionalProperties: false }
+  )
+);
+const CourseLessonLinkSchema = named(
+  Type.Object(
+    {
+      lesson: CourseLessonId,
+      number: Type.String(),
+      title: Type.String(),
+    },
+    { $id: "CourseLessonLink", additionalProperties: false }
+  )
+);
+const CourseLessonLinkOrNullSchema = named(
+  Type.Unsafe<Static<typeof CourseLessonLinkSchema> | null>({
+    ...CourseLessonLinkSchema,
+    $id: "CourseLessonLinkOrNull",
+    type: ["null", "object"],
+  })
+);
+const CourseGoodPerformanceSchema = named(
+  Type.Unsafe<{ sentence: string; text: string } | null>({
+    $id: "CourseGoodPerformance",
+    additionalProperties: false,
+    properties: {
+      sentence: Type.String(),
+      text: Type.String(),
+    },
+    required: ["sentence", "text"],
+    type: ["null", "object"],
+  })
+);
+const CourseLabSchema = named(
+  Type.Object(
+    {
+      build: Type.String(),
+      continues: ref(CourseLessonLinkOrNullSchema),
+      from: Type.String(),
+      measure: Type.String(),
+      origin: CourseOrigin,
+      shows: Type.Array(Type.Integer({ minimum: 1 })),
+      type: Type.Literal("lab"),
+    },
+    { $id: "CourseLab", additionalProperties: false }
+  )
+);
+const CourseNoLabSchema = named(
+  Type.Object(
+    { reason: Type.String(), type: Type.Literal("none") },
+    { $id: "CourseNoLab", additionalProperties: false }
+  )
+);
+const CourseLessonLabSchema = named(
+  Type.Union([ref(CourseLabSchema), ref(CourseNoLabSchema)], {
+    $id: "CourseLessonLab",
+  })
+);
+const CourseLessonMilestoneSchema = named(
+  Type.Object(
+    { id: Id, name: Type.String(), origin: CourseOrigin },
+    { $id: "CourseLessonMilestone", additionalProperties: false }
+  )
+);
+const CourseLessonMovedSchema = named(
+  Type.Object(
+    { after: CourseLessonId, reason: Type.String() },
+    { $id: "CourseLessonMoved", additionalProperties: false }
+  )
+);
+const CourseLessonMovedOrNullSchema = named(
+  Type.Unsafe<Static<typeof CourseLessonMovedSchema> | null>({
+    ...CourseLessonMovedSchema,
+    $id: "CourseLessonMovedOrNull",
+    type: ["null", "object"],
+  })
+);
+export const CourseLessonDetailSchema = named(
+  Type.Object(
+    {
+      buildsOn: Type.Array(ref(CourseLessonLinkSchema)),
+      failedCheck: Type.Unsafe<string | null>({ type: ["null", "string"] }),
+      goal: ref(CourseAttributedSchema),
+      goodPerformance: ref(CourseGoodPerformanceSchema),
+      id: CourseLessonId,
+      lab: ref(CourseLessonLabSchema),
+      milestone: ref(CourseLessonMilestoneSchema),
+      moved: ref(CourseLessonMovedOrNullSchema),
+      number: Type.String(),
+      outcomes: Type.Array(ref(CourseAttributedSchema)),
+      part: ref(CoursePartSchema),
+      references: Type.Array(Type.String()),
+      session: Type.Optional(Id),
+      state: CourseState,
+      title: ref(CourseAttributedSchema),
+    },
+    { $id: "CourseLessonDetail", additionalProperties: false }
+  )
+);
+/** Course and lesson ids are checked in the handler, not here, so a malformed id
+ * answers 404 instead of a validation 400. */
+const CourseParam = Type.String({
+  description:
+    "The builder's course folder id: lowercase words, a dash, then eight hex characters.",
+});
+const CourseLessonParam = Type.String({
+  description: "A course lesson id: c<chapter>-l<number>.",
+});
+export const CourseParamsSchema = named(
+  Type.Object(
+    { course: CourseParam },
+    { $id: "CourseParams", additionalProperties: false }
+  )
+);
+export const CourseLessonParamsSchema = named(
+  Type.Object(
+    { course: CourseParam, lesson: CourseLessonParam },
+    { $id: "CourseLessonParams", additionalProperties: false }
+  )
+);
+export type CourseListWire = Static<typeof CourseListSchema>;
+export type CoursePageWire = Static<typeof CoursePageSchema>;
+export type CourseLessonWire = Static<typeof CourseLessonDetailSchema>;
+
 export type CommandWire = Static<typeof CommandSchema>;
 export type SnapshotWire = Static<typeof SnapshotSchema>;
 export type HistoryItemWire = Static<typeof HistoryItemSchema>;

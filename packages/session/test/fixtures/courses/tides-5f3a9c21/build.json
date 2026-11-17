@@ -1,0 +1,258 @@
+{
+  "calls": [],
+  "course": "tides-5f3a9c21",
+  "createdAt": "2026-11-17T09:30:00.000Z",
+  "goal": "Understand how tides work",
+  "match": "fixture",
+  "models": {
+    "chapters": {
+      "input": 3,
+      "output": 15,
+      "planBilling": false,
+      "selection": {
+        "id": "opus",
+        "provider": "claude-code",
+        "thinking": "high"
+      }
+    },
+    "checker": {
+      "input": 3,
+      "output": 15,
+      "planBilling": false,
+      "selection": {
+        "id": "gpt-6.1-sol",
+        "provider": "openai",
+        "thinking": "high"
+      }
+    },
+    "planning": {
+      "input": 3,
+      "output": 15,
+      "planBilling": false,
+      "selection": {
+        "id": "gpt-6.1-sol",
+        "provider": "openai",
+        "thinking": "high"
+      }
+    }
+  },
+  "opened": [],
+  "originals": ["/invented/tides-notes"],
+  "reads": [],
+  "round": 0,
+  "searches": [],
+  "sources": [
+    {
+      "copied": 7,
+      "copiedAt": "2026-11-17T09:30:00.000Z",
+      "files": [
+        {
+          "archivePath": "archive/files/1111111111111111111111111111111111111111111111111111111111111111.md",
+          "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "headings": [],
+          "kind": "text",
+          "lines": 120,
+          "path": "notes/foundations.md",
+          "size": {
+            "bytes": 4800,
+            "tokens": 1200,
+            "words": 800
+          }
+        },
+        {
+          "archivePath": "archive/files/2222222222222222222222222222222222222222222222222222222222222222.md",
+          "hash": "2222222222222222222222222222222222222222222222222222222222222222",
+          "headings": [],
+          "kind": "text",
+          "lines": 140,
+          "path": "notes/prediction.md",
+          "size": {
+            "bytes": 5600,
+            "tokens": 1400,
+            "words": 934
+          }
+        },
+        {
+          "archivePath": "archive/files/3333333333333333333333333333333333333333333333333333333333333333.md",
+          "hash": "3333333333333333333333333333333333333333333333333333333333333333",
+          "headings": [],
+          "kind": "text",
+          "lines": 90,
+          "path": "notes/fieldwork.md",
+          "size": {
+            "bytes": 3600,
+            "tokens": 900,
+            "words": 600
+          }
+        },
+        {
+          "archivePath": "archive/files/4444444444444444444444444444444444444444444444444444444444444444.md",
+          "hash": "4444444444444444444444444444444444444444444444444444444444444444",
+          "headings": [],
+          "kind": "text",
+          "lines": 30,
+          "path": "notes/introduction.md",
+          "size": {
+            "bytes": 1200,
+            "tokens": 300,
+            "words": 200
+          }
+        },
+        {
+          "archivePath": "archive/files/5555555555555555555555555555555555555555555555555555555555555555.md",
+          "hash": "5555555555555555555555555555555555555555555555555555555555555555",
+          "headings": [],
+          "kind": "text",
+          "lines": 25,
+          "path": "notes/moon-phases.md",
+          "size": {
+            "bytes": 1000,
+            "tokens": 250,
+            "words": 167
+          }
+        },
+        {
+          "archivePath": "archive/files/6666666666666666666666666666666666666666666666666666666666666666.md",
+          "hash": "6666666666666666666666666666666666666666666666666666666666666666",
+          "headings": [],
+          "kind": "text",
+          "lines": 20,
+          "path": "notes/solar-system.md",
+          "size": {
+            "bytes": 800,
+            "tokens": 200,
+            "words": 134
+          }
+        },
+        {
+          "archivePath": "archive/files/tides-handbook.pdf",
+          "hash": "7777777777777777777777777777777777777777777777777777777777777777",
+          "headings": [],
+          "kind": "pdf",
+          "lines": 0,
+          "path": "book/tides-handbook.pdf",
+          "size": {
+            "bytes": 240000,
+            "tokens": 60000,
+            "words": 40000
+          }
+        }
+      ],
+      "id": "s-0123456789abcdef0123",
+      "original": "/invented/tides-notes",
+      "pdfReused": 0,
+      "reused": 0,
+      "skipped": [],
+      "version": 1
+    }
+  ],
+  "stage": "approved",
+  "units": [
+    {
+      "end": 120,
+      "headings": [],
+      "id": "u-foundations",
+      "kind": "text",
+      "path": "notes/foundations.md",
+      "size": {
+        "bytes": 1000,
+        "tokens": 250,
+        "words": 167
+      },
+      "source": "s-0123456789abcdef0123",
+      "start": 1,
+      "title": "notes/foundations.md"
+    },
+    {
+      "end": 140,
+      "headings": [],
+      "id": "u-prediction",
+      "kind": "text",
+      "path": "notes/prediction.md",
+      "size": {
+        "bytes": 1000,
+        "tokens": 250,
+        "words": 167
+      },
+      "source": "s-0123456789abcdef0123",
+      "start": 1,
+      "title": "notes/prediction.md"
+    },
+    {
+      "end": 90,
+      "headings": [],
+      "id": "u-fieldwork",
+      "kind": "text",
+      "path": "notes/fieldwork.md",
+      "size": {
+        "bytes": 1000,
+        "tokens": 250,
+        "words": 167
+      },
+      "source": "s-0123456789abcdef0123",
+      "start": 1,
+      "title": "notes/fieldwork.md"
+    },
+    {
+      "end": 30,
+      "headings": [],
+      "id": "u-introduction",
+      "kind": "text",
+      "path": "notes/introduction.md",
+      "size": {
+        "bytes": 1000,
+        "tokens": 250,
+        "words": 167
+      },
+      "source": "s-0123456789abcdef0123",
+      "start": 1,
+      "title": "notes/introduction.md"
+    },
+    {
+      "end": 25,
+      "headings": [],
+      "id": "u-moon-phases",
+      "kind": "text",
+      "path": "notes/moon-phases.md",
+      "size": {
+        "bytes": 1000,
+        "tokens": 250,
+        "words": 167
+      },
+      "source": "s-0123456789abcdef0123",
+      "start": 1,
+      "title": "notes/moon-phases.md"
+    },
+    {
+      "end": 20,
+      "headings": [],
+      "id": "u-solar-system",
+      "kind": "text",
+      "path": "notes/solar-system.md",
+      "size": {
+        "bytes": 1000,
+        "tokens": 250,
+        "words": 167
+      },
+      "source": "s-0123456789abcdef0123",
+      "start": 1,
+      "title": "notes/solar-system.md"
+    },
+    {
+      "end": 24,
+      "headings": [],
+      "id": "u-book",
+      "kind": "pdf",
+      "path": "book/tides-handbook.pdf",
+      "size": {
+        "bytes": 1000,
+        "tokens": 250,
+        "words": 167
+      },
+      "source": "s-0123456789abcdef0123",
+      "start": 1,
+      "title": "Chapter 1: The tidal cycle"
+    }
+  ],
+  "version": 1
+}

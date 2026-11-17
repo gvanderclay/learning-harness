@@ -16,7 +16,13 @@ import {
   isRetryableAssistantError,
   retryDelayMs,
 } from "@earendil-works/pi-ai";
-import type { LabsWire, StreamEvent } from "@learning-harness/contract";
+import type {
+  CourseLessonWire,
+  CourseListWire,
+  CoursePageWire,
+  LabsWire,
+  StreamEvent,
+} from "@learning-harness/contract";
 import {
   type DebugCapture,
   debugCapture,
@@ -73,6 +79,7 @@ import {
 import type { WebClient } from "@learning-harness/web";
 import { ensureCompacted } from "./compaction.ts";
 import { type CourseReader, courseTools } from "./course.ts";
+import { CourseCatalog } from "./courses.ts";
 import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
@@ -1336,6 +1343,7 @@ export class Session {
 export class Sessions {
   readonly storeId: string;
   readonly #store: RecordStore;
+  readonly #courses: CourseCatalog;
   readonly #learningPrompt: string;
   readonly #probeSourceGrounded: string;
   readonly #probeEvidence: string;
@@ -1363,6 +1371,7 @@ export class Sessions {
   #closed: Promise<void> | undefined;
 
   private constructor(input: {
+    readonly courses: CourseCatalog;
     readonly store: RecordStore;
     readonly storeId: string;
     readonly learningPrompt: string;
@@ -1385,6 +1394,7 @@ export class Sessions {
     readonly web?: WebClient | null;
   }) {
     this.#store = input.store;
+    this.#courses = input.courses;
     this.storeId = input.storeId;
     this.#learningPrompt = input.learningPrompt;
     this.#probeSourceGrounded = input.probeSourceGrounded;
@@ -1463,10 +1473,11 @@ export class Sessions {
     const storeId = createHash("sha256").update(labs).digest("hex");
     const store = await openStore(options.labsDirectory);
     return new Sessions({
-      ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
       ...(options.contextLayout
         ? { contextLayout: options.contextLayout }
         : {}),
+      courses: new CourseCatalog(options.learningDirectory),
+      ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
       learningPrompt,
       models: options.models,
       ...(options.modelSettings
@@ -1509,6 +1520,24 @@ export class Sessions {
     } catch (error) {
       throw sessionAccessError(error);
     }
+  }
+
+  listCourses(): Promise<CourseListWire> {
+    this.#assertOpen();
+    return this.#courses.list();
+  }
+
+  coursePage(id: string): Promise<CoursePageWire | undefined> {
+    this.#assertOpen();
+    return this.#courses.page(id);
+  }
+
+  courseLesson(
+    course: string,
+    lesson: string
+  ): Promise<CourseLessonWire | undefined> {
+    this.#assertOpen();
+    return this.#courses.lesson(course, lesson);
   }
 
   async listLearning(): Promise<

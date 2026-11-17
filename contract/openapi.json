@@ -2740,6 +2740,791 @@
           }
         },
         "additionalProperties": false
+      },
+      "CourseAttributed": {
+        "type": "object",
+        "required": [
+          "origin",
+          "text"
+        ],
+        "properties": {
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "source"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "builder"
+                ]
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseSummary": {
+        "type": "object",
+        "required": [
+          "goal",
+          "id",
+          "inProgress",
+          "lessons"
+        ],
+        "properties": {
+          "goal": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "inProgress": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lessons": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseList": {
+        "type": "object",
+        "required": [
+          "courses",
+          "unavailable"
+        ],
+        "properties": {
+          "courses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseSummary"
+            }
+          },
+          "unavailable": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "CoursePart": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseMilestone": {
+        "type": "object",
+        "required": [
+          "id",
+          "lessons",
+          "name",
+          "sentences"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A course lesson id: c<chapter>-l<number>.",
+              "maxLength": 200,
+              "minLength": 1
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "sentences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLessonSummary": {
+        "type": "object",
+        "required": [
+          "failedCheck",
+          "hasLab",
+          "id",
+          "milestone",
+          "number",
+          "part",
+          "state",
+          "title"
+        ],
+        "properties": {
+          "failedCheck": {
+            "type": "boolean"
+          },
+          "hasLab": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "milestone": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "number": {
+            "type": "string"
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "session": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not-started"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "in-progress"
+                ]
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseFailedLesson": {
+        "type": "object",
+        "required": [
+          "lesson",
+          "reason"
+        ],
+        "properties": {
+          "lesson": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseCheck": {
+        "type": "object",
+        "required": [
+          "check",
+          "lesson",
+          "reason"
+        ],
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "lesson": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLeftOut": {
+        "type": "object",
+        "required": [
+          "reason",
+          "units"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseNotBuilt": {
+        "type": "object",
+        "required": [
+          "chapter",
+          "reason",
+          "title"
+        ],
+        "properties": {
+          "chapter": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseMove": {
+        "type": "object",
+        "required": [
+          "after",
+          "lesson",
+          "reason"
+        ],
+        "properties": {
+          "after": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "lesson": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseReport": {
+        "type": "object",
+        "required": [
+          "checks",
+          "dollars",
+          "dollarsPartial",
+          "failed",
+          "gaps",
+          "leftOut",
+          "moved",
+          "notBuilt",
+          "sources"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseCheck"
+            }
+          },
+          "dollars": {
+            "type": "number"
+          },
+          "dollarsPartial": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseFailedLesson"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseLeftOut"
+            }
+          },
+          "moved": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseMove"
+            }
+          },
+          "notBuilt": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseNotBuilt"
+            }
+          },
+          "sources": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "CoursePage": {
+        "type": "object",
+        "required": [
+          "builtAt",
+          "goal",
+          "id",
+          "lessons",
+          "milestones",
+          "parts",
+          "recommended",
+          "report"
+        ],
+        "properties": {
+          "builtAt": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseLessonSummary"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseMilestone"
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoursePart"
+            }
+          },
+          "recommended": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "report": {
+            "$ref": "#/components/schemas/CourseReport"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLessonLink": {
+        "type": "object",
+        "required": [
+          "lesson",
+          "number",
+          "title"
+        ],
+        "properties": {
+          "lesson": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLessonLinkOrNull": {
+        "type": [
+          "null",
+          "object"
+        ],
+        "required": [
+          "lesson",
+          "number",
+          "title"
+        ],
+        "properties": {
+          "lesson": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseGoodPerformance": {
+        "additionalProperties": false,
+        "properties": {
+          "sentence": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentence",
+          "text"
+        ],
+        "type": [
+          "null",
+          "object"
+        ]
+      },
+      "CourseLab": {
+        "type": "object",
+        "required": [
+          "build",
+          "continues",
+          "from",
+          "measure",
+          "origin",
+          "shows",
+          "type"
+        ],
+        "properties": {
+          "build": {
+            "type": "string"
+          },
+          "continues": {
+            "$ref": "#/components/schemas/CourseLessonLinkOrNull"
+          },
+          "from": {
+            "type": "string"
+          },
+          "measure": {
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "source"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "builder"
+                ]
+              }
+            ]
+          },
+          "shows": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "lab"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseNoLab": {
+        "type": "object",
+        "required": [
+          "reason",
+          "type"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "none"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLessonLab": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CourseLab"
+          },
+          {
+            "$ref": "#/components/schemas/CourseNoLab"
+          }
+        ]
+      },
+      "CourseLessonMilestone": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "origin"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "source"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "builder"
+                ]
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLessonMoved": {
+        "type": "object",
+        "required": [
+          "after",
+          "reason"
+        ],
+        "properties": {
+          "after": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLessonMovedOrNull": {
+        "type": [
+          "null",
+          "object"
+        ],
+        "required": [
+          "after",
+          "reason"
+        ],
+        "properties": {
+          "after": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLessonDetail": {
+        "type": "object",
+        "required": [
+          "buildsOn",
+          "failedCheck",
+          "goal",
+          "goodPerformance",
+          "id",
+          "lab",
+          "milestone",
+          "moved",
+          "number",
+          "outcomes",
+          "part",
+          "references",
+          "state",
+          "title"
+        ],
+        "properties": {
+          "buildsOn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseLessonLink"
+            }
+          },
+          "failedCheck": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "goal": {
+            "$ref": "#/components/schemas/CourseAttributed"
+          },
+          "goodPerformance": {
+            "$ref": "#/components/schemas/CourseGoodPerformance"
+          },
+          "id": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "lab": {
+            "$ref": "#/components/schemas/CourseLessonLab"
+          },
+          "milestone": {
+            "$ref": "#/components/schemas/CourseLessonMilestone"
+          },
+          "moved": {
+            "$ref": "#/components/schemas/CourseLessonMovedOrNull"
+          },
+          "number": {
+            "type": "string"
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseAttributed"
+            }
+          },
+          "part": {
+            "$ref": "#/components/schemas/CoursePart"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "session": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not-started"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "in-progress"
+                ]
+              }
+            ]
+          },
+          "title": {
+            "$ref": "#/components/schemas/CourseAttributed"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseParams": {
+        "type": "object",
+        "required": [
+          "course"
+        ],
+        "properties": {
+          "course": {
+            "type": "string",
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseLessonParams": {
+        "type": "object",
+        "required": [
+          "course",
+          "lesson"
+        ],
+        "properties": {
+          "course": {
+            "type": "string",
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters."
+          },
+          "lesson": {
+            "type": "string",
+            "description": "A course lesson id: c<chapter>-l<number>."
+          }
+        },
+        "additionalProperties": false
       }
     }
   },
@@ -2966,6 +3751,298 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Labs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/courses": {
+      "get": {
+        "operationId": "listCourses",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/courses/{course}": {
+      "get": {
+        "operationId": "openCourse",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "course",
+            "required": true,
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoursePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/courses/{course}/lessons/{lesson}": {
+      "get": {
+        "operationId": "openCourseLesson",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "course",
+            "required": true,
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "lesson",
+            "required": true,
+            "description": "A course lesson id: c<chapter>-l<number>."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseLessonDetail"
                 }
               }
             }

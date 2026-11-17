@@ -1,0 +1,2204 @@
+{
+  "at": "2026-11-17T09:30:00.000Z",
+  "calls": [
+    {
+      "at": "2026-11-17T09:30:00.000Z",
+      "elapsedMs": 1000,
+      "listPrice": 1.25,
+      "model": {
+        "id": "gpt-6.1-sol",
+        "provider": "openai",
+        "thinking": "high"
+      },
+      "run": "outline",
+      "usage": {
+        "cacheRead": 10,
+        "cacheWrite": 5,
+        "cost": {
+          "cacheRead": 0.01,
+          "cacheWrite": 0.02,
+          "input": 0.5,
+          "output": 0.75,
+          "total": 1.28
+        },
+        "input": 100,
+        "output": 50,
+        "totalTokens": 165
+      }
+    },
+    {
+      "at": "2026-11-17T09:30:00.000Z",
+      "elapsedMs": 1000,
+      "listPrice": 2.5,
+      "model": {
+        "id": "gpt-6.1-sol",
+        "provider": "openai",
+        "thinking": "high"
+      },
+      "run": "chapter-1",
+      "usage": {
+        "cacheRead": 10,
+        "cacheWrite": 5,
+        "cost": {
+          "cacheRead": 0.01,
+          "cacheWrite": 0.02,
+          "input": 0.5,
+          "output": 0.75,
+          "total": 1.28
+        },
+        "input": 100,
+        "output": 50,
+        "totalTokens": 165
+      }
+    },
+    {
+      "at": "2026-11-17T09:30:00.000Z",
+      "elapsedMs": 1000,
+      "listPrice": null,
+      "model": {
+        "id": "opus",
+        "provider": "claude-code",
+        "thinking": "high"
+      },
+      "run": "chapter-2",
+      "usage": {
+        "cacheRead": 10,
+        "cacheWrite": 5,
+        "cost": {
+          "cacheRead": 0.01,
+          "cacheWrite": 0.02,
+          "input": 0.5,
+          "output": 0.75,
+          "total": 1.28
+        },
+        "input": 100,
+        "output": 50,
+        "totalTokens": 165
+      }
+    }
+  ],
+  "chapters": [
+    {
+      "builtAt": "2026-11-17T09:30:00.000Z",
+      "calls": [],
+      "chapter": 1,
+      "checker": {
+        "id": "gpt-6.1-sol",
+        "provider": "openai",
+        "thinking": "high"
+      },
+      "elapsedMs": 1000,
+      "leftOut": [],
+      "lessons": [
+        {
+          "attempts": [
+            {
+              "lesson": {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Explain how the Moon raises two tidal bulges."
+                },
+                "goodPerformance": {
+                  "sentence": 1,
+                  "text": "You can point to both bulges and name gravity."
+                },
+                "lab": {
+                  "build": "Build a two-bulge model from a balloon and a lamp.",
+                  "continues": null,
+                  "from": "The notes' own exercise.",
+                  "measure": "Measure the bulge height at four points.",
+                  "origin": "source",
+                  "outcomes": [1, 2],
+                  "type": "lab"
+                },
+                "milestone": {
+                  "id": "m1",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Describe the two tidal bulges."
+                  },
+                  {
+                    "origin": "builder",
+                    "text": "Name the force that raises them."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "level-setting-body",
+                    "lines": {
+                      "end": 40,
+                      "start": 1
+                    },
+                    "path": "notes/foundations.md",
+                    "source": "s-0123456789abcdef0123"
+                  }
+                ],
+                "title": {
+                  "origin": "builder",
+                  "text": "The Moon and the ocean"
+                }
+              },
+              "verdict": {
+                "lab": {
+                  "reason": "The lab shows the outcomes it names.",
+                  "showsOutcomes": true
+                },
+                "outcomes": [
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  },
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  }
+                ]
+              }
+            }
+          ],
+          "failedCheck": null,
+          "lesson": {
+            "goal": {
+              "origin": "builder",
+              "text": "Explain how the Moon raises two tidal bulges."
+            },
+            "goodPerformance": {
+              "sentence": 1,
+              "text": "You can point to both bulges and name gravity."
+            },
+            "lab": {
+              "build": "Build a two-bulge model from a balloon and a lamp.",
+              "continues": null,
+              "from": "The notes' own exercise.",
+              "measure": "Measure the bulge height at four points.",
+              "origin": "source",
+              "outcomes": [1, 2],
+              "type": "lab"
+            },
+            "milestone": {
+              "id": "m1",
+              "origin": "builder"
+            },
+            "outcomes": [
+              {
+                "origin": "builder",
+                "text": "Describe the two tidal bulges."
+              },
+              {
+                "origin": "builder",
+                "text": "Name the force that raises them."
+              }
+            ],
+            "references": [
+              {
+                "kind": "level-setting-body",
+                "lines": {
+                  "end": 40,
+                  "start": 1
+                },
+                "path": "notes/foundations.md",
+                "source": "s-0123456789abcdef0123"
+              }
+            ],
+            "title": {
+              "origin": "builder",
+              "text": "The Moon and the ocean"
+            }
+          }
+        },
+        {
+          "attempts": [
+            {
+              "lesson": {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Distinguish spring and neap tides."
+                },
+                "goodPerformance": {
+                  "sentence": 2,
+                  "text": "You can explain the difference with the Sun's pull."
+                },
+                "lab": {
+                  "build": "Add the Sun's pull to the balloon model.",
+                  "continues": 1,
+                  "from": "The builder's own extension.",
+                  "measure": "Compare the bulge at new and quarter moon.",
+                  "origin": "builder",
+                  "outcomes": [1],
+                  "type": "lab"
+                },
+                "milestone": {
+                  "id": "m1",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Explain why spring tides are larger."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "level-setting-body",
+                    "lines": {
+                      "end": 80,
+                      "start": 41
+                    },
+                    "path": "notes/foundations.md",
+                    "source": "s-0123456789abcdef0123"
+                  }
+                ],
+                "title": {
+                  "origin": "source",
+                  "text": "Spring and neap tides"
+                }
+              },
+              "verdict": {
+                "lab": {
+                  "reason": "The lab shows the outcomes it names.",
+                  "showsOutcomes": true
+                },
+                "outcomes": [
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  }
+                ]
+              }
+            }
+          ],
+          "failedCheck": null,
+          "lesson": {
+            "goal": {
+              "origin": "builder",
+              "text": "Distinguish spring and neap tides."
+            },
+            "goodPerformance": {
+              "sentence": 2,
+              "text": "You can explain the difference with the Sun's pull."
+            },
+            "lab": {
+              "build": "Add the Sun's pull to the balloon model.",
+              "continues": 1,
+              "from": "The builder's own extension.",
+              "measure": "Compare the bulge at new and quarter moon.",
+              "origin": "builder",
+              "outcomes": [1],
+              "type": "lab"
+            },
+            "milestone": {
+              "id": "m1",
+              "origin": "builder"
+            },
+            "outcomes": [
+              {
+                "origin": "builder",
+                "text": "Explain why spring tides are larger."
+              }
+            ],
+            "references": [
+              {
+                "kind": "level-setting-body",
+                "lines": {
+                  "end": 80,
+                  "start": 41
+                },
+                "path": "notes/foundations.md",
+                "source": "s-0123456789abcdef0123"
+              }
+            ],
+            "title": {
+              "origin": "source",
+              "text": "Spring and neap tides"
+            }
+          }
+        }
+      ],
+      "model": {
+        "id": "opus",
+        "provider": "claude-code",
+        "thinking": "high"
+      },
+      "run": "chapter-1",
+      "title": "Foundations",
+      "version": 1
+    },
+    {
+      "builtAt": "2026-11-17T09:30:00.000Z",
+      "calls": [],
+      "chapter": 2,
+      "checker": {
+        "id": "gpt-6.1-sol",
+        "provider": "openai",
+        "thinking": "high"
+      },
+      "elapsedMs": 1000,
+      "leftOut": [],
+      "lessons": [
+        {
+          "attempts": [
+            {
+              "lesson": {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Explain why high water comes about 50 minutes later each day."
+                },
+                "goodPerformance": null,
+                "lab": {
+                  "reason": "This lesson works from a table; there is nothing to build.",
+                  "type": "none"
+                },
+                "milestone": {
+                  "id": "m2",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Explain the tidal day."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "level-setting-body",
+                    "lines": {
+                      "end": 100,
+                      "start": 61
+                    },
+                    "path": "notes/prediction.md",
+                    "source": "s-0123456789abcdef0123"
+                  }
+                ],
+                "title": {
+                  "origin": "builder",
+                  "text": "The tidal day"
+                }
+              },
+              "verdict": {
+                "lab": {
+                  "reason": "The lab shows the outcomes it names.",
+                  "showsOutcomes": true
+                },
+                "outcomes": [
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  }
+                ]
+              }
+            }
+          ],
+          "failedCheck": null,
+          "lesson": {
+            "goal": {
+              "origin": "builder",
+              "text": "Explain why high water comes about 50 minutes later each day."
+            },
+            "goodPerformance": null,
+            "lab": {
+              "reason": "This lesson works from a table; there is nothing to build.",
+              "type": "none"
+            },
+            "milestone": {
+              "id": "m2",
+              "origin": "builder"
+            },
+            "outcomes": [
+              {
+                "origin": "builder",
+                "text": "Explain the tidal day."
+              }
+            ],
+            "references": [
+              {
+                "kind": "level-setting-body",
+                "lines": {
+                  "end": 100,
+                  "start": 61
+                },
+                "path": "notes/prediction.md",
+                "source": "s-0123456789abcdef0123"
+              }
+            ],
+            "title": {
+              "origin": "builder",
+              "text": "The tidal day"
+            }
+          }
+        },
+        {
+          "attempts": [
+            {
+              "lesson": {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Read a tide table and find the next high water."
+                },
+                "goodPerformance": {
+                  "sentence": 1,
+                  "text": "You can name the next high water from the table."
+                },
+                "lab": {
+                  "build": "Plot one day of a tide table.",
+                  "continues": null,
+                  "from": "The notes' worked example.",
+                  "measure": "Mark the next high water.",
+                  "origin": "builder",
+                  "outcomes": [1],
+                  "type": "lab"
+                },
+                "milestone": {
+                  "id": "m2",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Read the time of the next high water."
+                  },
+                  {
+                    "origin": "builder",
+                    "text": "Read the height of the next high water."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "level-setting-body",
+                    "lines": {
+                      "end": 60,
+                      "start": 1
+                    },
+                    "path": "notes/prediction.md",
+                    "source": "s-0123456789abcdef0123"
+                  }
+                ],
+                "title": {
+                  "origin": "builder",
+                  "text": "Reading a tide table"
+                }
+              },
+              "verdict": {
+                "lab": {
+                  "reason": "The lab shows only one of the two outcomes it names.",
+                  "showsOutcomes": false
+                },
+                "outcomes": [
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  },
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  }
+                ]
+              }
+            }
+          ],
+          "failedCheck": "The lab shows only one of the two outcomes it names.",
+          "lesson": {
+            "goal": {
+              "origin": "builder",
+              "text": "Read a tide table and find the next high water."
+            },
+            "goodPerformance": {
+              "sentence": 1,
+              "text": "You can name the next high water from the table."
+            },
+            "lab": {
+              "build": "Plot one day of a tide table.",
+              "continues": null,
+              "from": "The notes' worked example.",
+              "measure": "Mark the next high water.",
+              "origin": "builder",
+              "outcomes": [1],
+              "type": "lab"
+            },
+            "milestone": {
+              "id": "m2",
+              "origin": "builder"
+            },
+            "outcomes": [
+              {
+                "origin": "builder",
+                "text": "Read the time of the next high water."
+              },
+              {
+                "origin": "builder",
+                "text": "Read the height of the next high water."
+              }
+            ],
+            "references": [
+              {
+                "kind": "level-setting-body",
+                "lines": {
+                  "end": 60,
+                  "start": 1
+                },
+                "path": "notes/prediction.md",
+                "source": "s-0123456789abcdef0123"
+              }
+            ],
+            "title": {
+              "origin": "builder",
+              "text": "Reading a tide table"
+            }
+          }
+        },
+        {
+          "attempts": [
+            {
+              "lesson": {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Explain why a bay's tide differs from the open ocean's."
+                },
+                "goodPerformance": {
+                  "sentence": 1,
+                  "text": "You can point to a local effect in a real table."
+                },
+                "lab": {
+                  "build": "Compare two tide tables from different ports.",
+                  "continues": null,
+                  "from": "The builder's own comparison.",
+                  "measure": "Measure the difference in high water.",
+                  "origin": "builder",
+                  "outcomes": [1],
+                  "type": "lab"
+                },
+                "milestone": {
+                  "id": "m2",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Describe one local effect on tide height."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "level-setting-body",
+                    "lines": {
+                      "end": 140,
+                      "start": 101
+                    },
+                    "path": "notes/prediction.md",
+                    "source": "s-0123456789abcdef0123"
+                  }
+                ],
+                "title": {
+                  "origin": "builder",
+                  "text": "Local effects: bays and estuaries"
+                }
+              },
+              "verdict": {
+                "lab": {
+                  "reason": "The lab shows the outcomes it names.",
+                  "showsOutcomes": true
+                },
+                "outcomes": [
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  }
+                ]
+              }
+            }
+          ],
+          "failedCheck": null,
+          "lesson": {
+            "goal": {
+              "origin": "builder",
+              "text": "Explain why a bay's tide differs from the open ocean's."
+            },
+            "goodPerformance": {
+              "sentence": 1,
+              "text": "You can point to a local effect in a real table."
+            },
+            "lab": {
+              "build": "Compare two tide tables from different ports.",
+              "continues": null,
+              "from": "The builder's own comparison.",
+              "measure": "Measure the difference in high water.",
+              "origin": "builder",
+              "outcomes": [1],
+              "type": "lab"
+            },
+            "milestone": {
+              "id": "m2",
+              "origin": "builder"
+            },
+            "outcomes": [
+              {
+                "origin": "builder",
+                "text": "Describe one local effect on tide height."
+              }
+            ],
+            "references": [
+              {
+                "kind": "level-setting-body",
+                "lines": {
+                  "end": 140,
+                  "start": 101
+                },
+                "path": "notes/prediction.md",
+                "source": "s-0123456789abcdef0123"
+              }
+            ],
+            "title": {
+              "origin": "builder",
+              "text": "Local effects: bays and estuaries"
+            }
+          }
+        }
+      ],
+      "model": {
+        "id": "opus",
+        "provider": "claude-code",
+        "thinking": "high"
+      },
+      "run": "chapter-2",
+      "title": "Prediction",
+      "version": 1
+    },
+    {
+      "builtAt": "2026-11-17T09:30:00.000Z",
+      "calls": [],
+      "chapter": 3,
+      "checker": {
+        "id": "gpt-6.1-sol",
+        "provider": "openai",
+        "thinking": "high"
+      },
+      "elapsedMs": 1000,
+      "leftOut": [],
+      "lessons": [
+        {
+          "attempts": [
+            {
+              "lesson": {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Measure a tide height with a simple gauge."
+                },
+                "goodPerformance": {
+                  "sentence": 1,
+                  "text": "Your record names the height and the time."
+                },
+                "lab": {
+                  "build": "Build a marked stick gauge.",
+                  "continues": null,
+                  "from": "The notes' field exercise.",
+                  "measure": "Record the height every 30 minutes.",
+                  "origin": "source",
+                  "outcomes": [1, 2],
+                  "type": "lab"
+                },
+                "milestone": {
+                  "id": "m2",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Read a gauge."
+                  },
+                  {
+                    "origin": "builder",
+                    "text": "Record a height with its time."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "level-setting-body",
+                    "lines": {
+                      "end": 45,
+                      "start": 1
+                    },
+                    "path": "notes/fieldwork.md",
+                    "source": "s-0123456789abcdef0123"
+                  }
+                ],
+                "title": {
+                  "origin": "builder",
+                  "text": "Measuring a tide gauge"
+                }
+              },
+              "verdict": {
+                "lab": {
+                  "reason": "The lab shows the outcomes it names.",
+                  "showsOutcomes": true
+                },
+                "outcomes": [
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  },
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  }
+                ]
+              }
+            }
+          ],
+          "failedCheck": null,
+          "lesson": {
+            "goal": {
+              "origin": "builder",
+              "text": "Measure a tide height with a simple gauge."
+            },
+            "goodPerformance": {
+              "sentence": 1,
+              "text": "Your record names the height and the time."
+            },
+            "lab": {
+              "build": "Build a marked stick gauge.",
+              "continues": null,
+              "from": "The notes' field exercise.",
+              "measure": "Record the height every 30 minutes.",
+              "origin": "source",
+              "outcomes": [1, 2],
+              "type": "lab"
+            },
+            "milestone": {
+              "id": "m2",
+              "origin": "builder"
+            },
+            "outcomes": [
+              {
+                "origin": "builder",
+                "text": "Read a gauge."
+              },
+              {
+                "origin": "builder",
+                "text": "Record a height with its time."
+              }
+            ],
+            "references": [
+              {
+                "kind": "level-setting-body",
+                "lines": {
+                  "end": 45,
+                  "start": 1
+                },
+                "path": "notes/fieldwork.md",
+                "source": "s-0123456789abcdef0123"
+              }
+            ],
+            "title": {
+              "origin": "builder",
+              "text": "Measuring a tide gauge"
+            }
+          }
+        },
+        {
+          "attempts": [
+            {
+              "lesson": {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Plan one observation safely."
+                },
+                "goodPerformance": {
+                  "sentence": 1,
+                  "text": "Your plan names a time, a place and a safety check."
+                },
+                "lab": {
+                  "build": "Write a one-day observation plan.",
+                  "continues": null,
+                  "from": "The builder's own checklist.",
+                  "measure": "Check it against the tide table.",
+                  "origin": "builder",
+                  "outcomes": [1],
+                  "type": "lab"
+                },
+                "milestone": {
+                  "id": "m2",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Name the time and place of an observation."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "level-setting-body",
+                    "lines": {
+                      "end": 70,
+                      "start": 46
+                    },
+                    "path": "notes/fieldwork.md",
+                    "source": "s-0123456789abcdef0123"
+                  }
+                ],
+                "title": {
+                  "origin": "builder",
+                  "text": "Planning a field observation"
+                }
+              },
+              "verdict": {
+                "lab": {
+                  "reason": "The lab shows the outcomes it names.",
+                  "showsOutcomes": true
+                },
+                "outcomes": [
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  }
+                ]
+              }
+            }
+          ],
+          "failedCheck": null,
+          "lesson": {
+            "goal": {
+              "origin": "builder",
+              "text": "Plan one observation safely."
+            },
+            "goodPerformance": {
+              "sentence": 1,
+              "text": "Your plan names a time, a place and a safety check."
+            },
+            "lab": {
+              "build": "Write a one-day observation plan.",
+              "continues": null,
+              "from": "The builder's own checklist.",
+              "measure": "Check it against the tide table.",
+              "origin": "builder",
+              "outcomes": [1],
+              "type": "lab"
+            },
+            "milestone": {
+              "id": "m2",
+              "origin": "builder"
+            },
+            "outcomes": [
+              {
+                "origin": "builder",
+                "text": "Name the time and place of an observation."
+              }
+            ],
+            "references": [
+              {
+                "kind": "level-setting-body",
+                "lines": {
+                  "end": 70,
+                  "start": 46
+                },
+                "path": "notes/fieldwork.md",
+                "source": "s-0123456789abcdef0123"
+              }
+            ],
+            "title": {
+              "origin": "builder",
+              "text": "Planning a field observation"
+            }
+          }
+        },
+        {
+          "attempts": [
+            {
+              "lesson": {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Write a short observation report."
+                },
+                "goodPerformance": null,
+                "lab": {
+                  "reason": "The report is written, not built.",
+                  "type": "none"
+                },
+                "milestone": {
+                  "id": "m2",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Write a report with a table and a conclusion."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "level-setting-body",
+                    "lines": {
+                      "end": 90,
+                      "start": 71
+                    },
+                    "path": "notes/fieldwork.md",
+                    "source": "s-0123456789abcdef0123"
+                  }
+                ],
+                "title": {
+                  "origin": "builder",
+                  "text": "Reporting your observations"
+                }
+              },
+              "verdict": {
+                "lab": {
+                  "reason": "The lab shows the outcomes it names.",
+                  "showsOutcomes": true
+                },
+                "outcomes": [
+                  {
+                    "reason": "The lesson teaches this outcome.",
+                    "taught": true
+                  }
+                ]
+              }
+            }
+          ],
+          "failedCheck": null,
+          "lesson": {
+            "goal": {
+              "origin": "builder",
+              "text": "Write a short observation report."
+            },
+            "goodPerformance": null,
+            "lab": {
+              "reason": "The report is written, not built.",
+              "type": "none"
+            },
+            "milestone": {
+              "id": "m2",
+              "origin": "builder"
+            },
+            "outcomes": [
+              {
+                "origin": "builder",
+                "text": "Write a report with a table and a conclusion."
+              }
+            ],
+            "references": [
+              {
+                "kind": "level-setting-body",
+                "lines": {
+                  "end": 90,
+                  "start": 71
+                },
+                "path": "notes/fieldwork.md",
+                "source": "s-0123456789abcdef0123"
+              }
+            ],
+            "title": {
+              "origin": "builder",
+              "text": "Reporting your observations"
+            }
+          }
+        }
+      ],
+      "model": {
+        "id": "opus",
+        "provider": "claude-code",
+        "thinking": "high"
+      },
+      "run": "chapter-3",
+      "title": "Field practice",
+      "version": 1
+    }
+  ],
+  "course": "tides-5f3a9c21",
+  "failures": [
+    {
+      "check": "References resolve",
+      "lesson": "c2-l2",
+      "reason": "The lab's reference does not name the outcome it shows."
+    },
+    {
+      "check": "Units accounted for",
+      "lesson": null,
+      "reason": "The notes' appendix is neither in a lesson nor left out with a reason."
+    }
+  ],
+  "goal": "Understand how tides work",
+  "joined": {
+    "at": "2026-11-17T09:30:00.000Z",
+    "elapsedMs": 500,
+    "fingerprint": "fixture",
+    "result": {
+      "attachments": [],
+      "gaps": ["The notes mention amphidromic points without explaining them."],
+      "lessons": [
+        {
+          "buildsOn": [],
+          "continues": null,
+          "id": "c1-l1",
+          "part": "part-1"
+        },
+        {
+          "buildsOn": ["c1-l1"],
+          "continues": "c1-l1",
+          "id": "c1-l2",
+          "part": "part-1"
+        },
+        {
+          "buildsOn": ["c1-l2"],
+          "continues": null,
+          "id": "c2-l2",
+          "part": "part-2"
+        },
+        {
+          "buildsOn": ["c2-l2"],
+          "continues": null,
+          "id": "c2-l1",
+          "part": "part-2"
+        },
+        {
+          "buildsOn": ["c2-l1"],
+          "continues": null,
+          "id": "c2-l3",
+          "part": "part-2"
+        },
+        {
+          "buildsOn": ["c2-l3"],
+          "continues": null,
+          "id": "c3-l1",
+          "part": "part-3"
+        },
+        {
+          "buildsOn": ["c3-l1"],
+          "continues": null,
+          "id": "c3-l2",
+          "part": "part-3"
+        },
+        {
+          "buildsOn": ["c3-l2"],
+          "continues": null,
+          "id": "c3-l3",
+          "part": "part-3"
+        }
+      ],
+      "moves": [
+        {
+          "after": "c2-l2",
+          "lesson": "c2-l1",
+          "reason": "The tidal-day lesson needs the tide table first."
+        }
+      ],
+      "repeats": []
+    },
+    "run": "join-fixture",
+    "version": 1
+  },
+  "leftOut": [
+    {
+      "reason": "Not about Earth's tides.",
+      "unit": "u-moon-phases"
+    },
+    {
+      "reason": "Not about Earth's tides.",
+      "unit": "u-solar-system"
+    },
+    {
+      "reason": "Repeats the introduction.",
+      "unit": "u-introduction"
+    },
+    {
+      "reason": "Not built: the learner ended the build.",
+      "unit": "u-book"
+    }
+  ],
+  "lessons": [
+    {
+      "buildsOn": [],
+      "chapter": 1,
+      "checked": {
+        "attempts": [
+          {
+            "lesson": {
+              "goal": {
+                "origin": "builder",
+                "text": "Explain how the Moon raises two tidal bulges."
+              },
+              "goodPerformance": {
+                "sentence": 1,
+                "text": "You can point to both bulges and name gravity."
+              },
+              "lab": {
+                "build": "Build a two-bulge model from a balloon and a lamp.",
+                "continues": null,
+                "from": "The notes' own exercise.",
+                "measure": "Measure the bulge height at four points.",
+                "origin": "source",
+                "outcomes": [1, 2],
+                "type": "lab"
+              },
+              "milestone": {
+                "id": "m1",
+                "origin": "builder"
+              },
+              "outcomes": [
+                {
+                  "origin": "builder",
+                  "text": "Describe the two tidal bulges."
+                },
+                {
+                  "origin": "builder",
+                  "text": "Name the force that raises them."
+                }
+              ],
+              "references": [
+                {
+                  "kind": "level-setting-body",
+                  "lines": {
+                    "end": 40,
+                    "start": 1
+                  },
+                  "path": "notes/foundations.md",
+                  "source": "s-0123456789abcdef0123"
+                }
+              ],
+              "title": {
+                "origin": "builder",
+                "text": "The Moon and the ocean"
+              }
+            },
+            "verdict": {
+              "lab": {
+                "reason": "The lab shows the outcomes it names.",
+                "showsOutcomes": true
+              },
+              "outcomes": [
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                },
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                }
+              ]
+            }
+          }
+        ],
+        "failedCheck": null,
+        "lesson": {
+          "goal": {
+            "origin": "builder",
+            "text": "Explain how the Moon raises two tidal bulges."
+          },
+          "goodPerformance": {
+            "sentence": 1,
+            "text": "You can point to both bulges and name gravity."
+          },
+          "lab": {
+            "build": "Build a two-bulge model from a balloon and a lamp.",
+            "continues": null,
+            "from": "The notes' own exercise.",
+            "measure": "Measure the bulge height at four points.",
+            "origin": "source",
+            "outcomes": [1, 2],
+            "type": "lab"
+          },
+          "milestone": {
+            "id": "m1",
+            "origin": "builder"
+          },
+          "outcomes": [
+            {
+              "origin": "builder",
+              "text": "Describe the two tidal bulges."
+            },
+            {
+              "origin": "builder",
+              "text": "Name the force that raises them."
+            }
+          ],
+          "references": [
+            {
+              "kind": "level-setting-body",
+              "lines": {
+                "end": 40,
+                "start": 1
+              },
+              "path": "notes/foundations.md",
+              "source": "s-0123456789abcdef0123"
+            }
+          ],
+          "title": {
+            "origin": "builder",
+            "text": "The Moon and the ocean"
+          }
+        }
+      },
+      "continues": null,
+      "id": "c1-l1",
+      "number": 1,
+      "part": "part-1"
+    },
+    {
+      "buildsOn": ["c1-l1"],
+      "chapter": 1,
+      "checked": {
+        "attempts": [
+          {
+            "lesson": {
+              "goal": {
+                "origin": "builder",
+                "text": "Distinguish spring and neap tides."
+              },
+              "goodPerformance": {
+                "sentence": 2,
+                "text": "You can explain the difference with the Sun's pull."
+              },
+              "lab": {
+                "build": "Add the Sun's pull to the balloon model.",
+                "continues": 1,
+                "from": "The builder's own extension.",
+                "measure": "Compare the bulge at new and quarter moon.",
+                "origin": "builder",
+                "outcomes": [1],
+                "type": "lab"
+              },
+              "milestone": {
+                "id": "m1",
+                "origin": "builder"
+              },
+              "outcomes": [
+                {
+                  "origin": "builder",
+                  "text": "Explain why spring tides are larger."
+                }
+              ],
+              "references": [
+                {
+                  "kind": "level-setting-body",
+                  "lines": {
+                    "end": 80,
+                    "start": 41
+                  },
+                  "path": "notes/foundations.md",
+                  "source": "s-0123456789abcdef0123"
+                }
+              ],
+              "title": {
+                "origin": "source",
+                "text": "Spring and neap tides"
+              }
+            },
+            "verdict": {
+              "lab": {
+                "reason": "The lab shows the outcomes it names.",
+                "showsOutcomes": true
+              },
+              "outcomes": [
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                }
+              ]
+            }
+          }
+        ],
+        "failedCheck": null,
+        "lesson": {
+          "goal": {
+            "origin": "builder",
+            "text": "Distinguish spring and neap tides."
+          },
+          "goodPerformance": {
+            "sentence": 2,
+            "text": "You can explain the difference with the Sun's pull."
+          },
+          "lab": {
+            "build": "Add the Sun's pull to the balloon model.",
+            "continues": 1,
+            "from": "The builder's own extension.",
+            "measure": "Compare the bulge at new and quarter moon.",
+            "origin": "builder",
+            "outcomes": [1],
+            "type": "lab"
+          },
+          "milestone": {
+            "id": "m1",
+            "origin": "builder"
+          },
+          "outcomes": [
+            {
+              "origin": "builder",
+              "text": "Explain why spring tides are larger."
+            }
+          ],
+          "references": [
+            {
+              "kind": "level-setting-body",
+              "lines": {
+                "end": 80,
+                "start": 41
+              },
+              "path": "notes/foundations.md",
+              "source": "s-0123456789abcdef0123"
+            }
+          ],
+          "title": {
+            "origin": "source",
+            "text": "Spring and neap tides"
+          }
+        }
+      },
+      "continues": "c1-l1",
+      "id": "c1-l2",
+      "number": 2,
+      "part": "part-1"
+    },
+    {
+      "buildsOn": ["c1-l2"],
+      "chapter": 2,
+      "checked": {
+        "attempts": [
+          {
+            "lesson": {
+              "goal": {
+                "origin": "builder",
+                "text": "Read a tide table and find the next high water."
+              },
+              "goodPerformance": {
+                "sentence": 1,
+                "text": "You can name the next high water from the table."
+              },
+              "lab": {
+                "build": "Plot one day of a tide table.",
+                "continues": null,
+                "from": "The notes' worked example.",
+                "measure": "Mark the next high water.",
+                "origin": "builder",
+                "outcomes": [1],
+                "type": "lab"
+              },
+              "milestone": {
+                "id": "m2",
+                "origin": "builder"
+              },
+              "outcomes": [
+                {
+                  "origin": "builder",
+                  "text": "Read the time of the next high water."
+                },
+                {
+                  "origin": "builder",
+                  "text": "Read the height of the next high water."
+                }
+              ],
+              "references": [
+                {
+                  "kind": "level-setting-body",
+                  "lines": {
+                    "end": 60,
+                    "start": 1
+                  },
+                  "path": "notes/prediction.md",
+                  "source": "s-0123456789abcdef0123"
+                }
+              ],
+              "title": {
+                "origin": "builder",
+                "text": "Reading a tide table"
+              }
+            },
+            "verdict": {
+              "lab": {
+                "reason": "The lab shows only one of the two outcomes it names.",
+                "showsOutcomes": false
+              },
+              "outcomes": [
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                },
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                }
+              ]
+            }
+          }
+        ],
+        "failedCheck": "The lab shows only one of the two outcomes it names.",
+        "lesson": {
+          "goal": {
+            "origin": "builder",
+            "text": "Read a tide table and find the next high water."
+          },
+          "goodPerformance": {
+            "sentence": 1,
+            "text": "You can name the next high water from the table."
+          },
+          "lab": {
+            "build": "Plot one day of a tide table.",
+            "continues": null,
+            "from": "The notes' worked example.",
+            "measure": "Mark the next high water.",
+            "origin": "builder",
+            "outcomes": [1],
+            "type": "lab"
+          },
+          "milestone": {
+            "id": "m2",
+            "origin": "builder"
+          },
+          "outcomes": [
+            {
+              "origin": "builder",
+              "text": "Read the time of the next high water."
+            },
+            {
+              "origin": "builder",
+              "text": "Read the height of the next high water."
+            }
+          ],
+          "references": [
+            {
+              "kind": "level-setting-body",
+              "lines": {
+                "end": 60,
+                "start": 1
+              },
+              "path": "notes/prediction.md",
+              "source": "s-0123456789abcdef0123"
+            }
+          ],
+          "title": {
+            "origin": "builder",
+            "text": "Reading a tide table"
+          }
+        }
+      },
+      "continues": null,
+      "id": "c2-l2",
+      "number": 2,
+      "part": "part-2"
+    },
+    {
+      "buildsOn": ["c2-l2"],
+      "chapter": 2,
+      "checked": {
+        "attempts": [
+          {
+            "lesson": {
+              "goal": {
+                "origin": "builder",
+                "text": "Explain why high water comes about 50 minutes later each day."
+              },
+              "goodPerformance": null,
+              "lab": {
+                "reason": "This lesson works from a table; there is nothing to build.",
+                "type": "none"
+              },
+              "milestone": {
+                "id": "m2",
+                "origin": "builder"
+              },
+              "outcomes": [
+                {
+                  "origin": "builder",
+                  "text": "Explain the tidal day."
+                }
+              ],
+              "references": [
+                {
+                  "kind": "level-setting-body",
+                  "lines": {
+                    "end": 100,
+                    "start": 61
+                  },
+                  "path": "notes/prediction.md",
+                  "source": "s-0123456789abcdef0123"
+                }
+              ],
+              "title": {
+                "origin": "builder",
+                "text": "The tidal day"
+              }
+            },
+            "verdict": {
+              "lab": {
+                "reason": "The lab shows the outcomes it names.",
+                "showsOutcomes": true
+              },
+              "outcomes": [
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                }
+              ]
+            }
+          }
+        ],
+        "failedCheck": null,
+        "lesson": {
+          "goal": {
+            "origin": "builder",
+            "text": "Explain why high water comes about 50 minutes later each day."
+          },
+          "goodPerformance": null,
+          "lab": {
+            "reason": "This lesson works from a table; there is nothing to build.",
+            "type": "none"
+          },
+          "milestone": {
+            "id": "m2",
+            "origin": "builder"
+          },
+          "outcomes": [
+            {
+              "origin": "builder",
+              "text": "Explain the tidal day."
+            }
+          ],
+          "references": [
+            {
+              "kind": "level-setting-body",
+              "lines": {
+                "end": 100,
+                "start": 61
+              },
+              "path": "notes/prediction.md",
+              "source": "s-0123456789abcdef0123"
+            }
+          ],
+          "title": {
+            "origin": "builder",
+            "text": "The tidal day"
+          }
+        }
+      },
+      "continues": null,
+      "id": "c2-l1",
+      "number": 1,
+      "part": "part-2"
+    },
+    {
+      "buildsOn": ["c2-l1"],
+      "chapter": 2,
+      "checked": {
+        "attempts": [
+          {
+            "lesson": {
+              "goal": {
+                "origin": "builder",
+                "text": "Explain why a bay's tide differs from the open ocean's."
+              },
+              "goodPerformance": {
+                "sentence": 1,
+                "text": "You can point to a local effect in a real table."
+              },
+              "lab": {
+                "build": "Compare two tide tables from different ports.",
+                "continues": null,
+                "from": "The builder's own comparison.",
+                "measure": "Measure the difference in high water.",
+                "origin": "builder",
+                "outcomes": [1],
+                "type": "lab"
+              },
+              "milestone": {
+                "id": "m2",
+                "origin": "builder"
+              },
+              "outcomes": [
+                {
+                  "origin": "builder",
+                  "text": "Describe one local effect on tide height."
+                }
+              ],
+              "references": [
+                {
+                  "kind": "level-setting-body",
+                  "lines": {
+                    "end": 140,
+                    "start": 101
+                  },
+                  "path": "notes/prediction.md",
+                  "source": "s-0123456789abcdef0123"
+                }
+              ],
+              "title": {
+                "origin": "builder",
+                "text": "Local effects: bays and estuaries"
+              }
+            },
+            "verdict": {
+              "lab": {
+                "reason": "The lab shows the outcomes it names.",
+                "showsOutcomes": true
+              },
+              "outcomes": [
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                }
+              ]
+            }
+          }
+        ],
+        "failedCheck": null,
+        "lesson": {
+          "goal": {
+            "origin": "builder",
+            "text": "Explain why a bay's tide differs from the open ocean's."
+          },
+          "goodPerformance": {
+            "sentence": 1,
+            "text": "You can point to a local effect in a real table."
+          },
+          "lab": {
+            "build": "Compare two tide tables from different ports.",
+            "continues": null,
+            "from": "The builder's own comparison.",
+            "measure": "Measure the difference in high water.",
+            "origin": "builder",
+            "outcomes": [1],
+            "type": "lab"
+          },
+          "milestone": {
+            "id": "m2",
+            "origin": "builder"
+          },
+          "outcomes": [
+            {
+              "origin": "builder",
+              "text": "Describe one local effect on tide height."
+            }
+          ],
+          "references": [
+            {
+              "kind": "level-setting-body",
+              "lines": {
+                "end": 140,
+                "start": 101
+              },
+              "path": "notes/prediction.md",
+              "source": "s-0123456789abcdef0123"
+            }
+          ],
+          "title": {
+            "origin": "builder",
+            "text": "Local effects: bays and estuaries"
+          }
+        }
+      },
+      "continues": null,
+      "id": "c2-l3",
+      "number": 3,
+      "part": "part-2"
+    },
+    {
+      "buildsOn": ["c2-l3"],
+      "chapter": 3,
+      "checked": {
+        "attempts": [
+          {
+            "lesson": {
+              "goal": {
+                "origin": "builder",
+                "text": "Measure a tide height with a simple gauge."
+              },
+              "goodPerformance": {
+                "sentence": 1,
+                "text": "Your record names the height and the time."
+              },
+              "lab": {
+                "build": "Build a marked stick gauge.",
+                "continues": null,
+                "from": "The notes' field exercise.",
+                "measure": "Record the height every 30 minutes.",
+                "origin": "source",
+                "outcomes": [1, 2],
+                "type": "lab"
+              },
+              "milestone": {
+                "id": "m2",
+                "origin": "builder"
+              },
+              "outcomes": [
+                {
+                  "origin": "builder",
+                  "text": "Read a gauge."
+                },
+                {
+                  "origin": "builder",
+                  "text": "Record a height with its time."
+                }
+              ],
+              "references": [
+                {
+                  "kind": "level-setting-body",
+                  "lines": {
+                    "end": 45,
+                    "start": 1
+                  },
+                  "path": "notes/fieldwork.md",
+                  "source": "s-0123456789abcdef0123"
+                }
+              ],
+              "title": {
+                "origin": "builder",
+                "text": "Measuring a tide gauge"
+              }
+            },
+            "verdict": {
+              "lab": {
+                "reason": "The lab shows the outcomes it names.",
+                "showsOutcomes": true
+              },
+              "outcomes": [
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                },
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                }
+              ]
+            }
+          }
+        ],
+        "failedCheck": null,
+        "lesson": {
+          "goal": {
+            "origin": "builder",
+            "text": "Measure a tide height with a simple gauge."
+          },
+          "goodPerformance": {
+            "sentence": 1,
+            "text": "Your record names the height and the time."
+          },
+          "lab": {
+            "build": "Build a marked stick gauge.",
+            "continues": null,
+            "from": "The notes' field exercise.",
+            "measure": "Record the height every 30 minutes.",
+            "origin": "source",
+            "outcomes": [1, 2],
+            "type": "lab"
+          },
+          "milestone": {
+            "id": "m2",
+            "origin": "builder"
+          },
+          "outcomes": [
+            {
+              "origin": "builder",
+              "text": "Read a gauge."
+            },
+            {
+              "origin": "builder",
+              "text": "Record a height with its time."
+            }
+          ],
+          "references": [
+            {
+              "kind": "level-setting-body",
+              "lines": {
+                "end": 45,
+                "start": 1
+              },
+              "path": "notes/fieldwork.md",
+              "source": "s-0123456789abcdef0123"
+            }
+          ],
+          "title": {
+            "origin": "builder",
+            "text": "Measuring a tide gauge"
+          }
+        }
+      },
+      "continues": null,
+      "id": "c3-l1",
+      "number": 1,
+      "part": "part-3"
+    },
+    {
+      "buildsOn": ["c3-l1"],
+      "chapter": 3,
+      "checked": {
+        "attempts": [
+          {
+            "lesson": {
+              "goal": {
+                "origin": "builder",
+                "text": "Plan one observation safely."
+              },
+              "goodPerformance": {
+                "sentence": 1,
+                "text": "Your plan names a time, a place and a safety check."
+              },
+              "lab": {
+                "build": "Write a one-day observation plan.",
+                "continues": null,
+                "from": "The builder's own checklist.",
+                "measure": "Check it against the tide table.",
+                "origin": "builder",
+                "outcomes": [1],
+                "type": "lab"
+              },
+              "milestone": {
+                "id": "m2",
+                "origin": "builder"
+              },
+              "outcomes": [
+                {
+                  "origin": "builder",
+                  "text": "Name the time and place of an observation."
+                }
+              ],
+              "references": [
+                {
+                  "kind": "level-setting-body",
+                  "lines": {
+                    "end": 70,
+                    "start": 46
+                  },
+                  "path": "notes/fieldwork.md",
+                  "source": "s-0123456789abcdef0123"
+                }
+              ],
+              "title": {
+                "origin": "builder",
+                "text": "Planning a field observation"
+              }
+            },
+            "verdict": {
+              "lab": {
+                "reason": "The lab shows the outcomes it names.",
+                "showsOutcomes": true
+              },
+              "outcomes": [
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                }
+              ]
+            }
+          }
+        ],
+        "failedCheck": null,
+        "lesson": {
+          "goal": {
+            "origin": "builder",
+            "text": "Plan one observation safely."
+          },
+          "goodPerformance": {
+            "sentence": 1,
+            "text": "Your plan names a time, a place and a safety check."
+          },
+          "lab": {
+            "build": "Write a one-day observation plan.",
+            "continues": null,
+            "from": "The builder's own checklist.",
+            "measure": "Check it against the tide table.",
+            "origin": "builder",
+            "outcomes": [1],
+            "type": "lab"
+          },
+          "milestone": {
+            "id": "m2",
+            "origin": "builder"
+          },
+          "outcomes": [
+            {
+              "origin": "builder",
+              "text": "Name the time and place of an observation."
+            }
+          ],
+          "references": [
+            {
+              "kind": "level-setting-body",
+              "lines": {
+                "end": 70,
+                "start": 46
+              },
+              "path": "notes/fieldwork.md",
+              "source": "s-0123456789abcdef0123"
+            }
+          ],
+          "title": {
+            "origin": "builder",
+            "text": "Planning a field observation"
+          }
+        }
+      },
+      "continues": null,
+      "id": "c3-l2",
+      "number": 2,
+      "part": "part-3"
+    },
+    {
+      "buildsOn": ["c3-l2"],
+      "chapter": 3,
+      "checked": {
+        "attempts": [
+          {
+            "lesson": {
+              "goal": {
+                "origin": "builder",
+                "text": "Write a short observation report."
+              },
+              "goodPerformance": null,
+              "lab": {
+                "reason": "The report is written, not built.",
+                "type": "none"
+              },
+              "milestone": {
+                "id": "m2",
+                "origin": "builder"
+              },
+              "outcomes": [
+                {
+                  "origin": "builder",
+                  "text": "Write a report with a table and a conclusion."
+                }
+              ],
+              "references": [
+                {
+                  "kind": "level-setting-body",
+                  "lines": {
+                    "end": 90,
+                    "start": 71
+                  },
+                  "path": "notes/fieldwork.md",
+                  "source": "s-0123456789abcdef0123"
+                }
+              ],
+              "title": {
+                "origin": "builder",
+                "text": "Reporting your observations"
+              }
+            },
+            "verdict": {
+              "lab": {
+                "reason": "The lab shows the outcomes it names.",
+                "showsOutcomes": true
+              },
+              "outcomes": [
+                {
+                  "reason": "The lesson teaches this outcome.",
+                  "taught": true
+                }
+              ]
+            }
+          }
+        ],
+        "failedCheck": null,
+        "lesson": {
+          "goal": {
+            "origin": "builder",
+            "text": "Write a short observation report."
+          },
+          "goodPerformance": null,
+          "lab": {
+            "reason": "The report is written, not built.",
+            "type": "none"
+          },
+          "milestone": {
+            "id": "m2",
+            "origin": "builder"
+          },
+          "outcomes": [
+            {
+              "origin": "builder",
+              "text": "Write a report with a table and a conclusion."
+            }
+          ],
+          "references": [
+            {
+              "kind": "level-setting-body",
+              "lines": {
+                "end": 90,
+                "start": 71
+              },
+              "path": "notes/fieldwork.md",
+              "source": "s-0123456789abcdef0123"
+            }
+          ],
+          "title": {
+            "origin": "builder",
+            "text": "Reporting your observations"
+          }
+        }
+      },
+      "continues": null,
+      "id": "c3-l3",
+      "number": 3,
+      "part": "part-3"
+    }
+  ],
+  "level": {
+    "descriptionSource": "The notes' own introduction.",
+    "differences": [],
+    "milestones": [
+      {
+        "id": "m1",
+        "name": "Explain the causes",
+        "sentences": [
+          {
+            "references": [],
+            "text": "Explain how the Moon's gravity raises two tidal bulges."
+          },
+          {
+            "references": [],
+            "text": "Distinguish spring and neap tides."
+          }
+        ]
+      },
+      {
+        "id": "m2",
+        "name": "Predict tides",
+        "sentences": [
+          {
+            "references": [],
+            "text": "Read a tide table and predict the next high water."
+          }
+        ]
+      }
+    ],
+    "missing": [],
+    "searched": [],
+    "sentences": [
+      {
+        "references": [],
+        "text": "Can explain the main causes of tides and predict a tide from a table."
+      }
+    ],
+    "target": "A curious beginner"
+  },
+  "notBuilt": [
+    {
+      "chapter": 4,
+      "reason": "The learner ended the build with what was finished.",
+      "title": "Tides in the solar system"
+    }
+  ],
+  "parts": [
+    {
+      "description": "How the Moon and Sun raise tides.",
+      "id": "part-1",
+      "name": "Foundations"
+    },
+    {
+      "description": "Reading and predicting a tide table.",
+      "id": "part-2",
+      "name": "Prediction"
+    },
+    {
+      "description": "Measuring and recording a real tide.",
+      "id": "part-3",
+      "name": "Field practice"
+    }
+  ],
+  "sources": [
+    {
+      "copied": 7,
+      "copiedAt": "2026-11-17T09:30:00.000Z",
+      "files": [
+        {
+          "archivePath": "archive/files/1111111111111111111111111111111111111111111111111111111111111111.md",
+          "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "headings": [],
+          "kind": "text",
+          "lines": 120,
+          "path": "notes/foundations.md",
+          "size": {
+            "bytes": 4800,
+            "tokens": 1200,
+            "words": 800
+          }
+        },
+        {
+          "archivePath": "archive/files/2222222222222222222222222222222222222222222222222222222222222222.md",
+          "hash": "2222222222222222222222222222222222222222222222222222222222222222",
+          "headings": [],
+          "kind": "text",
+          "lines": 140,
+          "path": "notes/prediction.md",
+          "size": {
+            "bytes": 5600,
+            "tokens": 1400,
+            "words": 934
+          }
+        },
+        {
+          "archivePath": "archive/files/3333333333333333333333333333333333333333333333333333333333333333.md",
+          "hash": "3333333333333333333333333333333333333333333333333333333333333333",
+          "headings": [],
+          "kind": "text",
+          "lines": 90,
+          "path": "notes/fieldwork.md",
+          "size": {
+            "bytes": 3600,
+            "tokens": 900,
+            "words": 600
+          }
+        },
+        {
+          "archivePath": "archive/files/4444444444444444444444444444444444444444444444444444444444444444.md",
+          "hash": "4444444444444444444444444444444444444444444444444444444444444444",
+          "headings": [],
+          "kind": "text",
+          "lines": 30,
+          "path": "notes/introduction.md",
+          "size": {
+            "bytes": 1200,
+            "tokens": 300,
+            "words": 200
+          }
+        },
+        {
+          "archivePath": "archive/files/5555555555555555555555555555555555555555555555555555555555555555.md",
+          "hash": "5555555555555555555555555555555555555555555555555555555555555555",
+          "headings": [],
+          "kind": "text",
+          "lines": 25,
+          "path": "notes/moon-phases.md",
+          "size": {
+            "bytes": 1000,
+            "tokens": 250,
+            "words": 167
+          }
+        },
+        {
+          "archivePath": "archive/files/6666666666666666666666666666666666666666666666666666666666666666.md",
+          "hash": "6666666666666666666666666666666666666666666666666666666666666666",
+          "headings": [],
+          "kind": "text",
+          "lines": 20,
+          "path": "notes/solar-system.md",
+          "size": {
+            "bytes": 800,
+            "tokens": 200,
+            "words": 134
+          }
+        },
+        {
+          "archivePath": "archive/files/tides-handbook.pdf",
+          "hash": "7777777777777777777777777777777777777777777777777777777777777777",
+          "headings": [],
+          "kind": "pdf",
+          "lines": 0,
+          "path": "book/tides-handbook.pdf",
+          "size": {
+            "bytes": 240000,
+            "tokens": 60000,
+            "words": 40000
+          }
+        }
+      ],
+      "id": "s-0123456789abcdef0123",
+      "original": "/invented/tides-notes",
+      "pdfReused": 0,
+      "reused": 0,
+      "skipped": [],
+      "version": 1
+    }
+  ],
+  "version": 1
+}
