@@ -14,3 +14,7 @@ app/Package/Sources/Questions/Resources/Vendor/
 .DS_Store
 # Impeccable's per-developer overrides (its docs: the gitignored config.local.json).
 .impeccable/config.local.json
+# Impeccable's saved critique reports are local run output; ignore.md is the
+# one file a critique run reads back, so it stays committable.
+.impeccable/critique/*
+!.impeccable/critique/ignore.md
