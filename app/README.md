@@ -278,10 +278,19 @@ Every faux launch copies the invented course `tides-5f3a9c21` (8 lessons, 3 part
 course page and lesson details are visible without a real build. It includes a lab
 lesson, a lesson with no lab, one lesson that failed the check and one moved out of
 the source order. Its goal, sources and lessons are invented; it is not a real
-course or a quality check. **Start** on the next-lesson block opens the lesson's
-first question through the scripted course attempt; **Course** in the toolbar
-returns to the page, which then shows the lesson in progress and offers **Carry
-On**. Reusing `LH_FAUX_LABS` keeps that attempt across launches.
+course or a quality check. **Start** on the next-lesson block scripts the first
+lesson through two source-checked diagnostic questions (gravity and the positions
+of both bulges), then offers **Begin teaching with these limits** because the
+script has not measured both diagnostic bounds. Choosing it saves a qualified
+assessment and a plan; after your approval message, the script runs one
+prediction/teaching/check cycle and asks whether to review, go deeper or stop.
+Answering that final choice reaches the scripted end, not a completed-course
+state or an executed lab. The evidence quote comes from the lesson's archived
+notes. **Course** in the toolbar returns to the page, which still shows the
+lesson in progress and offers **Carry On**. Retry reply and Carry On use the
+saved stage rather than restarting the questions; reusing `LH_FAUX_LABS` keeps
+that attempt across launches. This is a fixed transport/storage fixture, not an
+adaptive lesson or a teaching-quality check.
 
 Use learning entry and **Send** to try a goal-first faux session. The faux response is scripted around cache misses regardless of the
 opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, choose **More (… menu) → Development controls** in the toolbar, choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. It creates a goal-first learning session. The window title uses the saved goal rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. The learning session then continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so composer **Stop** (or ⌘.) can be exercised. It does not evaluate the teaching method.

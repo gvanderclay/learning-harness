@@ -15,6 +15,21 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import {
+  createFauxCore,
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
+import { serve } from "@learning-harness/server";
+import type {
+  CommandWire,
+  SnapshotWire,
+} from "../packages/contract/src/index.ts";
+import {
+  promptsDirectory,
+  settled,
+  startSessions,
+} from "../packages/server/test/support.ts";
+import {
   copyCourseFixture,
   fauxAppLaunch,
   fauxAppReopenMs,
@@ -23,6 +38,11 @@ import {
   launchFauxApp,
   reopenFauxApp,
 } from "./faux-app.ts";
+import {
+  courseAttemptResponse,
+  courseQuestion,
+  courseStages,
+} from "./fixtures/course-attempt.ts";
 import {
   courseFixtureDirectory,
   courseFixtureId,
@@ -36,6 +56,8 @@ const windowLaunchError = /Could not open the background faux app window/u;
 const notLaunchedError = /The faux app did not finish launching/u;
 const outsideScratch = /inside this checkout/u;
 const frontPID = /\bpid = (?<pid>\d+)/u;
+const partialLimits = /unmeasured|limits/iu;
+const reusedReceipt = /receipt was already used/iu;
 const environment = {
   ...process.env,
   LH_BASE_URL: "http://127.0.0.1:12345",
@@ -239,17 +261,17 @@ async function report(
   );
   const deadline = Date.now() + reportMs;
   while (Date.now() < deadline) {
-    const settled = ended;
+    const outcome = ended;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: Wait for this background process to publish its startup report.
       return JSON.parse(await readFile(path, "utf8"));
     } catch {
       // Not written yet, or written in part; the launcher's outcome decides below.
     }
-    if (settled !== undefined) {
+    if (outcome !== undefined) {
       throw new Error(
-        `The launcher ended (status ${settled.status ?? "none"}) before its app reported.`,
-        { cause: settled.cause }
+        `The launcher ended (status ${outcome.status ?? "none"}) before its app reported.`,
+        { cause: outcome.cause }
       );
     }
     await delay(25);
@@ -644,6 +666,300 @@ test("faux launches copy the invented course into their learning folder", async 
   );
   assert.deepEqual(copied, source);
 });
+
+for (const fault of [
+  "none",
+  "used-receipt",
+  "second-probe",
+  "teacher-plan",
+  "teacher-check",
+] as const) {
+  test(`faux course HTTP journey reaches its scripted end with Carry On and ${fault}`, {
+    timeout: 30_000,
+  }, async (t) => {
+    await mkdir(join(root, ".scratch/tmp"), { recursive: true });
+    const directory = await mkdtemp(
+      join(root, ".scratch/tmp/faux-course-journey-")
+    );
+    t.after(() => rm(directory, { force: true, recursive: true }));
+    const learning = join(directory, "learning");
+    const labs = join(directory, "labs");
+    await mkdir(labs);
+    await copyCourseFixture(learning);
+    const core = createFauxCore({ tokenSize: { max: 32, min: 32 } });
+    let injected = false;
+    core.setResponses(
+      Array.from({ length: 64 }, () => (context) => {
+        const response =
+          courseAttemptResponse(context) ??
+          fauxAssistantMessage(
+            JSON.stringify({
+              reason: "Supported by the supplied fixture material.",
+              support: [1],
+              verdict: "accept",
+            })
+          );
+        const call = response.content.find(
+          (block) => block.type === "toolCall"
+        );
+        // Recreate an old saved attempt, including its original o1 mapping and
+        // already-used receipt refusal, before retrying with the repaired script.
+        if (fault === "used-receipt" && call?.type === "toolCall") {
+          if (
+            call.name === "probe_question_check" &&
+            call.arguments.question === courseQuestion.question
+          ) {
+            call.arguments.criterionId = "o1";
+          }
+          if (
+            !injected &&
+            context.messages.some(
+              (message) =>
+                message.role === "toolResult" &&
+                message.toolName === "probe" &&
+                message.isError
+            )
+          ) {
+            injected = true;
+            return fauxAssistantMessage("", {
+              errorMessage: "Old faux reply failed.",
+              stopReason: "error",
+            });
+          }
+          if (
+            !injected &&
+            call.name === "probe_question_check" &&
+            call.arguments.question !== courseQuestion.question
+          ) {
+            const checked = context.messages.find(
+              (message) =>
+                message.role === "toolResult" &&
+                message.toolName === "probe_question_check" &&
+                !message.isError
+            );
+            assert.ok(checked?.role === "toolResult");
+            const { receipt } = checked.details as { receipt: { id: string } };
+            return fauxAssistantMessage(
+              fauxToolCall("probe", {
+                ...courseQuestion,
+                supportReceipt: receipt.id,
+              }),
+              { stopReason: "toolUse" }
+            );
+          }
+        }
+        if (
+          !injected &&
+          call?.type === "toolCall" &&
+          ((fault === "second-probe" &&
+            call.name === "probe" &&
+            call.arguments.correctAnswer === "opposite") ||
+            (fault === "teacher-plan" && call.name === "plan_init") ||
+            (fault === "teacher-check" &&
+              call.name === "quiz" &&
+              call.arguments.type === "check"))
+        ) {
+          injected = true;
+          return fauxAssistantMessage("Synthetic interrupted reply.", {
+            errorMessage: "Offline course recovery fixture.",
+            stopReason: "error",
+          });
+        }
+        return response;
+      })
+    );
+    const config = {
+      labsDirectory: labs,
+      learningDirectory: learning,
+      models: {
+        model: core.getModel(),
+        stream: core.streamSimple,
+        thinking: "off" as const,
+      },
+      promptsDirectory,
+    };
+    let sessions = await startSessions(config);
+    let server = await serve({ bearerToken: token, sessions });
+    t.after(async () => {
+      await server.close();
+      await sessions.close();
+    });
+    const headers = { authorization: `Bearer ${token}` };
+    const request = async <T>(
+      path: string,
+      status = 200,
+      payload?: unknown
+    ): Promise<T> => {
+      const response = await fetch(`http://127.0.0.1:${server.port}${path}`, {
+        headers: {
+          ...headers,
+          ...(payload ? { "content-type": "application/json" } : {}),
+        },
+        ...(payload ? { body: JSON.stringify(payload), method: "POST" } : {}),
+      });
+      assert.equal(response.status, status, await response.clone().text());
+      return (await response.json()) as T;
+    };
+    const attempt = async () => {
+      const response = await fetch(
+        `http://127.0.0.1:${server.port}/v1/courses/${courseFixtureId}/lessons/c1-l1/attempt`,
+        {
+          headers,
+          method: "POST",
+        }
+      );
+      assert.equal(response.status, 200, await response.clone().text());
+      return (await response.json()) as {
+        id: Parameters<typeof sessions.open>[0];
+      };
+    };
+    const { id } = await attempt();
+    await settled(sessions, id);
+    const view = async () => (await sessions.open(id)).view().record;
+    const snapshot = () => request<SnapshotWire>(`/v1/sessions/${id}`);
+    let commandId = 0;
+    const send = async (action: CommandWire["action"]) => {
+      commandId += 1;
+      await request(`/v1/sessions/${id}/commands`, 202, {
+        action,
+        id: `course-${commandId}`,
+      });
+      await settled(sessions, id);
+      const after = await snapshot();
+      if (after.recovery.kind === "reply-failed") {
+        assert.ok(injected && fault !== "none", JSON.stringify(await view()));
+        commandId += 1;
+        await request(`/v1/sessions/${id}/commands`, 202, {
+          action: { kind: "continue" },
+          id: `retry-${commandId}`,
+        });
+        await settled(sessions, id);
+      }
+      assert.equal(
+        (await snapshot()).recovery.kind,
+        "none",
+        JSON.stringify(await view())
+      );
+    };
+    const answer = async (text: string, value: string) => {
+      const pending = (await view()).questions.find(
+        (q) => q.kind === "pending"
+      );
+      assert.ok(pending, text);
+      assert.equal(pending.entry.face.text, text);
+      await send({
+        answer: { confidence: 90, kind: "submit", values: [value] },
+        kind: "answer",
+        question: pending.entry.id,
+      });
+    };
+    const carryOn = async () => {
+      const before = await snapshot();
+      const calls = core.state.callCount;
+      await server.close();
+      await sessions.close();
+      sessions = await startSessions(config);
+      server = await serve({ bearerToken: token, sessions });
+      assert.deepEqual(await attempt(), { id });
+      assert.deepEqual(await snapshot(), before);
+      assert.equal(
+        core.state.callCount,
+        calls,
+        "Carry On reopens without inference or replay"
+      );
+    };
+
+    await answer("What raises the two tidal bulges?", "gravity");
+    await carryOn();
+    await answer(
+      "Where are the two tidal bulges relative to the Moon?",
+      "opposite"
+    );
+    const finish = (await view()).questions.find((q) => q.kind === "pending");
+    assert.ok(finish?.entry.face.kind === "ask");
+    assert.deepEqual(
+      finish.entry.face.options.map((option) => option.value),
+      ["continue", "begin-teaching", "pause"]
+    );
+    assert.match(finish.entry.face.text, partialLimits);
+    await carryOn();
+    await answer(finish.entry.face.text, "begin-teaching");
+    const planned = await snapshot();
+    assert.equal(planned.phase, "plan");
+    assert.ok(planned.plan);
+    assert.ok(JSON.stringify(planned.history).includes(courseStages.approval));
+    await carryOn();
+    await send({ kind: "message", text: "This route fits. Begin." });
+    await answer(courseStages.prediction, "no");
+    assert.ok(
+      JSON.stringify((await snapshot()).history).includes(courseStages.teaching)
+    );
+    await carryOn();
+    await answer(courseStages.check, "opposite");
+    await carryOn();
+    const next = (await view()).questions.find((q) => q.kind === "pending");
+    assert.equal(next?.entry.face.text, courseStages.next);
+    assert.ok(next);
+    await send({
+      answer: { kind: "submit", text: "Stop here." },
+      kind: "answer",
+      question: next.entry.id,
+    });
+    const final = await snapshot();
+    assert.equal(final.phase, "teach");
+    assert.ok(JSON.stringify(final.history).includes(courseStages.complete));
+    const record = await view();
+    assert.equal(record.questions.length, 6);
+    assert.ok(!record.questions.some((q) => q.kind === "pending"));
+    assert.equal(record.phaseEvents.length, 1);
+    assert.equal(record.phaseEvents[0]?.completion?.kind, "partial");
+    assert.equal(record.phaseEvents[0]?.completion?.outcomes.length, 2);
+    assert.equal(record.teacherHandoff.kind, "consumed");
+    const tools = record.entries.flatMap((entry) =>
+      entry.kind === "tool" ? [entry.message] : []
+    );
+    assert.deepEqual(
+      tools.filter((tool) => !tool.isError).map((tool) => tool.toolName),
+      [
+        "probe_prepare",
+        "probe_question_check",
+        "probe",
+        "probe_question_check",
+        "probe",
+        "probe_finish_choice",
+        "probe_done",
+        "plan_init",
+        "quiz",
+        "quiz",
+        "ask_user_question",
+      ]
+    );
+    const refused = tools.filter((tool) => tool.isError);
+    assert.equal(
+      refused.length,
+      fault === "used-receipt" ? 1 : 0,
+      JSON.stringify(tools)
+    );
+    if (fault === "used-receipt") {
+      assert.match(JSON.stringify(refused), reusedReceipt);
+    }
+    assert.ok(
+      tools.every(
+        (tool) => (tool.details as { ok?: boolean } | undefined)?.ok !== false
+      ),
+      JSON.stringify(tools)
+    );
+    assert.equal(
+      record.entries.filter(
+        (entry) =>
+          entry.kind === "assistant" && entry.message.stopReason === "error"
+      ).length,
+      fault === "none" ? 0 : 1
+    );
+    assert.equal(injected, fault !== "none");
+    await carryOn();
+  });
+}
 
 test("faux capture flag is explicit and defaults off", async () => {
   const { fauxOptions } = await import("./faux-app.ts");
