@@ -752,17 +752,18 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   material cannot be resolved) shows its message with the state's label and a
   disabled button, since no retry can succeed. Checked offscreen at 1036 and 480 pt
   in both appearances (`course-page-start-*`, `course-page-failed-*`).
-- **Build report** is a flat, quiet section (no border or fill) at most 640 pt
-  wide, in 14 pt secondary under a 14 pt semibold **Build report** label with a
-  borderless xmark dismiss button at its trailing edge. Two lines stay in view:
-  **Built <long date> from N sources. Cost $X.XX.** (or **Cost $X.XX (partial).**
-  when any call had no price), then the non-zero counts joined by middle dots:
-  **N lessons failed the check · N units left out · N chapters not built · N
-  lessons moved · N gaps**. A native **Details** disclosure, closed on each visit
-  and absent when there is nothing to list, holds a **Failed the check** group
-  with **N.N title** and the reason below in secondary, a **Moved** group with
-  **N.N title moved after N.N title** and the reason, and a **Gaps** group with
-  each gap. Dismissing remembers the
+- **Build report** is the page's last section, after the milestones and **Not
+  built**, and starts closed on each visit (owner, 2026-11-17): a native
+  disclosure whose whole 14 pt semibold **Build report** label opens it, not only
+  the chevron. It is flat (no border or fill), at most 640 pt wide, in 14 pt
+  secondary. Open, it reads **Built <long date> from N sources. Cost $X.XX.** (or
+  **Cost $X.XX (partial).** when any call had no price), then the non-zero counts
+  joined by middle dots: **N lessons failed the check · N units left out · N
+  chapters not built · N lessons moved · N gaps**, then a **Failed the check**
+  group with **N.N title** and the reason below in secondary, a **Moved** group
+  with **N.N title moved after N.N title** and the reason, and a **Gaps** group
+  with each gap. A borderless xmark dismiss button sits at the trailing edge of
+  the label only while the report is open. Dismissing remembers the
   course id and build date in UserDefaults; **Build Report** in the toolbar's More
   menu clears that record and shows the report again (disabled while it is
   visible). A new build date shows the report again.

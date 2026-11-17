@@ -96,14 +96,14 @@ public struct CoursePageView: View {
       if let recommended = page.recommended, let lesson = page.lesson(recommended) {
         nextLesson(page, lesson)
       }
-      if !model.reportHidden {
-        buildReport(page)
-      }
       ForEach(page.milestones) { milestone in
         milestoneSection(page, milestone)
       }
       if !page.report.notBuilt.isEmpty {
         notBuilt(page.report.notBuilt)
+      }
+      if !model.reportHidden {
+        buildReport(page)
       }
     }
   }
@@ -139,33 +139,40 @@ public struct CoursePageView: View {
     model.startFailure.flatMap { $0.lesson == lesson ? $0 : nil }
   }
 
-  /// A short account of the build, quieter than the course itself. The counts stay in view;
-  /// each failed check, move and gap is behind Details.
+  /// The account of the build is the page's last section and starts closed: it is about how
+  /// the course was made, not what to learn next. Its whole label opens it.
   private func buildReport(_ page: CoursePage) -> some View {
     let report = page.report
-    let hasDetails = !report.failed.isEmpty || !report.moved.isEmpty || !report.gaps.isEmpty
-    return VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline) {
-        Text("Build report")
-          .font(.system(size: 14, weight: .semibold))
-          .foregroundStyle(.primary)
-        Spacer()
+    return HStack(alignment: .firstTextBaseline) {
+      DisclosureGroup(isExpanded: $reportExpanded) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("\(CourseText.built(page)) \(CourseText.cost(report))")
+          if let issues = CourseText.issues(report) {
+            Text(issues)
+          }
+          reportDetails(page).padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
+      } label: {
+        // The native disclosure remains the single keyboard/accessibility control.
+        Button { reportExpanded.toggle() } label: {
+          Text("Build report")
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(DisclosureLabelButtonStyle())
+        .focusable(false)
+        .accessibilityHidden(true)
+      }
+      .accessibilityLabel("Build report")
+      if reportExpanded {
         Button("Dismiss build report", systemImage: "xmark") { model.dismissReport() }
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
           .help("Dismiss the build report. Build Report in the More menu shows it again.")
-      }
-      Text("\(CourseText.built(page)) \(CourseText.cost(report))")
-      if let issues = CourseText.issues(report) {
-        Text(issues)
-      }
-      if hasDetails {
-        DisclosureGroup("Details", isExpanded: $reportExpanded) {
-          reportDetails(page)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 10)
-        }
-        .padding(.top, 2)
       }
     }
     .font(.system(size: 14))
