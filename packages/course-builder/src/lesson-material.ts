@@ -65,39 +65,54 @@ export async function lessonMaterial(
       if ("heading" in reference) {
         return webMaterial(reference, pages);
       }
-      const file = course.sources
-        .find((source) => source.id === reference.source)
-        ?.files.find((item) => item.path === reference.path);
-      if (!file) {
-        throw new Error(`Missing archived lesson reference: ${reference.path}`);
-      }
-      let text: string;
-      if ("lines" in reference) {
-        const lines = (await archiveText(root, file)).split("\n");
-        if (reference.lines.end > lines.length) {
-          throw new Error("Lesson reference exceeds archived lines.");
+      try {
+        const file = course.sources
+          .find((source) => source.id === reference.source)
+          ?.files.find((item) => item.path === reference.path);
+        if (!file) {
+          throw new Error("The reference is not in the archived sources.");
         }
-        text = lines
-          .slice(reference.lines.start - 1, reference.lines.end)
-          .map((line, index) => `${reference.lines.start + index}|${line}`)
-          .join("\n");
-      } else if ("pages" in reference) {
-        const pdf = await loadPdf(
-          join(root, "archive/pdf-text", file.hash, "text.json")
-        );
-        if (reference.pages.end > pdf.pages.length) {
-          throw new Error("Lesson reference exceeds archived pages.");
+        let text: string;
+        if ("lines" in reference) {
+          const lines = (await archiveText(root, file)).split("\n");
+          if (
+            reference.lines.start < 1 ||
+            reference.lines.start > reference.lines.end ||
+            reference.lines.end > lines.length
+          ) {
+            throw new Error("Lesson reference exceeds archived lines.");
+          }
+          text = lines
+            .slice(reference.lines.start - 1, reference.lines.end)
+            .map((line, index) => `${reference.lines.start + index}|${line}`)
+            .join("\n");
+        } else if ("pages" in reference) {
+          const pdf = await loadPdf(
+            join(root, "archive/pdf-text", file.hash, "text.json")
+          );
+          if (
+            reference.pages.start < 1 ||
+            reference.pages.start > reference.pages.end ||
+            reference.pages.end > pdf.pages.length
+          ) {
+            throw new Error("Lesson reference exceeds archived pages.");
+          }
+          text = pdf.pages
+            .slice(reference.pages.start - 1, reference.pages.end)
+            .map((page) => `--- Page ${page.number} ---\n${page.markdown}`)
+            .join("\n");
+        } else {
+          throw new LessonMaterialError(
+            `Cannot resolve lesson reference: ${label}. Expected archived text lines or PDF pages.`
+          );
         }
-        text = pdf.pages
-          .slice(reference.pages.start - 1, reference.pages.end)
-          .map((page) => `--- Page ${page.number} ---\n${page.markdown}`)
-          .join("\n");
-      } else {
+        return { label, text };
+      } catch (error) {
         throw new LessonMaterialError(
-          `Cannot resolve lesson reference: ${label}. Expected archived text lines or PDF pages.`
+          `Cannot resolve lesson reference: ${label}. The archived material is missing, unreadable or outside the saved range.`,
+          { cause: error }
         );
       }
-      return { label, text };
     })
   );
 }

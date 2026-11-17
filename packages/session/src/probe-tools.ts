@@ -1294,8 +1294,7 @@ async function criterionSupport(input: {
   ];
   // Reusing accepted identities does not reuse permissions. Check every selected local grant.
   const authorized =
-    paths.length === 0 &&
-    evidence.some((item) => item.kind === "web" || item.kind === "web-page")
+    paths.length === 0
       ? { ok: true as const }
       : await currentGrant(input.context.access, paths);
   return authorized.ok

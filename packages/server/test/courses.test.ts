@@ -7,7 +7,9 @@ import fsp, {
   mkdtemp,
   readdir,
   readFile,
+  rename,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -24,6 +26,7 @@ import type {
   CoursePageWire,
 } from "@learning-harness/contract";
 import type { Session, Sessions } from "@learning-harness/session";
+import { FolderFile, openPdfBytes, storedPdf } from "@learning-harness/sources";
 import {
   courseAttemptResponse,
   courseBrief,
@@ -36,6 +39,7 @@ import {
 
 import { createServer } from "../src/app.ts";
 import {
+  command,
   headers,
   promptsDirectory,
   rootScratch,
@@ -90,13 +94,21 @@ async function learningFolder(t: TestContext): Promise<string> {
   return learning;
 }
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, brokenFolders = false) {
   const learning = await learningFolder(t);
   const labs = await mkdtemp(join(rootScratch, "courses-labs-"));
   t.after(() => rm(labs, { force: true, recursive: true }));
   const core = createFauxCore({ tokenSize: { max: 32, min: 32 } });
   core.setResponses([]);
   const sessions = await startSessions({
+    ...(brokenFolders
+      ? {
+          sources: {
+            folders: new FolderFile(join(learning, "unreadable-folders")),
+            protectedRoots: [],
+          },
+        }
+      : {}),
     labsDirectory: labs,
     learningDirectory: learning,
     models: {
@@ -106,12 +118,15 @@ async function fixture(t: TestContext) {
     },
     promptsDirectory,
   });
+  if (brokenFolders) {
+    await mkdir(join(learning, "unreadable-folders"));
+  }
   const app = await createServer({
     bearerToken: "test-per-launch-secret",
     sessions,
   });
   t.after(() => app.close());
-  return { app, core, learning, sessions };
+  return { app, core, labs, learning, sessions };
 }
 
 test("the course list names built courses and counts unfinished and invalid folders", async (t) => {
@@ -563,8 +578,8 @@ test("HTTP course attempt opens once, freezes its packet, starts a question and 
   );
 });
 
-test("an archived web heading supplies only its subtree and its quote supports a brief without grants", async (t) => {
-  const { app, core, sessions } = await fixture(t);
+test("an archived web heading supplies only its subtree and its quote supports a brief and question check even with unreadable folder settings", async (t) => {
+  const { app, core, sessions } = await fixture(t, true);
   core.setResponses(
     Array.from({ length: 8 }, () => (context) => {
       const response = courseAttemptResponse(context);
@@ -595,6 +610,10 @@ test("an archived web heading supplies only its subtree and its quote supports a
   const { id } = response.json<{ id: SessionId }>();
   await settled(sessions, id);
   const { record } = (await sessions.open(id)).view();
+  assert.ok(
+    record.questions.some((question) => question.kind === "pending"),
+    "lesson-material-only checking must still pose its card"
+  );
   const evidence = preparationOf(record).criteria[0]?.evidence[0];
   assert.equal(evidence?.kind, "lesson");
   assert.equal(
@@ -648,31 +667,80 @@ test("missing archived web pages and headings name the reference and create no a
   );
 });
 
-test("a typed-goal creation cannot preempt a course attempt identity", async (t) => {
-  const { app, learning } = await fixture(t);
-  const ordinary = await app.inject({
-    headers,
-    method: "POST",
-    payload: {
-      createId: `course:${courseFixtureId}:lesson:c1-l1:attempt:1`,
-      mechanics: "choice",
-    },
-    url: "/v1/learning-sessions",
-  });
-  assert.equal(ordinary.statusCode, 201, ordinary.body);
-  const { id } = ordinary.json<{ id: string }>();
-  const ordinaryPath = join(learning, "lessons", `${id}.json`);
-  const before = await readFile(ordinaryPath, "utf8");
-  const attempt = await app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
-  assert.equal(attempt.statusCode, 409, attempt.body);
-  assert.equal(await readFile(ordinaryPath, "utf8"), before);
-  await assert.rejects(
-    readdir(join(learning, "courses", courseFixtureId, "lessons")),
-    { code: "ENOENT" }
+test("a typed-goal creation cannot preempt a course attempt identity, even when it needs repair", async (t) => {
+  await Promise.all(
+    [false, true].map((needsRepair) =>
+      t.test(String(needsRepair), async (subtest) => {
+        const {
+          app: originalApp,
+          learning,
+          labs,
+          core,
+        } = await fixture(subtest);
+        let app = originalApp;
+        const ordinary = await app.inject({
+          headers,
+          method: "POST",
+          payload: {
+            createId: `course:${courseFixtureId}:lesson:c1-l1:attempt:1`,
+            mechanics: "choice",
+          },
+          url: "/v1/learning-sessions",
+        });
+        assert.equal(ordinary.statusCode, 201, ordinary.body);
+        const { id } = ordinary.json<{ id: string }>();
+        const ordinaryPath = join(learning, "lessons", `${id}.json`);
+        if (needsRepair) {
+          await app.close();
+          const saved = JSON.parse(await readFile(ordinaryPath, "utf8"));
+          saved.turn = {
+            command: "interrupted",
+            id: "turn:interrupted",
+            kind: "unfinished",
+          };
+          await writeFile(ordinaryPath, JSON.stringify(saved));
+          const restarted = await startSessions({
+            labsDirectory: labs,
+            learningDirectory: learning,
+            models: {
+              model: core.getModel(),
+              stream: core.streamSimple,
+              thinking: "off",
+            },
+            promptsDirectory,
+          });
+          app = await createServer({
+            bearerToken: "test-per-launch-secret",
+            sessions: restarted,
+          });
+          subtest.after(() => app.close());
+        }
+        const before = await readFile(ordinaryPath, "utf8");
+        const attempt = await app.inject({
+          headers,
+          method: "POST",
+          url: attemptUrl,
+        });
+        assert.equal(attempt.statusCode, 409, attempt.body);
+        assert.equal(await readFile(ordinaryPath, "utf8"), before);
+        await assert.rejects(
+          readdir(join(learning, "courses", courseFixtureId, "lessons")),
+          { code: "ENOENT" }
+        );
+        if (needsRepair) {
+          const opened = await app.inject({
+            headers,
+            url: `/v1/sessions/${id}`,
+          });
+          assert.equal(opened.statusCode, 200, opened.body);
+          assert.notEqual(
+            await readFile(ordinaryPath, "utf8"),
+            before,
+            "ordinary open must actually repair this fixture"
+          );
+        }
+      })
+    )
   );
 });
 
@@ -783,8 +851,10 @@ test("course preparation refuses missing, extra, reordered and reworded outcomes
     .filter((result) => result.isError)
     .map((result) => JSON.stringify(result.content));
   assert.equal(errors.length, 6);
-  for (const text of errors.slice(0, 4)) {
-    assert.ok(text.includes("outcome") || text.includes("Outcome"), text);
+  for (const [index, text] of errors.slice(0, 4).entries()) {
+    const outcome = index < 2 ? packet.outcomes.at(-1) : packet.outcomes[0];
+    assert.ok(outcome);
+    assert.ok(text.includes(outcome), text);
   }
   assert.ok(errors[4]?.includes("exact quote"));
   assert.ok(errors[5]?.includes("cannot be reopened"));
@@ -794,4 +864,444 @@ test("course preparation refuses missing, extra, reordered and reworded outcomes
     packet.outcomes
   );
   assert.equal(preparationOf(view).criteria[0]?.evidence[0]?.kind, "lesson");
+});
+
+test("concurrent course starts share one record and one initial turn", async (t) => {
+  const { app, core, learning, sessions } = await fixture(t);
+  let requests = 0;
+  core.setResponses(
+    Array.from({ length: 8 }, () => (context) => {
+      requests += 1;
+      return courseAttemptResponse(context) ?? acceptedChecker();
+    })
+  );
+  const responses = await Promise.all(
+    [0, 1].map(() =>
+      app.inject({
+        headers,
+        method: "POST",
+        url: attemptUrl,
+      })
+    )
+  );
+  for (const response of responses) {
+    assert.equal(response.statusCode, 200, response.body);
+  }
+  assert.deepEqual(responses[0]?.json(), responses[1]?.json());
+  const [first] = responses;
+  assert.ok(first);
+  const { id } = first.json<{ id: SessionId }>();
+  await settled(sessions, id);
+  assert.equal(
+    requests,
+    4,
+    "prepare, check, auxiliary checker, pose — once each"
+  );
+  assert.deepEqual(
+    await readdir(join(learning, "courses", courseFixtureId, "lessons")),
+    [`${id}.json`]
+  );
+});
+
+test("course attempt deletion refuses before aborting a running turn", {
+  timeout: 10_000,
+}, async (t) => {
+  const { app, core, learning, sessions } = await fixture(t);
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let aborted = false;
+  t.after(() => release.resolve());
+  core.setResponses([
+    async (_context, options) => {
+      options?.signal?.addEventListener(
+        "abort",
+        () => {
+          aborted = true;
+        },
+        { once: true }
+      );
+      reached.resolve();
+      await release.promise;
+      return fauxAssistantMessage("Ready.");
+    },
+  ]);
+  const response = await app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  const { id } = response.json<{ id: SessionId }>();
+  await reached.promise;
+  const path = join(
+    learning,
+    "courses",
+    courseFixtureId,
+    "lessons",
+    `${id}.json`
+  );
+  const before = await readFile(path, "utf8");
+  const deleted = await app.inject({
+    headers,
+    method: "DELETE",
+    url: `/v1/sessions/${id}`,
+  });
+  assert.equal(deleted.statusCode, 409, deleted.body);
+  assert.equal(aborted, false);
+  assert.equal((await sessions.open(id)).view().record.turn.kind, "unfinished");
+  assert.equal(await readFile(path, "utf8"), before);
+  release.resolve();
+  await settled(sessions, id);
+});
+
+test("course attempt deletion refuses an unopened persisted record after restart", async (t) => {
+  const { app, core, labs, learning, sessions } = await fixture(t);
+  core.setResponses(
+    Array.from(
+      { length: 8 },
+      () => (context) => courseAttemptResponse(context) ?? acceptedChecker()
+    )
+  );
+  const response = await app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  const { id } = response.json<{ id: SessionId }>();
+  await settled(sessions, id);
+  await app.close();
+  const path = join(
+    learning,
+    "courses",
+    courseFixtureId,
+    "lessons",
+    `${id}.json`
+  );
+  const before = await readFile(path, "utf8");
+  const restarted = await startSessions({
+    labsDirectory: labs,
+    learningDirectory: learning,
+    models: {
+      model: core.getModel(),
+      stream: core.streamSimple,
+      thinking: "off",
+    },
+    promptsDirectory,
+  });
+  const nextApp = await createServer({
+    bearerToken: "test-per-launch-secret",
+    sessions: restarted,
+  });
+  t.after(() => nextApp.close());
+  const deleted = await nextApp.inject({
+    headers,
+    method: "DELETE",
+    url: `/v1/sessions/${id}`,
+  });
+  assert.equal(deleted.statusCode, 409, deleted.body);
+  assert.equal(await readFile(path, "utf8"), before);
+});
+
+test("faulty course attempts do not break typed-goal routes or course pages", async (t) => {
+  await Promise.all(
+    (["symlink", "not-directory", "corrupt"] as const).map((fault) =>
+      t.test(fault, async (subtest) => {
+        const { app: firstApp, learning, labs, core } = await fixture(subtest);
+        let app = firstApp;
+        const id = `learning_${createHash("sha256")
+          .update(
+            JSON.stringify([
+              "learning",
+              `course:${courseFixtureId}:lesson:c1-l1:attempt:1`,
+            ])
+          )
+          .digest("hex")
+          .slice(0, 32)}`;
+        const directory = join(learning, "courses", courseFixtureId, "lessons");
+        const target = join(learning, "unfollowed");
+        await mkdir(target);
+        await writeFile(join(target, `${id}.json`), "private invalid target");
+        if (fault === "symlink") {
+          await symlink(target, directory);
+        } else if (fault === "not-directory") {
+          await writeFile(directory, "not a folder");
+        } else {
+          await mkdir(directory);
+          await writeFile(join(directory, `${id}.json`), "{invalid");
+        }
+        const created = await app.inject({
+          headers,
+          method: "POST",
+          payload: {
+            createId: "ordinary-with-faulty-course",
+            mechanics: "choice",
+          },
+          url: "/v1/learning-sessions",
+        });
+        assert.equal(created.statusCode, 201, created.body);
+        const typed = created.json<{ id: SessionId }>().id;
+        await app.close();
+        const restarted = await startSessions({
+          labsDirectory: labs,
+          learningDirectory: learning,
+          models: {
+            model: core.getModel(),
+            stream: core.streamSimple,
+            thinking: "off",
+          },
+          promptsDirectory,
+        });
+        app = await createServer({
+          bearerToken: "test-per-launch-secret",
+          sessions: restarted,
+        });
+        subtest.after(() => app.close());
+        const opened = await app.inject({
+          headers,
+          url: `/v1/sessions/${typed}`,
+        });
+        assert.equal(opened.statusCode, 200, opened.body);
+        const listed = await app.inject({ headers, url: "/v1/labs" });
+        assert.equal(listed.statusCode, 200, listed.body);
+        assert.deepEqual(
+          listed.json().learningSessions.map((item: { id: string }) => item.id),
+          [typed]
+        );
+        const page = await app.inject({
+          headers,
+          url: `/v1/courses/${courseFixtureId}`,
+        });
+        assert.equal(page.statusCode, 200, page.body);
+        assert.ok(
+          page
+            .json<CoursePageWire>()
+            .lessons.every((lesson) => lesson.state === "not-started")
+        );
+        const detail = await app.inject({
+          headers,
+          url: `/v1/courses/${courseFixtureId}/lessons/c1-l1`,
+        });
+        assert.equal(detail.statusCode, 200, detail.body);
+        assert.equal(detail.json<CourseLessonWire>().state, "not-started");
+        const courses = await app.inject({ headers, url: "/v1/courses" });
+        assert.equal(courses.statusCode, 200, courses.body);
+        assert.equal(courses.json<CourseListWire>().courses[0]?.inProgress, 0);
+        for (const request of [
+          { method: "GET" as const, url: `/v1/sessions/${id}` },
+          { method: "POST" as const, url: attemptUrl },
+        ]) {
+          // biome-ignore lint/performance/noAwaitInLoops: each mapped failure is checked separately.
+          const failed = await app.inject({ headers, ...request });
+          assert.ok(
+            failed.statusCode >= 400 && failed.statusCode < 500,
+            failed.body
+          );
+          if (fault === "corrupt") {
+            assert.equal(failed.json().code, "corrupt-record");
+          }
+        }
+        const deleted = await app.inject({
+          headers,
+          method: "DELETE",
+          url: `/v1/sessions/${typed}`,
+        });
+        assert.equal(deleted.statusCode, 200, deleted.body);
+        assert.equal(
+          await readFile(join(target, `${id}.json`), "utf8"),
+          "private invalid target"
+        );
+        if (fault === "corrupt") {
+          assert.equal(
+            await readFile(join(directory, `${id}.json`), "utf8"),
+            "{invalid"
+          );
+        }
+      })
+    )
+  );
+});
+
+test("missing or out-of-range archived text and PDF references name the reference and create no record", async (t) => {
+  await Promise.all(
+    (["inventory", "text-file", "lines", "pdf-file", "pages"] as const).map(
+      (fault) =>
+        t.test(fault, async (subtest) => {
+          const { app, learning } = await fixture(subtest);
+          const coursePath = join(
+            learning,
+            "courses",
+            courseFixtureId,
+            "course.json"
+          );
+          const course = JSON.parse(await readFile(coursePath, "utf8"));
+          const reference = course.lessons[0].checked.lesson.references.find(
+            (item: { lines?: unknown }) => item.lines
+          );
+          assert.ok(reference);
+          course.lessons[0].checked.lesson.references = [reference];
+          const source = course.sources.find(
+            (item: { id: string }) => item.id === reference.source
+          );
+          const file = source.files.find(
+            (item: { path: string }) => item.path === reference.path
+          );
+          if (fault === "inventory") {
+            reference.path = "missing-reference.md";
+          } else if (fault === "text-file") {
+            await rm(join(learning, "archive/files", file.hash));
+          } else if (fault === "lines") {
+            reference.lines.end = 999;
+          } else {
+            reference.lines = undefined;
+            reference.pages = { end: 4, start: 1 };
+            reference.path = "reference.pdf";
+            file.path = reference.path;
+            file.kind = "pdf";
+            if (fault === "pages") {
+              const bytes = await readFile(
+                join(
+                  import.meta.dirname,
+                  "../../sources/test/fixtures/sample-3page.pdf"
+                )
+              );
+              file.hash = createHash("sha256").update(bytes).digest("hex");
+              await storedPdf(
+                join(learning, "archive/pdf-text"),
+                file.hash,
+                new Uint8Array(bytes),
+                openPdfBytes
+              );
+            }
+          }
+          await writeFile(coursePath, JSON.stringify(course));
+          const response = await app.inject({
+            headers,
+            method: "POST",
+            url: attemptUrl,
+          });
+          assert.equal(response.statusCode, 422, response.body);
+          assert.ok(
+            response.json().message.includes(reference.path),
+            response.body
+          );
+          assert.ok(
+            response
+              .json()
+              .message.includes(
+                reference.pages
+                  ? "pages 1–4"
+                  : `lines ${reference.lines.start}–${reference.lines.end}`
+              ),
+            response.body
+          );
+          await assert.rejects(
+            readdir(join(learning, "courses", courseFixtureId, "lessons")),
+            { code: "ENOENT" }
+          );
+        })
+    )
+  );
+});
+
+test("typed-goal deletion preserves reviewed course attempts byte-for-byte while their owner is unavailable", async (t) => {
+  await Promise.all(
+    (["symlink", "not-directory"] as const).map((fault) =>
+      t.test(fault, async (subtest) => {
+        const { app, core, learning, sessions } = await fixture(subtest);
+        core.setResponses(
+          Array.from(
+            { length: 8 },
+            () => (context) =>
+              courseAttemptResponse(context) ?? acceptedChecker()
+          )
+        );
+        const started = await app.inject({
+          headers,
+          method: "POST",
+          url: attemptUrl,
+        });
+        assert.equal(started.statusCode, 200, started.body);
+        const { id } = started.json<{ id: SessionId }>();
+        await settled(sessions, id);
+        const question = (await sessions.open(id))
+          .view()
+          .record.questions.find((item) => item.kind === "pending");
+        assert.ok(question);
+        core.setResponses(
+          Array.from({ length: 3 }, () => fauxAssistantMessage("Ready."))
+        );
+        const answered = await command(app, id, "answer-for-review", {
+          answer: { dontKnow: true, kind: "submit" },
+          kind: "answer",
+          question: question.entry.id,
+        });
+        assert.equal(answered.statusCode, 202, answered.body);
+        await settled(sessions, id);
+        const enrolled = await app.inject({
+          headers,
+          method: "POST",
+          payload: {
+            id: "enroll-course",
+            kind: "enroll",
+            questionId: question.entry.id,
+            sessionId: id,
+          },
+          url: "/v1/review/commands",
+        });
+        assert.equal(enrolled.statusCode, 200, enrolled.body);
+        const progressPath = join(learning, "review", "progress.json");
+        const before = await readFile(progressPath, "utf8");
+        const inbox = await app.inject({ headers, url: "/v1/review" });
+        assert.equal(inbox.statusCode, 200, inbox.body);
+        assert.equal(inbox.json().items.length, 1);
+        const directory = join(learning, "courses", courseFixtureId, "lessons");
+        const savedDirectory = join(
+          learning,
+          "courses",
+          courseFixtureId,
+          "saved-lessons"
+        );
+        await rename(directory, savedDirectory);
+        const recordPath = join(savedDirectory, `${id}.json`);
+        const recordBefore = await readFile(recordPath, "utf8");
+        if (fault === "symlink") {
+          await symlink(savedDirectory, directory);
+        } else {
+          await writeFile(directory, "not a directory");
+        }
+        const created = await app.inject({
+          headers,
+          method: "POST",
+          payload: {
+            createId: "delete-with-unavailable-review-source",
+            mechanics: "choice",
+          },
+          url: "/v1/learning-sessions",
+        });
+        assert.equal(created.statusCode, 201, created.body);
+        const typed = created.json<{ id: string }>().id;
+        const deleted = await app.inject({
+          headers,
+          method: "DELETE",
+          url: `/v1/sessions/${typed}`,
+        });
+        assert.equal(deleted.statusCode, 200, deleted.body);
+        assert.equal(await readFile(progressPath, "utf8"), before);
+        assert.equal(await readFile(recordPath, "utf8"), recordBefore);
+        const after = await app.inject({ headers, url: "/v1/review" });
+        assert.equal(after.statusCode, 200, after.body);
+        assert.deepEqual(after.json(), inbox.json());
+        await rm(directory);
+        await rename(savedDirectory, directory);
+        await rm(join(directory, `${id}.json`));
+        const confirmedAbsent = await app.inject({
+          headers,
+          url: "/v1/review",
+        });
+        assert.equal(confirmedAbsent.statusCode, 200, confirmedAbsent.body);
+        assert.deepEqual(confirmedAbsent.json().items, []);
+      })
+    )
+  );
 });

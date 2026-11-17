@@ -435,6 +435,13 @@ export interface RecordStore {
     readonly createId: string;
   }) => Promise<RecordHandle>;
   deleteLearning: (id: SessionId) => Promise<boolean>;
+  /** Read creation identity without repairing, adopting or saving the record.
+   * null is a typed-goal/practice record; undefined means no record. */
+  lessonFor: (
+    id: SessionId
+  ) => Promise<
+    { readonly course: string; readonly lesson: string } | null | undefined
+  >;
   list: () => Promise<readonly StoredLab[]>;
   listLearning: () => Promise<StoredLearningSessions>;
   open: (id: SessionId) => Promise<{

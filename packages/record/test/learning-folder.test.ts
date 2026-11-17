@@ -13,6 +13,7 @@ import {
 } from "./support.ts";
 
 const leaseHeld = /Another backend holds the session store/u;
+const multipleOwners = /more than one owner/u;
 
 test("the learning folder owns the lease, independently of the labs folder", async (t) => {
   const labs = await labsDirectory();
@@ -91,4 +92,40 @@ test("lessons are private through atomic rewrites; old labs records and review b
     "old private review bytes\n"
   );
   assert.deepEqual(await readdir(labs), before);
+});
+
+test("the same id in typed-goal and course folders is refused without decoding or repairing either owner", async (t) => {
+  const labs = await labsDirectory();
+  t.after(() => removeLabs(labs));
+  const learning = join(labs, "../learning");
+  const first = await openStore(labs, learning);
+  const record = await first.createLearning({
+    createId: "two-owners",
+    mechanics: "choice",
+  });
+  const { id } = record.view();
+  const path = sessionPath(labs, id);
+  const before = await readFile(path, "utf8");
+  await first.close();
+  const directory = join(learning, "courses", "course-1234abcd", "lessons");
+  await mkdir(directory, { recursive: true });
+  const duplicate = join(directory, `${id}.json`);
+  await writeFile(duplicate, "not JSON: existence alone conflicts");
+  const store = await openStore(labs, learning);
+  t.after(() => store.close());
+  await assert.rejects(store.open(id), multipleOwners);
+  await assert.rejects(
+    store.createLearning({ createId: "two-owners", mechanics: "choice" }),
+    multipleOwners
+  );
+  await assert.rejects(store.deleteLearning(id), multipleOwners);
+  assert.deepEqual(await store.listLearning(), {
+    learningSessions: [],
+    unavailableLearningSessions: 1,
+  });
+  assert.equal(await readFile(path, "utf8"), before);
+  assert.equal(
+    await readFile(duplicate, "utf8"),
+    "not JSON: existence alone conflicts"
+  );
 });

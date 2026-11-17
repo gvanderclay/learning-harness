@@ -98,7 +98,7 @@ Its accepted check (`probe-receipt:turn:course-attempt-start:5:0`) cites criteri
 
 ### Recorded usage
 
-4 saved foreground messages: $0.00349462; 1 completed checker requests: $0.00010610; total $0.00360072. Prices are the saved provider-table estimates (`totalFromProvider: false`), not a billing statement. The first lesson includes its aborted initial turn and resumed turn.
+4 saved foreground messages: $0.00349462; 1 completed checker requests: $0.00010610; total $0.00360072. Prices are the saved provider-table estimates (`totalFromProvider: false`), not a billing statement.
 
 ## Scope of verification
 

@@ -1601,28 +1601,35 @@ export class Sessions {
     const id = learningSessionIdFor(createId);
     return this.#own(id, async () => {
       this.#assertOpen();
-      const existing = await this.#store.open(id);
+      const savedLesson = await this.#store
+        .lessonFor(id)
+        .catch((error: unknown) => {
+          throw sessionAccessError(error);
+        });
       let session: Session;
-      if (existing) {
-        const savedLesson = existing.record.view().lesson;
-        if (savedLesson?.course !== course || savedLesson.lesson !== lesson) {
-          throw new SessionAccessError("id-reused");
-        }
-        session = this.#adopt(existing.record);
-      } else {
+      if (savedLesson === undefined) {
         const packet = await this.#courses.packet(course, lesson);
         if (!packet) {
           return;
         }
-        const record = await this.#store.createLearning({
-          createId,
-          lesson: packet,
-          mechanics: "choice",
-          ...(this.#contextLayout
-            ? { contextLayout: this.#contextLayout }
-            : {}),
-        });
+        const record = await this.#store
+          .createLearning({
+            createId,
+            lesson: packet,
+            mechanics: "choice",
+            ...(this.#contextLayout
+              ? { contextLayout: this.#contextLayout }
+              : {}),
+          })
+          .catch((error: unknown) => {
+            throw sessionAccessError(error);
+          });
         session = this.#adopt(record);
+      } else {
+        if (savedLesson?.course !== course || savedLesson.lesson !== lesson) {
+          throw new SessionAccessError("id-reused");
+        }
+        session = await this.#open(id);
       }
       await session.submit({
         action: { kind: "continue" },
@@ -1635,7 +1642,12 @@ export class Sessions {
   delete(id: SessionId): Promise<void> {
     return this.#own(id, async () => {
       this.#assertOpen();
-      if (this.#live.get(id)?.view().record.lesson) {
+      const lesson =
+        this.#live.get(id)?.view().record.lesson ??
+        (await this.#store.lessonFor(id).catch((error: unknown) => {
+          throw sessionAccessError(error);
+        }));
+      if (lesson) {
         throw new SessionAccessError("course-attempt");
       }
       await endClaudeCodeProcesses(id);

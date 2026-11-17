@@ -70,6 +70,18 @@ function isErrno(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
+function unavailableRecord(error: unknown): boolean {
+  return (
+    error instanceof RecordAccessError ||
+    error instanceof RecordFileError ||
+    (error instanceof Error &&
+      "code" in error &&
+      ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "EIO", "ELOOP"].includes(
+        String(error.code)
+      ))
+  );
+}
+
 function contains(directory: string, path: string): boolean {
   const fromDirectory = relative(directory, path);
   return !(
@@ -483,7 +495,13 @@ class Store implements RecordStore {
       const missing = new Set<string>();
       // A missing source must never offer review or replay a receipt with its copied key.
       // Do not treat an unreadable/corrupt but present source as deleted.
-      const directories = await this.#sessionDirectories(false);
+      const { directories, unavailable } =
+        await this.#sessionDirectories(false);
+      // An unavailable owner might still contain any of these sources. Absence is not proven,
+      // so keep their items, attempts and receipts unchanged rather than persisting data loss.
+      if (unavailable) {
+        return file;
+      }
       await Promise.all(
         [...new Set(file.items.map((item) => item.sessionId))].map(
           async (id) => {
@@ -557,38 +575,62 @@ class Store implements RecordStore {
     });
   }
 
+  lessonFor(id: SessionId): ReturnType<RecordStore["lessonFor"]> {
+    return this.#serial(async () => {
+      if (!isSessionId(id)) {
+        return;
+      }
+      const found = await this.#findLearning(id);
+      if (!found) {
+        return;
+      }
+      const lesson = courseLesson(found.file.entries);
+      return lesson ? { course: lesson.course, lesson: lesson.lesson } : null;
+    });
+  }
+
   courseAttempts(course: string): ReturnType<RecordStore["courseAttempts"]> {
     return this.#serial(async () => {
-      const directory = (await this.#sessionDirectories(false)).find(
-        (path) => path === join(this.#root, "courses", course, "lessons")
-      );
-      if (!directory) {
-        return [];
+      try {
+        return await this.#courseAttempts(course);
+      } catch (error) {
+        // Progress is optional: a faulty owner or record must not hide the built course.
+        if (unavailableRecord(error)) {
+          return [];
+        }
+        throw error;
       }
-      const attempts = await Promise.all(
-        (await readdir(directory))
-          .filter((name) => name.endsWith(".json"))
-          .map(async (name) => {
-            const id = name.slice(0, -5);
-            if (!isSessionId(id)) {
-              return;
-            }
-            const found = await this.#findLearning(id);
-            if (!found) {
-              return;
-            }
-            const lesson = courseLesson(found.file.entries);
-            return lesson?.course === course
-              ? {
-                  lesson: lesson.lesson,
-                  session: id,
-                  updatedAt: found.file.updatedAt,
-                }
-              : undefined;
-          })
-      );
-      return attempts.filter((item) => item !== undefined);
     });
+  }
+
+  async #courseAttempts(course: string) {
+    const directory = await this.#courseDirectory(course, false);
+    if (!directory) {
+      return [];
+    }
+    const attempts = await Promise.all(
+      (await readdir(directory))
+        .filter((name) => name.endsWith(".json"))
+        .map(async (name) => {
+          const id = name.slice(0, -5);
+          if (!isSessionId(id)) {
+            return;
+          }
+          const found = await this.#findLearning(id);
+          if (!found) {
+            return;
+          }
+          const lesson = courseLesson(found.file.entries);
+          return lesson?.course === course
+            ? {
+                lesson: lesson.lesson,
+                session: id,
+                updatedAt: found.file.updatedAt,
+              }
+            : undefined;
+        })
+    );
+    return attempts.filter((item) => item !== undefined);
   }
 
   listLearning(): Promise<StoredLearningSessions> {
@@ -692,7 +734,11 @@ class Store implements RecordStore {
 
   /** Canonical session owners for lookup and deletion. The sidebar separately selects
    * top-level lessons, while course attempts stay with their owning course. */
-  async #sessionDirectories(create: boolean): Promise<readonly string[]> {
+  async #sessionDirectories(create: boolean): Promise<{
+    readonly directories: readonly string[];
+    readonly unavailable: boolean;
+  }> {
+    let unavailable = false;
     const directory = await this.#learningChild(this.#root, "lessons", create);
     const directories = directory ? [directory] : [];
     const courses = await this.#learningChild(this.#root, "courses", false);
@@ -701,15 +747,21 @@ class Store implements RecordStore {
         (await readdir(courses))
           .filter((name) => courseNamePattern.test(name))
           .map(async (name) => {
-            const course = await this.#learningChild(courses, name, false);
-            return course
-              ? this.#learningChild(course, "lessons", false)
-              : undefined;
+            try {
+              return await this.#courseDirectory(name, false);
+            } catch (error) {
+              // Never follow a faulty course owner; unrelated typed-goal paths remain usable.
+              if (unavailableRecord(error)) {
+                unavailable = true;
+                return;
+              }
+              throw error;
+            }
           })
       );
       directories.push(...owners.filter((owner) => owner !== undefined));
     }
-    return directories;
+    return { directories, unavailable };
   }
 
   static async #learningPath(
@@ -744,7 +796,7 @@ class Store implements RecordStore {
   }
 
   async #validateLearningPath(path: string, id: SessionId): Promise<void> {
-    const directories = await this.#sessionDirectories(false);
+    const { directories } = await this.#sessionDirectories(false);
     const directory = directories.find((owner) => owner === dirname(path));
     if (!directory || (await Store.#learningPath(directory, id)) !== path) {
       throw new RecordAccessError(
@@ -754,17 +806,23 @@ class Store implements RecordStore {
     }
   }
 
-  async #creationDirectory(courseId?: string): Promise<string | undefined> {
-    if (!courseId) {
-      return this.#learningChild(this.#root, "lessons", true);
-    }
+  #creationDirectory(courseId?: string): Promise<string | undefined> {
+    return courseId
+      ? this.#courseDirectory(courseId, true)
+      : this.#learningChild(this.#root, "lessons", true);
+  }
+
+  async #courseDirectory(
+    courseId: string,
+    create: boolean
+  ): Promise<string | undefined> {
     if (!courseNamePattern.test(courseId)) {
       throw new Error("Invalid course identity.");
     }
     const courses = await this.#learningChild(this.#root, "courses", false);
     const course =
       courses && (await this.#learningChild(courses, courseId, false));
-    return course ? this.#learningChild(course, "lessons", true) : undefined;
+    return course ? this.#learningChild(course, "lessons", create) : undefined;
   }
 
   async #createLearning(
@@ -889,33 +947,41 @@ class Store implements RecordStore {
   async #findLearning(
     id: SessionId
   ): Promise<{ path: string; file: SessionFile } | undefined> {
+    const { directories } = await this.#sessionDirectories(false);
     const found = await Promise.all(
-      (await this.#sessionDirectories(false)).map(async (directory) => {
+      directories.map(async (directory) => {
         const path = await Store.#learningPath(directory, id);
-        const file = await readRecord(path);
-        if (!file) {
-          return;
-        }
-        Store.#learningIdentity(file, id);
-        return { directory, file, path };
+        const exists = await lstat(path).catch((error: unknown) => {
+          if (isErrno(error, "ENOENT")) {
+            return;
+          }
+          throw error;
+        });
+        return exists ? path : undefined;
       })
     );
     const matches = found.filter((item) => item !== undefined);
     if (matches.length > 1) {
       throw new RecordFileError("The learning record has more than one owner.");
     }
-    return matches[0];
+    const [path] = matches;
+    if (!path) {
+      return undefined;
+    }
+    // The other owners are checked only for this id, never decoded or repaired.
+    const file = await readRecord(path);
+    if (!file) {
+      return undefined;
+    }
+    Store.#learningIdentity(file, id);
+    return { file, path };
   }
 
   async #listLearning(): Promise<StoredLearningSessions> {
-    const directories = (await this.#sessionDirectories(false)).filter(
-      (directory) => directory === join(this.#root, "lessons")
+    const directory = await this.#learningChild(this.#root, "lessons", false);
+    const names = (directory ? await readdir(directory) : []).filter((name) =>
+      name.endsWith(".json")
     );
-    const names = (
-      await Promise.all(directories.map((directory) => readdir(directory)))
-    )
-      .flat()
-      .filter((name) => name.endsWith(".json"));
     const results = await Promise.all(
       names.map(async (name) => {
         const id = name.slice(0, -5);
