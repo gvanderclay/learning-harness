@@ -93,6 +93,28 @@ struct CourseTextTests {
     #expect(CourseText.startLabel(.inProgress, failure: refused) == "Carry On")
   }
 
+  @Test func theReportSummaryCountsOnlyWhatTheBuildLeft() {
+    #expect(CourseText.issues(.init()) == nil)
+    let report = CourseReport(
+      failed: [.init(lesson: "c2-l1", reason: "One outcome.")],
+      gaps: ["No amphidromic points.", "No tide gauges."],
+      leftOut: [.init(reason: "Not about tides.", units: ["a", "b"])],
+      moved: [.init(lesson: "c2-l1", after: "c1-l1", reason: "Needs the Moon first."),
+              .init(lesson: "c1-l1", after: "c2-l1", reason: "Needs the day first.")],
+      notBuilt: [.init(chapter: 4, title: "Tides in the solar system", reason: "Ended.")]
+    )
+    #expect(CourseText.issues(report)
+      ==
+      "1 lesson failed the check · 2 units left out · 1 chapter not built · 2 lessons moved · 2 gaps")
+    #expect(CourseText.issues(.init(gaps: ["No tide gauges."])) == "1 gap")
+  }
+
+  @Test func theNextLessonLineNamesItsPlace() {
+    let lesson = page().lessons[0]
+    #expect(CourseText.nextLesson(lesson, part: "Foundations", milestone: "Explain the causes")
+      == "Next lesson · 1.1 · Foundations · Explain the causes")
+  }
+
   @Test func aMilestoneWithoutSentencesSaysSo() {
     #expect(CourseText.milestoneSentences([])
       == ["The builder wrote no sentences for this milestone."])

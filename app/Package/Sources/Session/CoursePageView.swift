@@ -10,6 +10,7 @@ public struct CoursePageView: View {
   private let startLesson: (String) -> Void
   @State private var action: Task<Void, Never>?
   @State private var loadingShown = false
+  @State private var reportExpanded = false
   private let delayLoading: @MainActor (Duration) async throws -> Void
 
   public init(model: CoursesModel, courseID: CourseID,
@@ -81,10 +82,17 @@ public struct CoursePageView: View {
   }
 
   private func content(_ page: CoursePage) -> some View {
-    LazyVStack(alignment: .leading, spacing: 28) {
-      Text(page.goal)
-        .font(.system(size: 26, weight: .semibold))
-        .textSelection(.enabled)
+    LazyVStack(alignment: .leading, spacing: 36) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text(page.goal)
+          .font(.system(size: 26, weight: .semibold))
+        Text(CourseText.lessons(
+          page.lessons.count, inProgress: page.lessons.filter { $0.state == .inProgress }.count
+        ))
+        .font(.system(size: 14))
+        .foregroundStyle(.secondary)
+      }
+      .textSelection(.enabled)
       if let recommended = page.recommended, let lesson = page.lesson(recommended) {
         nextLesson(page, lesson)
       }
@@ -101,18 +109,19 @@ public struct CoursePageView: View {
   }
 
   private func nextLesson(_ page: CoursePage, _ lesson: CourseLessonSummary) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Next lesson")
-        .font(.system(size: 13))
-        .foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 14) {
       Button { openLesson(lesson.id) } label: {
         VStack(alignment: .leading, spacing: 4) {
           Text(lesson.title)
             .font(.system(size: 20, weight: .medium))
             .multilineTextAlignment(.leading)
-          Text("\(page.partName(lesson.part)) · \(page.milestoneName(lesson.milestone))")
-            .font(.system(size: 14))
-            .foregroundStyle(.secondary)
+          Text(CourseText.nextLesson(
+            lesson, part: page.partName(lesson.part),
+            milestone: page.milestoneName(lesson.milestone)
+          ))
+          .font(.system(size: 14))
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -121,6 +130,7 @@ public struct CoursePageView: View {
       .help("Open lesson details")
       CourseStartButton(state: lesson.state, busy: model.isStarting,
                         failure: failure(for: lesson.id)) { startLesson(lesson.id) }
+        .controlSize(.large)
     }
   }
 
@@ -129,63 +139,91 @@ public struct CoursePageView: View {
     model.startFailure.flatMap { $0.lesson == lesson ? $0 : nil }
   }
 
+  /// A short account of the build, quieter than the course itself. The counts stay in view;
+  /// each failed check, move and gap is behind Details.
   private func buildReport(_ page: CoursePage) -> some View {
     let report = page.report
-    return VStack(alignment: .leading, spacing: 12) {
+    let hasDetails = !report.failed.isEmpty || !report.moved.isEmpty || !report.gaps.isEmpty
+    return VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline) {
-        Text("Build report").font(.headline)
+        Text("Build report")
+          .font(.system(size: 14, weight: .semibold))
+          .foregroundStyle(.primary)
         Spacer()
         Button("Dismiss build report", systemImage: "xmark") { model.dismissReport() }
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
           .help("Dismiss the build report. Build Report in the More menu shows it again.")
       }
-      Text(CourseText.built(page))
-      Text(CourseText.cost(report))
+      Text("\(CourseText.built(page)) \(CourseText.cost(report))")
+      if let issues = CourseText.issues(report) {
+        Text(issues)
+      }
+      if hasDetails {
+        DisclosureGroup("Details", isExpanded: $reportExpanded) {
+          reportDetails(page)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 10)
+        }
+        .padding(.top, 2)
+      }
+    }
+    .font(.system(size: 14))
+    .foregroundStyle(.secondary)
+    .textSelection(.enabled)
+    .frame(maxWidth: 640, alignment: .leading)
+  }
+
+  private func reportDetails(_ page: CoursePage) -> some View {
+    let report = page.report
+    return VStack(alignment: .leading, spacing: 14) {
       if !report.failed.isEmpty {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Failed the check").font(.system(size: 14, weight: .medium))
+        reportGroup("Failed the check") {
           ForEach(report.failed, id: \.lesson) { failed in
-            VStack(alignment: .leading, spacing: 2) {
-              Text(CourseText.lessonLabel(failed.lesson, in: page))
-              Text(failed.reason).foregroundStyle(.secondary)
-            }
+            reportItem(CourseText.lessonLabel(failed.lesson, in: page), failed.reason)
           }
         }
       }
-      let counts = [CourseText.leftOut(report), CourseText.notBuilt(report)].compactMap(\.self)
-      if !counts.isEmpty {
-        Text(counts.joined(separator: " · "))
-      }
       if !report.moved.isEmpty {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Moved").font(.system(size: 14, weight: .medium))
+        reportGroup("Moved") {
           ForEach(Array(report.moved.enumerated()), id: \.offset) { _, move in
-            VStack(alignment: .leading, spacing: 2) {
-              Text(CourseText.moveLine(move, in: page))
-              Text(move.reason).foregroundStyle(.secondary)
-            }
+            reportItem(CourseText.moveLine(move, in: page), move.reason)
           }
         }
       }
       if !report.gaps.isEmpty {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Gaps").font(.system(size: 14, weight: .medium))
-          ForEach(report.gaps, id: \.self) { Text($0) }
+        reportGroup("Gaps") {
+          ForEach(report.gaps, id: \.self) { Text($0).foregroundStyle(.primary) }
         }
       }
     }
-    .font(.system(size: 16))
-    .textSelection(.enabled)
+  }
+
+  private func reportGroup(
+    _ title: String, @ViewBuilder items: () -> some View
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title)
+        .font(.system(size: 14, weight: .medium))
+        .foregroundStyle(.primary)
+      items()
+    }
+  }
+
+  private func reportItem(_ line: String, _ reason: String) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(line).foregroundStyle(.primary)
+      Text(reason)
+    }
   }
 
   private func milestoneSection(_ page: CoursePage, _ milestone: CourseMilestone) -> some View {
     let lessons = milestone.lessons.compactMap(page.lesson)
     let moved = Set(page.report.moved.map(\.lesson))
-    return VStack(alignment: .leading, spacing: 12) {
+    return VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(milestone.name).font(.headline)
+          Text(milestone.name).font(.system(size: 17, weight: .semibold))
           Text(CourseText.lessons(
             lessons.count, inProgress: lessons.filter { $0.state == .inProgress }.count
           ))
@@ -194,7 +232,7 @@ public struct CoursePageView: View {
         }
         ForEach(CourseText.milestoneSentences(milestone.sentences), id: \.self) { sentence in
           Text(sentence)
-            .font(.system(size: 15))
+            .font(.system(size: 14))
             .foregroundStyle(.secondary)
         }
       }
@@ -211,15 +249,19 @@ public struct CoursePageView: View {
   }
 
   private func notBuilt(_ chapters: [CourseNotBuilt]) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Not built").font(.headline)
+    VStack(alignment: .leading, spacing: 10) {
+      Text("Not built").font(.system(size: 17, weight: .semibold))
       ForEach(chapters) { chapter in
         VStack(alignment: .leading, spacing: 2) {
           Text("Chapter \(chapter.chapter) · \(chapter.title)")
-          Text(chapter.reason).foregroundStyle(.secondary)
+            .font(.system(size: 15))
+          Text(chapter.reason)
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
         }
       }
     }
+    .textSelection(.enabled)
   }
 }
 
@@ -237,41 +279,48 @@ struct CourseLessonRow: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
-      .padding(.vertical, 7)
+      .padding(.vertical, 9)
     }
     .buttonStyle(.plain)
     .help("Open lesson details")
     .accessibilityLabel(Self.label(lesson, part: part, moved: moved))
   }
 
+  /// Marks follow the title, so the part names share one trailing edge whatever a row carries.
   private var inline: some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
       number
-      Text(lesson.title).lineLimit(1)
+      title.lineLimit(1)
+      marks
       Spacer(minLength: 12)
       partName
-      marks
     }
   }
 
   private var stacked: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
-        number
-        Text(lesson.title).lineLimit(2)
-      }
-      HStack(spacing: 10) {
-        partName
-        marks
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      number
+      VStack(alignment: .leading, spacing: 4) {
+        title.lineLimit(2)
+        HStack(spacing: 10) {
+          partName
+          marks
+        }
       }
     }
+  }
+
+  private var title: some View {
+    Text(lesson.title)
+      .font(.system(size: 15))
+      .multilineTextAlignment(.leading)
   }
 
   private var number: some View {
     Text(lesson.number)
       .font(.system(size: 13).monospacedDigit())
       .foregroundStyle(.secondary)
-      .frame(minWidth: 24, alignment: .leading)
+      .frame(minWidth: 28, alignment: .leading)
   }
 
   private var partName: some View {
@@ -285,6 +334,8 @@ struct CourseLessonRow: View {
     HStack(spacing: 6) {
       if lesson.state == .inProgress {
         Label("In progress", systemImage: "circle.lefthalf.filled")
+          .labelStyle(.titleAndIcon)
+          .foregroundStyle(.tint)
       }
       if lesson.hasLab {
         Image(systemName: "testtube.2")

@@ -43,6 +43,27 @@ enum CourseText {
     return count == 1 ? "1 chapter not built" : "\(count) chapters not built"
   }
 
+  /// What the build left for the learner to know, as counts; nil when it left nothing.
+  static func issues(_ report: CourseReport) -> String? {
+    let failed = report.failed.count
+    let moved = report.moved.count
+    let gaps = report.gaps.count
+    let parts: [String?] = [
+      failed == 0 ? nil : "\(lessons(failed)) failed the check",
+      leftOut(report),
+      notBuilt(report),
+      moved == 0 ? nil : "\(lessons(moved)) moved",
+      gaps == 0 ? nil : gaps == 1 ? "1 gap" : "\(gaps) gaps",
+    ]
+    let present = parts.compactMap(\.self)
+    return present.isEmpty ? nil : present.joined(separator: " · ")
+  }
+
+  /// The line under the recommended lesson's title: what it is, then where it sits.
+  static func nextLesson(_ lesson: CourseLessonSummary, part: String, milestone: String) -> String {
+    "Next lesson · \(lesson.number) · \(part) · \(milestone)"
+  }
+
   /// A milestone with no sentences still says so, rather than leaving a silent gap.
   static func milestoneSentences(_ sentences: [String]) -> [String] {
     sentences.isEmpty ? ["The builder wrote no sentences for this milestone."] : sentences
