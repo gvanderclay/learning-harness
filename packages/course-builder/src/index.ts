@@ -29,6 +29,7 @@ export { referenceLabel } from "./chapter-page.ts";
 export type { Course } from "./course.ts";
 export { CourseSchema, leftOutUnitLabel } from "./course.ts";
 export { buildAll } from "./full-build.ts";
+export { lessonMaterial } from "./lesson-material.ts";
 export { callPrice } from "./model-call.ts";
 export { courseModels, DEFAULT_MODELS } from "./models.ts";
 export { writeReview } from "./review.ts";

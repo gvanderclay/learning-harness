@@ -10,11 +10,13 @@ import type { RecordView, TranscriptEntry } from "@learning-harness/record";
 import {
   type Criterion,
   consentFor,
+  courseLesson,
   currentPreparation,
   currentTarget,
   type Evidence,
   type EvidenceViewManifest,
   gapDetailsProblem,
+  lessonOutcomeProblem,
   PROBE_BOUNDS,
   type Preparation,
   preparationDetailsProblem,
@@ -695,6 +697,9 @@ function briefAnchors(input: {
   readonly brief: { readonly anchors?: unknown };
   readonly view: RecordView;
 }): { readonly anchors: string[] } | { readonly error: string } {
+  if (courseLesson(input.view.entries)) {
+    return { anchors: currentTarget(input.view.entries).anchors.slice() };
+  }
   const anchors = Array.isArray(input.brief.anchors) ? input.brief.anchors : [];
   const saved = new Set(learnerAnchors(input.view).keys());
   const handles = learnerHandleIds(input.view);
@@ -789,6 +794,23 @@ async function canonicalGrantProblem(
   return authorized.ok ? undefined : authorized.reason;
 }
 
+function fixedLessonProblem(
+  view: RecordView,
+  brief: { readonly criteria?: unknown; readonly goal?: unknown }
+): string | undefined {
+  const lesson = courseLesson(view.entries);
+  const problem = lessonOutcomeProblem(
+    lesson,
+    Array.isArray(brief.criteria) ? brief.criteria : []
+  );
+  if (problem) {
+    return problem;
+  }
+  if (lesson && brief.goal !== lesson.goal) {
+    return "The course lesson goal is fixed; use its exact goal.";
+  }
+}
+
 async function commitPreparation(input: {
   readonly context: ToolContext;
   readonly ordinal: number;
@@ -838,6 +860,10 @@ async function commitPreparation(input: {
     | undefined;
   if (!brief) {
     return { details: refusalDetails("commit needs a brief."), text: "" };
+  }
+  const fixedProblem = fixedLessonProblem(view, brief);
+  if (fixedProblem) {
+    return { details: refusalDetails(fixedProblem), text: "" };
   }
   const goalProblem = bounded(
     "brief.goal",
@@ -1008,6 +1034,14 @@ function reopen(input: {
   readonly params: Record<string, unknown>;
 }): { readonly details: unknown; readonly text: string } {
   const live = input.context.view();
+  if (courseLesson(live.entries)) {
+    return {
+      details: refusalDetails(
+        "A course lesson target cannot be reopened or revised. Point to another lesson by its title and goal, or suggest a separate session."
+      ),
+      text: "",
+    };
+  }
   const view = beforeBatch(live);
   const mutation = mutationRefusal(view, live);
   if (mutation) {

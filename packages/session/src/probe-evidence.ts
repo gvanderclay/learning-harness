@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalizeQuoteWhitespace } from "@learning-harness/pdf-reader";
 import type {
   CheckReceipt,
   Criterion,
@@ -9,6 +10,7 @@ import type {
 } from "@learning-harness/record";
 import {
   completionCatalog,
+  courseLesson,
   currentPreparation,
   currentTarget,
   type LearnerEvidence,
@@ -25,6 +27,7 @@ import { briefHandle, referenceCatalog } from "./probe-references.ts";
 import { webCharacters } from "./probe-web-entities.ts";
 import { selectWebSections, webSections } from "./probe-web-sections.ts";
 
+const LESSON_HANDLE = /^m(?<index>[1-9][0-9]*)$/u;
 const DISPLAY_LINE_PREFIX = /^\d+\|/u;
 
 export const APP_STATE_START =
@@ -56,7 +59,14 @@ export interface CatalogItem {
     readonly heading: string;
     readonly occurrence: number;
   }[];
-  readonly kind: "discovery" | "learner" | "material" | "pdf" | "text" | "web";
+  readonly kind:
+    | "discovery"
+    | "learner"
+    | "material"
+    | "pdf"
+    | "text"
+    | "web"
+    | "lesson";
   readonly label: string;
   readonly target: string;
 }
@@ -352,10 +362,20 @@ export function catalogOf(view: RecordView): readonly CatalogItem[] {
       criterion.evidence.map((item: Evidence) => item.handle)
     )
   );
-  return view.entries.flatMap((entry) => {
-    const item = catalogItemFor(entry, handles, active);
-    return item ? [item] : [];
-  });
+  return [
+    ...(courseLesson(view.entries)?.material.map((material, index) => ({
+      active: active.has(`m${index + 1}`),
+      entryId: "lesson-material",
+      handle: `m${index + 1}`,
+      kind: "lesson" as const,
+      label: `${material.label}; SHA-256 ${material.hash}; cite an exact quote`,
+      target: material.label,
+    })) ?? []),
+    ...view.entries.flatMap((entry) => {
+      const item = catalogItemFor(entry, handles, active);
+      return item ? [item] : [];
+    }),
+  ];
 }
 
 /** Positions belong to this immutable criterion, not to another brief or source. */
@@ -873,6 +893,61 @@ function hasAuthoredPageSpan(ref: EvidenceRefInput): boolean {
   );
 }
 
+function lessonEvidence(
+  view: RecordView,
+  ref: EvidenceRefInput,
+  handle: string
+):
+  | { readonly evidence: Extract<Evidence, { kind: "lesson" }> }
+  | { readonly error: string } {
+  const material = courseLesson(view.entries)?.material[
+    Number(LESSON_HANDLE.exec(handle)?.groups?.index) - 1
+  ];
+  const { quote } = ref;
+  if (!material || typeof quote !== "string" || !quote.trim()) {
+    return bad(
+      `Material ${handle} needs a short exact quote from its copied text. No folder grant is needed.`
+    );
+  }
+  if ([...quote].length > PROBE_BOUNDS.spanChars) {
+    return bad(
+      `Material quote exceeds ${PROBE_BOUNDS.spanChars} characters; cite a shorter exact quote.`
+    );
+  }
+  // Live course attempt 90138805 joined PDF extraction paragraph breaks. Use the
+  // PDF reader’s existing whitespace-only comparison, keeping every other character strict.
+  const normalizedText = normalizeQuoteWhitespace(material.text);
+  const normalizedQuote = normalizeQuoteWhitespace(quote);
+  if (!normalizedText.includes(normalizedQuote)) {
+    return bad(
+      `Material ${handle} needs an exact quote from its copied text. ${webQuoteMismatch(normalizedText, normalizedQuote)} Copy a shorter passage, preserving punctuation and list numbering; whitespace and line breaks may differ. This is a transcription mismatch, not a missing folder grant; the whole material is already in the packet.`
+    );
+  }
+  if (
+    ref.view !== undefined ||
+    hasLineRange(ref) ||
+    ref.page !== undefined ||
+    ref.start !== undefined ||
+    ref.end !== undefined
+  ) {
+    return bad("Lesson material references use handle and quote only.");
+  }
+  const hash = createHash("sha256").update(material.text).digest("hex");
+  if (hash !== material.hash) {
+    return bad("Copied lesson material hash does not match.");
+  }
+  return {
+    evidence: {
+      handle,
+      id: `lesson:${hash}:${normalizedText.indexOf(normalizedQuote)}:${normalizedQuote.length}`,
+      kind: "lesson",
+      quote,
+      snapshotHash: hash,
+      target: material.label,
+    },
+  };
+}
+
 function evidenceForRef(
   view: RecordView,
   handles: ReadonlyMap<string, string>,
@@ -883,6 +958,9 @@ function evidenceForRef(
   | { readonly evidence: Evidence; readonly path?: string }
   | { readonly error: string } {
   const handle = typeof ref.handle === "string" ? ref.handle : "";
+  if (LESSON_HANDLE.test(handle) && courseLesson(view.entries)) {
+    return lessonEvidence(view, ref, handle);
+  }
   const source: TranscriptEntry | undefined = view.entries.find(
     (entry) => handles.get(entry.id) === handle
   );

@@ -3,6 +3,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   copyFile,
+  cp,
   mkdir,
   mkdtemp,
   realpath,
@@ -48,6 +49,7 @@ import {
   scrollWebClient,
 } from "./faux-scroll.ts";
 import { measuredLabSpec } from "./faux-teaching.ts";
+import { courseAttemptResponse } from "./fixtures/course-attempt.ts";
 import {
   courseFixtureDirectory,
   courseFixtureId,
@@ -697,6 +699,11 @@ export async function copyCourseFixture(learning: string): Promise<void> {
       copyFile(join(courseFixtureDirectory, name), join(directory, name))
     )
   );
+  await cp(
+    join(courseFixtureDirectory, "../../archive"),
+    join(learning, "archive"),
+    { recursive: true }
+  );
 }
 
 async function runFauxCommand(): Promise<void> {
@@ -754,6 +761,7 @@ async function runFauxCommand(): Promise<void> {
           questions: [...probeQuestions],
         });
   const response: FauxResponseFactory = (...args) =>
+    courseAttemptResponse(args[0]) ??
     fauxResponse(mode, recoveryFailures, grounded, ...args);
   const models = faux(Array.from({ length: 256 }, () => response)).runtime;
   // Faux services never inspect HOME model stores or download/initialize inference.

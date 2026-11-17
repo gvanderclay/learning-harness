@@ -33,6 +33,7 @@ import { createPdfTools } from "./tools.ts";
 
 // biome-ignore lint/performance/noBarrelFile: root-only public package API for the shared provider-safe image boundary.
 export { processImage } from "./image-processing/index.ts";
+export { normalizeQuoteWhitespace } from "./quotes.ts";
 
 export interface PdfReaderInput {
   readonly path: string;

@@ -38,6 +38,7 @@ import {
 } from "@learning-harness/models";
 import { ReviewError } from "@learning-harness/review";
 import {
+  CourseLessonBoundError,
   SessionAccessError,
   SessionNotFoundError,
   type Sessions,
@@ -72,6 +73,11 @@ const accessProblems = {
     code: "corrupt-record",
     message: "The session record is corrupt.",
     status: 422,
+  },
+  "course-attempt": {
+    code: "busy",
+    message: "Course lesson attempts cannot be deleted.",
+    status: 409,
   },
   "id-reused": {
     code: "id-reused",
@@ -377,6 +383,39 @@ function registerRoutes(
         });
       }
       return lesson;
+    }
+  );
+  routes.post(
+    "/v1/courses/:course/lessons/:lesson/attempt",
+    {
+      schema: {
+        operationId: "attemptCourseLesson",
+        params: ref(CourseLessonParamsSchema),
+        response: { ...failureResponses, 200: ref(CreatedSchema) },
+      },
+    },
+    async (request, reply) => {
+      let session: Awaited<ReturnType<Sessions["attemptCourseLesson"]>>;
+      try {
+        session = await readySessions().attemptCourseLesson(
+          request.params.course,
+          request.params.lesson
+        );
+      } catch (error) {
+        if (error instanceof CourseLessonBoundError) {
+          return reply
+            .code(422)
+            .send({ code: "invalid", message: error.message });
+        }
+        throw error;
+      }
+      if (!session) {
+        return reply.code(404).send({
+          code: "missing",
+          message: "The course or lesson does not exist.",
+        });
+      }
+      return { id: session.id };
     }
   );
   routes.get(

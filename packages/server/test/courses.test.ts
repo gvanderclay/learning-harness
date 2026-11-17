@@ -1,27 +1,74 @@
 import assert from "node:assert/strict";
-import fsp, { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import fsp, {
+  copyFile,
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { createFauxCore } from "@earendil-works/pi-ai/providers/faux";
+import {
+  createFauxCore,
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
 import type {
   CourseLessonWire,
   CourseListWire,
   CoursePageWire,
 } from "@learning-harness/contract";
+import type { Session, Sessions } from "@learning-harness/session";
+import {
+  courseAttemptResponse,
+  courseBrief,
+} from "../../../scripts/fixtures/course-attempt.ts";
 import {
   courseFixtureDirectory,
   courseFixtureId,
 } from "../../../scripts/fixtures/course-fixture.ts";
+
 import { createServer } from "../src/app.ts";
 import {
   headers,
   promptsDirectory,
   rootScratch,
+  settled,
   startSessions,
 } from "./support.ts";
 
+type LessonPacket = Parameters<typeof courseBrief>[0];
+type SessionId = Parameters<Sessions["open"]>[0];
+function preparationOf(view: ReturnType<Session["view"]>["record"]) {
+  const entry = view.entries.findLast(
+    (item) =>
+      item.kind === "tool" &&
+      item.message.toolName === "probe_prepare" &&
+      !item.message.isError
+  );
+  assert.ok(entry?.kind === "tool");
+  return (
+    entry.message.details as {
+      preparation: {
+        goal: string;
+        targetRevision: number;
+        criteria: { ability: string; evidence: { kind: string }[] }[];
+      };
+    }
+  ).preparation;
+}
+
 async function copyCourse(learning: string, id: string): Promise<void> {
+  await cp(
+    join(courseFixtureDirectory, "../../archive"),
+    join(learning, "archive"),
+    { recursive: true }
+  );
   const directory = join(learning, "courses", id);
   await mkdir(directory, { recursive: true });
   await Promise.all(
@@ -60,7 +107,7 @@ async function fixture(t: TestContext) {
     sessions,
   });
   t.after(() => app.close());
-  return { app, learning };
+  return { app, core, learning, sessions };
 }
 
 test("the course list names built courses and counts unfinished and invalid folders", async (t) => {
@@ -385,4 +432,272 @@ test("an unchanged course is cached by size and modification time", async (t) =>
     changed.json<CoursePageWire>().goal,
     "Understand how tides work, including local effects"
   );
+});
+
+const attemptUrl = `/v1/courses/${courseFixtureId}/lessons/c1-l1/attempt`;
+const acceptedChecker = () =>
+  fauxAssistantMessage(
+    JSON.stringify({
+      reason: "Supported by the supplied material.",
+      support: [1],
+      verdict: "accept",
+    })
+  );
+
+test("HTTP course attempt opens once, freezes its packet, starts a question and projects progress without sidebar or deletion", async (t) => {
+  const { app, learning, core, sessions } = await fixture(t);
+  let requests = 0;
+  core.setResponses(
+    Array.from({ length: 8 }, () => (context) => {
+      requests += 1;
+      return courseAttemptResponse(context) ?? acceptedChecker();
+    })
+  );
+  const response = await app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  const { id } = response.json<{ id: SessionId }>();
+  assert.equal(
+    id,
+    `learning_${createHash("sha256")
+      .update(
+        JSON.stringify([
+          "learning",
+          `course:${courseFixtureId}:lesson:c1-l1:attempt:1`,
+        ])
+      )
+      .digest("hex")
+      .slice(0, 32)}`
+  );
+  await settled(sessions, id);
+  const directory = join(learning, "courses", courseFixtureId, "lessons");
+  assert.deepEqual(await readdir(directory), [`${id}.json`]);
+  const path = join(directory, `${id}.json`);
+  const saved = await readFile(path, "utf8");
+  const { record } = (await sessions.open(id)).view();
+  const packet = record.lesson;
+  assert.ok(packet);
+  assert.equal(record.entries[0]?.kind, "user");
+  assert.ok(
+    !record.entries.some(
+      (entry) => entry.kind === "user" && entry.origin === "learner"
+    )
+  );
+  assert.equal(preparationOf(record).goal, packet.goal);
+  assert.deepEqual(
+    preparationOf(record).criteria.map((item) => item.ability),
+    packet.outcomes
+  );
+  assert.ok(
+    record.entries.some(
+      (entry) =>
+        entry.kind === "assistant" &&
+        entry.questions.some((question) => question.face.kind === "probe")
+    )
+  );
+  assert.deepEqual(
+    record.entries.flatMap((entry) =>
+      entry.kind === "assistant"
+        ? entry.message.content.flatMap((block) =>
+            block.type === "toolCall" ? [block.name] : []
+          )
+        : []
+    ),
+    ["probe_prepare", "probe_question_check", "probe"]
+  );
+  assert.equal(packet.otherLessons.length, 7);
+  assert.equal(packet.material.length, 1);
+  assert.ok(packet.goodPerformance?.sentence);
+  const coursePath = join(learning, "courses", courseFixtureId, "course.json");
+  const course = JSON.parse(await readFile(coursePath, "utf8"));
+  course.lessons[0].checked.lesson.title.text = "Changed after start";
+  await writeFile(coursePath, JSON.stringify(course));
+  const count = requests;
+  const repeat = await app.inject({ headers, method: "POST", url: attemptUrl });
+  assert.deepEqual(repeat.json(), { id });
+  assert.equal(requests, count);
+  assert.equal(await readFile(path, "utf8"), saved);
+  const snapshot = await app.inject({ headers, url: `/v1/sessions/${id}` });
+  assert.equal(snapshot.json().lesson.title, packet.title);
+  assert.ok(
+    !snapshot.body.includes(packet.material[0]?.text ?? "missing material")
+  );
+  const list = await app.inject({ headers, url: "/v1/labs" });
+  assert.ok(
+    !list.json().learningSessions.some((item: { id: string }) => item.id === id)
+  );
+  const page = (
+    await app.inject({ headers, url: `/v1/courses/${courseFixtureId}` })
+  ).json<CoursePageWire>();
+  assert.equal(page.lessons[0]?.state, "in-progress");
+  assert.equal(page.lessons[0]?.session, id);
+  assert.equal(page.recommended, "c1-l1");
+  const courses = (
+    await app.inject({ headers, url: "/v1/courses" })
+  ).json<CourseListWire>();
+  assert.equal(courses.courses[0]?.inProgress, 1);
+  const deleted = await app.inject({
+    headers,
+    method: "DELETE",
+    url: `/v1/sessions/${id}`,
+  });
+  assert.equal(deleted.statusCode, 409, deleted.body);
+  assert.equal(await readFile(path, "utf8"), saved);
+  // Replay does not even need the course file or archive after creation.
+  await rm(coursePath);
+  assert.deepEqual(
+    (await app.inject({ headers, method: "POST", url: attemptUrl })).json(),
+    { id }
+  );
+});
+
+test("a typed-goal creation cannot preempt a course attempt identity", async (t) => {
+  const { app, learning } = await fixture(t);
+  const ordinary = await app.inject({
+    headers,
+    method: "POST",
+    payload: {
+      createId: `course:${courseFixtureId}:lesson:c1-l1:attempt:1`,
+      mechanics: "choice",
+    },
+    url: "/v1/learning-sessions",
+  });
+  assert.equal(ordinary.statusCode, 201, ordinary.body);
+  const { id } = ordinary.json<{ id: string }>();
+  const ordinaryPath = join(learning, "lessons", `${id}.json`);
+  const before = await readFile(ordinaryPath, "utf8");
+  const attempt = await app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(attempt.statusCode, 409, attempt.body);
+  assert.equal(await readFile(ordinaryPath, "utf8"), before);
+  await assert.rejects(
+    readdir(join(learning, "courses", courseFixtureId, "lessons")),
+    { code: "ENOENT" }
+  );
+});
+
+test("attempt creation refuses unknown identities and over-bound outcomes before creating any record", async (t) => {
+  const { app, learning } = await fixture(t);
+  for (const url of [
+    `/v1/courses/${courseFixtureId}/lessons/c99-l99/attempt`,
+    "/v1/courses/missing-1234abcd/lessons/c1-l1/attempt",
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: each refusal is checked separately.
+    const response = await app.inject({ headers, method: "POST", url });
+    assert.equal(response.statusCode, 404, response.body);
+  }
+  const path = join(learning, "courses", courseFixtureId, "course.json");
+  const course = JSON.parse(await readFile(path, "utf8"));
+  course.lessons[0].checked.lesson.outcomes = Array.from(
+    { length: 9 },
+    (_, index) => ({ origin: "builder", text: `Outcome ${index + 1}` })
+  );
+  await writeFile(path, JSON.stringify(course));
+  const response = await app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(response.statusCode, 422, response.body);
+  assert.ok(response.json().message.includes("c1-l1"));
+  assert.ok(response.json().message.includes("8 outcomes"));
+  await assert.rejects(
+    readdir(join(learning, "courses", courseFixtureId, "lessons")),
+    { code: "ENOENT" }
+  );
+});
+
+test("course preparation refuses missing, extra, reordered and reworded outcomes, a misquote and target reopen; exact support needs no grant", async (t) => {
+  const { app, learning, core, sessions } = await fixture(t);
+  const course = JSON.parse(
+    await readFile(
+      join(learning, "courses", courseFixtureId, "course.json"),
+      "utf8"
+    )
+  );
+  const { lesson } = course.lessons[0].checked;
+  const packet = {
+    goal: lesson.goal.text,
+    outcomes: lesson.outcomes.map((item: { text: string }) => item.text),
+  } as LessonPacket;
+  const drafts = Array.from({ length: 5 }, (_, index) => {
+    const draft = courseBrief(packet);
+    const [first] = draft.brief.criteria;
+    assert.ok(first);
+    if (index === 0) {
+      draft.brief.criteria.pop();
+    }
+    if (index === 1) {
+      draft.brief.criteria.push({ ...first, id: "extra" });
+    }
+    if (index === 2) {
+      draft.brief.criteria.reverse();
+    }
+    if (index === 3) {
+      first.ability = "Reworded outcome";
+    }
+    if (index === 4) {
+      const [evidence] = first.evidence;
+      assert.ok(evidence);
+      evidence.quote = "An invented quote";
+    }
+    return draft;
+  });
+  core.setResponses([
+    ...drafts.map((draft) =>
+      fauxAssistantMessage(fauxToolCall("probe_prepare", draft), {
+        stopReason: "toolUse",
+      })
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("probe_prepare", {
+        action: "reopen",
+        anchor: "lesson",
+        goal: "A different goal",
+        targetRevision: 1,
+      }),
+      { stopReason: "toolUse" }
+    ),
+    ...Array.from(
+      { length: 8 },
+      () => (context: Parameters<typeof courseAttemptResponse>[0]) =>
+        courseAttemptResponse(context) ?? acceptedChecker()
+    ),
+  ]);
+  const response = await app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  const { id } = response.json<{ id: SessionId }>();
+  await settled(sessions, id);
+  const view = (await sessions.open(id)).view().record;
+  const results = view.entries.flatMap((entry) =>
+    entry.kind === "tool" && entry.message.toolName === "probe_prepare"
+      ? [entry.message]
+      : []
+  );
+  assert.equal(results.length, 7);
+  const errors = results
+    .filter((result) => result.isError)
+    .map((result) => JSON.stringify(result.content));
+  assert.equal(errors.length, 6);
+  for (const text of errors.slice(0, 4)) {
+    assert.ok(text.includes("outcome") || text.includes("Outcome"), text);
+  }
+  assert.ok(errors[4]?.includes("exact quote"));
+  assert.ok(errors[5]?.includes("cannot be reopened"));
+  assert.equal(preparationOf(view).targetRevision, 1);
+  assert.deepEqual(
+    preparationOf(view).criteria.map((item) => item.ability),
+    packet.outcomes
+  );
+  assert.equal(preparationOf(view).criteria[0]?.evidence[0]?.kind, "lesson");
 });

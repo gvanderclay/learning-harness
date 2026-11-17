@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalizeQuoteWhitespace } from "@learning-harness/pdf-reader";
 import type {
   Evidence,
   EvidenceViewManifest,
@@ -41,6 +42,9 @@ function union(spans: readonly Span[]): Span[] {
   return merged;
 }
 function quoteSource(item: QuoteRef): string {
+  if (item.kind === "lesson") {
+    return `${item.target} SHA-256 ${item.snapshotHash}`;
+  }
   if (item.kind === "learner") {
     return "learner-supplied text";
   }
@@ -52,6 +56,7 @@ function quoteGroup(item: QuoteRef, index: number): Group {
   return {
     source: {
       entries: [],
+      ...(item.kind === "lesson" ? { snapshotHash: item.snapshotHash } : {}),
       evidenceIds: [item.id],
       index,
       kind: item.kind,
@@ -184,6 +189,25 @@ export function resolveWebViews(
   const groups: Group[] = [];
   const bySnapshot = new Map<string, Group>();
   for (const item of evidence) {
+    if (item.kind === "lesson") {
+      const material = view.lesson?.material.find(
+        (source) => source.hash === item.snapshotHash
+      );
+      if (
+        !(
+          material &&
+          normalizeQuoteWhitespace(material.text).includes(
+            normalizeQuoteWhitespace(item.quote)
+          )
+        ) ||
+        createHash("sha256").update(material.text).digest("hex") !==
+          item.snapshotHash
+      ) {
+        return {
+          error: "Lesson support does not match its immutable copied material.",
+        };
+      }
+    }
     if (item.kind !== "web" && item.kind !== "web-page") {
       groups.push(quoteGroup(item, groups.length + 1));
       continue;

@@ -233,7 +233,13 @@ const entry = Type.Union([
     id: Type.String(),
     kind: Type.Literal("user"),
     message: userMessage,
-    origin: literals(["learner", "lab-material", "resume", "nudge"]),
+    origin: literals([
+      "learner",
+      "lab-material",
+      "lesson-material",
+      "resume",
+      "nudge",
+    ]),
   }),
   Type.Object({
     id: Type.String(),

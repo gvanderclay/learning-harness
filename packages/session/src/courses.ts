@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type {
@@ -12,10 +13,18 @@ import {
   callPrice,
   isCourseId,
   leftOutUnitLabel,
+  lessonMaterial,
   referenceLabel,
   type Unit,
 } from "@learning-harness/course-builder";
+import {
+  type LessonPacket,
+  PROBE_BOUNDS,
+  type RecordStore,
+} from "@learning-harness/record";
 import { Value } from "typebox/value";
+
+export class CourseLessonBoundError extends Error {}
 
 const LESSON_ID = /^c[0-9]+-l[0-9]+$/u;
 
@@ -218,9 +227,14 @@ function detailFor(
 export class CourseCatalog {
   readonly #cache = new Map<string, CachedCourse>();
   readonly #directory: string;
+  readonly #attempts: RecordStore["courseAttempts"];
 
-  constructor(learningDirectory: string) {
+  constructor(
+    learningDirectory: string,
+    attempts: RecordStore["courseAttempts"] = async () => []
+  ) {
     this.#directory = resolve(learningDirectory);
+    this.#attempts = attempts;
   }
 
   async list(): Promise<CourseListWire> {
@@ -252,7 +266,7 @@ export class CourseCatalog {
       courses.push({
         goal: loaded.entry.course.goal,
         id,
-        inProgress: 0,
+        inProgress: (await this.#attempts(id)).length,
         lessons: loaded.entry.course.lessons.length,
       });
     }
@@ -267,7 +281,29 @@ export class CourseCatalog {
     if (loaded.kind !== "course") {
       return undefined;
     }
-    return pageFor(loaded.entry.course, await this.#units(id, loaded.entry));
+    const page = pageFor(
+      loaded.entry.course,
+      await this.#units(id, loaded.entry)
+    );
+    const attempts = await this.#attempts(id);
+    return {
+      ...page,
+      lessons: page.lessons.map((lesson) => {
+        const attempt = attempts.find((item) => item.lesson === lesson.id);
+        return attempt
+          ? {
+              ...lesson,
+              session: attempt.session,
+              state: "in-progress" as const,
+            }
+          : lesson;
+      }),
+      recommended:
+        [...attempts].sort(
+          (a, b) =>
+            b.updatedAt - a.updatedAt || a.lesson.localeCompare(b.lesson)
+        )[0]?.lesson ?? page.recommended,
+    };
   }
 
   async lesson(
@@ -284,7 +320,86 @@ export class CourseCatalog {
     const lesson = loaded.entry.course.lessons.find(
       (item) => item.id === lessonId
     );
-    return lesson ? detailFor(loaded.entry.course, lesson) : undefined;
+    if (!lesson) {
+      return;
+    }
+    const detail = detailFor(loaded.entry.course, lesson);
+    const attempt = (await this.#attempts(courseId)).find(
+      (item) => item.lesson === lessonId
+    );
+    return attempt
+      ? { ...detail, session: attempt.session, state: "in-progress" }
+      : detail;
+  }
+
+  async packet(
+    courseId: string,
+    lessonId: string
+  ): Promise<LessonPacket | undefined> {
+    if (!(isCourseId(courseId) && LESSON_ID.test(lessonId))) {
+      return;
+    }
+    const loaded = await this.#load(courseId);
+    if (loaded.kind !== "course") {
+      return;
+    }
+    const { course } = loaded.entry;
+    const lesson = course.lessons.find((item) => item.id === lessonId);
+    if (!lesson) {
+      return;
+    }
+    const detail = detailFor(course, lesson);
+    const outcomes = detail.outcomes.map((item) => item.text);
+    let bound: string | undefined;
+    if (outcomes.length > PROBE_BOUNDS.criteria) {
+      bound = `at most ${PROBE_BOUNDS.criteria} outcomes`;
+    } else if (
+      outcomes.some(
+        (outcome) => [...outcome].length > PROBE_BOUNDS.criterionChars
+      )
+    ) {
+      bound = `at most ${PROBE_BOUNDS.criterionChars} characters per outcome`;
+    } else if ([...detail.goal.text].length > PROBE_BOUNDS.goalChars) {
+      bound = `at most ${PROBE_BOUNDS.goalChars} goal characters`;
+    }
+    if (bound) {
+      throw new CourseLessonBoundError(
+        `Lesson ${lessonId} (${detail.title.text}) exceeds the diagnostic brief bound: ${bound}.`
+      );
+    }
+    const material = await lessonMaterial(
+      this.#directory,
+      course,
+      lesson.checked.lesson.references
+    );
+    const milestone = course.level.milestones.find(
+      (item) => item.id === detail.milestone.id
+    );
+    return {
+      buildsOn: detail.buildsOn.map((item) => item.title),
+      course: courseId,
+      goal: detail.goal.text,
+      goodPerformance: detail.goodPerformance,
+      lab: JSON.stringify(detail.lab),
+      lesson: lessonId,
+      material: material.map((item) => ({
+        ...item,
+        hash: createHash("sha256").update(item.text).digest("hex"),
+      })),
+      milestone: {
+        name: detail.milestone.name,
+        sentences: milestone?.sentences.map((item) => item.text) ?? [],
+      },
+      number: detail.number,
+      otherLessons: course.lessons
+        .filter((item) => item.id !== lessonId)
+        .map((item) => ({
+          goal: item.checked.lesson.goal.text,
+          title: item.checked.lesson.title.text,
+        })),
+      outcomes,
+      title: detail.title.text,
+    };
   }
 
   async #load(id: string): Promise<Loaded> {

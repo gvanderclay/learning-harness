@@ -30,6 +30,11 @@ export {
 } from "./compaction.ts";
 export { decodeFile } from "./file.ts";
 export { learningSessionIdFor } from "./ids.ts";
+export {
+  courseLesson,
+  type LessonPacket,
+  lessonOutcomeProblem,
+} from "./lesson.ts";
 export type {
   PlanEdge,
   PlanNode,
@@ -102,7 +107,11 @@ export { NUDGE_TEXT, type NudgeReason } from "./texts.ts";
 export { learningPhase, prefixView, questionRefusal } from "./transcript.ts";
 
 export class RecordAccessError extends Error {
-  readonly reason: "missing-lab" | "invalid-lab" | "id-reused";
+  readonly reason:
+    | "missing-lab"
+    | "invalid-lab"
+    | "id-reused"
+    | "course-attempt";
 
   constructor(
     reason: RecordAccessError["reason"],
@@ -176,7 +185,12 @@ export type TranscriptEntry =
       readonly kind: "user";
       readonly id: string;
       /** "resume" and "nudge" are app-authored and hidden from the learner. */
-      readonly origin: "learner" | "lab-material" | "resume" | "nudge";
+      readonly origin:
+        | "learner"
+        | "lab-material"
+        | "lesson-material"
+        | "resume"
+        | "nudge";
       readonly message: UserMessage;
     }
   | {
@@ -245,6 +259,7 @@ export interface RecordView {
   readonly id: SessionId;
   readonly kind: "learning" | "practice";
   readonly lab?: string;
+  readonly lesson?: import("./lesson.ts").LessonPacket;
   readonly mechanics: Mechanics;
   readonly phaseEvents: readonly ProbeConcluded[];
   readonly plans: readonly SavedPlan[];
@@ -406,10 +421,16 @@ export interface StoredLab {
 }
 export interface RecordStore {
   close: () => Promise<void>;
+  courseAttempts: (
+    course: string
+  ) => Promise<
+    readonly { lesson: string; session: SessionId; updatedAt: number }[]
+  >;
   createLearning: (input: {
     /** Learning sessions only; a practice session never carries the stamp. */
     readonly contextLayout?: "event-anchored";
     readonly practiceFrom?: SessionId;
+    readonly lesson?: import("./lesson.ts").LessonPacket;
     readonly mechanics: Mechanics;
     readonly createId: string;
   }) => Promise<RecordHandle>;

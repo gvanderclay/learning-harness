@@ -15,6 +15,7 @@ import {
 import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { TranscriptEntry } from "./index.ts";
+import { courseLesson } from "./lesson.ts";
 import { finishChoiceAdmission } from "./probe-conclusion.ts";
 
 /** Source-grounded probing contracts (execution plan §4). Private to the record/tools. */
@@ -111,7 +112,16 @@ export interface EvidenceViewManifest {
   }[];
   readonly version: 1;
 }
+export interface LessonEvidence {
+  readonly handle: string;
+  readonly id: string;
+  readonly kind: "lesson";
+  readonly quote: string;
+  readonly snapshotHash: string;
+  readonly target: string;
+}
 export type Evidence =
+  | LessonEvidence
   | TextEvidence
   | LearnerEvidence
   | PdfEvidence
@@ -262,6 +272,14 @@ const evidenceViewSchema = Type.Object({
   version: Type.Literal(1),
 });
 const evidenceSchema = Type.Union([
+  Type.Object({
+    handle: Type.String(),
+    id: Type.String(),
+    kind: Type.Literal("lesson"),
+    quote: Type.String(),
+    snapshotHash: Type.String(),
+    target: Type.String(),
+  }),
   textEvidenceSchema,
   learnerEvidenceSchema,
   pdfEvidenceSchema,
@@ -425,6 +443,14 @@ function learnerGoal(entries: readonly TranscriptEntry[]): string {
 
 /** Revision 1 is the learner's opening goal; a saved reopen advances it. */
 export function currentTarget(entries: readonly TranscriptEntry[]): Target {
+  const lesson = courseLesson(entries);
+  if (lesson) {
+    return {
+      anchors: ["lesson-material"],
+      goal: lesson.goal,
+      revision: 1,
+    };
+  }
   for (const entry of entries.toReversed()) {
     if (
       entry.kind === "tool" &&

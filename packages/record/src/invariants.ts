@@ -10,9 +10,14 @@ import type { SessionFile } from "./file.ts";
 import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
 import { associatedLabMaterial } from "./lab-material.ts";
+import { courseLesson, lessonOutcomeProblem } from "./lesson.ts";
 import { planFromMermaid, savedPlans } from "./plan.ts";
 import { conclusionEvidence, limitationText } from "./probe-conclusion.ts";
-import { admitSourceGrounded, preparedTarget } from "./probe-preparation.ts";
+import {
+  admitSourceGrounded,
+  preparedTarget,
+  savedPreparations,
+} from "./probe-preparation.ts";
 import {
   answerDetailsSchema,
   probeRefusalSchema,
@@ -386,6 +391,50 @@ function conclusionProblems(file: SessionFile): string[] {
       : ["conclusion differs from its canonical completion and limits"];
   });
 }
+function courseLessonProblems(file: SessionFile): string[] {
+  const entries = file.entries.filter(
+    (entry) => entry.kind === "user" && entry.origin === "lesson-material"
+  );
+  if (!entries.length) {
+    return [];
+  }
+  const lesson = courseLesson(file.entries);
+  if (
+    !lesson ||
+    entries.length !== 1 ||
+    file.entries[0]?.id !== "lesson-material" ||
+    file.kind !== "learning" ||
+    file.createId !==
+      `course:${lesson.course}:lesson:${lesson.lesson}:attempt:1`
+  ) {
+    return ["course lesson packet must be the immutable creation entry"];
+  }
+  const problems = savedPreparations(file.entries).flatMap((preparation) => {
+    const problem = lessonOutcomeProblem(lesson, preparation.criteria);
+    return problem ? [problem] : [];
+  });
+  if (
+    savedPreparations(file.entries).some(
+      (preparation) =>
+        preparation.goal !== lesson.goal || preparation.targetRevision !== 1
+    )
+  ) {
+    problems.push("course lesson target is fixed");
+  }
+  if (
+    file.entries.some(
+      (entry) =>
+        entry.kind === "tool" &&
+        !entry.message.isError &&
+        (entry.message.details as { kind?: string } | undefined)?.kind ===
+          "probe-target"
+    )
+  ) {
+    problems.push("course lesson target cannot reopen");
+  }
+  return problems;
+}
+
 export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
@@ -395,6 +444,7 @@ export function fileProblems(file: SessionFile): string[] {
       file.kind !== "learning")
       ? ["answer-evidence policy requires source-grounded choice learning"]
       : []),
+    ...courseLessonProblems(file),
     ...steerProblems(file),
     ...compactionProblems(entries, file.compactions),
     ...((file.kind === "practice") !== (file.practice !== undefined) ||

@@ -17,6 +17,7 @@ import type {
   TranscriptEntry,
   TurnId,
 } from "./index.ts";
+import { courseLesson } from "./lesson.ts";
 import { savedPlans } from "./plan.ts";
 import { admitSourceGrounded } from "./probe-preparation.ts";
 import { answerDetailsSchema, probeSuccessSchema } from "./schema.ts";
@@ -466,8 +467,10 @@ export function prefixView(view: RecordView, through: number): RecordView {
 }
 
 export function toView(file: SessionFile): RecordView {
+  const lesson = courseLesson(file.entries);
   return {
     ...(file.compactions ? { compactions: file.compactions } : {}),
+    ...(lesson ? { lesson } : {}),
     ...(file.practice ? { practice: file.practice } : {}),
     contextLayout: file.contextLayout ? "event-anchored" : "legacy",
     currentPlan: savedPlans(file.entries).at(-1) ?? null,
@@ -476,9 +479,11 @@ export function toView(file: SessionFile): RecordView {
     kind: file.kind,
     plans: savedPlans(file.entries),
     teacherHandoff: file.teacherHandoff ?? { kind: "none" },
-    title: file.practice
-      ? `Practice: ${file.practice.title}`
-      : learningTitle(file.entries),
+    title:
+      lesson?.title ??
+      (file.practice
+        ? `Practice: ${file.practice.title}`
+        : learningTitle(file.entries)),
     ...(file.association ? { lab: file.association.lab } : {}),
     mechanics: file.mechanics,
     phaseEvents: conclusions(file.entries),

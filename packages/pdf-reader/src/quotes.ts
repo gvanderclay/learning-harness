@@ -12,7 +12,9 @@ const APPENDIX =
   /^```pdf-quotes\r?\n(?<json>[\s\S]*?)\r?\n```\r?\n(?:[^\S\r\n]*\r?\n)*Pages consulted:[^\n]*\s*$/u;
 const PAGES_LINE = /^Pages consulted:[^\n]*$/gmu;
 const WHITESPACE = /\s+/gu;
-const normalize = (text: string) => text.replace(WHITESPACE, " ").trim();
+/** Shared with copied course-material checks; changes whitespace only, never punctuation or case. */
+export const normalizeQuoteWhitespace = (text: string) =>
+  text.replace(WHITESPACE, " ").trim();
 
 /** Explicit bounded FINAL-only control contract. See design/pdf-reading-step3.md.
  * Whitespace-normalized substring, NOT answer/inference verification. */
@@ -93,16 +95,20 @@ function checkEntry(
     reason = "Malformed entry: expected only page integer and quote string.";
   } else if (entry.quote.length > 2000) {
     reason = "Quote exceeds 2000-character bound.";
-  } else if (!normalize(quote)) {
+  } else if (!normalizeQuoteWhitespace(quote)) {
     reason = "Empty quote.";
   } else if (!source) {
     reason = "Nonexistent PDF page.";
   } else if (!consulted.has(page)) {
     reason = "Page was not actually consulted.";
-  } else if (!normalize(source.rawText)) {
+  } else if (!normalizeQuoteWhitespace(source.rawText)) {
     reason =
       "No extracted text on this page (visual evidence cannot verify a text quote).";
-  } else if (normalize(source.rawText).includes(normalize(quote))) {
+  } else if (
+    normalizeQuoteWhitespace(source.rawText).includes(
+      normalizeQuoteWhitespace(quote)
+    )
+  ) {
     return {
       label: source.label,
       page,

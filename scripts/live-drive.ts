@@ -40,7 +40,7 @@ const State = Type.Object({
 });
 type DriveState = import("typebox").Static<typeof State>;
 const usage =
-  "Usage: just live-drive start [PROVIDER/MODEL] | new [choice|recall] | say FILE | answer FILE | continue | abort | wait [SECONDS] | show [N] | stop";
+  "Usage: just live-drive start [PROVIDER/MODEL] | new [choice|recall] | lesson COURSE/LESSON | say FILE | answer FILE | continue | abort | wait [SECONDS] | show [N] | stop";
 
 function alive(pid: number): boolean {
   try {
@@ -304,13 +304,21 @@ async function snapshot(state: DriveState): Promise<SnapshotWire> {
     await request(state, "GET", sessionPath(state))
   ).json()) as SnapshotWire;
 }
+async function savedRecord(directory: string, state: DriveState) {
+  const { lesson } = await snapshot(state);
+  const owner = lesson
+    ? join(directory, "learning/courses", lesson.course, "lessons")
+    : join(directory, "learning/lessons");
+  return decodeFile(
+    JSON.parse(await readFile(join(owner, `${state.sessionId}.json`), "utf8"))
+  );
+}
 async function toolSummary(
   directory: string,
   state: DriveState,
   turn?: string
 ): Promise<void> {
-  const file = join(directory, "learning/lessons", `${state.sessionId}.json`);
-  const record = decodeFile(JSON.parse(await readFile(file, "utf8")));
+  const record = await savedRecord(directory, state);
   const target =
     turn ?? (record.turn.kind === "none" ? undefined : record.turn.id);
   console.log("Saved turn tools:");
@@ -528,12 +536,39 @@ function validatedArgs(
   if (
     !command ||
     extra.length ||
-    (!["start", "new", "say", "answer", "wait", "show"].includes(command) &&
+    (!["start", "new", "lesson", "say", "answer", "wait", "show"].includes(
+      command
+    ) &&
       arg !== undefined)
   ) {
     throw new LaunchError(usage);
   }
   return [command, arg];
+}
+
+async function startLesson(
+  directory: string,
+  state: DriveState,
+  arg: string | undefined
+): Promise<void> {
+  const [course, lesson, extra] = (arg ?? "").split("/");
+  if (!(course && lesson) || extra !== undefined) {
+    throw new LaunchError(usage);
+  }
+  const created = (await (
+    await request(
+      state,
+      "POST",
+      `/v1/courses/${encodeURIComponent(course)}/lessons/${encodeURIComponent(lesson)}/attempt`
+    )
+  ).json()) as { id: string };
+  await saveState(directory, { ...state, sessionId: created.id });
+  console.log(
+    `Course lesson started: ${course}/${lesson} session=${created.id}`
+  );
+  console.log(
+    `Record: ${join(directory, "learning/courses", course, "lessons", `${created.id}.json`)}`
+  );
 }
 
 /** Executable substitutions and scratch-root override are offline test seams, never CLI options. */
@@ -570,6 +605,9 @@ export async function runLiveDrive(
       `Record: ${join(directory, "learning/lessons", `${created.id}.json`)}`
     );
     return;
+  }
+  if (command === "lesson") {
+    return startLesson(directory, state, arg);
   }
   const path = sessionPath(state);
   if (command === "show") {

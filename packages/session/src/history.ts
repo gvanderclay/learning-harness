@@ -446,6 +446,17 @@ export function snapshot(view: SessionView): SnapshotWire {
   const plan = planWire(view.record);
   return {
     continuation: "teacher",
+    ...(view.record.lesson
+      ? {
+          lesson: {
+            course: view.record.lesson.course,
+            goal: view.record.lesson.goal,
+            lesson: view.record.lesson.lesson,
+            number: view.record.lesson.number,
+            title: view.record.lesson.title,
+          },
+        }
+      : {}),
     history: [...history(view.record)],
     id: view.record.id,
     title: view.record.title ?? "New learning",

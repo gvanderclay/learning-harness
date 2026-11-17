@@ -43,6 +43,7 @@ import {
   type StoredLab,
   type StoredLearningSessions,
 } from "./index.ts";
+import { courseLesson } from "./lesson.ts";
 import { practiceExchanges } from "./practice.ts";
 import { recordRecovery } from "./recovery.ts";
 import {
@@ -59,6 +60,7 @@ import { learningPhase, toView } from "./transcript.ts";
 const O_EXLOCK = 0x20;
 const O_NONBLOCK = 0x4;
 
+const courseNamePattern = /^[a-z0-9][a-z0-9-]*-[a-f0-9]{8}$/u;
 const labNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const pidPattern = /^\d+$/u;
 
@@ -210,12 +212,15 @@ class Handle implements RecordHandle {
   sameCreation(
     createId: string,
     mechanics: SessionFile["mechanics"],
-    practiceFrom?: SessionId
+    practiceFrom?: SessionId,
+    lesson?: import("./lesson.ts").LessonPacket
   ): boolean {
     return (
       this.#file.createId === createId &&
       this.#file.mechanics === mechanics &&
-      this.#file.practice?.source === practiceFrom
+      this.#file.practice?.source === practiceFrom &&
+      courseLesson(this.#file.entries)?.course === lesson?.course &&
+      courseLesson(this.#file.entries)?.lesson === lesson?.lesson
     );
   }
 
@@ -522,6 +527,12 @@ class Store implements RecordStore {
       if (!found) {
         return false;
       }
+      if (courseLesson(found.file.entries)) {
+        throw new RecordAccessError(
+          "course-attempt",
+          "Course attempts cannot be deleted."
+        );
+      }
       const handle = this.#handles.get(id);
       await handle?.close();
       this.#handles.delete(id);
@@ -543,6 +554,40 @@ class Store implements RecordStore {
       await rm(found.path);
       await syncDirectory(dirname(found.path));
       return true;
+    });
+  }
+
+  courseAttempts(course: string): ReturnType<RecordStore["courseAttempts"]> {
+    return this.#serial(async () => {
+      const directory = (await this.#sessionDirectories(false)).find(
+        (path) => path === join(this.#root, "courses", course, "lessons")
+      );
+      if (!directory) {
+        return [];
+      }
+      const attempts = await Promise.all(
+        (await readdir(directory))
+          .filter((name) => name.endsWith(".json"))
+          .map(async (name) => {
+            const id = name.slice(0, -5);
+            if (!isSessionId(id)) {
+              return;
+            }
+            const found = await this.#findLearning(id);
+            if (!found) {
+              return;
+            }
+            const lesson = courseLesson(found.file.entries);
+            return lesson?.course === course
+              ? {
+                  lesson: lesson.lesson,
+                  session: id,
+                  updatedAt: found.file.updatedAt,
+                }
+              : undefined;
+          })
+      );
+      return attempts.filter((item) => item !== undefined);
     });
   }
 
@@ -645,11 +690,26 @@ class Store implements RecordStore {
     return candidate;
   }
 
-  /** Registered session owners. Course lesson folders can join this list without changing
-   * lookup, deletion or handles; this ticket creates only typed-goal/practice lessons. */
+  /** Canonical session owners for lookup and deletion. The sidebar separately selects
+   * top-level lessons, while course attempts stay with their owning course. */
   async #sessionDirectories(create: boolean): Promise<readonly string[]> {
     const directory = await this.#learningChild(this.#root, "lessons", create);
-    return directory ? [directory] : [];
+    const directories = directory ? [directory] : [];
+    const courses = await this.#learningChild(this.#root, "courses", false);
+    if (courses) {
+      const owners = await Promise.all(
+        (await readdir(courses))
+          .filter((name) => courseNamePattern.test(name))
+          .map(async (name) => {
+            const course = await this.#learningChild(courses, name, false);
+            return course
+              ? this.#learningChild(course, "lessons", false)
+              : undefined;
+          })
+      );
+      directories.push(...owners.filter((owner) => owner !== undefined));
+    }
+    return directories;
   }
 
   static async #learningPath(
@@ -694,6 +754,19 @@ class Store implements RecordStore {
     }
   }
 
+  async #creationDirectory(courseId?: string): Promise<string | undefined> {
+    if (!courseId) {
+      return this.#learningChild(this.#root, "lessons", true);
+    }
+    if (!courseNamePattern.test(courseId)) {
+      throw new Error("Invalid course identity.");
+    }
+    const courses = await this.#learningChild(this.#root, "courses", false);
+    const course =
+      courses && (await this.#learningChild(courses, courseId, false));
+    return course ? this.#learningChild(course, "lessons", true) : undefined;
+  }
+
   async #createLearning(
     input: Parameters<RecordStore["createLearning"]>[0]
   ): Promise<RecordHandle> {
@@ -705,7 +778,12 @@ class Store implements RecordStore {
     if (live) {
       await this.#validateLearningPath(live.path, id);
       if (
-        !live.sameCreation(input.createId, input.mechanics, input.practiceFrom)
+        !live.sameCreation(
+          input.createId,
+          input.mechanics,
+          input.practiceFrom,
+          input.lesson
+        )
       ) {
         throw new RecordAccessError(
           "id-reused",
@@ -721,7 +799,9 @@ class Store implements RecordStore {
       if (
         existing.createId !== input.createId ||
         existing.mechanics !== input.mechanics ||
-        existing.practice?.source !== input.practiceFrom
+        existing.practice?.source !== input.practiceFrom ||
+        courseLesson(existing.entries)?.course !== input.lesson?.course ||
+        courseLesson(existing.entries)?.lesson !== input.lesson?.lesson
       ) {
         throw new RecordAccessError(
           "id-reused",
@@ -730,7 +810,7 @@ class Store implements RecordStore {
       }
       return (await this.#adopt(id, path, existing)).handle;
     }
-    const [directory] = await this.#sessionDirectories(true);
+    const directory = await this.#creationDirectory(input.lesson?.course);
     if (!directory) {
       throw new Error("The learning directory was not created.");
     }
@@ -773,7 +853,20 @@ class Store implements RecordStore {
       commands: [],
       createdAt: now,
       createId: input.createId,
-      entries: [],
+      entries: input.lesson
+        ? [
+            {
+              id: "lesson-material",
+              kind: "user",
+              message: {
+                content: JSON.stringify(input.lesson),
+                role: "user",
+                timestamp: now,
+              },
+              origin: "lesson-material",
+            },
+          ]
+        : [],
       id,
       kind: practice ? "practice" : "learning",
       mechanics: input.mechanics,
@@ -815,7 +908,9 @@ class Store implements RecordStore {
   }
 
   async #listLearning(): Promise<StoredLearningSessions> {
-    const directories = await this.#sessionDirectories(false);
+    const directories = (await this.#sessionDirectories(false)).filter(
+      (directory) => directory === join(this.#root, "lessons")
+    );
     const names = (
       await Promise.all(directories.map((directory) => readdir(directory)))
     )

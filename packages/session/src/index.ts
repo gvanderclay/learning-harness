@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as backoff } from "node:timers/promises";
 import {
   Agent,
@@ -107,11 +108,13 @@ import { visualTool } from "./visual.ts";
 import { webTools } from "./web.ts";
 
 // biome-ignore lint/performance/noBarrelFile: session exposes diagnostics through its public boundary.
+export { CourseLessonBoundError } from "./courses.ts";
 export { debugSession } from "./debug-timeline.ts";
 
 export class SessionAccessError extends Error {
   readonly reason:
     | "missing-lab"
+    | "course-attempt"
     | "invalid-lab"
     | "id-reused"
     | "unsupported-record"
@@ -156,6 +159,7 @@ export interface SessionView {
  * bounded reader. */
 export interface SessionPrompts {
   readonly course: CourseReader;
+  readonly courseLesson?: string;
   readonly pdf: {
     readonly library: PdfLibrary;
     readonly semantic: PdfSemanticSearch;
@@ -285,6 +289,9 @@ function settledEvents(view: RecordView): StreamEvent[] {
   );
 }
 
+function coursePromptSuffix(prompts: SessionPrompts, view: RecordView): string {
+  return view.lesson ? `\n\n${prompts.courseLesson ?? ""}` : "";
+}
 function proberPrompt(prompts: SessionPrompts, view: RecordView): string {
   if (view.contextLayout === "event-anchored") {
     if (!prompts.probeV2) {
@@ -715,7 +722,9 @@ export class Session {
         ? [sessionStateTool(() => this.#record.view())]
         : [];
     if (agent === "teacher") {
-      const partialTeacher = planningPrompt(this.#prompts, view);
+      const partialTeacher =
+        planningPrompt(this.#prompts, view) +
+        coursePromptSuffix(this.#prompts, view);
       const turn = teacherTurn(partialTeacher, view.mechanics, () =>
         executingNodeIds(this.#record.view())
       );
@@ -754,7 +763,8 @@ export class Session {
           : []),
       ];
       const turn = sourceGroundedProbeTurn(
-        proberPrompt(this.#prompts, view),
+        proberPrompt(this.#prompts, view) +
+          coursePromptSuffix(this.#prompts, view),
         view.mechanics,
         gate,
         prepare,
@@ -1344,6 +1354,7 @@ export class Sessions {
   readonly storeId: string;
   readonly #store: RecordStore;
   readonly #courses: CourseCatalog;
+  readonly #lessonPrompt: string;
   readonly #learningPrompt: string;
   readonly #probeSourceGrounded: string;
   readonly #probeEvidence: string;
@@ -1374,6 +1385,7 @@ export class Sessions {
     readonly courses: CourseCatalog;
     readonly store: RecordStore;
     readonly storeId: string;
+    readonly lessonPrompt: string;
     readonly learningPrompt: string;
     readonly probeSourceGrounded: string;
     readonly probeEvidence: string;
@@ -1396,6 +1408,7 @@ export class Sessions {
     this.#store = input.store;
     this.#courses = input.courses;
     this.storeId = input.storeId;
+    this.#lessonPrompt = input.lessonPrompt;
     this.#learningPrompt = input.learningPrompt;
     this.#probeSourceGrounded = input.probeSourceGrounded;
     this.#probeEvidence = input.probeEvidence;
@@ -1432,6 +1445,7 @@ export class Sessions {
     }
   ): Promise<Sessions> {
     const [
+      lessonPrompt,
       learningPrompt,
       probeSourceGrounded,
       teacherPrompt,
@@ -1440,6 +1454,7 @@ export class Sessions {
       teacherPartial,
       probeV2,
     ] = await Promise.all([
+      readFile(join(options.promptsDirectory, "course-lesson.md"), "utf8"),
       loadLearningProbePrompt(options.promptsDirectory),
       loadSourceGroundedProbePrompt(options.promptsDirectory),
       loadTeacherPrompt(options.promptsDirectory),
@@ -1477,9 +1492,12 @@ export class Sessions {
       ...(options.contextLayout
         ? { contextLayout: options.contextLayout }
         : {}),
-      courses: new CourseCatalog(learning),
+      courses: new CourseCatalog(learning, (course) =>
+        store.courseAttempts(course)
+      ),
       ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
       learningPrompt,
+      lessonPrompt,
       models: options.models,
       ...(options.modelSettings
         ? { modelSettings: options.modelSettings }
@@ -1574,9 +1592,51 @@ export class Sessions {
     });
   }
 
+  attemptCourseLesson(
+    course: string,
+    lesson: string
+  ): Promise<Session | undefined> {
+    const createId = `course:${course}:lesson:${lesson}:attempt:1`;
+    const id = learningSessionIdFor(createId);
+    return this.#own(id, async () => {
+      this.#assertOpen();
+      const existing = await this.#store.open(id);
+      let session: Session;
+      if (existing) {
+        const savedLesson = existing.record.view().lesson;
+        if (savedLesson?.course !== course || savedLesson.lesson !== lesson) {
+          throw new SessionAccessError("id-reused");
+        }
+        session = this.#adopt(existing.record);
+      } else {
+        const packet = await this.#courses.packet(course, lesson);
+        if (!packet) {
+          return;
+        }
+        const record = await this.#store.createLearning({
+          createId,
+          lesson: packet,
+          mechanics: "choice",
+          ...(this.#contextLayout
+            ? { contextLayout: this.#contextLayout }
+            : {}),
+        });
+        session = this.#adopt(record);
+      }
+      await session.submit({
+        action: { kind: "continue" },
+        id: "course-attempt-start" as CommandId,
+      });
+      return session;
+    });
+  }
+
   delete(id: SessionId): Promise<void> {
     return this.#own(id, async () => {
       this.#assertOpen();
+      if (this.#live.get(id)?.view().record.lesson) {
+        throw new SessionAccessError("course-attempt");
+      }
       await endClaudeCodeProcesses(id);
       const remove = () => this.#store.deleteLearning(id);
       const session = this.#live.get(id);
@@ -1687,6 +1747,7 @@ export class Sessions {
       },
       prompts: {
         course: this.#course,
+        courseLesson: this.#lessonPrompt,
         pdf: this.#pdf,
         practice: this.#practicePrompt,
         probe: this.#learningPrompt,

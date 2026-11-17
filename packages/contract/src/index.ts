@@ -456,6 +456,15 @@ export const SnapshotSchema = named(
       history: Type.Array(ref(HistoryItemSchema)),
       id: Id,
       lab: Type.Optional(Type.String()),
+      lesson: Type.Optional(
+        Type.Object({
+          course: Type.String(),
+          goal: Type.String(),
+          lesson: Type.String(),
+          number: Type.String(),
+          title: Type.String(),
+        })
+      ),
       phase: PhaseSchema,
       plan: Type.Optional(ref(PlanPositionSchema)),
       queuedSteers: Type.Optional(Type.Array(ref(QueuedSteerSchema))),

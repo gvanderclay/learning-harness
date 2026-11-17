@@ -28,6 +28,7 @@ function isSessionId(value: string): value is SessionId {
 test("the package exposes session handles, read-only diagnostics and typed boundary failures, and opening an unknown id is SessionNotFoundError", async (t) => {
   const exported = await import("../src/index.ts");
   assert.deepEqual(Object.keys(exported).toSorted(), [
+    "CourseLessonBoundError",
     "Session",
     "SessionAccessError",
     "SessionNotFoundError",
