@@ -40,6 +40,8 @@ async function appConfig(t: TestContext, value: string | undefined) {
       ...environment,
       LH_ALLOWED_FOLDERS_FILE: join(f.directory, "folders.json"),
       LH_CREDENTIALS_FILE: join(f.directory, "unused-auth.json"),
+      // Never admit the owner's real ~/.learningharness from a test.
+      LH_LEARNING_DIR: join(f.directory, "learning"),
       LH_MODELS_FILE: join(f.directory, "models.json"),
     };
     if (value === undefined) {

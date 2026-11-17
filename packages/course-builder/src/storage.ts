@@ -3,7 +3,6 @@ import {
   chmod,
   mkdir,
   open,
-  readdir,
   readFile,
   realpath,
   rename,
@@ -12,13 +11,23 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import {
+  defaultLearningDirectory,
+  LEARNING_MARKER,
+  LEARNING_MARKER_CONTENT,
+} from "@learning-harness/storage";
 import type { Static, TSchema } from "typebox";
 import { Value } from "typebox/value";
+
+/** The builder's own admission rule and mark live in the shared storage package, so the app
+ * and the builder admit a folder by one copy. Re-exported here for existing callers. */
+// biome-ignore lint/performance/noBarrelFile: this module keeps the builder's existing learningRoot import path for its callers and tests.
+export { learningRoot } from "@learning-harness/storage";
 
 export function learningDirectory(): string {
   return resolve(
     process.env.LH_INVOCATION_DIR ?? process.cwd(),
-    process.env.LH_LEARNING_DIR ?? join(homedir(), ".learningharness")
+    process.env.LH_LEARNING_DIR ?? defaultLearningDirectory(homedir())
   );
 }
 export const sha256 = (data: string | Uint8Array) =>
@@ -32,7 +41,7 @@ export async function privateDirectory(path: string): Promise<void> {
   while (parent) {
     if (
       (await optionalText(join(parent, LEARNING_MARKER))) ===
-      "learning-harness course builder v1\n"
+      LEARNING_MARKER_CONTENT
     ) {
       await chmod(path, 0o700);
       return;
@@ -42,39 +51,6 @@ export async function privateDirectory(path: string): Promise<void> {
       return;
     }
     parent = next;
-  }
-}
-export const LEARNING_MARKER = ".course-builder-root";
-export async function learningRoot(root: string): Promise<void> {
-  // Inspect before creating or chmod-ing anything in an owner-supplied folder.
-  try {
-    if ((await realpath(root)) !== resolve(root)) {
-      throw new Error(`Learning folder must not contain symlinks: ${root}`);
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw error;
-    }
-    await mkdir(root, { mode: 0o700, recursive: true });
-  }
-  const marker = join(root, LEARNING_MARKER);
-  const saved = await optionalText(marker);
-  if (saved === "learning-harness course builder v1\n") {
-    await chmod(root, 0o700);
-    return;
-  }
-  if ((await readdir(root)).length) {
-    throw new Error(
-      `Learning folder is non-empty and lacks the builder's mark: ${root}. Choose a new or empty folder.`
-    );
-  }
-  const handle = await open(marker, "wx", 0o600);
-  try {
-    await handle.writeFile("learning-harness course builder v1\n");
-    await handle.sync();
-    await chmod(root, 0o700);
-  } finally {
-    await handle.close();
   }
 }
 export async function exists(path: string): Promise<boolean> {

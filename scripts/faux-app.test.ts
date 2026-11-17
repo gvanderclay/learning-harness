@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +18,7 @@ import {
   fauxAppLaunch,
   fauxAppReopenMs,
   fauxAppStartupMs,
+  fauxFolders,
   launchFauxApp,
   reopenFauxApp,
 } from "./faux-app.ts";
@@ -19,6 +29,7 @@ const token = "private-token-not-for-argv";
 const whitespace = /\s+/u;
 const windowLaunchError = /Could not open the background faux app window/u;
 const notLaunchedError = /The faux app did not finish launching/u;
+const outsideScratch = /inside this checkout/u;
 const frontPID = /\bpid = (?<pid>\d+)/u;
 const environment = {
   ...process.env,
@@ -588,6 +599,29 @@ for (const [name, message, expected] of [
     );
   });
 }
+
+test("faux launches keep their learning folder inside the checkout scratch, never at home", async (t) => {
+  await mkdir(join(root, ".scratch/tmp"), { recursive: true });
+  const scratch = await realpath(join(root, ".scratch/tmp"));
+  const fresh = await fauxFolders({}, scratch);
+  t.after(() => rm(fresh.labs, { force: true, recursive: true }));
+  t.after(() => rm(fresh.learning, { force: true, recursive: true }));
+  for (const path of [fresh.labs, fresh.learning]) {
+    assert.ok(path.startsWith(`${scratch}/`), path);
+    assert.notEqual(path, join(homedir(), ".learningharness"));
+  }
+  const reused = join(scratch, `faux-reuse-${randomUUID()}`);
+  await mkdir(reused);
+  t.after(() => rm(reused, { force: true, recursive: true }));
+  const beside = await fauxFolders({ LH_FAUX_LABS: reused }, scratch);
+  assert.equal(beside.labs, reused);
+  assert.equal(beside.learning, join(scratch, "learning"));
+  assert.ok(beside.learning.startsWith(`${scratch}/`));
+  await assert.rejects(
+    fauxFolders({ LH_FAUX_LABS: root }, scratch),
+    outsideScratch
+  );
+});
 
 test("faux capture flag is explicit and defaults off", async () => {
   const { fauxOptions } = await import("./faux-app.ts");

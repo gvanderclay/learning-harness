@@ -16,9 +16,11 @@ import { type TestContext, test } from "node:test";
 import {
   deniedCheck,
   memoryFolders,
+  PdfLibrary,
   sourceTools,
 } from "@learning-harness/sources";
 import { sessionStorage } from "../src/storage.ts";
+import { tinyPdf } from "./helpers/tiny-pdf.ts";
 
 const protectedLocation = /protected location/u;
 const pdfError = {
@@ -330,6 +332,99 @@ test("setup composes course-record denials and leaves allowed folders and sensit
     folders: [],
     ok: true,
   });
+});
+
+test("the admitted learning folder is refused by every learner-file tool and still reads siblings", async (t) => {
+  const { home, labs, pdf, root } = await fixture(t);
+  const allowed = join(root, "allowed");
+  const learning = join(allowed, "learning");
+  await mkdir(join(learning, "lessons"), { recursive: true });
+  await mkdir(join(allowed, "notes"));
+  await writeFile(join(learning, "lessons/keys.md"), "PRIVATE ANSWER KEY\n");
+  await writeFile(
+    join(learning, "keys.pdf"),
+    tinyPdf([{ runs: [{ text: "PRIVATE KEY", x: 72, y: 700 }] }])
+  );
+  await writeFile(join(allowed, "notes/sibling.md"), "Shared work\n");
+  await writeFile(
+    join(allowed, "notes/sibling.pdf"),
+    tinyPdf([{ runs: [{ text: "Sibling PDF", x: 72, y: 700 }] }])
+  );
+  const setup = await sessionStorage(
+    labs,
+    { learningDirectory: learning, pdf },
+    home
+  );
+  assert.ok(setup.sources.protection.protectedRoots.includes(learning));
+  await setup.sources.folders.write({ folders: [allowed] });
+  const body = (result: { content: readonly { type: string }[] }) => {
+    const [first] = result.content;
+    return first && "text" in first ? String(first.text) : "";
+  };
+  const tools = sourceTools(setup.sources);
+  const call = async (name: string, params: Record<string, unknown>) => {
+    const tool = tools.find((candidate) => candidate.name === name);
+    assert.ok(tool, name);
+    return await tool.execute("learning", params as never);
+  };
+  const refused = [
+    ["read", { path: join(learning, "lessons/keys.md") }],
+    ["ls", { path: join(learning, "lessons") }],
+    ["find", { path: learning, pattern: "**/*.md" }],
+    ["grep", { path: learning, pattern: "PRIVATE" }],
+  ] as const;
+  const results = await Promise.all(
+    refused.map(async ([name, params]) => ({
+      name,
+      result: await call(name, params),
+    }))
+  );
+  for (const { name, result } of results) {
+    assert.equal(result.isError, true, name);
+    assert.match(body(result), protectedLocation);
+  }
+  // A relative spelling inside the allowed folder is refused without disclosing the key.
+  const relativeRead = await call("read", {
+    path: "learning/lessons/keys.md",
+  });
+  assert.equal(relativeRead.isError, true);
+  assert.ok(!body(relativeRead).includes("PRIVATE ANSWER KEY"));
+  assert.equal(
+    body(await call("read", { path: join(allowed, "notes/sibling.md") })),
+    "Shared work\n"
+  );
+  assert.equal(
+    body(await call("ls", { path: join(allowed, "notes") })),
+    "sibling.md\nsibling.pdf"
+  );
+  assert.equal(
+    body(
+      await call("find", {
+        path: join(allowed, "notes"),
+        pattern: "**/*.md",
+      })
+    ),
+    "sibling.md"
+  );
+  assert.equal(
+    body(
+      await call("grep", { path: join(allowed, "notes"), pattern: "Shared" })
+    ),
+    "sibling.md:1: Shared work"
+  );
+  const library = new PdfLibrary({
+    protection: setup.sources.protection,
+    storeDirectory: setup.storeDirectory,
+  });
+  await assert.rejects(
+    library.info(join(learning, "keys.pdf"), setup.sources),
+    protectedLocation
+  );
+  const sibling = await library.info(
+    join(allowed, "notes/sibling.pdf"),
+    setup.sources
+  );
+  assert.equal(sibling.path, join(allowed, "notes/sibling.pdf"));
 });
 
 test("setup is lazy without prompts, runtime or store: no file reads, writes or lease opens", async (t) => {

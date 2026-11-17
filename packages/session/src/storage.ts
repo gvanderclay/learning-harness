@@ -14,6 +14,10 @@ import type { PdfModelBackend } from "./pdf-model.ts";
 /** Storage options shared with Sessions.start; no separate configuration surface. */
 export interface SessionStorageOptions {
   readonly debugCaptureDirectory?: string;
+  /** The admitted learning folder (course archive and saved lessons). It holds answer keys
+   * and is not learner material, so the tutor's file tools refuse it even inside an allowed
+   * folder. Admission is the caller's; absent means no learning folder to protect. */
+  readonly learningDirectory?: string;
   /** Explicit trusted paths; offline seams never originate from tutor/native requests. */
   readonly pdf?: {
     readonly storeDirectory: string;
@@ -47,9 +51,10 @@ async function physicalPath(path: string): Promise<string> {
   }
 }
 
-/** Admit startup paths and compose source protection for the canonical course.
- * Resolves paths only: no directory creation, record-store lease or PDF resource ownership.
- * Source tools and PDF resources retain their fresh per-call policy checks. */
+/** Admit startup paths and compose source protection for the canonical course, including the
+ * caller's admitted learning folder. Resolves paths only: no directory creation, record-store
+ * lease or PDF resource ownership. Source tools and PDF resources retain their fresh per-call
+ * policy checks. */
 export async function sessionStorage(
   labs: string,
   options: SessionStorageOptions,
@@ -69,6 +74,9 @@ export async function sessionStorage(
       );
     }
   }
+  const learningDirectory = options.learningDirectory
+    ? resolve(options.learningDirectory)
+    : undefined;
   const defaults = defaultAppPaths(home);
   const storeDirectory = resolve(
     options.pdf?.storeDirectory ?? defaults.pdfStoreDirectory
@@ -114,6 +122,7 @@ export async function sessionStorage(
       home,
       protectedRoots: [
         ...(options.sources?.protectedRoots ?? []),
+        ...(learningDirectory ? [learningDirectory] : []),
         defaults.debugCaptureDirectory,
         ...(captureDirectory ? [captureDirectory] : []),
         storeDirectory,

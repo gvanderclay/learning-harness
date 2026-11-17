@@ -3849,3 +3849,32 @@ between two unchanged lessons (linearizability's SSI comparison and the later
 SSI treatment). That is a separate finding, not addressed by this
 within-chapter rule. Detailed records and content differences:
 `.scratch/reports/milestone-ordering-live.md`.
+
+## 72. Every backend launch admits one learning folder (slice 2, ticket 01)
+
+**Decision.** The backend configuration requires an absolute `learningDirectory`,
+and every launcher supplies one. `just app-live` takes `--learning DIR`, else
+`LH_LEARNING_DIR` when set (empty counts as unset), else `~/.learningharness`;
+relative values resolve like `--labs`. Faux launches use a fresh folder inside
+`.scratch/tmp`, or `.scratch/tmp/learning` beside a reused `LH_FAUX_LABS` folder
+so saved lessons persist across launches. `just live-drive` uses
+`.scratch/live-drive/learning`. The backend admits the folder with the course
+builder's existing rule and mark, moved to `@learning-harness/storage` so the
+builder and the app call one copy; the builder's behaviour, mark name and mark
+contents are unchanged. The admitted folder joins the tutor's protected roots,
+so `read`, `ls`, `find`, `grep` and `pdf` refuse it even inside an allowed
+folder.
+
+**Reason.** Saved lessons hold answer keys and the archive is not learner
+material. The folder is now the app's as well as the builder's, so the app must
+not read it back through the learner-file tools.
+
+**Boundary.** No session, Review or PDF data moves in this ticket; records still
+live under `<labs>/.learning-harness/`. Admission is the builder's ownership
+rule, not a content check: a marked folder is accepted, a missing or empty one
+is created at mode 0700 with the mark, and a symlinked or non-empty unmarked
+folder stops the launch with an error naming `--learning` before anything in it
+changes. `Sessions.start`'s option is optional so offline fixtures without a
+learning folder keep working; every real launcher passes it. Offline tests
+cover the admission outcomes, the launcher defaults and tool-level refusals; no
+live provider request or native window was exercised.

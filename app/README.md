@@ -15,9 +15,10 @@ LH_FAUX_FOREGROUND=1 just app
 ```
 
 The same flag applies to `just app-preview`. `just app-live` is unchanged.
-The launcher creates a lab under `.scratch/tmp/swift-faux-*`, binds the backend
-to loopback, and passes a fresh bearer token without logging it or putting it
-in process arguments. It uses `open -g -n -W`, explicitly passes the nonsecret
+The launcher creates a lab under `.scratch/tmp/swift-faux-*` and a learning
+folder under `.scratch/tmp/faux-learning-*`, binds the backend to loopback, and
+passes a fresh bearer token without logging it or putting it in process
+arguments. It uses `open -g -n -W`, explicitly passes the nonsecret
 app settings with `--env`, and passes the token in the `open` child's environment,
 which macOS inherits into the app. **Do not use `--env LH_TOKEN=…`: `open --env`
 values are visible in its process arguments.** No token file is needed except
@@ -90,8 +91,9 @@ immediately. Timeout leaves the backend running; use `wait` again or `abort`.
 
 The default Luna model and real app-owned credentials are reused; ambient
 `LH_*` overrides are not used. `just live-drive start PROVIDER/MODEL` explicitly overrides all three tasks for that scratch backend's runs without writing app Settings (for example `just live-drive start mistral/mistral-medium-latest`). Without an override, the scratch `models.json` follows the same validation/default rules as app Settings. Save a Mistral key through the app's Models settings first; never put a key in a command argument. Only `allowedEnvironment` crosses the process
-boundary. Labs, allowed folders, PDF text cache, state and debug captures are
-isolated under `.scratch/live-drive/`; no real course sessions are opened.
+boundary. Labs, the learning folder (`learning`), allowed folders, PDF text
+cache, state and debug captures are isolated under `.scratch/live-drive/`; no
+real course sessions are opened.
 Allowed folders start empty; edit only the scratch `allowed-folders.json` to
 grant materials deliberately. Debug capture is **on by default** for this tool.
 The mode-0600 `state.json` contains a private bearer token, port, backend and supervisor PIDs,
@@ -113,7 +115,7 @@ scripted pass/fail teaching benchmark or permission to operate the desktop.
 
 ## Live backend (probe plan step 3)
 
-`just app-live` builds the existing app and starts a separate backend process. Defaults: labs at `~/workspace/legacy-labs`, multiple-choice questions, and app-wide Models settings (ChatGPT `gpt-6-luna` when no choices have been saved). Launch needs no sign-in so Settings remains accessible; a reply using ChatGPT still needs `just login`.
+`just app-live` builds the existing app and starts a separate backend process. Defaults: labs at `~/workspace/legacy-labs`, the learning folder at `~/.learningharness`, multiple-choice questions, and app-wide Models settings (ChatGPT `gpt-6-luna` when no choices have been saved). Launch needs no sign-in so Settings remains accessible; a reply using ChatGPT still needs `just login`.
 
 ```sh
 just app-live --labs "$HOME/workspace/legacy-labs" --mechanics recall
@@ -123,6 +125,17 @@ Choose a different tutor model (including Sol) in **Settings → Models**, not w
 
 This is a manual trial command, not part of offline checks or permission for the
 assistant to start live inference or operate the desktop.
+
+`--learning DIR` sets the learning folder: the course archive and saved
+lessons. Without it, `LH_LEARNING_DIR` is used when set (empty counts as
+unset), otherwise `~/.learningharness`. Relative values resolve like `--labs`.
+The folder is admitted by the course builder's rule: a marked folder is
+accepted, a missing or empty one is created with the `.course-builder-root`
+mark at mode 0700, and a symlinked or non-empty unmarked folder stops the
+launch with an error naming `--learning` without changing anything in it. The
+admitted folder is never readable by the tutor's file tools (`read`, `ls`,
+`find`, `grep`, `pdf`), even inside an allowed folder, because saved lessons
+hold answer keys and the archive is not learner material.
 
 Paths containing spaces are supported. `--mechanics` accepts `choice` or
 `recall`. `LH_CREDENTIALS_FILE`, when set, is resolved by the launcher and
@@ -253,7 +266,7 @@ style prevents native plain-style dimming from being multiplied in again.
 
 ## Faux record reuse
 
-To reopen records across launches, create a directory inside this checkout's `.scratch/tmp` and set `LH_FAUX_LABS` to its absolute path. The launcher refuses paths outside that directory.
+To reopen records across launches, create a directory inside this checkout's `.scratch/tmp` and set `LH_FAUX_LABS` to its absolute path. The launcher refuses paths outside that directory. With `LH_FAUX_LABS` set, its learning folder is `.scratch/tmp/learning` beside that directory instead of a fresh `.scratch/tmp/faux-learning-*` folder, so saved lessons persist across launches too.
 
 ```sh
 mkdir -p .scratch/tmp/manual-labs

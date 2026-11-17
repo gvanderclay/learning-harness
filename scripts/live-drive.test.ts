@@ -125,6 +125,16 @@ test("headless live-drive survives command exit and drives the real backend offl
   assert.equal(child.modelsFile, join(directory, "models.json"));
   assert.equal(child.modelOverride, undefined);
   assert.equal(child.labsDirectory, join(directory, "labs"));
+  assert.equal(child.learningDirectory, join(directory, "learning"));
+  assert.notEqual(child.learningDirectory, join(homedir(), ".learningharness"));
+  assert.equal(
+    await readFile(
+      join(child.learningDirectory, ".course-builder-root"),
+      "utf8"
+    ),
+    "learning-harness course builder v1\n"
+  );
+  assert.equal((await stat(child.learningDirectory)).mode % 0o1000, 0o700);
   assert.equal(child.debugCaptureDirectory, join(directory, "debug"));
   assert.deepEqual(JSON.parse(await readFile(child.foldersFile, "utf8")), {
     folders: [],

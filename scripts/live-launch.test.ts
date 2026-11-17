@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { watch } from "node:fs";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
   readFile,
   rm,
+  stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -22,6 +25,8 @@ const fakeApp = join(import.meta.dirname, "fixtures/live-app.ts");
 const settingsError = /Settings/u;
 const optionError = /--labs.*--model.*--mechanics/u;
 const startupError = /labs directory/u;
+const learningError = /learning folder.*--learning/u;
+const learningMarker = "learning-harness course builder v1\n";
 const appError = /app could not run/u;
 const timedOut = /timed out/u;
 const backendExited = /stopped unexpectedly/u;
@@ -43,6 +48,7 @@ async function fixture(t: TestContext) {
     credentialsFile: join(directory, "child.json"),
     foldersFile: join(directory, "allowed-folders.json"),
     labsDirectory: labs,
+    learningDirectory: join(directory, "learning"),
     mechanics: "recall",
     modelsFile: join(directory, "models.json"),
     pdfModelDirectory: join(directory, "pdf-models"),
@@ -201,6 +207,57 @@ test("cancellation after app readiness stops both child processes", async (t) =>
   assert.throws(() => process.kill(app.pid, 0), noSuchProcess);
 });
 
+test("learning admission creates a missing folder and refuses unmarked or symlinked ones unchanged", {
+  timeout: 20_000,
+}, async (t) => {
+  const f = await fixture(t);
+  const realInput = {
+    ...f.input,
+    backendModule: join(import.meta.dirname, "live-backend.ts"),
+  };
+  assert.equal(await launchLive(realInput), 0);
+  assert.equal(
+    await readFile(
+      join(f.config.learningDirectory, ".course-builder-root"),
+      "utf8"
+    ),
+    learningMarker
+  );
+  assert.equal((await stat(f.config.learningDirectory)).mode % 0o1000, 0o700);
+
+  const unmarked = join(f.directory, "owner-folder");
+  await mkdir(unmarked, { mode: 0o755 });
+  await writeFile(join(unmarked, "owner.txt"), "Keep exactly.");
+  await assert.rejects(
+    launchLive({
+      ...realInput,
+      config: { ...f.config, learningDirectory: unmarked },
+    }),
+    learningError
+  );
+  assert.equal((await stat(unmarked)).mode % 0o1000, 0o755);
+  assert.deepEqual(await readdir(unmarked), ["owner.txt"]);
+  assert.equal(
+    await readFile(join(unmarked, "owner.txt"), "utf8"),
+    "Keep exactly."
+  );
+
+  const target = join(f.directory, "marked-target");
+  await mkdir(target);
+  await writeFile(join(target, ".course-builder-root"), learningMarker);
+  const link = join(f.directory, "learning-link");
+  await symlink(target, link);
+  await assert.rejects(
+    launchLive({
+      ...realInput,
+      config: { ...f.config, learningDirectory: link },
+    }),
+    learningError
+  );
+  assert.equal((await lstat(link)).isSymbolicLink(), true);
+  assert.deepEqual(await readdir(target), [".course-builder-root"]);
+});
+
 test("bad labs refuse startup; missing or corrupt credentials do not prevent opening Settings", async (t) => {
   const f = await fixture(t);
   await assert.rejects(
@@ -249,6 +306,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
         env: {
           ...process.env,
           LH_CREDENTIALS_FILE: f.config.credentialsFile,
+          // Never admit the owner's real ~/.learningharness from a test.
+          LH_LEARNING_DIR: join(f.directory, "learning"),
           OPENCODE_API_KEY: "offline-opencode-sentinel",
           TEST_APP_OUTPUT: f.output,
         },

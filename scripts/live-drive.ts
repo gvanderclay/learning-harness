@@ -158,6 +158,7 @@ async function start(
           }
         : {}),
       labsDirectory: join(directory, "labs"),
+      learningDirectory: join(directory, "learning"),
       pdfStoreDirectory: join(directory, "pdf-store"),
       token: randomBytes(32).toString("hex"),
     };
@@ -228,6 +229,7 @@ async function start(
       console.log(
         `Backend started: pid=${pid}, port=${port} (supervisor=${child.pid})`
       );
+      console.log(`Learning folder: ${config.learningDirectory}`);
       console.log(
         `Session folder: ${join(config.labsDirectory, ".learning-harness/sessions")}`
       );

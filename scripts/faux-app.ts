@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -21,6 +21,7 @@ import {
 import { serve } from "@learning-harness/server";
 import { Sessions } from "@learning-harness/session";
 import { memoryFolders } from "@learning-harness/sources";
+import { learningRoot } from "@learning-harness/storage";
 import { tinyPdf } from "../packages/pdf-reader/test/helpers/tiny-pdf.ts";
 import {
   type GroundedProbeOptions,
@@ -655,6 +656,29 @@ async function verifyNativeCompletion(sessions: Sessions) {
     "Stamped native completion fixture: one refused bare conclusion, fixed card approved, partial handoff consumed."
   );
 }
+/** The faux launcher's course and learning folders: a fresh pair inside its own scratch
+ * folder, or `learning` beside a reused LH_FAUX_LABS folder so ticket 02's saved records
+ * survive relaunches. A faux launch never admits the owner's real ~/.learningharness. */
+export async function fauxFolders(
+  environment: NodeJS.ProcessEnv,
+  scratch: string
+): Promise<{ readonly labs: string; readonly learning: string }> {
+  const requested = environment.LH_FAUX_LABS;
+  const labs = requested
+    ? await realpath(resolve(requested))
+    : await mkdtemp(join(scratch, "swift-faux-"));
+  if (!labs.startsWith(`${scratch}/`)) {
+    throw new Error(
+      "LH_FAUX_LABS must be inside this checkout's .scratch/tmp."
+    );
+  }
+  return {
+    labs,
+    learning: requested
+      ? join(dirname(labs), "learning")
+      : await mkdtemp(join(scratch, "faux-learning-")),
+  };
+}
 async function runFauxCommand(): Promise<void> {
   const options = fauxOptions(process.argv.slice(2));
   const { mode } = options;
@@ -664,15 +688,8 @@ async function runFauxCommand(): Promise<void> {
   const root = join(import.meta.dirname, "..");
   await mkdir(join(root, ".scratch/tmp"), { recursive: true });
   const scratch = await realpath(join(root, ".scratch/tmp"));
-  const requested = process.env.LH_FAUX_LABS;
-  const labs = requested
-    ? await realpath(resolve(requested))
-    : await mkdtemp(join(scratch, "swift-faux-"));
-  if (!labs.startsWith(`${scratch}/`)) {
-    throw new Error(
-      "LH_FAUX_LABS must be inside this checkout's .scratch/tmp."
-    );
-  }
+  const { labs, learning } = await fauxFolders(process.env, scratch);
+  await learningRoot(learning);
   await mkdir(join(labs, "cache-stampede"), { recursive: true });
   await writeFile(join(labs, "cache-stampede/spec.md"), measuredLabSpec);
   const reference = join(labs, "reference");
@@ -730,6 +747,7 @@ async function runFauxCommand(): Promise<void> {
       ? { debugCaptureDirectory: options.debugCaptureDirectory }
       : {}),
     labsDirectory: labs,
+    learningDirectory: learning,
     // Existing faux launcher exposes real Settings behavior using private scratch storage.
     // These choices never turn its scripted runtime into live inference.
     modelSettings: new ModelSettings(
@@ -772,6 +790,7 @@ async function runFauxCommand(): Promise<void> {
   const server = await serve({ bearerToken: token, sessions });
   if (!testing) {
     console.log(`Faux records: ${labs}`);
+    console.log(`Faux learning folder: ${learning}`);
   }
   let previewSession = "";
   let removePreviewControl: (() => Promise<void>) | undefined;

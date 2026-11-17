@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { liveOptions } from "./live-config.ts";
 
+const learningUsage = /--learning DIR/u;
+
 test("live options preserve all private defaults, opt-in capture and injected environment overrides", (t) => {
   t.mock.method(os, "homedir", () => "/synthetic/home");
   syncBuiltinESMExports();
@@ -42,11 +44,37 @@ test("live options preserve all private defaults, opt-in capture and injected en
     }).modelsFile,
     resolve("relative/models.json")
   );
+  assert.equal(defaults.learningDirectory, "/synthetic/home/.learningharness");
   assert.equal(defaults.debugCaptureDirectory, undefined);
   assert.equal(
     liveOptions(["--debug-capture"], "/synthetic/repo", {})
       .debugCaptureDirectory,
     "/synthetic/home/Library/Application Support/dev.learningharness.app/debug"
+  );
+
+  const learning = liveOptions([], "/synthetic/repo", {
+    LH_LEARNING_DIR: "relative/learning",
+  });
+  assert.equal(learning.learningDirectory, resolve("relative/learning"));
+  assert.equal(
+    liveOptions([], "/synthetic/repo", { LH_LEARNING_DIR: "" })
+      .learningDirectory,
+    "/synthetic/home/.learningharness"
+  );
+  assert.equal(
+    liveOptions(["--learning", "relative/learning"], "/synthetic/repo", {
+      LH_LEARNING_DIR: "/synthetic/ignored",
+    }).learningDirectory,
+    resolve("relative/learning")
+  );
+  assert.equal(
+    liveOptions(["--learning", "/synthetic/learning"], "/synthetic/repo", {})
+      .learningDirectory,
+    "/synthetic/learning"
+  );
+  assert.throws(
+    () => liveOptions(["--learning"], "/synthetic/repo", {}),
+    learningUsage
   );
 
   const relative = liveOptions([], "/synthetic/repo", {

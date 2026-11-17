@@ -1,5 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CredentialFileStore,
@@ -11,6 +11,7 @@ import {
 import { type Server, serve } from "@learning-harness/server";
 import { Sessions } from "@learning-harness/session";
 import { FolderFile } from "@learning-harness/sources";
+import { learningRoot } from "@learning-harness/storage";
 import {
   type BackendConfig,
   backendConfig,
@@ -27,6 +28,21 @@ async function realLabs(path: string): Promise<string> {
   } catch (error) {
     throw new LaunchError(
       "Cannot open the labs directory. Use --labs with an existing readable directory.",
+      { cause: error }
+    );
+  }
+}
+/** The builder's admission rule, applied before any resource is acquired: a marked folder is
+ * accepted, a missing or empty one is created and marked, and a symlinked or non-empty
+ * unmarked folder stops the launch without changing anything in it. */
+async function admittedLearning(path: string): Promise<string> {
+  const directory = resolve(path);
+  try {
+    await learningRoot(directory);
+    return directory;
+  } catch (error) {
+    throw new LaunchError(
+      "Cannot use the learning folder. Use --learning with a new or empty folder, or one this app already marked; a symlinked folder cannot be used.",
       { cause: error }
     );
   }
@@ -84,6 +100,9 @@ export function runBackend(
       try {
         const config = backendConfig(value);
         const labsDirectory = await realLabs(config.labsDirectory);
+        const learningDirectory = await admittedLearning(
+          config.learningDirectory
+        );
         if (stopped) {
           return;
         }
@@ -99,6 +118,7 @@ export function runBackend(
             ? { debugCaptureDirectory: config.debugCaptureDirectory }
             : {}),
           labsDirectory,
+          learningDirectory,
           modelSettings: new ModelSettings(
             config.modelsFile,
             new CredentialFileStore(config.credentialsFile)
