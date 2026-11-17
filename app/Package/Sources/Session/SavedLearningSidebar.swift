@@ -1,25 +1,47 @@
 import Connection
 import SwiftUI
 
-/// The window's hideable saved-learning sidebar (owner, 2026-11-08; decisions §14): newest
-/// first, this window's open session selected.
+/// The window's hideable sidebar (owner, 2026-11-08; decisions §14): courses first, then saved
+/// learning newest first, with the window's one selection. Lessons are not sidebar rows.
 public struct SavedLearningSidebar: View {
   private let rows: [SavedLearningRow]
   private let loaded: Bool
   private let unavailable: Int
+  private let courses: CoursesModel?
   private let delete: ((SessionID) -> Void)?
+  private let selection: Binding<SidebarSelection?>
   @State private var deletion: SavedLearningRow?
-  @Binding private var selection: SessionID?
   @Environment(\.calendar) private var calendar
   @Environment(\.locale) private var locale
 
-  public init(model: LabEntryModel, selection: Binding<SessionID?>,
+  public init(model: LabEntryModel, courses: CoursesModel? = nil,
+              selection: Binding<SidebarSelection?>,
               delete: ((SessionID) -> Void)? = nil) {
     self.delete = model.canOpenSaved ? delete : nil
+    self.courses = courses
     rows = model.savedRows
     loaded = model.catalog != nil
     unavailable = model.catalog?.unavailableLearningSessions ?? 0
-    _selection = selection
+    self.selection = selection
+  }
+
+  /// The saved-learning-only form kept for existing callers and tests.
+  public init(model: LabEntryModel, selection: Binding<SessionID?>,
+              delete: ((SessionID) -> Void)? = nil) {
+    self.init(
+      model: model,
+      courses: nil,
+      selection: Binding(
+        get: { selection.wrappedValue.map(SidebarSelection.session) },
+        set: { value in
+          switch value {
+          case .session(let id)?: selection.wrappedValue = id
+          case .course?, nil: selection.wrappedValue = nil
+          }
+        }
+      ),
+      delete: delete
+    )
   }
 
   static let emptyMessage =
@@ -28,12 +50,36 @@ public struct SavedLearningSidebar: View {
   public var body: some View {
     // Relative dates move on without a refetch.
     TimelineView(.everyMinute) { context in
-      List(selection: $selection) {
+      List(selection: selection) {
+        if showsCourses, let courses {
+          Section("Courses") {
+            if let list = courses.list {
+              ForEach(list.courses) { course in
+                CourseSidebarRow(course: course).tag(SidebarSelection.course(course.id))
+              }
+              if list.unavailable > 0 {
+                Text(
+                  "\(list.unavailable) course(s) could not be listed. Existing files were left unchanged."
+                )
+                .foregroundStyle(.secondary)
+                .lineLimit(nil)
+                .selectionDisabled()
+              }
+            }
+            if let error = courses.listError {
+              Text(error)
+                .foregroundStyle(.secondary)
+                .lineLimit(nil)
+                .selectionDisabled()
+            }
+          }
+        }
         ForEach(SavedLearningSection.sections(rows, relativeTo: context.date,
                                               calendar: calendar, locale: locale)) { section in
           Section(section.title) {
             ForEach(section.rows) { row in
-              SavedLearningRowView(row: row, now: context.date).tag(row.id)
+              SavedLearningRowView(row: row, now: context.date)
+                .tag(SidebarSelection.session(row.id))
                 .contextMenu {
                   Button("Delete…", role: .destructive) { deletion = row }
                     .disabled(delete == nil)
@@ -72,6 +118,36 @@ public struct SavedLearningSidebar: View {
         )
       }
     }
+  }
+
+  private var showsCourses: Bool {
+    guard let courses else { return false }
+    if let list = courses.list, !list.courses.isEmpty || list.unavailable > 0 { return true }
+    return courses.listError != nil
+  }
+}
+
+struct CourseSidebarRow: View {
+  let course: CourseSummary
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(course.goal)
+        .lineLimit(2)
+        .truncationMode(.tail)
+      Text(CourseText.lessons(course.lessons))
+        .font(.system(size: 11.5))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+    .padding(.vertical, 2)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Self.label(course))
+    .help(Self.label(course))
+  }
+
+  static func label(_ course: CourseSummary) -> String {
+    "\(course.goal), \(CourseText.lessons(course.lessons))"
   }
 }
 

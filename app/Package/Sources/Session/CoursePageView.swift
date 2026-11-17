@@ -1,0 +1,302 @@
+import Connection
+import SwiftUI
+
+/// One course: the next lesson, the build report, every lesson by milestone, and what was not
+/// built. Lessons open as full pages; this page never starts one.
+public struct CoursePageView: View {
+  @Bindable private var model: CoursesModel
+  private let courseID: CourseID
+  private let openLesson: (String) -> Void
+  @State private var action: Task<Void, Never>?
+  @State private var loadingShown = false
+  private let delayLoading: @MainActor (Duration) async throws -> Void
+
+  public init(model: CoursesModel, courseID: CourseID,
+              openLesson: @escaping (String) -> Void) {
+    self.init(model: model, courseID: courseID, openLesson: openLesson,
+              delayLoading: { try await Task.sleep(for: $0) })
+  }
+
+  init(model: CoursesModel, courseID: CourseID, openLesson: @escaping (String) -> Void,
+       delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
+    self.model = model
+    self.courseID = courseID
+    self.openLesson = openLesson
+    self.delayLoading = delayLoading
+  }
+
+  public var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        if let error = model.pageError {
+          errorView(error)
+        }
+        if let page = model.page, page.id == courseID {
+          content(page)
+        }
+      }
+      .frame(maxWidth: 980, alignment: .leading)
+      .padding(.horizontal, 28)
+      .padding(.vertical, 32)
+      .frame(maxWidth: .infinity, alignment: .top)
+    }
+    .background(Color(nsColor: .textBackgroundColor))
+    .overlay(alignment: .top) { progress }
+    .task(id: courseID) { await model.loadPage(courseID) }
+    .task(id: model.pageLoading) {
+      loadingShown = false
+      guard model.pageLoading else { return }
+      try? await delayLoading(.milliseconds(500))
+      if !Task.isCancelled { loadingShown = true }
+    }
+    .onDisappear { action?.cancel() }
+  }
+
+  private var progress: some View {
+    Group {
+      if model.pageLoading && loadingShown {
+        ProgressView("Loading course…")
+          .controlSize(.small)
+          .frame(maxWidth: 980, alignment: .leading)
+          .padding(.horizontal, 28)
+          .padding(.top, 8)
+          .frame(maxWidth: .infinity)
+          .allowsHitTesting(false)
+      }
+    }
+  }
+
+  private func errorView(_ error: String) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Label(error, systemImage: "exclamationmark.triangle")
+        .foregroundStyle(.red)
+        .textSelection(.enabled)
+      Button("Retry") { action = Task { await model.loadPage(courseID) } }
+    }
+    .padding(.bottom, 28)
+  }
+
+  private func content(_ page: CoursePage) -> some View {
+    LazyVStack(alignment: .leading, spacing: 28) {
+      Text(page.goal)
+        .font(.system(size: 26, weight: .semibold))
+        .textSelection(.enabled)
+      if let recommended = page.recommended, let lesson = page.lesson(recommended) {
+        nextLesson(page, lesson)
+      }
+      if !model.reportHidden {
+        buildReport(page)
+      }
+      ForEach(page.milestones) { milestone in
+        milestoneSection(page, milestone)
+      }
+      if !page.report.notBuilt.isEmpty {
+        notBuilt(page.report.notBuilt)
+      }
+    }
+  }
+
+  private func nextLesson(_ page: CoursePage, _ lesson: CourseLessonSummary) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text("Next lesson")
+        .font(.system(size: 13))
+        .foregroundStyle(.secondary)
+      Button { openLesson(lesson.id) } label: {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(lesson.title)
+            .font(.system(size: 20, weight: .medium))
+            .multilineTextAlignment(.leading)
+          Text("\(page.partName(lesson.part)) · \(page.milestoneName(lesson.milestone))")
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .help("Open lesson details")
+    }
+  }
+
+  private func buildReport(_ page: CoursePage) -> some View {
+    let report = page.report
+    return VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("Build report").font(.headline)
+        Spacer()
+        Button("Dismiss build report", systemImage: "xmark") { model.dismissReport() }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.borderless)
+          .help("Dismiss the build report. Build Report in the More menu shows it again.")
+      }
+      Text(CourseText.built(page))
+      Text(CourseText.cost(report))
+      if !report.failed.isEmpty {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("Failed the check").font(.system(size: 14, weight: .medium))
+          ForEach(report.failed, id: \.lesson) { failed in
+            VStack(alignment: .leading, spacing: 2) {
+              Text(CourseText.lessonLabel(failed.lesson, in: page))
+              Text(failed.reason).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
+      let counts = [CourseText.leftOut(report), CourseText.notBuilt(report)].compactMap(\.self)
+      if !counts.isEmpty {
+        Text(counts.joined(separator: " · "))
+      }
+      if !report.moved.isEmpty {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("Moved").font(.system(size: 14, weight: .medium))
+          ForEach(Array(report.moved.enumerated()), id: \.offset) { _, move in
+            VStack(alignment: .leading, spacing: 2) {
+              Text(CourseText.moveLine(move, in: page))
+              Text(move.reason).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
+      if !report.gaps.isEmpty {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("Gaps").font(.system(size: 14, weight: .medium))
+          ForEach(report.gaps, id: \.self) { Text($0) }
+        }
+      }
+    }
+    .font(.system(size: 16))
+    .textSelection(.enabled)
+  }
+
+  private func milestoneSection(_ page: CoursePage, _ milestone: CourseMilestone) -> some View {
+    let lessons = milestone.lessons.compactMap(page.lesson)
+    let moved = Set(page.report.moved.map(\.lesson))
+    return VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(milestone.name).font(.headline)
+          Text(CourseText.lessons(lessons.count))
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+        }
+        ForEach(CourseText.milestoneSentences(milestone.sentences), id: \.self) { sentence in
+          Text(sentence)
+            .font(.system(size: 15))
+            .foregroundStyle(.secondary)
+        }
+      }
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(Array(lessons.enumerated()), id: \.element.id) { index, lesson in
+          CourseLessonRow(lesson: lesson, part: page.partName(lesson.part),
+                          moved: moved.contains(lesson.id)) {
+            openLesson(lesson.id)
+          }
+          if index < lessons.count - 1 { Divider() }
+        }
+      }
+    }
+  }
+
+  private func notBuilt(_ chapters: [CourseNotBuilt]) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Not built").font(.headline)
+      ForEach(chapters) { chapter in
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Chapter \(chapter.chapter) · \(chapter.title)")
+          Text(chapter.reason).foregroundStyle(.secondary)
+        }
+      }
+    }
+  }
+}
+
+struct CourseLessonRow: View {
+  let lesson: CourseLessonSummary
+  let part: String
+  let moved: Bool
+  let open: () -> Void
+
+  var body: some View {
+    Button(action: open) {
+      ViewThatFits(in: .horizontal) {
+        inline.frame(minWidth: 520)
+        stacked
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
+      .padding(.vertical, 7)
+    }
+    .buttonStyle(.plain)
+    .help("Open lesson details")
+    .accessibilityLabel(Self.label(lesson, part: part, moved: moved))
+  }
+
+  private var inline: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      number
+      Text(lesson.title).lineLimit(1)
+      Spacer(minLength: 12)
+      partName
+      marks
+    }
+  }
+
+  private var stacked: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        number
+        Text(lesson.title).lineLimit(2)
+      }
+      HStack(spacing: 10) {
+        partName
+        marks
+      }
+    }
+  }
+
+  private var number: some View {
+    Text(lesson.number)
+      .font(.system(size: 13).monospacedDigit())
+      .foregroundStyle(.secondary)
+      .frame(minWidth: 24, alignment: .leading)
+  }
+
+  private var partName: some View {
+    Text(part)
+      .font(.system(size: 13))
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
+  }
+
+  private var marks: some View {
+    HStack(spacing: 6) {
+      if lesson.hasLab {
+        Image(systemName: "testtube.2")
+          .help("Has a lab")
+          .accessibilityLabel("Has a lab")
+      }
+      if lesson.failedCheck {
+        Image(systemName: "exclamationmark.triangle")
+          .foregroundStyle(.red)
+          .help("Failed the check")
+          .accessibilityLabel("Failed the check")
+      }
+      if moved {
+        Image(systemName: "arrow.turn.down.right")
+          .help("Moved out of the source order")
+          .accessibilityLabel("Moved out of the source order")
+      }
+    }
+    .font(.system(size: 12))
+    .foregroundStyle(.secondary)
+    .accessibilityHidden(true)
+  }
+
+  static func label(_ lesson: CourseLessonSummary, part: String, moved: Bool) -> String {
+    var parts = ["\(lesson.number) \(lesson.title)", part]
+    if lesson.hasLab { parts.append("has a lab") }
+    if lesson.failedCheck { parts.append("failed the check") }
+    if moved { parts.append("moved out of the source order") }
+    return parts.joined(separator: ", ")
+  }
+}

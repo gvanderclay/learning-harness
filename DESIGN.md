@@ -702,6 +702,81 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   the focused window. It is disabled during an open/start or development
   transaction. The entry page offers inline reload only for a failed foreground
   catalog load; Start/open errors and failed background refreshes do not expose it.
+- **Courses** (ticket 04) sits above the date sections, one row per built course:
+  the goal in the system sidebar font (two lines, tail-truncated) and one 11.5 pt
+  secondary line, **N lessons** (singular for one). The section is absent when the
+  list is empty. Lessons are not sidebar rows; they open from the course page.
+  Course rows use the same unmodified system sidebar selection, grey in an inactive
+  window. The full goal and lesson count remain in help and the accessible name.
+- A course or a saved session is this window's one selection. Choosing a course
+  clears the session (a running turn keeps running) and choosing a session clears
+  the course; the two are never selected together. A lesson's details are not a
+  sidebar selection: the course row stays selected while a lesson shows.
+- A course folder that cannot be listed, or a failed course-list request, shows one
+  wrapped secondary line in the Courses section, like an unavailable saved session.
+  **Reload Saved Learning** (⌘R) reloads courses too.
+
+### Course page
+- One course in the existing 980 pt column, 28 pt gutters and 32 pt vertical
+  padding. The goal is the page title at 26 pt semibold.
+- **Next lesson** is a 13 pt secondary label above a plain button: the recommended
+  lesson's title at 20 pt medium and **part · milestone** at 14 pt secondary. The
+  whole block opens the lesson's details. There is no start button yet (ticket 06).
+- **Build report** is a flat section (no border or fill) under a `.headline`
+  **Build report** label with a borderless xmark dismiss button at the trailing
+  edge. It reads **Built <long date> from N sources.**, **Cost $X.XX.** (or
+  **Cost $X.XX (partial).** when any call had no price), a **Failed the check**
+  group with **N.N title** and the reason below in secondary, a **N units left out ·
+  N chapters not built** line for non-zero counts, a **Moved** group with **N.N
+  title moved after N.N title**
+  and the reason, and a **Gaps** group with each gap. Dismissing remembers the
+  course id and build date in UserDefaults; **Build Report** in the toolbar's More
+  menu clears that record and shows the report again (disabled while it is
+  visible). A new build date shows the report again.
+- **Milestones** follow in the given order: a `.headline` name, a 13 pt secondary
+  **N lessons**, the milestone's sentences at 15 pt secondary, then its lessons in
+  the given order. Rows are separated by 1 pt dividers in a lazy stack, so a
+  200-lesson course builds only visible rows.
+- **Lesson row** is a plain button with a 13 pt monospaced-digit number in a 24 pt
+  column, the title, the part name at 13 pt secondary, and marks: a test tube for a
+  lab, a red warning triangle for a failed check, and a turn-down-right arrow for a
+  lesson moved out of the source order. At the wide width the part and marks sit at
+  the trailing edge; at the 480 pt content minimum (424 pt inside the gutters) they
+  move under the title and the title may wrap to two lines. The row never scrolls
+  sideways. The accessible name reads the number, title, part and each mark.
+- **Not built** is the final section when the report has unbuilt chapters: a
+  `.headline` **Not built**, then **Chapter N · title** with the reason below in
+  secondary.
+- Loading shows a small native progress indicator only after half a second; a
+  failed page load shows the message with a Retry button. ⌘R reloads courses with
+  saved learning.
+
+### Lesson details
+- A full page in the same 980/28 column, with a toolbar **Course** button
+  (chevron-left) back to the course page. The course row stays selected in the
+  sidebar.
+- A failed check shows first, in system red with a warning symbol: **Failed the
+  check: <reason>**.
+- **Lesson N.N** is 13 pt secondary above the title at 26 pt semibold. The goal is
+  a **Goal** section.
+- The milestone and part are one 15 pt secondary line, **Milestone · Part**; a
+  builder's-own milestone carries the mark beside its name.
+- **Outcomes** is a `.headline` with a bulleted list. When every outcome is the
+  builder's own, the mark sits once beside the heading; otherwise each builder
+  outcome carries it.
+- **What good looks like** shows the lesson's line, then **Applies: “<milestone
+  sentence>”** at 14 pt secondary. When the builder wrote none, one quiet sentence
+  says so.
+- **Lab** shows Build, Measure, Shows (one outcome per line) and From, then
+  Continues as an underlined plain button. A builder's-own lab carries the mark once
+  beside the Lab heading. A lesson with no lab shows **No lab: <reason>**.
+- **Builds on** lists each earlier lesson as an underlined plain button; **Nothing
+  earlier.** when empty.
+- **References** lists each reference at 14 pt secondary.
+- A moved lesson ends with **Moved after <N.N title>** at 14 pt medium and the
+  reason below in secondary.
+- **Builder's own** is 12 pt italic secondary, inline after the text it marks. It is
+  not a badge, border or fill.
 
 ### Assessment
 - "Your starting point" as a page section: headline, then a short learner-facing

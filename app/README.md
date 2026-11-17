@@ -273,6 +273,13 @@ mkdir -p .scratch/tmp/manual-labs
 LH_FAUX_LABS="$PWD/.scratch/tmp/manual-labs" just app
 ```
 
+Every faux launch copies the invented course `tides-5f3a9c21` (8 lessons, 3 parts,
+2 milestones) into its learning folder, so the sidebar's **Courses** section, the
+course page and lesson details are visible without a real build. It includes a lab
+lesson, a lesson with no lab, one lesson that failed the check and one moved out of
+the source order. Its goal, sources and lessons are invented; it is not a real
+course or a quality check.
+
 Use learning entry and **Send** to try a goal-first faux session. The faux response is scripted around cache misses regardless of the
 opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, choose **More (… menu) → Development controls** in the toolbar, choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. It creates a goal-first learning session. The window title uses the saved goal rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. The learning session then continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so composer **Stop** (or ⌘.) can be exercised. It does not evaluate the teaching method.
 
