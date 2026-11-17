@@ -32,6 +32,18 @@ test("outline prompt carries the published-material, milestones and backbone dec
   assert.ok(!prompt.includes("SDE-Interview"));
 });
 
+test("chapter milestone assignment includes prerequisites of both the lesson and its lab", async () => {
+  const prompt = await readFile(
+    new URL("../prompts/chapter.md", import.meta.url),
+    "utf8"
+  );
+  assert.match(
+    prompt,
+    /A lesson, including\s+its lab, must be at the same or a later milestone than every lesson in this\s+chapter it depends on/u
+  );
+  assert.ok(prompt.includes("because the course visits milestones in order"));
+});
+
 // The builder serves any subject (map.md, Domain). Examples drawn from the
 // owner's first course crept into two prompts; this catches the same words.
 test("no builder prompt names the subject of the owner's first course", async () => {

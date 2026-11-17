@@ -47,9 +47,11 @@ Only this chapter's supplied material can support a lesson. The reference kind
 names the work's kind, not your confidence in it. Do not cite the approved level
 references as teaching material: they describe performance, not this chapter.
 
-Assign the lowest approved milestone needing the lesson. Mark the assignment
-"builder" unless the source states that assignment. When that milestone has
-sentences, goodPerformance gives your one-line application of one of those
+Assign the lowest approved milestone needing the lesson. A lesson, including
+its lab, must be at the same or a later milestone than every lesson in this
+chapter it depends on, because the course visits milestones in order.
+Mark the assignment "builder" unless the source states that assignment. When
+that milestone has sentences, goodPerformance gives your one-line application of one of those
 sentences to this topic and its 1-based sentence number. It is always your own
 application. A milestone with no sentences uses null instead.
 

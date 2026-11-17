@@ -3800,3 +3800,52 @@ Ticket 16 answer 5 and the slice 1 build plan made the slice pass when the owner
 This holds for any user of the builder, who is a learner by definition. The review page stays a command for evaluating the builder; no learner is asked to judge lessons with it.
 
 Result for the §68 build (seed `10c09e184e7731cf`, the coordinator's reading): all ten lessons pass "do the outcomes belong together", "does the material teach them" and "would the lab show the outcomes"; outcome wording was compared with the reference text for three of them. "Is the milestone right" could not be answered, because both milestones' sentences use the same six objectives. This is a model's reading, not evidence that the lessons teach. That evidence starts in slice 2, when a lesson is taken.
+
+## 71. Chapter milestones respect their own prerequisites (owner-approved, 2026-11-17)
+
+The §68 build's joining pass reported three lessons whose outcomes or labs needed
+material assigned to a later milestone in the same chapter: the key-value-store
+synthesis, the URL-shortener lab using an earlier generator, and column-store
+writes before the column-storage foundation. The writer had both lessons in
+view. Its prompt assigned each lesson the lowest milestone needing it, but did
+not connect that assignment to the lesson's prerequisites. Joining cannot change
+milestones (§66), so it could only report the gaps.
+
+The owner approved one subject-independent rule in
+`packages/course-builder/prompts/chapter.md`: a lesson, including its lab,
+belongs at the same or a later milestone than every lesson in its chapter that
+it depends on. This clarifies the breadth-first path in ticket 17; it does not
+add a dependency schema or deterministic semantic check. Source order, level
+research, joining's permissions, outcomes and tutor prompts are unchanged.
+Cross-chapter dependency handling is outside this change.
+
+Verification uses a separate copy at `.scratch/learning-milestone` of the
+original `.scratch/learning-full` build. Rebuild chapters 2, 3 and 6 with the
+same approved plan, then join again and read the resulting lessons and saved
+records. The prompt test checks the instruction's presence, not model compliance.
+The first attempt stopped before a writer response at Claude Code's five-hour
+usage limit. The owner then authorized another model: the scratch trial used
+image-capable `openai/gpt-6-astra:high` for writing and retained
+`openai/gpt-6.1-sol:high` for checking/joining. Global defaults did not change.
+Changing both writer and prompt prevents attributing the result to the prompt
+alone.
+
+**Live result.** All three original ordering cases are addressed in the rebuilt
+output, with the core prerequisite abilities retained: distributed-store
+integration follows failure/handoff work at the later milestone; the complete
+ID-generator lesson precedes shortener integration; column compression and
+storage foundations precede column writes. Lessons were recut, not edited by
+the evaluator. Some original measurements are absent (including the local
+storage crash-recovery measurement and crawler refresh measurements), so this
+is not exact content parity or proof of teaching quality. The nine untouched
+chapter JSON/Markdown pairs remained byte-identical.
+
+The rebuild and one joining request took 26 minutes 14 seconds, with 100 new
+model calls and $8.78 of plan-billed list value, not an additional cash-charge
+measurement. The three rebuilt chapters have no failed lesson checks; the
+existing failed consensus lesson remains. All final code checks and
+`just check` passed. Joining also flagged a possible cross-chapter dependency
+between two unchanged lessons (linearizability's SSI comparison and the later
+SSI treatment). That is a separate finding, not addressed by this
+within-chapter rule. Detailed records and content differences:
+`.scratch/reports/milestone-ordering-live.md`.
