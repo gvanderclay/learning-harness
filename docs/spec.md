@@ -141,7 +141,7 @@ No course lesson attempts are created in this slice. The Review inbox is outside
 
 `## Who writes` is new. Until spec writing is an app feature, add it to a spec by hand. The notes/code write roles above describe the planned lab workflow, not current backend writes.
 
-`<labs>/.learning-harness` is neither read nor written. Its old records remain on disk, unlisted and unopenable by ID, and the tutor's file tools still refuse that namespace because it contains answer keys. The entire learning folder is protected from those tools too. There is no session or Review migration. The tutor's PDF path is derived from the learning folder, with no separate store setting: a compatible builder-written hash is a cache hit. Old tutor PDF text in Application Support is not read or migrated; extraction rebuilds it on first use. PDF model weights remain in Application Support. The builder's historical old-app-cache import is unchanged in this ticket.
+`<labs>/.learning-harness` is neither read nor written. Its old records remain on disk, unlisted and unopenable by ID, and the tutor's file tools still refuse that namespace because it contains answer keys. The entire learning folder is protected from those tools too. There is no session or Review migration. The tutor's PDF path is derived from the learning folder, with no separate store setting: a compatible builder-written hash is a cache hit. Old tutor PDF text in Application Support is not read or migrated; extraction rebuilds it on first use. PDF model weights remain in Application Support. The builder's only PDF text cache is `<learning>/archive/pdf-text`; it does not read or copy the old Application Support store.
 
 ## 6. Backend
 

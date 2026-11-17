@@ -32,10 +32,8 @@ import {
 import { defaultAppPaths } from "@learning-harness/storage";
 import { type ArchiveFile, type Source, SourceSchema } from "./schema.ts";
 import {
-  atomicWrite,
   exists,
   learningRoot,
-  optionalText,
   privateDirectory,
   sha256,
   syncDirectory,
@@ -66,7 +64,6 @@ export async function loadPdf(path: string): Promise<PdfEntry> {
 }
 async function ensurePdf(
   root: string,
-  app: string,
   hash: string,
   data: Uint8Array,
   source: Source
@@ -76,23 +73,6 @@ async function ensurePdf(
     await chmod(target, 0o600);
     source.pdfReused += 1;
     return loadPdf(target);
-  }
-  const existing = join(app, hash, "text.json");
-  const cached = await optionalText(existing);
-  if (cached !== undefined) {
-    let entry: unknown;
-    try {
-      entry = JSON.parse(cached);
-    } catch {
-      entry = undefined;
-    }
-    if (validPdfEntry(entry)) {
-      await atomicWrite(target, `${JSON.stringify(entry)}\n`);
-      source.pdfReused += 1;
-      return entry;
-    }
-    // Like storedPdf's own invalid-cache rebuild, incompatible app data is a
-    // cache miss. Rebuild only our archive; never repair the owner's app store.
   }
   // PdfLibrary requires tutor allowed-folder authorization. The lower-level
   // byte store has no policy object and is the supported model-free seam.
@@ -181,7 +161,6 @@ async function copyFile(
   }
 }
 interface WalkContext {
-  appPdfDirectory: string;
   boundary: string;
   denied: (path: string) => boolean;
   inspectOnly?: boolean;
@@ -321,13 +300,7 @@ async function visitEntry(
   if (file.kind === "pdf") {
     context.pdfs.set(
       file.hash,
-      await ensurePdf(
-        context.root,
-        context.appPdfDirectory,
-        file.hash,
-        data,
-        context.source
-      )
+      await ensurePdf(context.root, file.hash, data, context.source)
     );
   }
 }
@@ -356,7 +329,7 @@ export async function validateSourceNames(
 export async function archiveSources(
   root: string,
   originals: readonly string[],
-  options: { appPdfDirectory?: string; home?: string } = {}
+  options: { home?: string } = {}
 ): Promise<{ sources: Source[]; pdfs: Map<string, PdfEntry> }> {
   await validateSourceNames(originals);
   const home = options.home ?? homedir();
@@ -365,7 +338,6 @@ export async function archiveSources(
     home,
     protectedRoots: [dirname(defaults.credentialsFile)],
   });
-  const appPdfDirectory = options.appPdfDirectory ?? defaults.pdfStoreDirectory;
   // Validate every source before copying any bytes, even when a later source
   // overlaps storage. The root exists before canonical containment checks.
   await learningRoot(root);
@@ -382,7 +354,6 @@ export async function archiveSources(
     }
     const info = await stat(realRoot);
     const dummy: WalkContext = {
-      appPdfDirectory,
       boundary: info.isDirectory() ? realRoot : dirname(realRoot),
       denied,
       pdfs: new Map(),
@@ -418,7 +389,6 @@ export async function archiveSources(
     };
     await visit(
       {
-        appPdfDirectory,
         boundary: directory ? realRoot : dirname(realRoot),
         denied,
         pdfs,
@@ -457,7 +427,6 @@ export async function sourceDifferences(
       const directory = (await stat(realRoot)).isDirectory();
       await visit(
         {
-          appPdfDirectory: "",
           boundary: directory ? realRoot : dirname(realRoot),
           denied,
           inspectOnly: true,

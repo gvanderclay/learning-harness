@@ -117,9 +117,11 @@ output; don't expect them in a redirect of the launcher's stdout.
 `pick`, `shot`); set `LH_PID` and `LH_WINDOW` to the instance you launched.
 
 - **Your own instance**: launch a separate copy against scratch state, e.g.
-  `LH_ALLOWED_FOLDERS_FILE=$PWD/.scratch/tmp/<run>/settings/allowed-folders.json mise exec -- node scripts/live-app.ts --labs $PWD/.scratch/tmp/<run>/labs`
-  (after `just app-build`). The owner may have another instance open; check
-  `cua.py windows` and touch only your pid. Stop yours by killing the launcher.
+  `LH_ALLOWED_FOLDERS_FILE=$PWD/.scratch/tmp/<run>/settings/allowed-folders.json mise exec -- node scripts/live-app.ts --labs $PWD/.scratch/tmp/<run>/labs --learning $PWD/.scratch/tmp/<run>/learning`
+  (after `just app-build`). Always pass `--learning`; without it the launcher
+  uses the owner's real `~/.learningharness` (or fails on its lease). The owner
+  may have another instance open; check `cua.py windows` and touch only your
+  pid. Stop yours by killing the launcher.
 - **Allowed-folders file** (source checked 2026-11-09): its directory must not
   be, or contain, the labs folder or any lab. Put the file in its own folder,
   e.g. a sibling `settings/` as above. Its containing directory is a protected
@@ -154,8 +156,8 @@ output; don't expect them in a redirect of the launcher's stdout.
   ⌘⇧G path typed in the same run did not land, so check the result and remove
   an unintended folder.
 - **Saved tool results** for a scratch run are in
-  `<labs>/.learning-harness/sessions/*.json`; read them to confirm what the
-  tutor actually received instead of trusting its prose.
+  `<learning>/lessons/*.json`; read them to confirm what the tutor actually
+  received instead of trusting its prose.
 - **Dark appearance without touching the system** (macOS 27.0.1, 2026-11-07):
   launching with `-AppleInterfaceStyle Dark` leaves the window light. Use a
   temporary offscreen test that sets `window.appearance = .darkAqua` on

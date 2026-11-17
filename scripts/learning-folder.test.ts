@@ -11,7 +11,7 @@ import {
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { openPdfBytes, PdfLibrary, storedPdf } from "@learning-harness/sources";
-import { defaultAppPaths, learningRoot } from "@learning-harness/storage";
+import { learningRoot } from "@learning-harness/storage";
 import { archiveSources } from "../packages/course-builder/src/archive.ts";
 import { sessionStorage } from "../packages/session/src/storage.ts";
 import { tinyPdf } from "../packages/session/test/helpers/tiny-pdf.ts";
@@ -57,7 +57,11 @@ test("the tutor uses a builder's shared PDF text without extraction; old Applica
   assert.equal(evidence.contentHash, hash);
   assert.deepEqual(evidence.pages, built.pdfs.get(hash)?.pages);
   assert.equal(await readFile(textPath, "utf8"), builderText);
-  const oldStore = defaultAppPaths(home).pdfStoreDirectory;
+  // The old app store path, spelled here only to prove the tutor ignores it.
+  const oldStore = join(
+    home,
+    "Library/Application Support/dev.learningharness.app/pdf-store"
+  );
   await assert.rejects(stat(oldStore), { code: "ENOENT" });
 
   // Old Application Support text is not a migration source for the tutor.

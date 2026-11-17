@@ -3437,6 +3437,9 @@ tutor policy. Existing app paths use `defaultAppPaths`; a compatible text store
 is copied, never moved or modified. An incompatible app cache is a miss; a
 corrupt archived store refuses rather than silently replacing saved data.
 
+**Update 2026-11-16:** §73 supersedes this decision's old-app PDF store reuse;
+the builder no longer reads or copies Application Support text.
+
 **Units — coordinator's choice after the real trial.** Sizes use bytes,
 whitespace words and `ceil(characters/4)`, not a tokenizer. Text-file units and
 headings (ignoring backtick/tilde fences) are model-free. PDF top-level entries
@@ -3888,4 +3891,6 @@ or native window was exercised.
 
 **Boundary and reason.** Labs supply specs only. `<labs>/.learning-harness` is neither read nor written; old records remain on disk, cannot be opened by ID or listed, and remain refused by the tutor's file tools because they hold answer keys. There is no migration or old-record deletion. Session lookup, listing, validation and deletion enumerate canonical owning folders; only top-level `lessons/` is registered now. Course attempts and their folders wait for ticket 05.
 
-**PDF storage.** The tutor derives `<learning>/archive/pdf-text` from the learning folder and no longer has a separate store setting. Builder and tutor already use `storedPdf`, so compatible builder-written hashes are cache hits without extraction. Old tutor PDF text in Application Support is not read or migrated: first use rebuilds it. Model weights remain in Application Support. The builder's historical import from the old app PDF store is unchanged; removing that builder behaviour is a separate decision, not part of the tutor move.
+**PDF storage.** The tutor derives `<learning>/archive/pdf-text` from the learning folder and no longer has a separate store setting. Builder and tutor already use `storedPdf`, so compatible builder-written hashes are cache hits without extraction. Old tutor PDF text in Application Support is not read or migrated: first use rebuilds it. Model weights remain in Application Support.
+
+**Update 2026-11-16.** The builder no longer reads or copies the old Application Support PDF store: `<learning>/archive/pdf-text` is its only PDF text cache, and `defaultAppPaths` no longer names the old store. This is a choice for now, not a permanent project rule: nothing saved in the old store is worth keeping. The Application Support app folder remains a protected location for the builder's source walk, and the tutor's file tools still refuse the app's private stores there.

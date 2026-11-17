@@ -115,7 +115,6 @@ export async function prepareBuild(input: {
   goal: string;
   originals: readonly string[];
   models: Build["models"];
-  appPdfDirectory?: string;
   home?: string;
 }): Promise<Build> {
   const { root } = input;
@@ -131,9 +130,6 @@ export async function prepareBuild(input: {
   const originals = await originalPaths(input.originals);
   const match = sha256(JSON.stringify([input.goal.trim(), originals]));
   const { sources, pdfs } = await archiveSources(root, input.originals, {
-    ...(input.appPdfDirectory
-      ? { appPdfDirectory: input.appPdfDirectory }
-      : {}),
     ...(input.home ? { home: input.home } : {}),
   });
   const slug =

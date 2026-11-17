@@ -20,7 +20,6 @@ export function defaultAppPaths(home: string) {
     foldersFile: join(appSupport, "allowed-folders.json"),
     modelsFile: join(appSupport, "models.json"),
     pdfModelDirectory: join(appSupport, "pdf-models"),
-    pdfStoreDirectory: join(appSupport, "pdf-store"),
   };
 }
 
