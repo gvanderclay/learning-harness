@@ -13,17 +13,12 @@ import {
 test("an association save failure leaves no receipt/material; reopening permits exact explicit retry", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   const record = await createHistorical(store, root, {
     createId: "association-crash",
     mechanics: "choice",
   });
-  const path = join(
-    root,
-    ".learning-harness",
-    "sessions",
-    `${record.view().id}.json`
-  );
+  const path = join(root, "../learning", "lessons", `${record.view().id}.json`);
   const temp = `${path}.${process.pid}.tmp`;
   const before = await readFile(path, "utf8");
   await writeFile(
@@ -40,7 +35,7 @@ test("an association save failure leaves no receipt/material; reopening permits 
   assert.deepEqual(record.view().entries, []);
   await rmdir(temp);
   await store.close();
-  const reopenedStore = await openStore(root);
+  const reopenedStore = await openStore(root, join(root, "../learning"));
   t.after(() => reopenedStore.close());
   const reopened = await reopenedStore.open(record.view().id);
   assert.ok(reopened);

@@ -211,7 +211,7 @@ async function runAdapter(t: TestContext, captures: string | undefined) {
     "prober, probe close and automatic teacher wake"
   );
   assert.ok(record.entries.some((entry) => entry.kind === "probe-handoff"));
-  const path = join(labs, ".learning-harness/sessions", `${session.id}.json`);
+  const path = join(labs, "../learning/lessons", `${session.id}.json`);
   const saved = JSON.parse(await readFile(path, "utf8"));
   assert.ok(
     saved.entries.some(
@@ -293,7 +293,7 @@ test("real ChatGPT Responses adapter captures exact wire bodies across durable p
   const timeline = await debugSession({
     capturesDirectory: root,
     fullSystem: true,
-    labsDirectory: "unused",
+    learningDirectory: "unused",
     target: enabled.path,
   });
   // Reduce each request to one delta of each type without changing its saved
@@ -317,7 +317,7 @@ test("real ChatGPT Responses adapter captures exact wire bodies across durable p
   const smaller = await debugSession({
     capturesDirectory: root,
     fullSystem: true,
-    labsDirectory: "unused",
+    learningDirectory: "unused",
     target: enabled.path,
   });
   assert.equal(

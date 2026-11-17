@@ -429,6 +429,9 @@ export interface RecordStore {
   reviewInbox: () => Promise<ReturnType<typeof reviewInbox>>;
 }
 /** Exclusive app-store lease; validates contained paths, refuses a second backend. */
-export function openStore(labsDirectory: string): Promise<RecordStore> {
-  return openLeasedStore(labsDirectory);
+export function openStore(
+  labsDirectory: string,
+  learningDirectory: string
+): Promise<RecordStore> {
+  return openLeasedStore(labsDirectory, learningDirectory);
 }

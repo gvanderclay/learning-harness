@@ -67,12 +67,14 @@ export async function fresh(
 }> {
   const scratch = join(import.meta.dirname, "../../../.scratch/tmp");
   await mkdir(scratch, { recursive: true });
-  const labs = await mkdtemp(join(scratch, "phases-"));
-  await mkdir(join(labs, "cache-stampede"));
-  const store = await openStore(labs);
+  const root = await mkdtemp(join(scratch, "phases-"));
+  const labs = join(root, "labs");
+  await mkdir(join(labs, "cache-stampede"), { recursive: true });
+  await mkdir(join(root, "learning"));
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(async () => {
     await store.close();
-    await rm(labs, { force: true, recursive: true });
+    await rm(root, { force: true, recursive: true });
   });
   // Explicit pre-feature v2 fixture: the baseline prober keeps its exact prompt, tools and
   // admission so these composition/cadence tests exercise the historical policy honestly.
@@ -81,9 +83,9 @@ export async function fresh(
     .digest("hex")
     .slice(0, 32)}` as SessionId;
   const now = Date.now();
-  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await mkdir(join(labs, "../learning", "lessons"), { recursive: true });
   await writeFile(
-    join(labs, ".learning-harness", "sessions", `${id}.json`),
+    join(labs, "../learning", "lessons", `${id}.json`),
     JSON.stringify({
       commands: [],
       createdAt: now,

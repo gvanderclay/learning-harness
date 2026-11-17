@@ -3,6 +3,7 @@ import fsp, {
   mkdir,
   readdir,
   readFile,
+  rename,
   rm,
   stat,
   symlink,
@@ -30,7 +31,7 @@ const storeIdPattern = /^[a-f0-9]{64}$/u;
 const privateText = /PRIVATE|correctAnswer|explanation|entries|spec\.md/u;
 
 function recordDirectory(labs: string) {
-  return join(labs, ".learning-harness", "sessions");
+  return join(labs, "../learning", "lessons");
 }
 
 test("authenticated catalog has only lab introductions and learning resume metadata, without repair or tutor runs", async (t) => {
@@ -319,16 +320,14 @@ for (const layout of [
     const f = await fixture(t);
     const target = join(f.labs, "private-target");
     await mkdir(target);
-    const storage = join(f.labs, ".learning-harness");
+    const storage = join(f.labs, "../learning");
     if (layout === "root-symlink") {
+      await rename(storage, `${storage}-saved`);
       await symlink(target, storage);
+    } else if (layout === "sessions-symlink") {
+      await symlink(target, join(storage, "lessons"));
     } else {
-      await mkdir(storage);
-      if (layout === "sessions-symlink") {
-        await symlink(target, join(storage, "sessions"));
-      } else {
-        await writeFile(join(storage, "sessions"), "PRIVATE not a directory");
-      }
+      await writeFile(join(storage, "lessons"), "PRIVATE not a directory");
     }
     const created = await f.app.inject({
       headers,
@@ -345,7 +344,7 @@ for (const layout of [
     assert.deepEqual(await readdir(target), []);
     if (layout === "sessions-file") {
       assert.equal(
-        await readFile(join(storage, "sessions"), "utf8"),
+        await readFile(join(storage, "lessons"), "utf8"),
         "PRIVATE not a directory"
       );
     }

@@ -907,8 +907,8 @@ test("a scripted consent-handle check publishes with a strict receipt and cold-o
   const catalog = catalogText(record);
   const path = join(
     started.labs,
-    ".learning-harness",
-    "sessions",
+    "../learning",
+    "lessons",
     `${started.session.id}.json`
   );
   const bytes = await readFile(path, "utf8");

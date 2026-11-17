@@ -59,7 +59,7 @@ it("review API is inert, private before commit, strict about ratings, and retry-
     question: pending.id,
   });
   await settled(sessions, id);
-  const savedPath = join(labs, ".learning-harness", "sessions", `${id}.json`);
+  const savedPath = join(labs, "../learning", "lessons", `${id}.json`);
   const saved = await readFile(savedPath, "utf8");
   const enroll = {
     id: "e",
@@ -81,7 +81,7 @@ it("review API is inert, private before commit, strict about ratings, and retry-
     409
   );
   // Move only the test clock boundary in a valid on-disk aggregate, then explicitly reopen it.
-  const progressPath = join(labs, ".learning-harness", "progress.json");
+  const progressPath = join(labs, "../learning", "review", "progress.json");
   const progress = JSON.parse(await readFile(progressPath, "utf8"));
   progress.items[0].dueAt = 0;
   await writeFile(progressPath, JSON.stringify(progress));

@@ -255,12 +255,7 @@ for (const policy of ["historical", "source-grounded"] as const) {
         }
         const sessionId = session.id;
         await sessions.close();
-        const path = join(
-          labs,
-          ".learning-harness",
-          "sessions",
-          `${sessionId}.json`
-        );
+        const path = join(labs, "../learning", "lessons", `${sessionId}.json`);
         let legacyBytes: string | undefined;
         if (armed) {
           const file = decodeFile(JSON.parse(await readFile(path, "utf8")));

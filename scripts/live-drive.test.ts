@@ -102,11 +102,7 @@ test("headless live-drive survives command exit and drives the real backend offl
   );
   const record = JSON.parse(
     await readFile(
-      join(
-        directory,
-        "labs/.learning-harness/sessions",
-        `${recordState.sessionId}.json`
-      ),
+      join(directory, "learning/lessons", `${recordState.sessionId}.json`),
       "utf8"
     )
   );
@@ -222,11 +218,7 @@ test("the launcher defaults new sessions to event-anchored and accepts an explic
   );
   const saved = JSON.parse(
     await readFile(
-      join(
-        directory,
-        "labs/.learning-harness/sessions",
-        `${state.sessionId}.json`
-      ),
+      join(directory, "learning/lessons", `${state.sessionId}.json`),
       "utf8"
     )
   );

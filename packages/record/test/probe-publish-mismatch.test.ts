@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { candidateFingerprint, candidateOf } from "@learning-harness/questions";
 import { admitSourceGrounded, openStore } from "../src/index.ts";
@@ -23,7 +24,7 @@ const goal = "Learn shared work.";
 async function seed(t: TestContext) {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning({
     createId: "publish-mismatch",

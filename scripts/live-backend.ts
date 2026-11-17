@@ -137,7 +137,6 @@ export function runBackend(
           ...(seams.web === undefined ? {} : { web: seams.web }),
           pdf: {
             modelDirectory: config.pdfModelDirectory,
-            storeDirectory: config.pdfStoreDirectory,
           },
           promptsDirectory: config.promptsDirectory,
           sources: {

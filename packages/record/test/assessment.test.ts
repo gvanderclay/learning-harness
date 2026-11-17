@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { Value } from "typebox/value";
 import { openStore } from "../src/index.ts";
@@ -19,7 +20,7 @@ for (const learnerList of [false, true]) {
   test(`assessment round-trips without changing tutor notes: learnerList=${learnerList}`, async (t) => {
     const root = await labsDirectory();
     t.after(() => removeLabs(root));
-    const store = await openStore(root);
+    const store = await openStore(root, join(root, "../learning"));
     t.after(() => store.close());
     const record = await createRecord(store, root);
     const assessment = {
@@ -64,7 +65,7 @@ for (const learnerList of [false, true]) {
     await end(record, turn, "done-result", result(done, { details }));
     await settle(record, turn);
     await store.close();
-    const reopenedStore = await openStore(root);
+    const reopenedStore = await openStore(root, join(root, "../learning"));
     t.after(() => reopenedStore.close());
     const reopened = await reopenedStore.open(record.view().id);
     assert.ok(reopened);

@@ -157,6 +157,7 @@ async function newSession(
   const scripted = faux(responses as never);
   const { Sessions: SessionsClass } = await import("../src/index.ts");
   const sessions = await SessionsClass.start({
+    learningDirectory: join(labs, "../learning"),
     ...(debugCaptureDirectory ? { debugCaptureDirectory } : {}),
     labsDirectory: labs,
     models: scripted.runtime,
@@ -1562,6 +1563,7 @@ test("A10: historical v2 keeps the baseline prompt and tool declarations", async
   const { Sessions: SessionsClass } = await import("../src/index.ts");
   const sessions = await SessionsClass.start({
     labsDirectory: labs,
+    learningDirectory: join(labs, "../learning"),
     models: scripted.runtime,
     promptsDirectory,
   });

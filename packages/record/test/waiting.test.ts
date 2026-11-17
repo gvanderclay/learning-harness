@@ -34,7 +34,7 @@ for (const scenario of [
   test(`learning summary waiting: ${scenario.name} matches open without writing repairs`, async (t) => {
     const root = await labsDirectory();
     t.after(() => removeLabs(root));
-    const store = await openStore(root);
+    const store = await openStore(root, join(root, "../learning"));
     t.after(() => store.close());
     const record = await createHistorical(store, root, {
       createId: "waiting",
@@ -144,8 +144,8 @@ for (const scenario of [
     await store.close();
     const path = join(
       root,
-      ".learning-harness",
-      "sessions",
+      "../learning",
+      "lessons",
       `${record.view().id}.json`
     );
     if (scenario.name === "question missing its saved card") {
@@ -155,7 +155,7 @@ for (const scenario of [
     }
     const before = await readFile(path, "utf8");
     const saved = JSON.parse(before);
-    const reopened = await openStore(root);
+    const reopened = await openStore(root, join(root, "../learning"));
     t.after(() => reopened.close());
     const [summary] = (await reopened.listLearning()).learningSessions;
     assert.ok(summary);
@@ -190,7 +190,7 @@ for (const scenario of [
 test("learning summary does not label a live unfinished reply as stopped", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await createHistorical(store, root, {
     createId: "running",

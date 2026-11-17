@@ -45,8 +45,9 @@ test("Session startup protects default PDF/capture paths without creating them, 
   });
   try {
     assert.deepEqual(manager.sources.protection.protectedRoots, [
+      join(labs, "../learning"),
       join(appSupport, "debug"),
-      join(appSupport, "pdf-store"),
+      join(labs, "../learning/archive/pdf-text"),
       join(appSupport, "pdf-models"),
     ]);
     assert.equal((await manager.pdfModel.status()).state, "missing");
@@ -58,7 +59,7 @@ test("Session startup protects default PDF/capture paths without creating them, 
 
 test("Session PDF overrides resolve relative paths and retain both default and explicit capture protection lazily", async (t) => {
   const { home, labs, root } = await fixture(t);
-  const storeDirectory = join(root, "custom-store");
+  const storeDirectory = join(labs, "../learning/archive/pdf-text");
   const modelDirectory = join(root, "custom-models");
   const captureDirectory = join(root, "custom-capture");
   const manager = await startSessions({
@@ -67,12 +68,12 @@ test("Session PDF overrides resolve relative paths and retain both default and e
     models: faux([]).runtime,
     pdf: {
       modelDirectory: relative(process.cwd(), modelDirectory),
-      storeDirectory: relative(process.cwd(), storeDirectory),
     },
     promptsDirectory,
   });
   try {
     assert.deepEqual(manager.sources.protection.protectedRoots, [
+      join(labs, "../learning"),
       join(home, "Library/Application Support/dev.learningharness.app/debug"),
       captureDirectory,
       storeDirectory,
@@ -106,6 +107,7 @@ test("Session startup preserves capture admission asymmetry, alias resolution an
   const protectedRoots = [join(root, "private-a"), join(root, "private-b")];
   const options = {
     labsDirectory: alias,
+    learningDirectory: join(labs, "../learning"),
     models: faux([]).runtime,
     promptsDirectory,
     sources: { folders, protectedRoots },
@@ -132,21 +134,20 @@ test("Session startup preserves capture admission asymmetry, alias resolution an
     assert.equal(manager.sources.folders, folders);
     assert.deepEqual(manager.sources.protection.protectedRoots, [
       ...protectedRoots,
+      join(labs, "../learning"),
       join(home, "Library/Application Support/dev.learningharness.app/debug"),
       captureDirectory,
+      join(labs, "../learning/archive/pdf-text"),
       join(
         home,
-        "Library/Application Support/dev.learningharness.app/pdf-store"
-      ),
-      join(
-        home,
+
         "Library/Application Support/dev.learningharness.app/pdf-models"
       ),
     ]);
     assert.equal(
       manager.storeId,
       createHash("sha256")
-        .update(await realpath(labs))
+        .update(await realpath(join(labs, "../learning")))
         .digest("hex")
     );
   } finally {
@@ -155,7 +156,7 @@ test("Session startup preserves capture admission asymmetry, alias resolution an
 });
 
 test("Session startup keeps absent/empty capture disabled and explicit empty PDF roots distinct from defaults", async (t) => {
-  const { labs, home, root } = await fixture(t);
+  const { labs, home } = await fixture(t);
   const options = {
     labsDirectory: labs,
     models: faux([]).runtime,
@@ -169,21 +170,19 @@ test("Session startup keeps absent/empty capture disabled and explicit empty PDF
         folders: [],
         ok: true,
       });
-      assert.equal(manager.sources.protection.protectedRoots.length, 3);
+      assert.equal(manager.sources.protection.protectedRoots.length, 4);
       assert.deepEqual(await readdir(home), []);
     } finally {
       await manager.close();
     }
   }
-  for (const field of ["storeDirectory", "modelDirectory"] as const) {
+  for (const field of ["modelDirectory"] as const) {
     // Empty PDF paths resolve to cwd, an ancestor of this synthetic course, not a default.
     // biome-ignore lint/performance/noAwaitInLoops: startup cases are serialized.
     await assert.rejects(
       startSessions({
         ...options,
         pdf: {
-          modelDirectory: join(root, "models"),
-          storeDirectory: join(root, "store"),
           [field]: "",
         },
       }),
@@ -199,7 +198,7 @@ test("Session startup preserves prompt, canonical course, capture, PDF admission
     debugCaptureDirectory: labs,
     labsDirectory: labs,
     models: faux([]).runtime,
-    pdf: { modelDirectory: labs, storeDirectory: labs },
+    pdf: { modelDirectory: labs },
     promptsDirectory,
   };
   await assert.rejects(

@@ -32,7 +32,7 @@ reports that as the same exit 0. Stopping the launcher with SIGINT or SIGTERM
 stops its own app instance and backend; a unique nonsecret launch argument keeps
 cleanup scoped to that instance, including when another copy is running. A stuck
 app receives SIGKILL after five seconds. The launcher does not contact a provider
-or modify the course repo. App stdout/stderr go to `stdout.log` and `stderr.log`
+or modify the labs folder. App stdout/stderr go to `stdout.log` and `stderr.log`
 in the printed `Faux app logs` directory under `.scratch/tmp/faux-app-logs-*`
 (mode 0700); `open` does not forward them to the launcher's terminal. These logs
 remain after exit for inspection.
@@ -105,7 +105,7 @@ force-killed, inspect processes before removing a stale `start.lock`.
 Read the saved record before judging a model-facing change:
 
 ```sh
-just debug-session SESSION_ID --labs .scratch/live-drive/labs --captures .scratch/live-drive/debug
+just debug-session SESSION_ID --learning .scratch/live-drive/learning --captures .scratch/live-drive/debug
 ```
 
 These commands spend real tokens on learner turns, can refresh the app's real
@@ -405,10 +405,10 @@ single current-session ID, not a second history/draft store. Files are private
 inside a mode-0700 directory. Atomic replacement is process-crash recovery, not a
 power-loss durability claim.
 
-Catalog `config.storeId` is SHA-256 of the canonical labs-directory path. This is
+Catalog `config.storeId` is SHA-256 of the learning folder's real path. This is
 the minimal backend metadata needed because launch ports/tokens change, lab
-slugs may overlap and the app must not recover a live Start into a faux course.
-It exposes no raw course path. Moving the course changes its scope; replacing
+slugs may overlap and the app must not recover a live Start into a faux learning folder.
+It exposes no raw folder path. Moving the learning folder changes its scope; replacing
 content at the same canonical root intentionally keeps that scope. Symlink aliases
 of the same root share it. Resume validates the remembered ID against the catalog.
 The former unscoped SceneStorage ID is not migrated. Preview startup inspects
@@ -459,7 +459,7 @@ observation; subsequent submissions must still reuse the same ID and exact paylo
 to remain safe against an earlier in-flight request.
 
 Learning receives a goal-derived probe/material prompt. Neutral v2 records are
-stored in `<labs>/.learning-harness/sessions/`. Learning titles are bounded local projections of the saved opening, not model
+stored in `<learning>/lessons/`, as mode-0600 JSON files. The kernel store lease locks the learning folder; sharing labs with another learning folder does not conflict. Old `<labs>/.learning-harness` records are left untouched, not listed or opened by ID, and still refused by tutor file tools. The labs folder now serves specs only. Learning titles are bounded local projections of the saved opening, not model
 generations. Invalid/unsupported neutral files are counted and omitted from
 listing without repair; unsafe metadata directories are refused, not followed.
 No ordinary-draft/history duplication or course-content editing is added.
@@ -987,15 +987,15 @@ token or app-scoped polling task is retained. Tutor Abort does not cancel that d
 Backend shutdown cancels and drains it and the active reader before releasing
 native/runtime/store resources.
 
-Model/store directories default to private sibling pdf-models/pdf-store directories
-under `~/Library/Application Support/dev.learningharness.app/`, outside the course.
-The live launcher passes these paths explicitly over private IPC. Faux mode uses
+PDF text and vectors live at `<learning>/archive/pdf-text/<hash>/`, derived from the learning folder without a separate PDF store setting. Builder-written compatible text is reused without extraction. The tutor does not read or migrate its old Application Support PDF store; text is rebuilt on first use. Model weights remain at `~/Library/Application Support/dev.learningharness.app/pdf-models/`, passed explicitly over private IPC. Faux mode uses
 throwaway roots and fake acquisition/embeddings plus synthetic files; it never
 downloads weights or initializes inference. Generated-client/offscreen tests are
 offline evidence, not real-book/provider quality or native appearance acceptance.
 Full schema/lifecycle and verification limits: `docs/design/pdf-reading-step4.md`.
 
 ## Review later and the Review inbox
+
+The learning-folder inbox lives at `<learning>/review/progress.json`, outside `lessons/` so it is not counted as an unavailable session. Deleting a session removes its review items. Old labs-folder inboxes are not migrated or read.
 
 Answered choice diagnostics and teacher checks offer **Review later** beneath their saved result. Predictions, asks, skips, recall, pending and rejected questions cannot enroll. The **Review** toolbar destination is available from entry or a session; it does not start a tutor run. It lists due items first, upcoming items next and suspended items separately, with **All saved** / **Mistakes** and **Open source session**.
 
@@ -1026,7 +1026,7 @@ just app-live --debug-capture
 just app --debug-capture
 ```
 
-The launcher prints the capture root once. Files go outside the course repo to
+The launcher prints the capture root once. Files go outside the labs folder to
 `~/Library/Application Support/dev.learningharness.app/debug/<session id>/`:
 `requests.jsonl` observes each adapter payload and `events.jsonl` observes raw
 provider events plus run/request markers. Session IDs and saved turn IDs correlate
@@ -1043,7 +1043,7 @@ and disk errors do not stop the tutor.
 Read a timeline without opening the app or starting a model turn:
 
 ```sh
-just debug-session learning_SESSION_ID --labs /path/to/labs
+just debug-session learning_SESSION_ID --learning /path/to/learning
 just debug-session /path/to/session.json
 just debug-session /path/to/session.json --full-system
 ```

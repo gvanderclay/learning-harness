@@ -14,8 +14,19 @@ import type { FastifyInstance } from "fastify";
 import { createServer } from "../src/app.ts";
 
 /** Test startup never falls through to the machine-installed web client. */
-export function startSessions(input: Parameters<typeof Sessions.start>[0]) {
-  return Sessions.start({ ...input, web: input.web ?? null });
+export async function startSessions(
+  input: Omit<Parameters<typeof Sessions.start>[0], "learningDirectory"> & {
+    learningDirectory?: string;
+  }
+) {
+  const learningDirectory =
+    input.learningDirectory ?? join(input.labsDirectory, "../learning");
+  await mkdir(learningDirectory, { recursive: true });
+  return Sessions.start({
+    ...input,
+    learningDirectory,
+    web: input.web ?? null,
+  });
 }
 
 export const lab = "cache-stampede";
@@ -74,9 +85,9 @@ export async function historicalSession(
     .digest("hex")
     .slice(0, 32)}`;
   const now = Date.now();
-  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await mkdir(join(labs, "../learning", "lessons"), { recursive: true });
   await writeFile(
-    join(labs, ".learning-harness", "sessions", `${id}.json`),
+    join(labs, "../learning", "lessons", `${id}.json`),
     JSON.stringify({
       commands: [],
       createdAt: now,
@@ -106,9 +117,9 @@ export async function preGateLearning(
     .digest("hex")
     .slice(0, 32)}`;
   const now = Date.now();
-  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await mkdir(join(labs, "../learning", "lessons"), { recursive: true });
   await writeFile(
-    join(labs, ".learning-harness", "sessions", `${id}.json`),
+    join(labs, "../learning", "lessons", `${id}.json`),
     JSON.stringify({
       commands: [],
       createdAt: now,
@@ -134,9 +145,10 @@ export async function fixture(
   web?: Parameters<typeof Sessions.start>[0]["web"]
 ) {
   await mkdir(rootScratch, { recursive: true });
-  const labs = await mkdtemp(join(rootScratch, "http-"));
-  t.after(() => rm(labs, { force: true, recursive: true }));
-  await mkdir(join(labs, lab));
+  const root = await mkdtemp(join(rootScratch, "http-"));
+  const labs = join(root, "labs");
+  t.after(() => rm(root, { force: true, recursive: true }));
+  await mkdir(join(labs, lab), { recursive: true });
   await writeFile(
     join(labs, lab, "spec.md"),
     "# Cache stampede\n\n## Goal\n\nExplain fan-out."

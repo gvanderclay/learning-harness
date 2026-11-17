@@ -39,10 +39,9 @@ async function fixture(t: TestContext) {
   t.after(() => rm(root, { force: true, recursive: true }));
   const labs = join(root, "course");
   const home = join(root, "home");
-  await Promise.all([mkdir(labs), mkdir(home)]);
+  await Promise.all([mkdir(labs), mkdir(home), mkdir(join(root, "learning"))]);
   const pdf = {
     modelDirectory: join(root, "models"),
-    storeDirectory: join(root, "store"),
   };
   return { home, labs, pdf, root };
 }
@@ -53,16 +52,28 @@ test("storage setup resolves defaults with absent/empty capture and independent 
     home,
     "Library/Application Support/dev.learningharness.app"
   );
-  const absent = await sessionStorage(labs, {}, home);
-  const empty = await sessionStorage(labs, { debugCaptureDirectory: "" }, home);
+  const absent = await sessionStorage(
+    labs,
+    { learningDirectory: join(labs, "../learning") },
+    home
+  );
+  const empty = await sessionStorage(
+    labs,
+    { debugCaptureDirectory: "", learningDirectory: join(labs, "../learning") },
+    home
+  );
   for (const setup of [absent, empty]) {
     assert.equal(setup.captureDirectory, undefined);
-    assert.equal(setup.storeDirectory, join(support, "pdf-store"));
+    assert.equal(
+      setup.storeDirectory,
+      join(labs, "../learning/archive/pdf-text")
+    );
     assert.equal(setup.modelDirectory, join(support, "pdf-models"));
     assert.equal(setup.sources.protection.home, home);
     assert.deepEqual(setup.sources.protection.protectedRoots, [
+      join(labs, "../learning"),
       join(support, "debug"),
-      join(support, "pdf-store"),
+      join(labs, "../learning/archive/pdf-text"),
       join(support, "pdf-models"),
     ]);
   }
@@ -102,24 +113,28 @@ test("storage setup retains relative PDF spelling, canonicalizes capture, orders
         process.cwd(),
         join(alias, "missing/debug")
       ),
+      learningDirectory: join(labs, "../learning"),
       pdf: {
         modelDirectory: relative(process.cwd(), pdf.modelDirectory),
-        storeDirectory: relative(process.cwd(), join(alias, "missing/store")),
       },
       sources: { folders, protectedRoots },
     },
     home
   );
   assert.equal(setup.captureDirectory, join(target, "missing/debug"));
-  assert.equal(setup.storeDirectory, join(alias, "missing/store"));
+  assert.equal(
+    setup.storeDirectory,
+    join(labs, "../learning/archive/pdf-text")
+  );
   assert.equal(setup.modelDirectory, pdf.modelDirectory);
   assert.equal(setup.sources.folders, folders);
   assert.equal(read.mock.callCount(), 0);
   assert.deepEqual(setup.sources.protection.protectedRoots, [
     ...protectedRoots,
+    join(labs, "../learning"),
     join(home, "Library/Application Support/dev.learningharness.app/debug"),
     join(target, "missing/debug"),
-    join(alias, "missing/store"),
+    join(labs, "../learning/archive/pdf-text"),
     pdf.modelDirectory,
   ]);
   assert.deepEqual(protectedRoots, [
@@ -150,7 +165,7 @@ test("PDF admission refuses equality, descendants and ancestors through named/ca
     parentAlias,
   ];
   await Promise.all(
-    ["storeDirectory", "modelDirectory"].flatMap((field) =>
+    ["modelDirectory"].flatMap((field) =>
       refused.map((directory) =>
         t.test(
           `${field} refuses ${relative(root, directory) || "."}`,
@@ -158,7 +173,10 @@ test("PDF admission refuses equality, descendants and ancestors through named/ca
             await assert.rejects(
               sessionStorage(
                 labs,
-                { pdf: { ...pdf, [field]: directory } },
+                {
+                  learningDirectory: join(labs, "../learning"),
+                  pdf: { ...pdf, [field]: directory },
+                },
                 home
               ),
               pdfError
@@ -171,14 +189,17 @@ test("PDF admission refuses equality, descendants and ancestors through named/ca
   const admitted = await sessionStorage(
     labs,
     {
+      learningDirectory: join(labs, "../learning"),
       pdf: {
         modelDirectory: `${alias}-sibling/models`,
-        storeDirectory: `${labs}-sibling/cache`,
       },
     },
     home
   );
-  assert.equal(admitted.storeDirectory, `${labs}-sibling/cache`);
+  assert.equal(
+    admitted.storeDirectory,
+    join(labs, "../learning/archive/pdf-text")
+  );
   assert.equal(admitted.modelDirectory, `${alias}-sibling/models`);
 });
 
@@ -186,9 +207,16 @@ test("explicit empty PDF roots resolve to cwd rather than falling back to defaul
   const { home, labs, pdf } = await fixture(t);
   // Cwd contains this synthetic course: either empty override must be refused as an ancestor.
   await Promise.all(
-    ["storeDirectory", "modelDirectory"].map((field) =>
+    ["modelDirectory"].map((field) =>
       assert.rejects(
-        sessionStorage(labs, { pdf: { ...pdf, [field]: "" } }, home),
+        sessionStorage(
+          labs,
+          {
+            learningDirectory: join(labs, "../learning"),
+            pdf: { ...pdf, [field]: "" },
+          },
+          home
+        ),
         pdfError
       )
     )
@@ -219,14 +247,17 @@ test("PDF admission refuses named/canonical sensitive and agent aliases, includi
         join(target, "existing"),
         join(target, "missing/child"),
       ].flatMap((directory) =>
-        ["storeDirectory", "modelDirectory"].map((field) =>
+        ["modelDirectory"].map((field) =>
           t.test(
             `${sensitive}/${field}/${relative(root, directory)}`,
             async () => {
               await assert.rejects(
                 sessionStorage(
                   labs,
-                  { pdf: { ...pdf, [field]: directory } },
+                  {
+                    learningDirectory: join(labs, "../learning"),
+                    pdf: { ...pdf, [field]: directory },
+                  },
                   home
                 ),
                 pdfError
@@ -238,13 +269,13 @@ test("PDF admission refuses named/canonical sensitive and agent aliases, includi
     )
   );
   await Promise.all(
-    roots.map(({ named, target }) =>
+    roots.map(({ target }) =>
       sessionStorage(
         labs,
         {
+          learningDirectory: join(labs, "../learning"),
           pdf: {
             modelDirectory: `${target}-sibling/models`,
-            storeDirectory: `${named}-sibling/store`,
           },
         },
         home
@@ -265,7 +296,15 @@ test("capture admission follows existing symlink ancestors but keeps its current
       join(alias, "missing/debug"),
     ].map((directory) =>
       assert.rejects(
-        sessionStorage(labs, { debugCaptureDirectory: directory, pdf }, home),
+        sessionStorage(
+          labs,
+          {
+            debugCaptureDirectory: directory,
+            learningDirectory: join(labs, "../learning"),
+            pdf,
+          },
+          home
+        ),
         captureError
       )
     )
@@ -274,13 +313,21 @@ test("capture admission follows existing symlink ancestors but keeps its current
   await symlink(root, parentAlias);
   const parent = await sessionStorage(
     labs,
-    { debugCaptureDirectory: parentAlias, pdf },
+    {
+      debugCaptureDirectory: parentAlias,
+      learningDirectory: join(labs, "../learning"),
+      pdf,
+    },
     home
   );
   assert.equal(parent.captureDirectory, root);
   const sibling = await sessionStorage(
     labs,
-    { debugCaptureDirectory: `${labs}-sibling/debug`, pdf },
+    {
+      debugCaptureDirectory: `${labs}-sibling/debug`,
+      learningDirectory: join(labs, "../learning"),
+      pdf,
+    },
     home
   );
   assert.equal(sibling.captureDirectory, `${labs}-sibling/debug`);
@@ -295,7 +342,11 @@ test("capture physicalPath keeps lexical fallback on ENOTDIR and symlink-loop er
       async (directory) => {
         const setup = await sessionStorage(
           labs,
-          { debugCaptureDirectory: directory, pdf },
+          {
+            debugCaptureDirectory: directory,
+            learningDirectory: join(labs, "../learning"),
+            pdf,
+          },
           home
         );
         assert.equal(setup.captureDirectory, directory);
@@ -306,7 +357,11 @@ test("capture physicalPath keeps lexical fallback on ENOTDIR and symlink-loop er
 
 test("setup composes course-record denials and leaves allowed folders and sensitive aliases dynamic per call", async (t) => {
   const { home, labs, pdf, root } = await fixture(t);
-  const setup = await sessionStorage(labs, { pdf }, home);
+  const setup = await sessionStorage(
+    labs,
+    { learningDirectory: join(labs, "../learning"), pdf },
+    home
+  );
   const denied = deniedCheck(setup.sources.protection);
   assert.equal(
     denied(join(labs, ".learning-harness/sessions/record.json")),
@@ -447,10 +502,18 @@ test("setup is lazy without prompts, runtime or store: no file reads, writes or 
   });
   const setup = await sessionStorage(
     labs,
-    { debugCaptureDirectory: join(root, "debug"), pdf },
+    {
+      debugCaptureDirectory: join(root, "debug"),
+      learningDirectory: join(labs, "../learning"),
+      pdf,
+    },
     home
   );
-  await sessionStorage(labs, { pdf }, home);
+  await sessionStorage(
+    labs,
+    { learningDirectory: join(labs, "../learning"), pdf },
+    home
+  );
   assert.deepEqual(await readdir(labs), []);
   assert.deepEqual(await readdir(home), []);
   await Promise.all(

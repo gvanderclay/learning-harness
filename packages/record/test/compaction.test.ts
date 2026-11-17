@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { compactionProblems } from "../src/compaction.ts";
 import {
@@ -60,7 +61,7 @@ function checkpoint(
 test("crash after checkpoint commit before a foreground reply preserves checkpoint and explicit Continue, without rewriting entries", async (t) => {
   const labs = await labsDirectory();
   t.after(() => removeLabs(labs));
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   const record = await createRecord(store, labs);
   const first = await send(record, "first", "Learn caches.");
   await end(record, first, "old", assistant("Old explanation."));
@@ -91,7 +92,7 @@ test("crash after checkpoint commit before a foreground reply preserves checkpoi
 test("checkpoint keeps an exact pending question and key across repair, and cannot discard one", async (t) => {
   const labs = await labsDirectory();
   t.after(() => removeLabs(labs));
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   const record = await createRecord(store, labs);
   const turn = await send(record, "first", "Learn caches.");
   await end(
@@ -141,7 +142,7 @@ test("checkpoint keeps an exact pending question and key across repair, and cann
 test("checkpoint validation rejects stale snapshots, unknown ids, tool-result cuts and non-advancing cuts", async (t) => {
   const labs = await labsDirectory();
   t.after(() => removeLabs(labs));
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(() => store.close());
   const record = await createRecord(store, labs);
   const turn = await send(record, "first", "Learn caches.");
@@ -186,7 +187,7 @@ test("checkpoint validation rejects stale snapshots, unknown ids, tool-result cu
 test("v2 checkpoints decode without frozen state but reject a state without asOfEntryId", async (t) => {
   const labs = await labsDirectory();
   t.after(() => removeLabs(labs));
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(() => store.close());
   const record = await createRecord(store, labs);
   const turn = await send(record, "start", "Learn caches.");
@@ -225,7 +226,7 @@ test("prefix view rebuilds plan, conclusion and pending questions without later 
   );
   const labs = await labsDirectory();
   t.after(() => removeLabs(labs));
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(() => store.close());
   const record = await createRecord(store, labs);
   const turn = await send(record, "goal", "Learn caches.");

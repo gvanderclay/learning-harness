@@ -291,7 +291,7 @@ for (const mechanics of ["choice", "recall"] as const) {
     );
     assert.equal(f.core.state.callCount, 6);
 
-    const path = join(f.labs, ".learning-harness", "sessions", `${id}.json`);
+    const path = join(f.labs, "../learning", "lessons", `${id}.json`);
     await f.app.close();
     const raw = JSON.parse(await readFile(path, "utf8"));
     raw.turn = { command: "opening", id: "turn:opening", kind: "unfinished" };

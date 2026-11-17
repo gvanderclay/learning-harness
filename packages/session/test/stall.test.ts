@@ -708,7 +708,7 @@ test("an unprepared ask retry quotes bounded selected labels as untrusted data, 
 
 test("empty replies saved by earlier runs never reach a later request", async (t) => {
   const labs = await labsDirectory(t);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   const record = await createHistorical(store, labs, {
     createId: "saved-empties",
     mechanics: "choice",

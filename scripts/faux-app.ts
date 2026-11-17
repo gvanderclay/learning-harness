@@ -575,7 +575,7 @@ export const completionFixtureCreateId = "00000000-0000-4000-8000-000000000043";
  * launchers and every ordinary fake preview still use the unmodified stamped creation API. */
 export function configureIntegrationCreation(
   sessions: Sessions,
-  labs: string,
+  learning: string,
   testing: boolean
 ): void {
   if (!testing) {
@@ -588,8 +588,8 @@ export function configureIntegrationCreation(
         .update(JSON.stringify(["learning", input.createId]))
         .digest("hex")
         .slice(0, 32)}`;
-      const directory = join(labs, ".learning-harness/sessions");
-      await mkdir(directory, { recursive: true });
+      const directory = join(learning, "lessons");
+      await mkdir(directory, { mode: 0o700, recursive: true });
       const now = Date.now();
       try {
         await writeFile(
@@ -608,7 +608,7 @@ export function configureIntegrationCreation(
             updatedAt: now,
             version: 2,
           }),
-          { flag: "wx" }
+          { flag: "wx", mode: 0o600 }
         );
       } catch (error) {
         if (
@@ -801,13 +801,12 @@ async function runFauxCommand(): Promise<void> {
         readiness: () => Promise.resolve(modelReady ? "ready" : "missing"),
       },
       modelDirectory: join(pdfRoot, "models"),
-      storeDirectory: join(pdfRoot, "store"),
     },
     promptsDirectory: join(root, "packages/phases/prompts"),
     sources: { folders, protectedRoots: [] },
     web: mode === "scroll" ? scrollWebClient : null,
   });
-  configureIntegrationCreation(sessions, labs, testing);
+  configureIntegrationCreation(sessions, learning, testing);
   const token = randomBytes(32).toString("hex");
   const server = await serve({ bearerToken: token, sessions });
   if (!testing) {

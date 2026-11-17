@@ -1,16 +1,17 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { debugSession } from "@learning-harness/session";
+import { defaultLearningDirectory } from "@learning-harness/storage";
 
 export function debugSessionCommand(args: readonly string[]): Promise<string> {
   const [target, ...flags] = args;
   if (!target || target.startsWith("--")) {
     throw new Error(
-      "Usage: just debug-session ID_OR_RECORD [--labs DIRECTORY] [--captures DIRECTORY] [--full-system]"
+      "Usage: just debug-session ID_OR_RECORD [--learning DIRECTORY] [--captures DIRECTORY] [--full-system]"
     );
   }
-  let labsDirectory = join(homedir(), "workspace/legacy-labs");
+  let learningDirectory =
+    process.env.LH_LEARNING_DIR?.trim() || defaultLearningDirectory(homedir());
   let capturesDirectory: string | undefined;
   let fullSystem = false;
   for (let at = 0; at < flags.length; at += 1) {
@@ -23,8 +24,8 @@ export function debugSessionCommand(args: readonly string[]): Promise<string> {
     if (!value || value.startsWith("--")) {
       throw new Error(`Missing value for ${flag}`);
     }
-    if (flag === "--labs") {
-      labsDirectory = value;
+    if (flag === "--learning") {
+      learningDirectory = value;
     } else if (flag === "--captures") {
       capturesDirectory = value;
     } else {
@@ -34,7 +35,7 @@ export function debugSessionCommand(args: readonly string[]): Promise<string> {
   }
   return debugSession({
     fullSystem,
-    labsDirectory,
+    learningDirectory,
     target,
     ...(capturesDirectory ? { capturesDirectory } : {}),
   });

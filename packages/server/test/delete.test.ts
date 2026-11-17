@@ -74,9 +74,9 @@ test("deleting exactly one session removes its reviews, attempts and receipts, l
   const [removed, kept] = ids;
   assert.ok(removed && kept);
   const path = (id: string) =>
-    join(f.labs, ".learning-harness", "sessions", `${id}.json`);
+    join(f.labs, "../learning", "lessons", `${id}.json`);
   const other = await readFile(path(kept), "utf8");
-  const progressPath = join(f.labs, ".learning-harness", "progress.json");
+  const progressPath = join(f.labs, "../learning", "review", "progress.json");
   const progress = JSON.parse(await readFile(progressPath, "utf8"));
   const item = progress.items.find(
     (i: { sessionId: string }) => i.sessionId === removed
@@ -105,7 +105,7 @@ test("deleting exactly one session removes its reviews, attempts and receipts, l
     200
   );
   assert.ok(
-    !(await readdir(join(f.labs, ".learning-harness", "sessions"))).includes(
+    !(await readdir(join(f.labs, "../learning", "lessons"))).includes(
       `${removed}.json`
     )
   );
@@ -183,7 +183,7 @@ test("a listed session remains deletable when opening cannot save its crash repa
   );
   await settled(f.sessions, id);
   await f.app.close();
-  const path = join(f.labs, ".learning-harness", "sessions", `${id}.json`);
+  const path = join(f.labs, "../learning", "lessons", `${id}.json`);
   const raw = JSON.parse(await readFile(path, "utf8"));
   raw.turn = { command: "opening", id: "turn:opening", kind: "unfinished" };
   await writeFile(path, JSON.stringify(raw));
@@ -220,7 +220,7 @@ test("a listed session remains deletable when opening cannot save its crash repa
   });
   assert.equal(removed.statusCode, 200, removed.body);
   assert.ok(
-    !(await readdir(join(f.labs, ".learning-harness", "sessions"))).includes(
+    !(await readdir(join(f.labs, "../learning", "lessons"))).includes(
       `${id}.json`
     )
   );
@@ -261,7 +261,7 @@ test("delete authenticates, rejects escaping IDs and symlink records, and report
   await writeFile(victim, "must remain");
   await symlink(
     victim,
-    join(labs, ".learning-harness", "sessions", `${missingId}.json`)
+    join(labs, "../learning", "lessons", `${missingId}.json`)
   );
   const linked = await app.inject({
     headers,

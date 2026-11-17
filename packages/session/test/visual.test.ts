@@ -104,7 +104,7 @@ test("teacher-only awaited maker saves exact checked figure and usage; reconnect
   assert.equal(details.visual.model.id, runtime.model.id);
   assert.equal(details.visual.result.svg, svg);
   const saved = await readFile(
-    join(labs, ".learning-harness/sessions", `${session.id}.json`),
+    join(labs, "../learning/lessons", `${session.id}.json`),
     "utf8"
   );
   assert.doesNotMatch(saved, privateBytes);

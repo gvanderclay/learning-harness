@@ -319,7 +319,6 @@ test("B4: four checker requests complete in one run and a cold reopen keeps them
     },
     pdf: {
       modelDirectory: join(privateRoot, "pdf-models"),
-      storeDirectory: join(privateRoot, "pdf-store"),
     },
     promptsDirectory,
     sources: { folders: started.folders, protectedRoots: [] },
@@ -727,7 +726,7 @@ test("B7: checker capture uses the saved occurrence and foreground timeline corr
   }
   const timeline = await debugSession({
     capturesDirectory: capture,
-    labsDirectory: started.labs,
+    learningDirectory: join(started.labs, "../learning"),
     target: view.record.id,
   });
   assert.equal(
@@ -1538,7 +1537,6 @@ test("E1: a saved rejection whose verdict has no problem category reopens unchan
     },
     pdf: {
       modelDirectory: join(privateRoot, "pdf-models"),
-      storeDirectory: join(privateRoot, "pdf-store"),
     },
     promptsDirectory,
     sources: { folders: started.folders, protectedRoots: [] },

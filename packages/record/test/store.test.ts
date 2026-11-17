@@ -51,7 +51,7 @@ after(async () => {
 async function fresh() {
   const labs = await labsDirectory();
   labsDirectories.push(labs);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   stores.push(store);
   return { labs, store };
 }
@@ -71,21 +71,27 @@ describe("store lease", () => {
       const lines = createInterface({ input: child.stdout });
       const [line] = await once(lines, "line");
       assert.equal(line, "held");
-      await assert.rejects(openStore(labs), anotherBackend);
+      await assert.rejects(
+        openStore(labs, join(labs, "../learning")),
+        anotherBackend
+      );
     } finally {
       const exited = once(child, "exit");
       child.kill("SIGKILL");
       await exited;
     }
-    const store = await openStore(labs);
+    const store = await openStore(labs, join(labs, "../learning"));
     stores.push(store);
   });
 
   it("the same process cannot open the store twice, and can again after closing it", async () => {
     const { labs, store } = await fresh();
-    await assert.rejects(openStore(labs), anotherBackend);
+    await assert.rejects(
+      openStore(labs, join(labs, "../learning")),
+      anotherBackend
+    );
     await store.close();
-    const again = await openStore(labs);
+    const again = await openStore(labs, join(labs, "../learning"));
     stores.push(again);
   });
 
@@ -119,7 +125,7 @@ describe("store lease", () => {
     await closing;
     await late;
     await assert.rejects(send(early, "m1", "hi"), closed);
-    const next = await openStore(labs);
+    const next = await openStore(labs, join(labs, "../learning"));
     stores.push(next);
     await assert.rejects(
       readFile(sessionPath(labs, learningSessionIdFor("late"))),
@@ -145,7 +151,7 @@ describe("create and open", () => {
         await end(record, turn, "reply", message);
         await settle(record, turn);
         await store.close();
-        const next = await openStore(labs);
+        const next = await openStore(labs, join(labs, "../learning"));
         stores.push(next);
         const reopened = await next.open(record.view().id);
         assert.ok(reopened);
@@ -181,7 +187,7 @@ describe("create and open", () => {
     });
     await send(first, "m1", "hello");
     await store.close();
-    const next = await openStore(labs);
+    const next = await openStore(labs, join(labs, "../learning"));
     stores.push(next);
     const again = await next.createLearning({
       createId: "create-1",
@@ -203,7 +209,7 @@ describe("create and open", () => {
     const { labs, store } = await fresh();
     await createRecord(store, labs);
     await store.close();
-    const next = await openStore(labs);
+    const next = await openStore(labs, join(labs, "../learning"));
     stores.push(next);
     await assert.rejects(
       next.createLearning({
@@ -269,7 +275,7 @@ describe("create and open", () => {
       const path = sessionPath(labs, id);
       const text = rewrite(JSON.parse(await readFile(path, "utf8")));
       await writeFile(path, text);
-      const next = await openStore(labs);
+      const next = await openStore(labs, join(labs, "../learning"));
       stores.push(next);
       await assert.rejects(
         next.open(id),
@@ -296,7 +302,7 @@ describe("create and open", () => {
           [field]: field === "id" ? `learning_${"0".repeat(32)}` : "other",
         });
         await writeFile(path, text);
-        const next = await openStore(labs);
+        const next = await openStore(labs, join(labs, "../learning"));
         stores.push(next);
         const corrupt = (error: unknown) =>
           error instanceof RecordFileError && error.reason === "corrupt-record";
@@ -388,7 +394,7 @@ describe("commits that would save an unreadable file", () => {
       assert.equal(record.view().revision, view.revision + 1);
 
       await store.close();
-      const next = await openStore(labs);
+      const next = await openStore(labs, join(labs, "../learning"));
       stores.push(next);
       assert.ok(
         await next.open(view.id),

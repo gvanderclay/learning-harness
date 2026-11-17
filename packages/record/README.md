@@ -7,6 +7,14 @@ optional lab use. Version 1 records are unsupported, never migrated or rewritten
 the retired per-lab sessions namespace is not traversed. The lab catalog exposes
 only IDs and contained specs, not historical records.
 
+`openStore(labsDirectory, learningDirectory)` requires an existing admitted learning
+folder. Its kernel lease locks that folder, not labs. Typed-goal/practice records
+live at `<learning>/lessons/<session>.json` (0600), and the unchanged Review
+aggregate at `<learning>/review/progress.json`. Lookup, validation and deletion
+retain each record's canonical owning path; only top-level `lessons/` is registered
+now. `<labs>/.learning-harness` is neither read nor written and old records are
+not listed or opened by ID. There is no migration.
+
 ## Copied plan substrate
 
 `src/mermaid-plan.ts` and `src/plan-tree.ts` copy LearnHarness

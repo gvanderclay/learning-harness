@@ -89,7 +89,7 @@ test("timeline CLI merges a faux paused turn with request settings and notable r
     kind: "message",
     text: "Explain caches",
   });
-  const record = join(labs, ".learning-harness/sessions", `${session.id}.json`);
+  const record = join(labs, "../learning/lessons", `${session.id}.json`);
   assert.ok(
     (await readFile(record, "utf8")).includes("This session has been paused.")
   );
@@ -109,7 +109,13 @@ test("timeline CLI merges a faux paused turn with request settings and notable r
     reasoning: 0,
   };
   await writeFile(record, JSON.stringify(saved));
-  const args = [session.id, "--labs", labs, "--captures", captures];
+  const args = [
+    session.id,
+    "--learning",
+    join(labs, "../learning"),
+    "--captures",
+    captures,
+  ];
   const result = await debugSessionCommand(args);
   for (const text of [
     session.id,
@@ -221,7 +227,13 @@ test("Responses timeline extracts exact developer prompt and additional tools", 
       turn: assistant.turn,
     })}\n`
   );
-  const args = [session.id, "--labs", labs, "--captures", captures];
+  const args = [
+    session.id,
+    "--learning",
+    join(labs, "../learning"),
+    "--captures",
+    captures,
+  ];
   const result = await debugSessionCommand(args);
   await t.test("exact prompt hash and safely fenced full text", async () => {
     assert.ok(
@@ -272,7 +284,7 @@ test("compact timeline shows learner inputs before responses and totals reasonin
   const [question] = pending(session.view().record);
   assert.ok(question);
   await settlePreviewCommand(session, answer(question, ["many"]));
-  const record = join(labs, ".learning-harness/sessions", `${session.id}.json`);
+  const record = join(labs, "../learning/lessons", `${session.id}.json`);
   const saved = JSON.parse(await readFile(record, "utf8"));
   const assistants = saved.entries.filter(
     (entry: { kind: string }) => entry.kind === "assistant"

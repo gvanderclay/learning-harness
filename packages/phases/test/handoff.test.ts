@@ -76,12 +76,12 @@ for (const mechanics of ["choice", "recall"] as const) {
     assert.ok(marker?.kind === "probe-handoff");
     assert.ok(marker.content.includes("call plan_init"));
     const savedText = await readFile(
-      join(labs, ".learning-harness", "sessions", `${savedView.id}.json`),
+      join(labs, "../learning", "lessons", `${savedView.id}.json`),
       "utf8"
     );
     assert.ok(savedText.includes(JSON.stringify(marker.content)));
     await store.close();
-    const reopenedStore = await openStore(labs);
+    const reopenedStore = await openStore(labs, join(labs, "../learning"));
     t.after(() => reopenedStore.close());
     const reopened = await reopenedStore.open(savedView.id);
     assert.ok(reopened);
@@ -237,7 +237,7 @@ test("a bare conclusion call remains probe, but a saved success recovers to the 
   assert.equal(teacherHandoff(record.view()), null);
   const saved = record.view();
   await store.close();
-  const reopenedStore = await openStore(labs);
+  const reopenedStore = await openStore(labs, join(labs, "../learning"));
   t.after(() => reopenedStore.close());
   const reopened = await reopenedStore.open(saved.id);
   assert.ok(reopened);

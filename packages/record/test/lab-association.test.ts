@@ -20,7 +20,7 @@ import {
 test("contained readLab returns exact spec and is read-only; missing, traversal and escaped symlinks are refused", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const spec = "  # Cache\n\n## Goal\nUnderstand expiry.\n ";
   await writeFile(join(root, "cache-stampede", "spec.md"), spec);
@@ -59,13 +59,13 @@ test("contained readLab returns exact spec and is read-only; missing, traversal 
 test("use-lab atomically keeps stable neutral identity, exact material and one association; replay needs no current spec", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   const record = await createHistorical(store, root, {
     createId: "associate",
     mechanics: "choice",
   });
   const { id } = record.view();
-  const path = join(root, ".learning-harness", "sessions", `${id}.json`);
+  const path = join(root, "../learning", "lessons", `${id}.json`);
   const spec = "\n# Cache\nExact raw supplied snapshot.\n ";
   await writeFile(join(root, "cache-stampede", "spec.md"), spec);
   const accepted = await submit(record, "choose", {
@@ -119,7 +119,7 @@ test("use-lab atomically keeps stable neutral identity, exact material and one a
     1
   );
   await store.close();
-  const reopened = await openStore(root);
+  const reopened = await openStore(root, join(root, "../learning"));
   t.after(() => reopened.close());
   const opened = await reopened.open(id);
   assert.ok(opened);
@@ -138,7 +138,7 @@ test("use-lab atomically keeps stable neutral identity, exact material and one a
 test("busy, pending and second-lab gates refuse without reading unsafe/missing material or changing records", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await createHistorical(store, root, {
     createId: "gates",
@@ -189,7 +189,7 @@ test("busy, pending and second-lab gates refuse without reading unsafe/missing m
 test("missing spec leaves acceptance absent and the handle usable for a later explicit retry", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await createHistorical(store, root, {
     createId: "failure",

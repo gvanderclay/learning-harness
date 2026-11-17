@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   fauxAssistantMessage,
@@ -33,7 +34,7 @@ for (const scenario of [
 ] as const) {
   test(`saved learning waiting matches SessionView recovery: ${scenario.name}`, async (t) => {
     const labs = await labsDirectory(t);
-    const store = await openStore(labs);
+    const store = await openStore(labs, join(labs, "../learning"));
     t.after(() => store.close());
     const record = await createHistorical(store, labs, {
       createId: "waiting",

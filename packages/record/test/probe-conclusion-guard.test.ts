@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { candidateFingerprint, candidateOf } from "@learning-harness/questions";
 import { openStore, type RecordHandle, type TurnId } from "../src/index.ts";
@@ -22,7 +23,7 @@ const assessment = {
 async function seed(t: import("node:test").TestContext) {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning({
     createId: "evidence-guard",

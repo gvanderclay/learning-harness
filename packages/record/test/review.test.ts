@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, open, readFile, rmdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { it, type TestContext } from "node:test";
 import { ReviewError } from "@learning-harness/review";
 import { openStore, RecordSaveError } from "../src/index.ts";
@@ -22,7 +22,7 @@ const privateReview = /explanation|correctValues|Mercury is|dontKnow/u;
 
 async function setup(t: TestContext) {
   const labs = await labsDirectory();
-  let store = await openStore(labs);
+  let store = await openStore(labs, join(labs, "../learning"));
   t.after(async () => {
     await store.close();
     await removeLabs(labs);
@@ -53,7 +53,7 @@ async function setup(t: TestContext) {
     path,
     restart: async () => {
       await store.close();
-      store = await openStore(labs);
+      store = await openStore(labs, join(labs, "../learning"));
       return store;
     },
     store,
@@ -111,7 +111,7 @@ it("review survives restart across sessions, enrollment/submission are atomic an
 it("pre-replace failure preserves old progress and requires explicit reopen", async (t) => {
   const f = await setup(t);
   await f.store.review(f.enroll, 100);
-  const path = join(f.labs, ".learning-harness", "progress.json");
+  const path = join(f.labs, "../learning", "review", "progress.json");
   const original = await readFile(path, "utf8");
   const blocker = `${path}.${process.pid}.tmp`;
   await mkdir(blocker);
@@ -177,7 +177,8 @@ it("corrupt progress and missing/corrupt source are honest failures, never rewri
   await writeFile(f.path, "{bad");
   await assert.rejects(f.store.review(f.enroll), ReviewError);
   assert.equal(await readFile(f.path, "utf8"), "{bad");
-  const path = join(f.labs, ".learning-harness", "progress.json");
+  const path = join(f.labs, "../learning", "review", "progress.json");
+  await mkdir(dirname(path), { recursive: true });
   await writeFile(path, "{broken");
   await assert.rejects(f.store.reviewInbox(), ReviewError);
   assert.equal(await readFile(path, "utf8"), "{broken");

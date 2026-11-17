@@ -253,8 +253,8 @@ test("new local passages under the same brief survive pose, answer counting, his
   );
   const path = join(
     started.labs,
-    ".learning-harness",
-    "sessions",
+    "../learning",
+    "lessons",
     `${session.id}.json`
   );
   const bytes = await readFile(path, "utf8");

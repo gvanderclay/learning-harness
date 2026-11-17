@@ -182,8 +182,8 @@ for (const accept of [true, false]) {
     }
     const path = join(
       started.labs,
-      ".learning-harness",
-      "sessions",
+      "../learning",
+      "lessons",
       `${started.session.id}.json`
     );
     const bytes = await readFile(path);

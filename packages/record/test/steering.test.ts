@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { decodeFile } from "../src/file.ts";
 import { openStore, recordRecovery } from "../src/index.ts";
@@ -20,7 +21,7 @@ import {
 test("queue, dismiss and delivery have durable receipts across crash seams and delivery never duplicates a learner input", async (t) => {
   const labs = await labsDirectory();
   t.after(() => removeLabs(labs));
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(() => store.close());
   const record = await createRecord(store, labs);
   const turn = await send(record, "m1", "Start.");
@@ -101,7 +102,7 @@ test("queue, dismiss and delivery have durable receipts across crash seams and d
 test("a steer stranded at a final poll offers explicit Continue even after a complete prose reply", async (t) => {
   const labs = await labsDirectory();
   t.after(() => removeLabs(labs));
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(() => store.close());
   const record = await createRecord(store, labs);
   const turn = await send(record, "m", "Start.");
@@ -121,7 +122,7 @@ test("a steer stranded at a final poll offers explicit Continue even after a com
 test("queued input is exclusive to its exact receipt; malformed/duplicated queue state is refused on decode", async (t) => {
   const labs = await labsDirectory();
   t.after(() => removeLabs(labs));
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(() => store.close());
   const record = await createRecord(store, labs);
   await send(record, "m", "Start.");

@@ -150,6 +150,7 @@ async function newSession(
   const { Sessions: SessionsClass } = await import("../src/index.ts");
   const sessions = await SessionsClass.start({
     labsDirectory: labs,
+    learningDirectory: join(labs, "../learning"),
     models: scripted.runtime,
     promptsDirectory,
     sources: { folders, protectedRoots: [] },

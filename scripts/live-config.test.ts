@@ -30,10 +30,7 @@ test("live options preserve all private defaults, opt-in capture and injected en
     defaults.pdfModelDirectory,
     "/synthetic/home/Library/Application Support/dev.learningharness.app/pdf-models"
   );
-  assert.equal(
-    defaults.pdfStoreDirectory,
-    "/synthetic/home/Library/Application Support/dev.learningharness.app/pdf-store"
-  );
+  assert.ok(!("pdfStoreDirectory" in defaults));
   assert.equal(
     defaults.modelsFile,
     "/synthetic/home/Library/Application Support/dev.learningharness.app/models.json"

@@ -42,11 +42,23 @@ export const testWebClient: NonNullable<
   fetch: missingWebFixture,
   search: missingWebFixture,
 };
-export function startSessions(input: Parameters<typeof Sessions.start>[0]) {
-  return Sessions.start({
+const learningRoots = new WeakMap<Sessions, string>();
+
+export async function startSessions(
+  input: Omit<Parameters<typeof Sessions.start>[0], "learningDirectory"> & {
+    learningDirectory?: string;
+  }
+) {
+  const learningDirectory =
+    input.learningDirectory ?? join(input.labsDirectory, "../learning");
+  await mkdir(learningDirectory, { recursive: true });
+  const sessions = await Sessions.start({
     ...input,
+    learningDirectory,
     web: input.web === undefined ? testWebClient : input.web,
   });
+  learningRoots.set(sessions, learningDirectory);
+  return sessions;
 }
 export const expectedWebTools = ["web_search", "web_fetch"];
 export const withWebPrompt = (prompt: string) =>
@@ -110,9 +122,11 @@ export function id(value: string): CommandId {
 
 export async function labsDirectory(t: TestContext): Promise<string> {
   await mkdir(scratch, { recursive: true });
-  const labs = await mkdtemp(join(scratch, "session-"));
-  t.after(() => rm(labs, { force: true, recursive: true }));
-  await mkdir(join(labs, lab));
+  const root = await mkdtemp(join(scratch, "session-"));
+  const labs = join(root, "labs");
+  t.after(() => rm(root, { force: true, recursive: true }));
+  await mkdir(join(labs, lab), { recursive: true });
+  await mkdir(join(root, "learning"));
   await writeFile(join(labs, lab, "spec.md"), spec);
   await mkdir(join(labs, "hot-keys"));
   await writeFile(join(labs, "hot-keys", "spec.md"), earlierSpec);
@@ -147,11 +161,11 @@ export async function start(
 }
 
 function saveFixture(
-  labs: string,
+  learning: string,
   sessionId: SessionId,
   file: Record<string, unknown>
 ): Promise<void> {
-  const path = sessionFile(labs, sessionId);
+  const path = join(learning, "lessons", `${sessionId}.json`);
   return writeFile(`${path}.fixture.tmp`, JSON.stringify(file)).then(() =>
     rename(`${path}.fixture.tmp`, path)
   );
@@ -175,10 +189,11 @@ export async function historical(
     .digest("hex")
     .slice(0, 32)}` as SessionId;
   const now = Date.now();
-  await mkdir(join(labs, ".learning-harness", "sessions"), {
+  const learning = learningRoots.get(sessions) ?? join(labs, "../learning");
+  await mkdir(join(learning, "lessons"), {
     recursive: true,
   });
-  await saveFixture(labs, sessionId, {
+  await saveFixture(learning, sessionId, {
     commands: [],
     createdAt: now,
     createId,
@@ -207,8 +222,9 @@ export async function preConclusionGate(
     .digest("hex")
     .slice(0, 32)}` as SessionId;
   const now = Date.now();
-  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
-  await saveFixture(labs, sessionId, {
+  const learning = learningRoots.get(sessions) ?? join(labs, "../learning");
+  await mkdir(join(learning, "lessons"), { recursive: true });
+  await saveFixture(learning, sessionId, {
     commands: [],
     createdAt: now,
     createId,
@@ -255,8 +271,8 @@ export async function createHistorical(
     .digest("hex")
     .slice(0, 32)}` as SessionId;
   const now = Date.now();
-  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
-  await saveFixture(labs, sessionId, {
+  await mkdir(join(labs, "../learning", "lessons"), { recursive: true });
+  await saveFixture(join(labs, "../learning"), sessionId, {
     commands: [],
     createdAt: now,
     createId: input.createId,
@@ -288,7 +304,7 @@ export function create(
 }
 
 export function sessionFile(labs: string, session: SessionId): string {
-  return join(labs, ".learning-harness", "sessions", `${session}.json`);
+  return join(labs, "../learning", "lessons", `${session}.json`);
 }
 
 export async function savedText(

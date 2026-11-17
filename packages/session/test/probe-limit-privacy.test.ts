@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import type {
   Context,
@@ -84,7 +85,7 @@ async function savedTool(
   });
 }
 async function seeded(labs: string) {
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   try {
     const record = await store.createLearning({
       createId: "human-limit-labels",

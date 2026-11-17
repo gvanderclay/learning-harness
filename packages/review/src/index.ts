@@ -1,6 +1,6 @@
 // Practice scheduler adapted from DeepTutor 60fb3bd (Apache-2.0).
 // Copyright 2025 Data Intelligence Lab, The University of Hong Kong.
-// Modified for TypeScript, backend Again/Good grading and a course-local aggregate.
+// Modified for TypeScript, backend Again/Good grading and a learning-folder aggregate.
 // See ../LICENSE-DeepTutor and ../README.md for source paths and policy differences.
 import {
   type AnswerInput,

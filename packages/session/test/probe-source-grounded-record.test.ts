@@ -1212,7 +1212,6 @@ async function privatePdf(t: TestContext) {
   t.after(() => rm(root, { force: true, recursive: true }));
   return {
     modelDirectory: join(root, "pdf-models"),
-    storeDirectory: join(root, "pdf-store"),
   };
 }
 
@@ -1229,7 +1228,7 @@ function counted(runtime: ModelRuntime, onRequest: () => void): ModelRuntime {
 
 async function writeFrozen(labs: string, file: JsonObject): Promise<SessionId> {
   const id = file.id as SessionId;
-  await mkdir(join(labs, ".learning-harness", "sessions"), {
+  await mkdir(join(labs, "../learning", "lessons"), {
     recursive: true,
   });
   await writeFile(sessionFile(labs, id), JSON.stringify(file));

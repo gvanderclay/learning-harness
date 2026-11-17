@@ -34,12 +34,12 @@ const learningIdPattern = /^learning_[a-f0-9]{32}$/u;
 const leaseHeld = /Another backend/u;
 const input = { createId: "goal-1", mechanics: "choice" as const };
 const pathFor = (root: string, id: string) =>
-  join(root, ".learning-harness", "sessions", `${id}.json`);
+  join(root, "../learning", "lessons", `${id}.json`);
 
 test("learning identity is tagged and stable, empty creation is neutral and durable under the same lease", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning(input);
   const id = learningSessionIdFor(input.createId);
@@ -61,10 +61,10 @@ test("learning identity is tagged and stable, empty creation is neutral and dura
     store.createLearning({ ...input, mechanics: "recall" }),
     RecordAccessError
   );
-  await assert.rejects(openStore(root), leaseHeld);
+  await assert.rejects(openStore(root, join(root, "../learning")), leaseHeld);
   assert.equal((await store.listLearning()).learningSessions.length, 1);
   await store.close();
-  const reopened = await openStore(root);
+  const reopened = await openStore(root, join(root, "../learning"));
   t.after(() => reopened.close());
   const replay = await reopened.createLearning(input);
   assert.equal(replay.view().revision, 1);
@@ -77,7 +77,7 @@ test("learning identity is tagged and stable, empty creation is neutral and dura
 test("learning question crash repair, exact ordinary opening and receipt replay reuse the original semantics", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   const record = await createHistorical(store, root, input);
   const goal = "  Understand cache expiry\nwithout a lab.  ";
   const turn = await send(record, "opening", goal);
@@ -94,7 +94,7 @@ test("learning question crash repair, exact ordinary opening and receipt replay 
   const raw = JSON.parse(await readFile(path, "utf8"));
   raw.entries[1].questions = [];
   await writeFile(path, JSON.stringify(raw));
-  const reopened = await openStore(root);
+  const reopened = await openStore(root, join(root, "../learning"));
   t.after(() => reopened.close());
   const loaded = await reopened.open(id);
   assert.ok(loaded);
@@ -128,7 +128,7 @@ test("learning question crash repair, exact ordinary opening and receipt replay 
 test("neutral discovery counts invalid and unsupported records without repair; open rejects identity and fake material", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  let store = await openStore(root);
+  let store = await openStore(root, join(root, "../learning"));
   const record = await store.createLearning(input);
   const { id } = record.view();
   const path = pathFor(root, id);
@@ -155,7 +155,7 @@ test("neutral discovery counts invalid and unsupported records without repair; o
   ];
   const checkVariant = async (candidate: unknown) => {
     await writeFile(path, JSON.stringify(candidate));
-    store = await openStore(root);
+    store = await openStore(root, join(root, "../learning"));
     const before = await readFile(path, "utf8");
     assert.deepEqual(await store.listLearning(), {
       learningSessions: [],
@@ -171,7 +171,7 @@ test("neutral discovery counts invalid and unsupported records without repair; o
     await checkVariant(candidate);
   }
   await writeFile(path, text);
-  store = await openStore(root);
+  store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const listing = await store.listLearning();
   assert.equal(listing.learningSessions.length, 1);
@@ -189,7 +189,7 @@ test("neutral discovery counts invalid and unsupported records without repair; o
 test("learning IDs route only to their neutral owner; misplaced records never shadow or leak", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  let store = await openStore(root);
+  let store = await openStore(root, join(root, "../learning"));
   const neutral = await store.createLearning(input);
   const learningId = neutral.view().id;
   await store.close();
@@ -201,7 +201,7 @@ test("learning IDs route only to their neutral owner; misplaced records never sh
     learningText
   );
   await rm(pathFor(root, learningId));
-  store = await openStore(root);
+  store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   assert.equal(
     await store.open(learningId),
@@ -221,7 +221,7 @@ test("neutral commits revalidate canonical parents and refuse a temp-file symlin
   const root = await labsDirectory();
   const outside = await labsDirectory();
   t.after(() => Promise.all([removeLabs(root), removeLabs(outside)]));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning(input);
   const { id } = record.view();
@@ -236,15 +236,16 @@ test("neutral commits revalidate canonical parents and refuse a temp-file symlin
   assert.equal(await readFile(victim, "utf8"), "outside content");
   assert.equal(record.view().entries.length, 0);
   await store.close();
-  const next = await openStore(root);
+  const next = await openStore(root, join(root, "../learning"));
   t.after(() => next.close());
   const loaded = await next.open(id);
   assert.ok(loaded);
   await rename(
-    join(root, ".learning-harness", "sessions"),
-    join(root, ".learning-harness", "saved")
+    join(root, "../learning", "lessons"),
+    join(root, "../learning", "saved")
   );
-  await symlink(outside, join(root, ".learning-harness", "sessions"));
+  await symlink(outside, join(root, "../learning", "lessons"));
+  await assert.rejects(next.createLearning(input), RecordAccessError);
   await assert.rejects(
     send(loaded.record, "opening", "Learn caching"),
     RecordAccessError
@@ -253,28 +254,23 @@ test("neutral commits revalidate canonical parents and refuse a temp-file symlin
   assert.deepEqual(await readdir(outside), ["cache-stampede", "victim"]);
 });
 
-for (const component of [".learning-harness", "sessions", "record"] as const) {
+for (const component of ["lessons", "record"] as const) {
   test(`neutral ${component} symlink escape is refused before reads or writes`, async (t) => {
     const root = await labsDirectory();
     const outside = await labsDirectory();
     t.after(() => Promise.all([removeLabs(root), removeLabs(outside)]));
-    const reserved = join(root, ".learning-harness");
-    const directory = join(reserved, "sessions");
+    const reserved = join(root, "../learning");
+    const directory = join(reserved, "lessons");
     const id = learningSessionIdFor(input.createId);
-    if (component === ".learning-harness") {
-      await symlink(outside, reserved);
+    if (component === "lessons") {
+      await symlink(outside, directory);
     } else {
-      await mkdir(reserved);
-      if (component === "sessions") {
-        await symlink(outside, directory);
-      } else {
-        await mkdir(directory);
-        await writeFile(join(outside, "victim.json"), "do not overwrite");
-        await symlink(join(outside, "victim.json"), pathFor(root, id));
-      }
+      await mkdir(directory);
+      await writeFile(join(outside, "victim.json"), "do not overwrite");
+      await symlink(join(outside, "victim.json"), pathFor(root, id));
     }
     const before = await readdir(outside);
-    const store = await openStore(root);
+    const store = await openStore(root, join(root, "../learning"));
     t.after(() => store.close());
     await assert.rejects(store.createLearning(input), RecordAccessError);
     await assert.rejects(store.open(id), RecordAccessError);

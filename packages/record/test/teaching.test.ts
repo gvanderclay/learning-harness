@@ -77,18 +77,13 @@ async function fixture(
 ) {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await createHistorical(store, root, {
     createId: "teacher",
     mechanics,
   });
-  const path = join(
-    root,
-    ".learning-harness",
-    "sessions",
-    `${record.view().id}.json`
-  );
+  const path = join(root, "../learning", "lessons", `${record.view().id}.json`);
   return { path, record, root, store };
 }
 
@@ -134,7 +129,7 @@ for (const boundary of ["conclusion", "intent", "consumed"] as const) {
       await consume(record);
     }
     await store.close();
-    const reopenedStore = await openStore(root);
+    const reopenedStore = await openStore(root, join(root, "../learning"));
     t.after(() => reopenedStore.close());
     const reopened = await reopenedStore.open(record.view().id);
     assert.ok(reopened);
@@ -209,7 +204,7 @@ for (const mechanics of ["choice", "recall"] as const) {
     assert.equal(pending.entry.face.nodeId, "a");
     assert.equal(pending.entry.face.type, "predict");
     await store.close();
-    const second = await openStore(root);
+    const second = await openStore(root, join(root, "../learning"));
     t.after(() => second.close());
     const reopened = await second.open(record.view().id);
     assert.ok(reopened);
@@ -250,7 +245,7 @@ for (const mechanics of ["choice", "recall"] as const) {
       ["b", "c"]
     );
     await second.close();
-    const third = await openStore(root);
+    const third = await openStore(root, join(root, "../learning"));
     t.after(() => third.close());
     const final = await third.open(target.view().id);
     assert.ok(final);

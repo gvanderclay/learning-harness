@@ -31,17 +31,19 @@ const scratch = join(import.meta.dirname, "..", "..", "..", ".scratch", "tmp");
 
 export async function labsDirectory(): Promise<string> {
   await mkdir(scratch, { recursive: true });
-  const labs = await mkdtemp(join(scratch, "record-"));
-  await mkdir(join(labs, lab));
+  const root = await mkdtemp(join(scratch, "record-"));
+  const labs = join(root, "labs");
+  await mkdir(join(labs, lab), { recursive: true });
+  await mkdir(join(root, "learning"));
   return labs;
 }
 
 export function removeLabs(labs: string): Promise<void> {
-  return rm(labs, { force: true, recursive: true });
+  return rm(join(labs, ".."), { force: true, recursive: true });
 }
 
 export function sessionPath(labs: string, id: SessionId): string {
-  return join(labs, ".learning-harness", "sessions", `${id}.json`);
+  return join(labs, "../learning", "lessons", `${id}.json`);
 }
 
 export function command(id: string): CommandId {
@@ -115,7 +117,7 @@ export async function createHistorical(
 ): Promise<RecordHandle> {
   const id = learningSessionIdFor(input.createId);
   const now = Date.now();
-  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await mkdir(join(labs, "../learning", "lessons"), { recursive: true });
   await writeFile(
     sessionPath(labs, id),
     JSON.stringify({
@@ -210,14 +212,14 @@ export async function crashAndReopen(
   );
   assert.deepEqual(twice.report, noRepair);
 
-  const first = await openStore(labs);
+  const first = await openStore(labs, join(labs, "../learning"));
   const opened = await first.open(id);
   assert.ok(opened);
   assert.deepEqual(opened.repair, once.report);
   await first.close();
   const saved = await readFile(path, "utf8");
 
-  const second = await openStore(labs);
+  const second = await openStore(labs, join(labs, "../learning"));
   const again = await second.open(id);
   assert.ok(again);
   assert.deepEqual(again.repair, noRepair, "a second open repairs nothing");

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { candidateFingerprint, candidateOf } from "@learning-harness/questions";
 import {
@@ -27,7 +28,7 @@ const spliced = "probe-receipt:turn:1621ea98-60de-4f99-afea-70cb7f7d66c3:5:0";
 async function seed(t: TestContext) {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning({
     createId: "opaque-references",
@@ -296,7 +297,7 @@ test("saved failed bN/current/consent authoring and rN/spliced graded calls pres
   assert.equal(replay.next, decoded);
   assert.deepEqual(replay.report, noRepair);
   await state.store.close();
-  const reopened = await openStore(state.root);
+  const reopened = await openStore(state.root, join(state.root, "../learning"));
   t.after(() => reopened.close());
   const loaded = await reopened.open(decoded.id);
   assert.ok(loaded);

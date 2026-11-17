@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   currentPreparation,
@@ -24,7 +25,7 @@ import {
 test("pre-alias refused preparation/check calls and end-turn copy replay without new state, cards or rewritten bytes", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning({
     createId: "old-alias-refusals",
@@ -152,7 +153,7 @@ test("pre-alias refused preparation/check calls and end-turn copy replay without
   assert.equal(repaired.next, original);
   assert.deepEqual(repaired.report, noRepair);
   await store.close();
-  const reopened = await openStore(root);
+  const reopened = await openStore(root, join(root, "../learning"));
   t.after(() => reopened.close());
   const loaded = await reopened.open(id);
   assert.ok(loaded);

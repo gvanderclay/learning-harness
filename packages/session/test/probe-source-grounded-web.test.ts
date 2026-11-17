@@ -903,8 +903,8 @@ for (const deeper of [false, true]) {
       assert.equal(pending(record).length, 1);
       const path = join(
         started.labs,
-        ".learning-harness",
-        "sessions",
+        "../learning",
+        "lessons",
         `${started.session.id}.json`
       );
       const bytes = await readFile(path, "utf8");

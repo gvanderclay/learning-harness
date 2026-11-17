@@ -25,7 +25,6 @@ test("Settings GET never acquires; authenticated explicit start returns promptly
         readiness: async () => "missing",
       },
       modelDirectory: join(rootScratch, "fake-pdf-models"),
-      storeDirectory: join(rootScratch, "fake-pdf-store"),
     }
   );
   const url = "/v1/settings/pdf-model";

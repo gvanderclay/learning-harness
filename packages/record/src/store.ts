@@ -109,7 +109,7 @@ function withView(result: CommitResult, view: RecordView): CommitResult {
 async function atomicReplace(
   path: string,
   text: string,
-  mode?: number
+  mode = 0o600
 ): Promise<void> {
   try {
     const temp = `${path}.${process.pid}.tmp`;
@@ -185,7 +185,8 @@ async function readRecord(path: string): Promise<SessionFile | undefined> {
 }
 
 class Handle implements RecordHandle {
-  readonly #path: string;
+  /** Canonical owner captured when this session is located, not a store-wide path. */
+  readonly path: string;
   readonly #validatePath: () => Promise<void>;
   readonly #readLab: (lab: string) => Promise<{ id: string; spec: string }>;
   #file: SessionFile;
@@ -199,7 +200,7 @@ class Handle implements RecordHandle {
     validatePath: () => Promise<void>,
     readLab: (lab: string) => Promise<{ id: string; spec: string }>
   ) {
-    this.#path = path;
+    this.path = path;
     this.#validatePath = validatePath;
     this.#readLab = readLab;
     this.#file = deepFreeze(file);
@@ -268,7 +269,7 @@ class Handle implements RecordHandle {
     const { saved, text } = encodeReadable(next);
     try {
       await this.#validatePath();
-      await atomicReplace(this.#path, text);
+      await atomicReplace(this.path, text);
     } catch (error) {
       this.#refusal = error;
       throw error;
@@ -342,6 +343,7 @@ function summaryWaiting(
 
 class Store implements RecordStore {
   readonly #root: string;
+  readonly #labsRoot: string;
   readonly #lease: number;
   readonly #handles = new Map<SessionId, Handle>();
   #lane: Promise<unknown> = Promise.resolve();
@@ -349,7 +351,8 @@ class Store implements RecordStore {
   #progress: ProgressFile | undefined;
   #progressFailure: unknown;
 
-  constructor(root: string, lease: number) {
+  constructor(labsRoot: string, root: string, lease: number) {
+    this.#labsRoot = labsRoot;
     this.#root = root;
     this.#lease = lease;
   }
@@ -437,13 +440,9 @@ class Store implements RecordStore {
   }
 
   async #progressPath(create: boolean): Promise<string> {
-    const directory = await this.#learningChild(
-      this.#root,
-      ".learning-harness",
-      create
-    );
+    const directory = await this.#learningChild(this.#root, "review", create);
     if (!directory) {
-      return join(this.#root, ".learning-harness", "progress.json");
+      return join(this.#root, "review", "progress.json");
     }
     const path = join(directory, "progress.json");
     const entry = await lstat(path).catch((error: unknown) => {
@@ -479,22 +478,30 @@ class Store implements RecordStore {
       const missing = new Set<string>();
       // A missing source must never offer review or replay a receipt with its copied key.
       // Do not treat an unreadable/corrupt but present source as deleted.
-      const directory = await this.#learningDirectory(false);
+      const directories = await this.#sessionDirectories(false);
       await Promise.all(
         [...new Set(file.items.map((item) => item.sessionId))].map(
           async (id) => {
-            if (!(isSessionId(id) && directory)) {
+            if (!isSessionId(id)) {
               missing.add(id);
               return;
             }
-            const sourcePath = await Store.#learningPath(directory, id);
-            await lstat(sourcePath).catch((error: unknown) => {
-              if (isErrno(error, "ENOENT")) {
-                missing.add(id);
-                return;
-              }
-              throw error;
-            });
+            const present = await Promise.all(
+              directories.map(async (directory) => {
+                const sourcePath = await Store.#learningPath(directory, id);
+                return lstat(sourcePath)
+                  .then(() => true)
+                  .catch((error: unknown) => {
+                    if (isErrno(error, "ENOENT")) {
+                      return false;
+                    }
+                    throw error;
+                  });
+              })
+            );
+            if (!present.some(Boolean)) {
+              missing.add(id);
+            }
           }
         )
       );
@@ -603,6 +610,12 @@ class Store implements RecordStore {
     name: string,
     create: boolean
   ): Promise<string | undefined> {
+    if ((await realpath(this.#root)) !== this.#root) {
+      throw new RecordAccessError(
+        "invalid-lab",
+        "The learning store no longer has its canonical owner."
+      );
+    }
     const candidate = join(parent, name);
     let entry = await lstat(candidate).catch((error: unknown) => {
       if (isErrno(error, "ENOENT")) {
@@ -614,7 +627,7 @@ class Store implements RecordStore {
       return undefined;
     }
     if (!entry) {
-      await mkdir(candidate);
+      await mkdir(candidate, { mode: 0o700 });
       await syncDirectory(parent);
       entry = await lstat(candidate);
     }
@@ -632,16 +645,11 @@ class Store implements RecordStore {
     return candidate;
   }
 
-  /** Validate each canonical parent before reading or creating its child. */
-  async #learningDirectory(create: boolean): Promise<string | undefined> {
-    const directory = await this.#learningChild(
-      this.#root,
-      ".learning-harness",
-      create
-    );
-    return directory
-      ? this.#learningChild(directory, "sessions", create)
-      : undefined;
+  /** Registered session owners. Course lesson folders can join this list without changing
+   * lookup, deletion or handles; this ticket creates only typed-goal/practice lessons. */
+  async #sessionDirectories(create: boolean): Promise<readonly string[]> {
+    const directory = await this.#learningChild(this.#root, "lessons", create);
+    return directory ? [directory] : [];
   }
 
   static async #learningPath(
@@ -676,12 +684,9 @@ class Store implements RecordStore {
   }
 
   async #validateLearningPath(path: string, id: SessionId): Promise<void> {
-    const directory = await this.#learningDirectory(false);
-    if (
-      !directory ||
-      directory !== dirname(path) ||
-      (await Store.#learningPath(directory, id)) !== path
-    ) {
+    const directories = await this.#sessionDirectories(false);
+    const directory = directories.find((owner) => owner === dirname(path));
+    if (!directory || (await Store.#learningPath(directory, id)) !== path) {
       throw new RecordAccessError(
         "invalid-lab",
         "The learning record no longer has its canonical owner."
@@ -696,13 +701,9 @@ class Store implements RecordStore {
       throw new Error("createId must not be empty.");
     }
     const id = learningSessionIdFor(input.createId);
-    const directory = await this.#learningDirectory(true);
-    if (!directory) {
-      throw new Error("The learning directory was not created.");
-    }
-    const path = await Store.#learningPath(directory, id);
     const live = this.#live(id);
     if (live) {
+      await this.#validateLearningPath(live.path, id);
       if (
         !live.sameCreation(input.createId, input.mechanics, input.practiceFrom)
       ) {
@@ -713,10 +714,10 @@ class Store implements RecordStore {
       }
       return live;
     }
-    await removeStaleTemps(path);
-    const existing = await readRecord(path);
-    if (existing) {
-      Store.#learningIdentity(existing, id);
+    const found = await this.#findLearning(id);
+    if (found) {
+      const { file: existing, path } = found;
+      await removeStaleTemps(path);
       if (
         existing.createId !== input.createId ||
         existing.mechanics !== input.mechanics ||
@@ -729,6 +730,12 @@ class Store implements RecordStore {
       }
       return (await this.#adopt(id, path, existing)).handle;
     }
+    const [directory] = await this.#sessionDirectories(true);
+    if (!directory) {
+      throw new Error("The learning directory was not created.");
+    }
+    const path = await Store.#learningPath(directory, id);
+    await removeStaleTemps(path);
     let practice: SessionFile["practice"];
     if (input.practiceFrom) {
       const parent = await this.#open(input.practiceFrom);
@@ -789,27 +796,31 @@ class Store implements RecordStore {
   async #findLearning(
     id: SessionId
   ): Promise<{ path: string; file: SessionFile } | undefined> {
-    const directory = await this.#learningDirectory(false);
-    if (!directory) {
-      return undefined;
+    const found = await Promise.all(
+      (await this.#sessionDirectories(false)).map(async (directory) => {
+        const path = await Store.#learningPath(directory, id);
+        const file = await readRecord(path);
+        if (!file) {
+          return;
+        }
+        Store.#learningIdentity(file, id);
+        return { directory, file, path };
+      })
+    );
+    const matches = found.filter((item) => item !== undefined);
+    if (matches.length > 1) {
+      throw new RecordFileError("The learning record has more than one owner.");
     }
-    const path = await Store.#learningPath(directory, id);
-    const file = await readRecord(path);
-    if (!file) {
-      return undefined;
-    }
-    Store.#learningIdentity(file, id);
-    return { file, path };
+    return matches[0];
   }
 
   async #listLearning(): Promise<StoredLearningSessions> {
-    const directory = await this.#learningDirectory(false);
-    if (!directory) {
-      return { learningSessions: [], unavailableLearningSessions: 0 };
-    }
-    const names = (await readdir(directory)).filter((name) =>
-      name.endsWith(".json")
-    );
+    const directories = await this.#sessionDirectories(false);
+    const names = (
+      await Promise.all(directories.map((directory) => readdir(directory)))
+    )
+      .flat()
+      .filter((name) => name.endsWith(".json"));
     const results = await Promise.all(
       names.map(async (name) => {
         const id = name.slice(0, -5);
@@ -890,7 +901,7 @@ class Store implements RecordStore {
         `${JSON.stringify(lab)} is not a lab name.`
       );
     }
-    const labDirectory = join(this.#root, lab);
+    const labDirectory = join(this.#labsRoot, lab);
     const found = await stat(labDirectory).catch((error: unknown) => {
       if (isErrno(error, "ELOOP")) {
         throw new RecordAccessError(
@@ -908,7 +919,7 @@ class Store implements RecordStore {
       throw new RecordAccessError("missing-lab", `Lab ${lab} does not exist.`);
     }
     const realLab = await realpath(labDirectory);
-    if (!contains(this.#root, realLab)) {
+    if (!contains(this.#labsRoot, realLab)) {
       throw new RecordAccessError(
         "invalid-lab",
         `Lab ${lab} resolves outside the labs directory.`
@@ -918,7 +929,7 @@ class Store implements RecordStore {
   }
 
   async #labs(): Promise<string[]> {
-    return (await readdir(this.#root, { withFileTypes: true }))
+    return (await readdir(this.#labsRoot, { withFileTypes: true }))
       .filter((lab) => lab.isDirectory() && labNamePattern.test(lab.name))
       .map((lab) => lab.name)
       .sort();
@@ -1003,15 +1014,18 @@ function acquireLease(root: string): number {
   }
 }
 
-/** The lease is a kernel flock on the labs directory, so a killed backend never leaves a stale lock. */
+/** The lease is a kernel flock on the learning folder, so a killed backend never leaves a stale lock.
+ * Callers admit/create the learning folder before opening the store. Labs are read-only specs. */
 export async function openLeasedStore(
-  labsDirectory: string
+  labsDirectory: string,
+  learningDirectory: string
 ): Promise<RecordStore> {
   if (process.platform !== "darwin") {
     throw new Error(
       "The session store lease needs macOS open(2) O_EXLOCK; this platform is not supported."
     );
   }
-  const root = await realpath(labsDirectory);
-  return new Store(root, acquireLease(root));
+  const labsRoot = await realpath(labsDirectory);
+  const root = await realpath(learningDirectory);
+  return new Store(labsRoot, root, acquireLease(root));
 }

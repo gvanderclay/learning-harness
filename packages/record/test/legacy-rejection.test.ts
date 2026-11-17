@@ -36,15 +36,10 @@ test("on-disk v1 records are unsupported at the learning path and ignored in the
   const oldPath = join(root, "cache-stampede", "sessions", `${legacyId}.json`);
   const text = JSON.stringify(legacy);
   await writeFile(oldPath, text);
-  await mkdir(join(root, ".learning-harness", "sessions"), { recursive: true });
-  const learningPath = join(
-    root,
-    ".learning-harness",
-    "sessions",
-    `${id}.json`
-  );
+  await mkdir(join(root, "../learning", "lessons"), { recursive: true });
+  const learningPath = join(root, "../learning", "lessons", `${id}.json`);
   await writeFile(learningPath, text);
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   assert.equal(isSessionId(legacyId), false);
   assert.throws(() => decodeFile(legacy), unsupported);
@@ -73,7 +68,7 @@ test("catalog never traverses a retired sessions symlink, even when its target i
   const sentinel = join(outside, "sentinel.json");
   await writeFile(sentinel, "not a session");
   await symlink(outside, join(root, "cache-stampede", "sessions"));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   assert.deepEqual(await store.list(), [
     { id: "cache-stampede", spec: "# Contained spec" },

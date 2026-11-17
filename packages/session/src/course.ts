@@ -59,10 +59,10 @@ function unavailable(error: unknown) {
   );
 }
 
-/** Session records inside the canonical labs directory: `.learning-harness/` (learning) and
- * `<lab>/sessions/` (records from the removed lab-first probe, which may remain on disk though the
- * app no longer opens them). They hold pending answer keys and other sessions' assessments, so
- * learner-file tools refuse them even when the course repo is allowed. */
+/** Retired session namespaces inside the canonical labs folder: `.learning-harness/` and
+ * `<lab>/sessions/`. Old records remain on disk but the app neither reads nor writes them.
+ * They hold pending answer keys and other sessions' assessments, so learner-file tools still
+ * refuse them even when the labs folder is allowed. The current learning root is protected separately. */
 export function courseRecordDenial(
   labsDirectory: string
 ): (absolute: string) => boolean {

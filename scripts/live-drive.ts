@@ -159,7 +159,6 @@ async function start(
         : {}),
       labsDirectory: join(directory, "labs"),
       learningDirectory: join(directory, "learning"),
-      pdfStoreDirectory: join(directory, "pdf-store"),
       token: randomBytes(32).toString("hex"),
     };
     const child = fork(
@@ -231,7 +230,7 @@ async function start(
       );
       console.log(`Learning folder: ${config.learningDirectory}`);
       console.log(
-        `Session folder: ${join(config.labsDirectory, ".learning-harness/sessions")}`
+        `Session folder: ${join(config.learningDirectory, "lessons")}`
       );
       console.log(`Private debug captures: ${config.debugCaptureDirectory}`);
     } catch (error) {
@@ -310,11 +309,7 @@ async function toolSummary(
   state: DriveState,
   turn?: string
 ): Promise<void> {
-  const file = join(
-    directory,
-    "labs/.learning-harness/sessions",
-    `${state.sessionId}.json`
-  );
+  const file = join(directory, "learning/lessons", `${state.sessionId}.json`);
   const record = decodeFile(JSON.parse(await readFile(file, "utf8")));
   const target =
     turn ?? (record.turn.kind === "none" ? undefined : record.turn.id);
@@ -572,8 +567,7 @@ export async function runLiveDrive(
     await saveState(directory, { ...state, sessionId: created.id });
     console.log(`Session created: ${created.id} mechanics=${mechanics}`);
     console.log(
-      "Record: " +
-        join(directory, "labs/.learning-harness/sessions", `${created.id}.json`)
+      `Record: ${join(directory, "learning/lessons", `${created.id}.json`)}`
     );
     return;
   }

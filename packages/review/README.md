@@ -2,7 +2,7 @@
 
 The adapted DeepTutor practice policy is Apache-2.0; its license is retained in `LICENSE-DeepTutor`. Copyright 2025 Data Intelligence Lab, The University of Hong Kong. This TypeScript port changes persistence, enrollment, projection and grading as described below.
 
-Pure course-local choice-replay domain. Sessions remain the authority for original questions and answers. Explicit enrollment snapshots a completed choice diagnostic/check; predictions, recall, asks, skips, pending and rejected questions are excluded.
+Pure learning-folder-wide choice-replay domain. The record store persists its unchanged aggregate at `<learning>/review/progress.json`, outside session folders. Sessions remain the authority for original questions and answers. Explicit enrollment snapshots a completed choice diagnostic/check; predictions, recall, asks, skips, pending and rejected questions are excluded.
 
 DeepTutor `60fb3bdfddb30b7740c7ce3bd9b28d908f2af6db` sources read in full:
 

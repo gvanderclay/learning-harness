@@ -23,7 +23,7 @@ async function stampedFixture(
 ): Promise<ReturnType<typeof learningSessionIdFor>> {
   const id = learningSessionIdFor(createId);
   const now = Date.now();
-  await mkdir(join(labs, ".learning-harness", "sessions"), { recursive: true });
+  await mkdir(join(labs, "../learning", "lessons"), { recursive: true });
   await writeFile(
     sessionPath(labs, id),
     JSON.stringify({
@@ -47,7 +47,7 @@ async function stampedFixture(
 test("creating with the layout option writes the stamp; without it the saved file has no key", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const stamped = await store.createLearning({
     contextLayout: "event-anchored",
@@ -73,7 +73,7 @@ test("creating with the layout option writes the stamp; without it the saved fil
 test("an existing file decodes as legacy without the stamp and event-anchored with it", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const legacy = await createHistorical(store, root, {
     createId: "legacy",
@@ -89,7 +89,7 @@ test("an existing file decodes as legacy without the stamp and event-anchored wi
 test("a command keeps a stamped file's stamp and never adds one to an unstamped file", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const stamped = await store.createLearning({
     contextLayout: "event-anchored",
@@ -106,7 +106,7 @@ test("a command keeps a stamped file's stamp and never adds one to an unstamped 
   await send(plain, "opening", "Explain cache expiry.");
   assert.ok((await readFile(stampedPath, "utf8")).includes('"contextLayout"'));
   await store.close();
-  const reopened = await openStore(root);
+  const reopened = await openStore(root, join(root, "../learning"));
   t.after(() => reopened.close());
   const again = await reopened.open(stamped.view().id);
   assert.ok(again);
@@ -124,7 +124,7 @@ test("a command keeps a stamped file's stamp and never adds one to an unstamped 
 test("the schema accepts only the event-anchored version 1 stamp", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning({
     createId: "rejected",

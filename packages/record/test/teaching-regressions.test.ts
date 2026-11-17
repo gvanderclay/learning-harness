@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { learningPhase, openStore } from "../src/index.ts";
 import {
@@ -18,7 +19,7 @@ const assessment = { strands: [] };
 test("late Abort amends only the same current completed turn and disables automatic handoff durably", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await createHistorical(store, root, {
     createId: "late-abort",
@@ -71,7 +72,7 @@ test("late Abort amends only the same current completed turn and disables automa
 test("raw invalid tagged teacher call with no retry advances snapshot/discovery phase identically, even aborted", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await createHistorical(store, root, {
     createId: "raw-phase",
@@ -122,7 +123,7 @@ test("raw invalid tagged teacher call with no retry advances snapshot/discovery 
     "teach"
   );
   await store.close();
-  const reopenedStore = await openStore(root);
+  const reopenedStore = await openStore(root, join(root, "../learning"));
   t.after(() => reopenedStore.close());
   const reopened = await reopenedStore.open(record.view().id);
   assert.ok(reopened);

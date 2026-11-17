@@ -95,7 +95,6 @@ for (const value of [undefined, "", "legacy", "event-anchored"]) {
       models: faux([]).runtime,
       pdf: {
         modelDirectory: join(result.directory, "pdf-models"),
-        storeDirectory: join(result.directory, "pdf-store"),
       },
       promptsDirectory,
       sources: { folders: memoryFolders(), protectedRoots: [] },
@@ -168,7 +167,6 @@ test("reopen under the native default preserves an unstamped file and its reques
     models: faux([reply, reply]).runtime,
     pdf: {
       modelDirectory: join(launched.directory, "pdf-models"),
-      storeDirectory: join(launched.directory, "pdf-store"),
     },
     promptsDirectory,
     sources: { folders: memoryFolders(), protectedRoots: [] },

@@ -3881,3 +3881,11 @@ tests cover the admission outcomes, the launcher defaults, the relative-value
 refusal and tool-level refusals, including the pdf tool refusing a
 learning-folder PDF before any nested reader request; no live provider request
 or native window was exercised.
+
+## 73. Lessons, Review and tutor PDF text belong to the learning folder (slice 2, ticket 02)
+
+**Decision.** Typed-goal and practice records move to `<learning>/lessons/<session>.json`, with mode 0600 through atomic rewrites. The unchanged version-1 Review aggregate lives at `<learning>/review/progress.json`, outside session folders because discovery counts non-session JSON files as unavailable records. Review enrolment, answering, receipts and session-deletion cleanup keep their existing policy. The exclusive kernel lease locks the learning folder, not labs; the app's Start scope is SHA-256 of that folder's real path. `Sessions.start` now requires the admitted learning folder.
+
+**Boundary and reason.** Labs supply specs only. `<labs>/.learning-harness` is neither read nor written; old records remain on disk, cannot be opened by ID or listed, and remain refused by the tutor's file tools because they hold answer keys. There is no migration or old-record deletion. Session lookup, listing, validation and deletion enumerate canonical owning folders; only top-level `lessons/` is registered now. Course attempts and their folders wait for ticket 05.
+
+**PDF storage.** The tutor derives `<learning>/archive/pdf-text` from the learning folder and no longer has a separate store setting. Builder and tutor already use `storedPdf`, so compatible builder-written hashes are cache hits without extraction. Old tutor PDF text in Application Support is not read or migrated: first use rebuilds it. Model weights remain in Application Support. The builder's historical import from the old app PDF store is unchanged; removing that builder behaviour is a separate decision, not part of the tutor move.

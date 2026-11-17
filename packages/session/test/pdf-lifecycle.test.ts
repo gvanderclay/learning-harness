@@ -35,7 +35,7 @@ test("all configured PDF roots stay private through an allowed parent and symlin
   t.after(() => rm(root, { force: true, recursive: true }));
   const pdf = {
     modelDirectory: join(root, "models"),
-    storeDirectory: join(root, "store"),
+    storeDirectory: join(labs, "../learning/archive/pdf-text"),
   };
   const manager = await startSessions({
     labsDirectory: labs,
@@ -45,14 +45,16 @@ test("all configured PDF roots stay private through an allowed parent and symlin
   });
   t.after(() => manager.close());
   await Promise.all(
-    [pdf.storeDirectory, pdf.modelDirectory].map((path) => mkdir(path))
+    [pdf.storeDirectory, pdf.modelDirectory].map((path) =>
+      mkdir(path, { recursive: true })
+    )
   );
   await Promise.all(
     [pdf.storeDirectory, pdf.modelDirectory].map((path) =>
       writeFile(join(path, "private.txt"), "PRIVATE")
     )
   );
-  await manager.sources.folders.write({ folders: [root] });
+  await manager.sources.folders.write({ folders: [root, join(labs, "..")] });
   await symlink(
     join(pdf.modelDirectory, "private.txt"),
     join(root, "alias.txt")
@@ -86,7 +88,7 @@ test("all configured PDF roots stay private through an allowed parent and symlin
     startSessions({
       labsDirectory: labs,
       models: faux([]).runtime,
-      pdf: { ...pdf, storeDirectory: join(root, "course-alias", "cache") },
+      pdf: { ...pdf, modelDirectory: join(root, "course-alias", "cache") },
       promptsDirectory,
     }),
     Error
@@ -125,7 +127,7 @@ test("PDF directory admission refuses named and canonical aliases of synthetic s
       join(home, sensitive, "existing"),
       join(home, sensitive, "missing/child"),
     ]) {
-      for (const field of ["storeDirectory", "modelDirectory"] as const) {
+      for (const field of ["modelDirectory"] as const) {
         // biome-ignore lint/performance/noAwaitInLoops: each admission case closes any unexpectedly opened lease before the next.
         await t.test(`${sensitive}/${field}/${directory}`, async () => {
           await assert.rejects(async () => {
@@ -133,8 +135,6 @@ test("PDF directory admission refuses named and canonical aliases of synthetic s
               labsDirectory: labs,
               models: faux([]).runtime,
               pdf: {
-                modelDirectory: join(root, "safe-models"),
-                storeDirectory: join(root, "safe-store"),
                 [field]: directory,
               },
               promptsDirectory,
@@ -145,14 +145,13 @@ test("PDF directory admission refuses named and canonical aliases of synthetic s
       }
     }
   }
-  const [ssh, agent] = roots;
-  assert.ok(ssh && agent);
+  const [, agent] = roots;
+  assert.ok(agent);
   const manager = await startSessions({
     labsDirectory: labs,
     models: faux([]).runtime,
     pdf: {
       modelDirectory: `${agent.target}-sibling/models`,
-      storeDirectory: `${ssh.target}-sibling/store`,
     },
     promptsDirectory,
   });
@@ -203,7 +202,6 @@ test("tutor Abort drains a nested reader but not independent consent; shutdown d
       readiness: () => Promise.resolve("missing" as const),
     },
     modelDirectory: join(root, "models"),
-    storeDirectory: join(root, "store"),
   };
   const manager = await startSessions({
     labsDirectory: labs,
@@ -234,7 +232,6 @@ test("tutor Abort drains a nested reader but not independent consent; shutdown d
     models: faux([]).runtime,
     pdf: {
       modelDirectory: pdf.modelDirectory,
-      storeDirectory: pdf.storeDirectory,
     },
     promptsDirectory,
   });
@@ -268,7 +265,6 @@ test("a nested reader stops on current-policy revocation without another reader 
     models: models.runtime,
     pdf: {
       modelDirectory: join(root, "models"),
-      storeDirectory: join(root, "store"),
     },
     promptsDirectory,
   });

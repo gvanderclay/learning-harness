@@ -86,7 +86,6 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
     models,
     pdf: {
       modelDirectory: join(privateRoot, "models"),
-      storeDirectory: join(privateRoot, "store"),
     },
     promptsDirectory,
   });
@@ -118,7 +117,7 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
     "isolated reader session ID, same runtime"
   );
   const saved = await readFile(
-    join(labs, ".learning-harness/sessions", `${session.id}.json`),
+    join(labs, "../learning/lessons", `${session.id}.json`),
     "utf8"
   );
   assert.doesNotMatch(saved, privatePayload);
@@ -151,8 +150,8 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
   );
   const timeline = await debugSession({
     capturesDirectory: captures,
-    labsDirectory: labs,
-    target: join(labs, ".learning-harness/sessions", `${session.id}.json`),
+    learningDirectory: join(labs, "../learning"),
+    target: join(labs, "../learning/lessons", `${session.id}.json`),
   });
   assert.ok(timeline.includes("Foreground request association: f2"));
   assert.ok(timeline.includes("PDF reader usage"));
@@ -181,8 +180,8 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
   );
   const capped = await debugSession({
     capturesDirectory: captures,
-    labsDirectory: labs,
-    target: join(labs, ".learning-harness/sessions", `${session.id}.json`),
+    learningDirectory: join(labs, "../learning"),
+    target: join(labs, "../learning/lessons", `${session.id}.json`),
   });
   assert.ok(
     capped.includes(
@@ -192,8 +191,8 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
   await rm(join(captures, session.id, "events.jsonl"));
   const incomplete = await debugSession({
     capturesDirectory: captures,
-    labsDirectory: labs,
-    target: join(labs, ".learning-harness/sessions", `${session.id}.json`),
+    learningDirectory: join(labs, "../learning"),
+    target: join(labs, "../learning/lessons", `${session.id}.json`),
   });
   assert.ok(incomplete.includes("Foreground request association: unavailable"));
   assert.ok(timeline.includes(`Owning tool call: ${entry.message.toolCallId}`));
@@ -203,7 +202,6 @@ test("nested reader uses the session stream and saves exact delivery, checked qu
     models,
     pdf: {
       modelDirectory: join(privateRoot, "models"),
-      storeDirectory: join(privateRoot, "store"),
     },
     promptsDirectory,
   });
@@ -315,7 +313,6 @@ test("the pdf tool refuses a learning-folder PDF before any nested reader reques
       }),
     pdf: {
       modelDirectory: join(privateRoot, "models"),
-      storeDirectory: join(privateRoot, "store"),
     },
     promptsDirectory,
     sources: { folders: memoryFolders(), protectedRoots: [] },

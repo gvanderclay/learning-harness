@@ -113,7 +113,7 @@ test("native Mistral adapter keeps stored-key auth, thinking, saved identities a
   assert.equal(assistant.message.stopReason, "stop");
   const timeline = await debugSession({
     capturesDirectory: captures,
-    labsDirectory: labs,
+    learningDirectory: join(labs, "../learning"),
     target: session.id,
   });
   assert.equal(timeline.includes("## Cache and prefix summary"), true);

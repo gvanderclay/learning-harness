@@ -151,10 +151,7 @@ test("loopback SSE is snapshot-first, gap-free across concurrent acceptance, fra
   );
   assert.ok(
     (
-      await readFile(
-        join(labs, ".learning-harness", "sessions", `${id}.json`),
-        "utf8"
-      )
+      await readFile(join(labs, "../learning", "lessons", `${id}.json`), "utf8")
     ).includes("Completed text")
   );
   for await (const keepAlive of repeat(stream.frame)) {
@@ -373,7 +370,7 @@ test("a real paused TCP client cannot delay durable saves and is dropped at the 
   await command(app, id, "large", { kind: "message", text: "Start." });
   await settled(sessions, id);
   const saved = await readFile(
-    join(labs, ".learning-harness", "sessions", `${id}.json`),
+    join(labs, "../learning", "lessons", `${id}.json`),
     "utf8"
   );
   assert.ok(saved.includes(text));

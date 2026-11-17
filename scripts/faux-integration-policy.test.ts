@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { start } from "../packages/session/test/support.ts";
 import {
@@ -34,7 +35,11 @@ test("ordinary fake practice preview resolves the stamped partial card without c
 });
 test("only fake integration mode can seed old policy; ordinary and the native completion fixture remain stamped", async (t) => {
   const ordinary = await start(t, []);
-  configureIntegrationCreation(ordinary.sessions, ordinary.labs, false);
+  configureIntegrationCreation(
+    ordinary.sessions,
+    join(ordinary.labs, "../learning"),
+    false
+  );
   const normal = await ordinary.sessions.createLearning({
     createId: "ordinary-launch",
     mechanics: "choice",
@@ -44,7 +49,11 @@ test("only fake integration mode can seed old policy; ordinary and the native co
     version: 1,
   });
   const integration = await start(t, []);
-  configureIntegrationCreation(integration.sessions, integration.labs, true);
+  configureIntegrationCreation(
+    integration.sessions,
+    join(integration.labs, "../learning"),
+    true
+  );
   const legacy = await integration.sessions.createLearning({
     createId: "transport-only",
     mechanics: "choice",

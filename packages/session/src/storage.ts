@@ -16,11 +16,10 @@ export interface SessionStorageOptions {
   readonly debugCaptureDirectory?: string;
   /** The admitted learning folder (course archive and saved lessons). It holds answer keys
    * and is not learner material, so the tutor's file tools refuse it even inside an allowed
-   * folder. Admission is the caller's; absent means no learning folder to protect. */
-  readonly learningDirectory?: string;
+   * folder. Admission is the caller's. */
+  readonly learningDirectory: string;
   /** Explicit trusted paths; offline seams never originate from tutor/native requests. */
   readonly pdf?: {
-    readonly storeDirectory: string;
     readonly modelDirectory: string;
     readonly model?: PdfModelBackend;
     readonly embedding?: EmbeddingEngine;
@@ -74,13 +73,9 @@ export async function sessionStorage(
       );
     }
   }
-  const learningDirectory = options.learningDirectory
-    ? resolve(options.learningDirectory)
-    : undefined;
+  const learningDirectory = await realpath(options.learningDirectory);
   const defaults = defaultAppPaths(home);
-  const storeDirectory = resolve(
-    options.pdf?.storeDirectory ?? defaults.pdfStoreDirectory
-  );
+  const storeDirectory = join(learningDirectory, "archive", "pdf-text");
   const modelDirectory = resolve(
     options.pdf?.modelDirectory ?? defaults.pdfModelDirectory
   );
@@ -122,7 +117,7 @@ export async function sessionStorage(
       home,
       protectedRoots: [
         ...(options.sources?.protectedRoots ?? []),
-        ...(learningDirectory ? [learningDirectory] : []),
+        learningDirectory,
         defaults.debugCaptureDirectory,
         ...(captureDirectory ? [captureDirectory] : []),
         storeDirectory,

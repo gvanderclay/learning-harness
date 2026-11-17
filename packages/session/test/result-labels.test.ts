@@ -39,7 +39,7 @@ function plan(kind: PhaseTurn["kind"]): PhaseTurn {
 
 async function baseView(t: TestContext) {
   const labs = await labsDirectory(t);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning({
     contextLayout: "event-anchored",
@@ -470,7 +470,7 @@ test("saved read bytes, line 12–18 citations and hashes survive projection, la
     "later history never relabels a saved event differently"
   );
   await store.close();
-  const reopened = await openStore(labs);
+  const reopened = await openStore(labs, join(labs, "../learning"));
   t.after(() => reopened.close());
   const opened = await reopened.open(view.id);
   assert.ok(opened);

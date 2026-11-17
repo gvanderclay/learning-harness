@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, open, readFile, rmdir } from "node:fs/promises";
+import { join } from "node:path";
 import { after, it } from "node:test";
 import { openStore, RecordSaveError, type RecordStore } from "../src/index.ts";
 import {
@@ -30,7 +31,7 @@ after(async () => {
 it("a failed write keeps the last saved state on disk and in memory, and the handle refuses every later commit; reopening repairs it like a crash", async () => {
   const labs = await labsDirectory();
   labsDirectories.push(labs);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   stores.push(store);
   const record = await createRecord(store, labs);
   const note = call("note", {}, "n1");
@@ -79,7 +80,7 @@ it("a failed write keeps the last saved state on disk and in memory, and the han
 it("a directory sync failure after the rename leaves the outcome unknown: the handle refuses commits, reopening shows the command once, and its retry returns the saved receipt", async (t) => {
   const labs = await labsDirectory();
   labsDirectories.push(labs);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   stores.push(store);
   const record = await createRecord(store, labs);
   const input = { kind: "message", text: "Start this lab." } as const;

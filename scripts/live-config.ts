@@ -30,7 +30,6 @@ export const BackendConfigSchema = Type.Object(
     ),
     modelsFile: Type.String({ minLength: 1 }),
     pdfModelDirectory: Type.String({ minLength: 1 }),
-    pdfStoreDirectory: Type.String({ minLength: 1 }),
     promptsDirectory: Type.String({ minLength: 1 }),
     token: Type.String({ minLength: 1 }),
   },
@@ -57,7 +56,6 @@ interface LiveOptions {
   mechanics: "choice" | "recall";
   modelsFile: string;
   pdfModelDirectory: string;
-  pdfStoreDirectory: string;
   promptsDirectory: string;
 }
 /** Relative --labs and --learning values resolve against the invocation directory. */
@@ -118,7 +116,6 @@ export function liveOptions(
     mechanics: "choice",
     modelsFile: resolve(environment.LH_MODELS_FILE ?? defaults.modelsFile),
     pdfModelDirectory: defaults.pdfModelDirectory,
-    pdfStoreDirectory: defaults.pdfStoreDirectory,
     promptsDirectory: join(root, "packages/phases/prompts"),
   };
   parseLiveArgs(args, options, defaults);

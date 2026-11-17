@@ -176,7 +176,6 @@ test("a verified PDF passage outside the brief supports a check without replacem
   const { session } = await probeSession(t, {
     pdf: {
       modelDirectory: join(privateRoot, "models"),
-      storeDirectory: join(privateRoot, "store"),
     },
     responses: [
       pdfStep(join(source, "source.pdf")),
@@ -262,7 +261,6 @@ test("A4: a real synthetic PDF read yields a verified quote whose canonical path
   const { session, scripted } = await probeSession(t, {
     pdf: {
       modelDirectory: join(privateRoot, "models"),
-      storeDirectory: join(privateRoot, "store"),
     },
     responses,
     sources: source,
@@ -363,7 +361,6 @@ test("A12: missing semantic weights fall back to lexical PDF reading without dow
   const { session, scripted } = await probeSession(t, {
     pdf: {
       modelDirectory: join(privateRoot, "models"),
-      storeDirectory: join(privateRoot, "store"),
     },
     responses,
     sources: source,
@@ -425,7 +422,6 @@ test("A4: an unverified page quote cannot support a criterion, while a verified 
   const { session, scripted } = await probeSession(t, {
     pdf: {
       modelDirectory: join(privateRoot, "models"),
-      storeDirectory: join(privateRoot, "store"),
     },
     responses,
     sources: source,
@@ -475,7 +471,6 @@ test("A4: a failed PDF delivery is inspectable and does not disable a later vali
   const { session, scripted } = await probeSession(t, {
     pdf: {
       modelDirectory: join(privateRoot, "models"),
-      storeDirectory: join(privateRoot, "store"),
     },
     responses,
     sources: source,

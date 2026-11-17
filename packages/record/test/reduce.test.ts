@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { compactForModel } from "@learning-harness/questions";
 import {
@@ -39,7 +40,7 @@ after(async () => {
 async function fresh() {
   const labs = await labsDirectory();
   labsDirectories.push(labs);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   stores.push(store);
   return { labs, record: await createRecord(store, labs), store };
 }

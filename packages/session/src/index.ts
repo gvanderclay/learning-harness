@@ -1470,8 +1470,9 @@ export class Sessions {
           protection: sources.protection,
         })
     );
-    const storeId = createHash("sha256").update(labs).digest("hex");
-    const store = await openStore(options.labsDirectory);
+    const learning = await realpath(options.learningDirectory);
+    const storeId = createHash("sha256").update(learning).digest("hex");
+    const store = await openStore(labs, learning);
     return new Sessions({
       ...(options.contextLayout
         ? { contextLayout: options.contextLayout }

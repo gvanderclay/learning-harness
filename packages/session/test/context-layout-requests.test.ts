@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import {
   type Context,
@@ -396,7 +397,7 @@ async function journey(
       sources: { folders, protectedRoots: [] },
     });
   if (compact === true) {
-    const store = await openStore(labs);
+    const store = await openStore(labs, join(labs, "../learning"));
     const record = await store.createLearning({
       contextLayout: "event-anchored",
       createId: "journey",

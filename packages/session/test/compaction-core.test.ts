@@ -89,7 +89,7 @@ const image = (): TranscriptEntry => ({
 
 test("stamped tail/cut estimates measure delivered 2,000-line reads and trigger between raw and delivered budgets", async (t) => {
   const labs = await labsDirectory(t);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   t.after(() => store.close());
   const record = await store.createLearning({
     contextLayout: "event-anchored",

@@ -35,7 +35,6 @@ test("foreground associations require a complete consistent capture sequence, ne
     ]).runtime,
     pdf: {
       modelDirectory: join(root, "models"),
-      storeDirectory: join(root, "store"),
     },
     promptsDirectory,
   });
@@ -176,8 +175,8 @@ test("foreground associations require a complete consistent capture sequence, ne
       ]);
       const timeline = await debugSession({
         capturesDirectory: join(root, "captures"),
-        labsDirectory: labs,
-        target: join(labs, ".learning-harness/sessions", `${session.id}.json`),
+        learningDirectory: join(labs, "../learning"),
+        target: join(labs, "../learning/lessons", `${session.id}.json`),
       });
       for (const [index, response] of responses.entries()) {
         const expected =

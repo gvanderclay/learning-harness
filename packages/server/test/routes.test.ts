@@ -460,7 +460,7 @@ test("corrupt and unsupported records stay typed 422 failures without rewriting 
     const { app, labs, models, sessions } = await fixture(t);
     const id = await create(app);
     await sessions.close();
-    const path = join(labs, ".learning-harness", "sessions", `${id}.json`);
+    const path = join(labs, "../learning", "lessons", `${id}.json`);
     await writeFile(path, text);
     const next = await startSessions({
       labsDirectory: labs,

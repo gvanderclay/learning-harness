@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, rmdir, writeFile } from "node:fs/promises";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { questionFromCall, reveal } from "@learning-harness/questions";
 import {
@@ -58,7 +58,7 @@ async function session(): Promise<{
 }> {
   const labs = await labsDirectory();
   labsDirectories.push(labs);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   const record = await createRecord(store, labs);
   return {
     crash: async () => {

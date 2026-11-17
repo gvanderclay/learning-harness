@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { openStore } from "../src/index.ts";
 import {
@@ -18,7 +19,7 @@ const assessment = { strands: [] };
 test("automatic handoff chooses a deterministic unused suffix when a learner receipt owns its candidate", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await createHistorical(store, root, {
     createId: "collision-before",
@@ -76,7 +77,7 @@ test("automatic handoff chooses a deterministic unused suffix when a learner rec
 test("a future learner input cannot reuse the consumed internal turn, including use-lab before any material read", async (t) => {
   const root = await labsDirectory();
   t.after(() => removeLabs(root));
-  const store = await openStore(root);
+  const store = await openStore(root, join(root, "../learning"));
   t.after(() => store.close());
   const record = await createHistorical(store, root, {
     createId: "collision-after",

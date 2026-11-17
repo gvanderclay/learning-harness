@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { debugCaptureDirectory } from "@learning-harness/models";
 import {
@@ -75,21 +75,12 @@ async function captureRows(
 }
 async function recordPath(
   target: string,
-  labsDirectory: string
+  learningDirectory: string
 ): Promise<string> {
   if (!ID.test(target)) {
     return target;
   }
-  const candidates = [
-    join(labsDirectory, ".learning-harness/sessions", `${target}.json`),
-  ];
-  for (const lab of await readdir(labsDirectory, { withFileTypes: true })) {
-    if (lab.isDirectory() && !lab.name.startsWith(".")) {
-      candidates.push(
-        join(labsDirectory, lab.name, "sessions", `${target}.json`)
-      );
-    }
-  }
+  const candidates = [join(learningDirectory, "lessons", `${target}.json`)];
   for (const path of candidates) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: return the first readable record without loading every session candidate.
@@ -102,7 +93,7 @@ async function recordPath(
     }
   }
   throw new Error(
-    "Session record not found; pass its record path or --labs DIRECTORY."
+    "Session record not found; pass its record path or --learning DIRECTORY."
   );
 }
 // Responses content parts concatenate without injecting whitespace or JSON quotes.
@@ -483,11 +474,11 @@ function reasoningTotals(entries: readonly TranscriptEntry[]): string {
 /** Read-only: validates the existing record, never opens its writer or repairs it. */
 export async function debugSession(input: {
   readonly target: string;
-  readonly labsDirectory: string;
+  readonly learningDirectory: string;
   readonly capturesDirectory?: string;
   readonly fullSystem?: boolean;
 }): Promise<string> {
-  const path = await recordPath(input.target, input.labsDirectory);
+  const path = await recordPath(input.target, input.learningDirectory);
   const record = decodeFile(JSON.parse(await readFile(path, "utf8")));
   const directory = join(
     input.capturesDirectory ?? debugCaptureDirectory(),

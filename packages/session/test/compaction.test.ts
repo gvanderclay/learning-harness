@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Context, ToolCall } from "@earendil-works/pi-ai";
 import {
@@ -54,7 +55,7 @@ const card = () =>
   );
 
 async function seed(labs: string, contextLayout?: "event-anchored") {
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   const record = contextLayout
     ? await store.createLearning({
         contextLayout,
@@ -175,7 +176,7 @@ test("usage crossing the threshold compacts durably before the next request, kee
   const question = only(pending(after));
   const timeline = await debugSession({
     capturesDirectory: labs,
-    labsDirectory: labs,
+    learningDirectory: join(labs, "../learning"),
     target: before.id,
   });
   assert.match(timeline, COMPACTION);
@@ -292,7 +293,7 @@ test("source-grounded preparation, exact unused receipt and evidence handles sur
   const receipt = only(savedReceipts(saved.entries));
   await first.sessions.close();
 
-  const store = await openStore(first.labs);
+  const store = await openStore(first.labs, join(first.labs, "../learning"));
   const opened = await store.open(saved.id);
   assert.ok(opened);
   const { record } = opened;
@@ -371,7 +372,7 @@ test("source-grounded preparation, exact unused receipt and evidence handles sur
 
 test("the teacher gets the exact saved assessment and map after their tool traffic falls before the cut", async (t) => {
   const labs = await labsDirectory(t);
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   const record = await createHistorical(store, labs, {
     createId: "teacher-compaction",
     mechanics: "choice",
@@ -520,7 +521,7 @@ test("chained compaction summarizes the previous summary once plus newly dropped
   const question = only(pending(session.view().record));
   await first.sessions.close();
 
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   const opened = await store.open(before.id);
   assert.ok(opened);
   const { record } = opened;
@@ -833,7 +834,7 @@ test("stamped compaction freezes the dropped prefix, replays retained annotation
   assert.ok(preparation);
   await first.sessions.close();
 
-  const store = await openStore(first.labs);
+  const store = await openStore(first.labs, join(first.labs, "../learning"));
   const opened = await store.open(saved.id);
   assert.ok(opened);
   const accepted = await opened.record.commit({
@@ -1040,7 +1041,7 @@ test("a second stamped compaction uses only its own frozen state", async (t) => 
   );
   const question = only(pending(session.view().record));
   await first.sessions.close();
-  const store = await openStore(labs);
+  const store = await openStore(labs, join(labs, "../learning"));
   const opened = await store.open(before.id);
   assert.ok(opened);
   const accepted = await opened.record.commit({
@@ -1158,7 +1159,7 @@ test("a stamped teacher advances a plan step in the retained conversation withou
   );
   assert.ok(step?.entry.face.nodeId === "misses");
   await first.sessions.close();
-  const store = await openStore(first.labs);
+  const store = await openStore(first.labs, join(first.labs, "../learning"));
   const opened = await store.open(teacher.id);
   assert.ok(opened);
   const accepted = await opened.record.commit({
