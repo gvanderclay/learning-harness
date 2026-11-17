@@ -711,6 +711,13 @@ Question fixtures share the bounded 20 s `waitForQuestionCondition` production-s
 
 Direct `swift test --package-path app/Package` works after `just app-resources`. The package manifest fails with that instruction when its generated web assets are absent. Generated Swift and copied web assets are not committed.
 
+`CoursePageScrollTests` traverses a 205-lesson production course page down and back
+up in a never-shown native window. It guards against recreating a whole milestone
+in one small scroll update using per-instance row-body counts, not wall-clock
+thresholds. [Course scroll measurements](../docs/course-page-scroll-performance.md)
+record the Debug/Release before-and-after evidence and the remaining fast-jump and
+real-window acceptance limits.
+
 ## Target ownership
 
 `API` is generated from the symlink to `contract/openapi.json`. `Connection` maps generated values into domain IDs, events, actions, and failures. It owns authentication, readiness, and OpenAPIRuntime's SSE decoder.

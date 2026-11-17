@@ -12,6 +12,8 @@ public struct CoursePageView: View {
   @State private var loadingShown = false
   @State private var reportExpanded = false
   private let delayLoading: @MainActor (Duration) async throws -> Void
+  // Internal diagnostics for offscreen realization tests; never mutates view state.
+  private let rowBodyEvaluated: (@MainActor (String) -> Void)?
 
   public init(model: CoursesModel, courseID: CourseID,
               openLesson: @escaping (String) -> Void,
@@ -22,12 +24,14 @@ public struct CoursePageView: View {
 
   init(model: CoursesModel, courseID: CourseID, openLesson: @escaping (String) -> Void,
        startLesson: @escaping (String) -> Void = { _ in },
+       rowBodyEvaluated: (@MainActor (String) -> Void)? = nil,
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
     self.model = model
     self.courseID = courseID
     self.openLesson = openLesson
     self.startLesson = startLesson
     self.delayLoading = delayLoading
+    self.rowBodyEvaluated = rowBodyEvaluated
   }
 
   public var body: some View {
@@ -82,7 +86,9 @@ public struct CoursePageView: View {
   }
 
   private func content(_ page: CoursePage) -> some View {
-    LazyVStack(alignment: .leading, spacing: 36) {
+    // One page-wide lazy stack: a milestone-sized lazy item containing another lazy stack
+    // recreated the entire milestone when scrolling back up (see docs/course-page-scroll-performance.md).
+    LazyVStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 6) {
         Text(page.goal)
           .font(.system(size: 26, weight: .semibold))
@@ -94,16 +100,16 @@ public struct CoursePageView: View {
       }
       .textSelection(.enabled)
       if let recommended = page.recommended, let lesson = page.lesson(recommended) {
-        nextLesson(page, lesson)
+        nextLesson(page, lesson).padding(.top, 36)
       }
       ForEach(page.milestones) { milestone in
         milestoneSection(page, milestone)
       }
       if !page.report.notBuilt.isEmpty {
-        notBuilt(page.report.notBuilt)
+        notBuilt(page.report.notBuilt).padding(.top, 36)
       }
       if !model.reportHidden {
-        buildReport(page)
+        buildReport(page).padding(.top, 36)
       }
     }
   }
@@ -227,7 +233,19 @@ public struct CoursePageView: View {
   private func milestoneSection(_ page: CoursePage, _ milestone: CourseMilestone) -> some View {
     let lessons = milestone.lessons.compactMap(page.lesson)
     let moved = Set(page.report.moved.map(\.lesson))
-    return VStack(alignment: .leading, spacing: 10) {
+    // Section exposes each lesson directly to the page's lazy stack; a whole milestone
+    // must not be one estimated-height lazy item.
+    return Section {
+      ForEach(Array(lessons.enumerated()), id: \.element.id) { index, lesson in
+        VStack(spacing: 0) {
+          CourseLessonRow(lesson: lesson, part: page.partName(lesson.part),
+                          moved: moved.contains(lesson.id), bodyEvaluated: rowBodyEvaluated) {
+            openLesson(lesson.id)
+          }
+          if index < lessons.count - 1 { Divider() }
+        }
+      }
+    } header: {
       VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           Text(milestone.name).font(.system(size: 17, weight: .semibold))
@@ -243,15 +261,8 @@ public struct CoursePageView: View {
             .foregroundStyle(.secondary)
         }
       }
-      LazyVStack(alignment: .leading, spacing: 0) {
-        ForEach(Array(lessons.enumerated()), id: \.element.id) { index, lesson in
-          CourseLessonRow(lesson: lesson, part: page.partName(lesson.part),
-                          moved: moved.contains(lesson.id)) {
-            openLesson(lesson.id)
-          }
-          if index < lessons.count - 1 { Divider() }
-        }
-      }
+      .padding(.top, 36)
+      .padding(.bottom, 10)
     }
   }
 
@@ -276,9 +287,11 @@ struct CourseLessonRow: View {
   let lesson: CourseLessonSummary
   let part: String
   let moved: Bool
+  var bodyEvaluated: (@MainActor (String) -> Void)? = nil
   let open: () -> Void
 
   var body: some View {
+    let _ = bodyEvaluated?(lesson.id)
     Button(action: open) {
       ViewThatFits(in: .horizontal) {
         inline.frame(minWidth: 520)
