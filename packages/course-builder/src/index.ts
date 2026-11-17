@@ -28,6 +28,7 @@ import { unitsFor } from "./units.ts";
 export {
   type ArchiveRange,
   archiveReadSchema,
+  loadArchivePdf,
   readArchiveRange,
   TOOL_TEXT_CHARS,
 } from "./archive-reading.ts";

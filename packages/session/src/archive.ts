@@ -10,7 +10,13 @@ import { Value } from "typebox/value";
 
 export interface ArchiveReader {
   list: () => Promise<
-    readonly { source: string; path: string; kind: string; lines: number }[]
+    readonly {
+      source: string;
+      path: string;
+      kind: string;
+      lines?: number;
+      pages?: number;
+    }[]
   >;
   read: (
     name: string,

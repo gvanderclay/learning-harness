@@ -4,6 +4,7 @@ import {
   mkdir,
   readdir,
   readFile,
+  rm,
   stat,
   symlink,
   writeFile,
@@ -14,8 +15,9 @@ import { openPdfBytes, storedPdf } from "@learning-harness/sources";
 import { archiveSources, loadPdf } from "../src/archive.ts";
 import { loadBuild, prepareBuild } from "../src/index.ts";
 import { sha256 } from "../src/storage.ts";
+import { executeRead } from "../src/tools.ts";
 import { headingsOf, sizeOf, unitsFor } from "../src/units.ts";
-import { fixture, models } from "./support.ts";
+import { fixture, models, NO_WEB } from "./support.ts";
 
 test("copy imports shared noise/sensitive rules, skips credentials and hidden folders, reuses hashes", async (t) => {
   const f = await fixture(t);
@@ -120,6 +122,71 @@ test("archive folders and files are private, old modes repaired and corrupt file
   await assert.rejects(
     archiveSources(f.root, [f.source], { home: f.directory }),
     /Corrupt archive/u
+  );
+});
+
+test("builder archive-tool errors name inventory entries, never host paths or a nonexistent archive_list tool", async (t) => {
+  const f = await fixture(t);
+  const [source] = f.build.sources;
+  const [file] = source?.files ?? [];
+  assert.ok(source && file);
+  const context = {
+    ...f,
+    opened: new Set<string>(),
+    pages: new Map(),
+    searches: [],
+    web: NO_WEB,
+  };
+  const input = { end: 1, path: file.path, source: source.id, start: 1 };
+  await assert.rejects(
+    executeRead(context, "archive_read", { ...input, source: "unknown" }),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.ok(error.message.includes("source inventory"));
+      assert.ok(!error.message.includes("archive_list"));
+      return true;
+    }
+  );
+  await rm(join(f.root, "archive/files", file.hash));
+  await assert.rejects(
+    executeRead(context, "archive_read", input),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.ok(error.message.includes(`${source.id}/${file.path}`));
+      assert.ok(!error.message.includes(f.directory));
+      return true;
+    }
+  );
+  const bytes = await readFile(
+    new URL("./fixtures/navigation.pdf", import.meta.url)
+  );
+  const hash = sha256(bytes);
+  const pdf = { ...file, hash, kind: "pdf" as const, path: "book.pdf" };
+  source.files.push(pdf);
+  await writeFile(join(f.root, "archive/files", hash), bytes);
+  await mkdir(join(f.root, "archive/pdf-text", hash), { recursive: true });
+  const store = join(f.root, "archive/pdf-text", hash, "text.json");
+  for (const invalid of [
+    "{}",
+    "{not JSON",
+    JSON.stringify({ host: f.directory }),
+  ]) {
+    await writeFile(store, invalid);
+    await assert.rejects(
+      executeRead(context, "archive_pdf", { ...input, path: pdf.path }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.ok(error.message.includes(`${source.id}/book.pdf`));
+        assert.ok(!error.message.includes(f.directory));
+        assert.ok(!error.message.includes("text.json"));
+        return true;
+      }
+    );
+  }
+  assert.deepEqual(
+    f.build.reads,
+    [],
+    "failed reads never become build evidence"
   );
 });
 

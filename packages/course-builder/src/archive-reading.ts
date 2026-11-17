@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { type Static, Type } from "typebox";
 import { archiveText, hashFile, loadPdf } from "./archive.ts";
-import type { Source } from "./schema.ts";
+import type { ArchiveFile, Source } from "./schema.ts";
 
 export const TOOL_TEXT_CHARS = 16_000;
 export const archiveReadSchema = Type.Object(
@@ -29,6 +29,46 @@ async function contained(root: string, path: string): Promise<void> {
   }
 }
 
+async function archiveIO<T>(
+  source: string,
+  file: ArchiveFile,
+  read: () => Promise<T>
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    // Filesystem and PDF-store errors include host paths. Only our path-free
+    // containment error and inventory-relative integrity error are model-safe.
+    const reason =
+      error instanceof Error &&
+      (error.message === "Archived file leaves the archive." ||
+        error.message === `Corrupt archive file: ${file.path}`)
+        ? error.message
+        : "Archive data is missing, invalid or unreadable.";
+    throw new Error(
+      `Cannot read archived file ${source}/${file.path}: ${reason}`,
+      { cause: error }
+    );
+  }
+}
+
+export function loadArchivePdf(
+  root: string,
+  source: string,
+  file: ArchiveFile
+) {
+  return archiveIO(source, file, async () => {
+    const bytes = join(root, "archive/files", file.hash);
+    await contained(root, bytes);
+    if ((await hashFile(bytes)) !== file.hash) {
+      throw new Error(`Corrupt archive file: ${file.path}`);
+    }
+    const path = join(root, "archive/pdf-text", file.hash, "text.json");
+    await contained(root, path);
+    return loadPdf(path);
+  });
+}
+
 /** Resolve by the owning course/build's source inventory and hash, never a supplied host path. */
 export async function readArchiveRange(
   root: string,
@@ -41,7 +81,7 @@ export async function readArchiveRange(
     ?.files.find((file) => file.path === args.path);
   if (!entry) {
     throw new Error(
-      "Unknown source or file. Use exact source ID and path from archive_list or the packet."
+      "Unknown source or file. Use the exact source ID and file path from the source inventory."
     );
   }
   if (
@@ -51,11 +91,13 @@ export async function readArchiveRange(
   ) {
     throw new Error("Use an inclusive 1-based range with end at least start.");
   }
-  const bytes = join(root, "archive/files", entry.hash);
-  await contained(root, bytes);
   let text: string;
   if (name === "archive_read" && entry.kind === "text") {
-    const lines = (await archiveText(root, entry)).split("\n");
+    const data = await archiveIO(args.source, entry, async () => {
+      await contained(root, join(root, "archive/files", entry.hash));
+      return archiveText(root, entry);
+    });
+    const lines = data.split("\n");
     if (args.end > lines.length) {
       throw new Error(`File has ${lines.length} lines.`);
     }
@@ -64,12 +106,7 @@ export async function readArchiveRange(
       .map((line, i) => `${args.start + i}|${line}`)
       .join("\n");
   } else if (name === "archive_pdf" && entry.kind === "pdf") {
-    if ((await hashFile(bytes)) !== entry.hash) {
-      throw new Error(`Corrupt archive file: ${entry.path}`);
-    }
-    const path = join(root, "archive/pdf-text", entry.hash, "text.json");
-    await contained(root, path);
-    const pdf = await loadPdf(path);
+    const pdf = await loadArchivePdf(root, args.source, entry);
     if (args.end > pdf.pageCount) {
       throw new Error(`PDF has ${pdf.pageCount} pages.`);
     }

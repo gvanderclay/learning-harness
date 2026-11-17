@@ -1010,7 +1010,7 @@ function reportGap(input: {
   ) {
     return {
       details: refusalDetails(
-        "priorAnchors must name earlier saved discovery/read/pdf/web_fetch results by their catalog handle (d1, d2, ... for discovery; s1, ... for local content; w1, ... for fetched pages; or be empty only when a saved result proved no allowed folders are accessible). Follow relevant unread leads with available tools before reporting a gap, and name the pages read in note."
+        "priorAnchors must name earlier saved discovery/read/pdf/web_fetch results by their catalog handle (d1, d2, ... for discovery; s1, ... for local content; w1, ... for fetched pages; a1, ... for course archive reads; or be empty only when a saved result proved no allowed folders are accessible). Follow relevant unread leads with available tools before reporting a gap, and name the pages read in note."
       ),
       text: "",
     };

@@ -17,6 +17,7 @@ import {
   isCourseId,
   leftOutUnitLabel,
   lessonMaterial,
+  loadArchivePdf,
   readArchiveRange,
   referenceLabel,
   type Unit,
@@ -349,13 +350,23 @@ export class CourseCatalog {
     if (loaded.kind !== "course") {
       throw new Error("Course archive is unavailable.");
     }
-    return loaded.entry.course.sources.flatMap((source) =>
-      source.files.map((file) => ({
-        kind: file.kind,
-        lines: file.lines,
-        path: file.path,
-        source: source.id,
-      }))
+    return Promise.all(
+      loaded.entry.course.sources.flatMap((source) =>
+        source.files
+          .filter((file) => file.kind !== "binary")
+          .map(async (file) => ({
+            kind: file.kind,
+            ...(file.kind === "pdf"
+              ? {
+                  pages: (
+                    await loadArchivePdf(this.#directory, source.id, file)
+                  ).pageCount,
+                }
+              : { lines: file.lines }),
+            path: file.path,
+            source: source.id,
+          }))
+      )
     );
   }
 
