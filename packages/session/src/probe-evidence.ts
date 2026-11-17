@@ -22,6 +22,7 @@ import {
 } from "@learning-harness/record";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { archiveSuccessSchema } from "./archive.ts";
 import { savedPdf } from "./pdf.ts";
 import { briefHandle, referenceCatalog } from "./probe-references.ts";
 import { webCharacters } from "./probe-web-entities.ts";
@@ -66,7 +67,8 @@ export interface CatalogItem {
     | "pdf"
     | "text"
     | "web"
-    | "lesson";
+    | "lesson"
+    | "archive";
   readonly label: string;
   readonly target: string;
 }
@@ -107,7 +109,17 @@ function discovery(entry: ToolEntry): boolean {
     (entry.message.toolName === "find" ||
       entry.message.toolName === "grep" ||
       entry.message.toolName === "ls" ||
-      entry.message.toolName === "web_search")
+      entry.message.toolName === "web_search" ||
+      entry.message.toolName === "archive_list")
+  );
+}
+
+function learnerInput(
+  entry: TranscriptEntry
+): entry is Extract<TranscriptEntry, { kind: "user" }> {
+  return (
+    entry.kind === "user" &&
+    (entry.origin === "learner" || entry.origin === "lab-material")
   );
 }
 
@@ -119,11 +131,9 @@ export function handlesOf(view: RecordView): Map<string, string> {
   let pages = 0;
   let learners = 0;
   let discoveries = 0;
+  let archives = 0;
   for (const entry of view.entries) {
-    if (
-      entry.kind === "user" &&
-      (entry.origin === "learner" || entry.origin === "lab-material")
-    ) {
+    if (learnerInput(entry)) {
       if (userText(entry).trim().length > 0) {
         learners += 1;
         handles.set(entry.id, `l${learners}`);
@@ -133,7 +143,10 @@ export function handlesOf(view: RecordView): Map<string, string> {
     if (entry.kind !== "tool") {
       continue;
     }
-    if (discovery(entry)) {
+    if (archiveSuccess(entry)) {
+      archives += 1;
+      handles.set(entry.id, `a${archives}`);
+    } else if (discovery(entry)) {
       discoveries += 1;
       handles.set(entry.id, `d${discoveries}`);
     } else if (ungradedAnswer(entry, asks)) {
@@ -268,6 +281,26 @@ function userCatalogItem(
   };
 }
 
+export function archiveSuccess(entry: ToolEntry) {
+  const { message } = entry;
+  if (
+    message.isError ||
+    !["archive_read", "archive_pdf"].includes(message.toolName) ||
+    !Value.Check(archiveSuccessSchema, message.details)
+  ) {
+    return;
+  }
+  const { source, archive } = message.details;
+  if (
+    source.tool !== message.toolName ||
+    createHash("sha256").update(source.text).digest("hex") !==
+      archive.snapshotHash
+  ) {
+    return;
+  }
+  return message.details;
+}
+
 function toolCatalogItem(
   entry: ToolEntry,
   handles: ReadonlyMap<string, string>,
@@ -295,6 +328,18 @@ function toolCatalogItem(
       kind: "discovery",
       label: `${entry.message.toolName} result; discovery only, never content support`,
       target: source?.source?.target ?? entry.message.toolName,
+    };
+  }
+  const archive = archiveSuccess(entry);
+  if (archive) {
+    return {
+      active: active.has(handle),
+      entryId: entry.id,
+      handle,
+      kind: "archive",
+      label:
+        "outside lesson material; cite handle and an exact quote (whitespace may differ); keep PDF quotes within one page",
+      target: archive.source.target,
     };
   }
   const read = readSuccess(entry);
@@ -492,6 +537,9 @@ function learnerEvidence(
   ref: EvidenceRefInput,
   handle: string
 ): { readonly evidence: LearnerEvidence } | { readonly error: string } {
+  if (ref.view !== undefined) {
+    return bad("Page references apply only to saved web_fetch results.");
+  }
   const text = userText(source);
   const quote = ref.quote?.trim();
   if (!quote) {
@@ -948,6 +996,54 @@ function lessonEvidence(
   };
 }
 
+function archiveEvidence(
+  view: RecordView,
+  source: ToolEntry,
+  ref: EvidenceRefInput,
+  handle: string
+):
+  | { readonly evidence: Extract<Evidence, { kind: "archive" }> }
+  | { readonly error: string } {
+  const archive = courseLesson(view.entries) && archiveSuccess(source);
+  if (!archive) {
+    return bad("Archive support needs a saved successful course archive read.");
+  }
+  if (
+    ref.view !== undefined ||
+    ref.headings !== undefined ||
+    hasLineRange(ref) ||
+    ref.page !== undefined ||
+    ref.start !== undefined ||
+    ref.end !== undefined
+  ) {
+    return bad("Archive references use handle and quote only.");
+  }
+  const { quote } = ref;
+  if (!quote?.trim() || [...quote].length > PROBE_BOUNDS.spanChars) {
+    return bad(
+      `Archive ${handle} needs an exact quote of at most ${PROBE_BOUNDS.spanChars} characters from its saved result. No folder grant is needed.`
+    );
+  }
+  const text = normalizeQuoteWhitespace(archive.source.text);
+  const normalized = normalizeQuoteWhitespace(quote);
+  if (!text.includes(normalized)) {
+    return bad(
+      `Archive ${handle} needs an exact quote from its saved result. ${webQuoteMismatch(text, normalized)} Whitespace may differ; preserve every other character, including text line prefixes. Keep PDF quotes within one page, excluding its marker.`
+    );
+  }
+  return {
+    evidence: {
+      entryId: source.id,
+      handle,
+      id: `archive:${source.id}:${archive.archive.snapshotHash}:${text.indexOf(normalized)}:${normalized.length}`,
+      kind: "archive",
+      quote,
+      snapshotHash: archive.archive.snapshotHash,
+      target: archive.source.target,
+    },
+  };
+}
+
 function evidenceForRef(
   view: RecordView,
   handles: ReadonlyMap<string, string>,
@@ -964,9 +1060,6 @@ function evidenceForRef(
   const source: TranscriptEntry | undefined = view.entries.find(
     (entry) => handles.get(entry.id) === handle
   );
-  if (source?.kind === "user" && ref.view !== undefined) {
-    return bad("Page references apply only to saved web_fetch results.");
-  }
   if (source?.kind === "user") {
     return learnerEvidence(source, ref, handle);
   }
@@ -979,6 +1072,9 @@ function evidenceForRef(
     return bad(
       `Learner answer handle ${handle} anchors a goal or gap but is not a quotable source span.`
     );
+  }
+  if (handle.startsWith("a")) {
+    return archiveEvidence(view, source, ref, handle);
   }
   if (ref.view !== undefined) {
     const page = webSuccess(source);

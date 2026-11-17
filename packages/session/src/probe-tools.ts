@@ -463,9 +463,18 @@ function savedToolEntryIds(view: RecordView): Set<string> {
   return new Set(
     view.entries.flatMap((entry) =>
       entry.kind === "tool" &&
-      ["find", "grep", "ls", "pdf", "read", "web_search", "web_fetch"].includes(
-        entry.message.toolName
-      )
+      [
+        "find",
+        "grep",
+        "ls",
+        "pdf",
+        "read",
+        "web_search",
+        "web_fetch",
+        "archive_list",
+        "archive_read",
+        "archive_pdf",
+      ].includes(entry.message.toolName)
         ? [entry.id]
         : []
     )

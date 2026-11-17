@@ -145,7 +145,8 @@ struct TeachingWireMappingTests {
                     ("find", SourceRead.Tool.find), ("grep", SourceRead.Tool.search), (
                       "pdf",
                       SourceRead.Tool.pdf
-                    ), ("web_search", .webSearch), ("web_fetch", .webFetch)])
+                    ), ("web_search", .webSearch), ("web_fetch", .webFetch),
+                    ("archive_list", .list), ("archive_read", .read), ("archive_pdf", .pdf)])
   func sourceReadKeepsWhatTheTutorReceived(wireTool: String, tool: SourceRead.Tool) throws {
     let wire = #"""
     {"kind":"source-read","id":"s","tool":"\#(wireTool)","target":"~/notes/a.md","text":"line"}

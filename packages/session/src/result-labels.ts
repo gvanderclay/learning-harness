@@ -4,6 +4,9 @@ import { Value } from "typebox/value";
 
 const SOURCE_TOOLS = new Set([
   "read",
+  "archive_list",
+  "archive_read",
+  "archive_pdf",
   "pdf",
   "web_fetch",
   "web_search",

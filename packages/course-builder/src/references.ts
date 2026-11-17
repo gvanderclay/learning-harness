@@ -97,6 +97,7 @@ export async function openedWeb(
       !("hash" in meta) ||
       !("url" in meta) ||
       !("requestedUrl" in meta) ||
+      "found" in meta ||
       typeof meta.hash !== "string" ||
       typeof meta.url !== "string" ||
       typeof meta.requestedUrl !== "string" ||

@@ -1,4 +1,5 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { WebPage } from "@learning-harness/web";
 import { createWebClient, type WebClient } from "@learning-harness/web";
 import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
@@ -31,7 +32,11 @@ function failure(name: string, error: unknown) {
 
 /** Awaited like pdf; the saved result is the exact delivered snapshot. */
 export function webTools(
-  client: WebClient | null = defaultWebClient
+  client: WebClient | null = defaultWebClient,
+  archive?: {
+    save: (url: string, page: WebPage) => Promise<void>;
+    failed: (error: unknown) => void;
+  }
 ): AgentTool<TSchema>[] {
   if (!client) {
     return [];
@@ -80,6 +85,13 @@ export function webTools(
         }
         try {
           const page = await client.fetch(input.url, signal);
+          if (archive) {
+            try {
+              await archive.save(input.url, page);
+            } catch (error) {
+              archive.failed(error);
+            }
+          }
           const title = page.title.trim() || new URL(page.url).host;
           const wrapper = `${title}\n${page.url}\n\n`;
           const text = wrapper + page.markdown;

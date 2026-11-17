@@ -120,7 +120,12 @@ export interface LessonEvidence {
   readonly snapshotHash: string;
   readonly target: string;
 }
+export interface ArchiveEvidence extends Omit<LessonEvidence, "kind"> {
+  readonly entryId: string;
+  readonly kind: "archive";
+}
 export type Evidence =
+  | ArchiveEvidence
   | LessonEvidence
   | TextEvidence
   | LearnerEvidence
@@ -272,6 +277,15 @@ const evidenceViewSchema = Type.Object({
   version: Type.Literal(1),
 });
 const evidenceSchema = Type.Union([
+  Type.Object({
+    entryId: Type.String(),
+    handle: Type.String(),
+    id: Type.String(),
+    kind: Type.Literal("archive"),
+    quote: Type.String(),
+    snapshotHash: Type.String(),
+    target: Type.String(),
+  }),
   Type.Object({
     handle: Type.String(),
     id: Type.String(),

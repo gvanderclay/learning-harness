@@ -1,32 +1,14 @@
-import { join } from "node:path";
 import type { Tool } from "@earendil-works/pi-ai";
 import type { WebClient } from "@learning-harness/web";
 import { type Static, Type } from "typebox";
-import { archiveText, loadPdf } from "./archive.ts";
+import {
+  readArchiveRange,
+  archiveReadSchema as readSchema,
+  TOOL_TEXT_CHARS,
+} from "./archive-reading.ts";
 import { type Build, PlanSchema } from "./schema.ts";
-import { atomicWrite, sha256, writeJson } from "./storage.ts";
+import { archiveWebPage } from "./web-archive.ts";
 
-export const TOOL_TEXT_CHARS = 16_000;
-const webSchema = Type.Object(
-  {
-    hash: Type.String(),
-    openedAt: Type.String(),
-    requestedUrl: Type.String(),
-    title: Type.String(),
-    url: Type.String(),
-    version: Type.Literal(1),
-  },
-  { additionalProperties: false }
-);
-const range = {
-  end: Type.Integer({ minimum: 1 }),
-  start: Type.Integer({ minimum: 1 }),
-};
-const file = { path: Type.String(), source: Type.String() };
-const readSchema = Type.Object(
-  { ...file, ...range },
-  { additionalProperties: false }
-);
 const fetchSchema = Type.Object(
   { offset: Type.Optional(Type.Integer({ minimum: 0 })), url: Type.String() },
   { additionalProperties: false }
@@ -88,23 +70,7 @@ async function fetchPage(
       throw new Error("Open the page at offset 0 first.");
     }
     const fetched = await context.web.fetch(args.url, context.signal);
-    const hash = sha256(`${fetched.url}\n${fetched.markdown}`);
-    await atomicWrite(
-      join(context.root, "archive/web", `${hash}.md`),
-      fetched.markdown
-    );
-    await writeJson(
-      join(context.root, "archive/web", `${hash}.json`),
-      webSchema,
-      {
-        hash,
-        openedAt: new Date().toISOString(),
-        requestedUrl: args.url,
-        title: fetched.title,
-        url: fetched.url,
-        version: 1,
-      }
-    );
+    await archiveWebPage(context.root, args.url, fetched);
     page = { text: fetched.markdown, url: fetched.url };
     context.pages.set(args.url, page);
     context.pages.set(fetched.url, page);
@@ -133,49 +99,12 @@ async function readArchive(
   name: string,
   args: Static<typeof readSchema>
 ): Promise<string> {
-  const entry = context.build.sources
-    .find((source) => source.id === args.source)
-    ?.files.find((candidate) => candidate.path === args.path);
-  if (!entry) {
-    throw new Error(
-      "Unknown source or file. Use exact source ID and path from the packet."
-    );
-  }
-  if (args.end < args.start) {
-    throw new Error("end must be at least start.");
-  }
-  let result: string;
-  if (name === "archive_read" && entry.kind === "text") {
-    const lines = (await archiveText(context.root, entry)).split("\n");
-    if (args.end > lines.length) {
-      throw new Error(`File has ${lines.length} lines.`);
-    }
-    result = lines
-      .slice(args.start - 1, args.end)
-      .map((line, i) => `${args.start + i}|${line}`)
-      .join("\n");
-  } else if (name === "archive_pdf" && entry.kind === "pdf") {
-    const pdf = await loadPdf(
-      join(context.root, "archive/pdf-text", entry.hash, "text.json")
-    );
-    if (args.end > pdf.pageCount) {
-      throw new Error(`PDF has ${pdf.pageCount} pages.`);
-    }
-    result = pdf.pages
-      .slice(args.start - 1, args.end)
-      .map(
-        (page) =>
-          `--- Page ${page.number} (label ${page.label}) ---\n${page.markdown}`
-      )
-      .join("\n");
-  } else {
-    throw new Error("Use archive_read for text, archive_pdf for PDF.");
-  }
-  if (result.length > TOOL_TEXT_CHARS) {
-    throw new Error(
-      `Range has ${result.length} characters, limit ${TOOL_TEXT_CHARS}. Request a smaller range.`
-    );
-  }
+  const { text: result } = await readArchiveRange(
+    context.root,
+    context.build.sources,
+    name,
+    args
+  );
   context.build.reads.push({
     ...args,
     kind: name === "archive_pdf" ? "pdf" : "text",

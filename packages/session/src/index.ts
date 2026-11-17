@@ -78,6 +78,7 @@ import {
   sourceTools,
 } from "@learning-harness/sources";
 import type { WebClient } from "@learning-harness/web";
+import { type ArchiveReader, archiveTools } from "./archive.ts";
 import { ensureCompacted } from "./compaction.ts";
 import { type CourseReader, courseTools } from "./course.ts";
 import { CourseCatalog } from "./courses.ts";
@@ -159,6 +160,12 @@ export interface SessionView {
 /** Prompts and resources a session composes from. The teacher reads the course only through the
  * bounded reader. */
 export interface SessionPrompts {
+  readonly archive?: ArchiveReader & {
+    readonly save: (
+      url: string,
+      page: import("@learning-harness/web").WebPage
+    ) => Promise<void>;
+  };
   readonly course: CourseReader;
   readonly courseLesson?: string;
   readonly pdf: {
@@ -670,6 +677,28 @@ export class Session {
     this.#activity = { done, kind: "running", run };
   }
 
+  #archiveAndWebTools(view: RecordView, run: Run) {
+    return [
+      ...(view.lesson && this.#prompts.archive
+        ? archiveTools(this.#prompts.archive)
+        : []),
+      ...webTools(
+        this.#prompts.web,
+        view.lesson && this.#prompts.archive
+          ? {
+              failed: (error) =>
+                this.#debugCapture
+                  ?.run({ ctx: "web-archive", turn: run.turn })
+                  .note(
+                    `Archive write failed: ${error instanceof Error ? error.message : String(error)}`
+                  ),
+              save: this.#prompts.archive.save,
+            }
+          : undefined
+      ),
+    ];
+  }
+
   /** Rebuild from saved state before every request. Layout-stamped probers keep a stable
    * prepared roster; historical source-grounded sessions still hide it until acceptance. */
   #planFor(view: RecordView, run: Run, models: TaskRuntimes): PhaseTurn {
@@ -704,7 +733,7 @@ export class Session {
         ...(discoveredPdfPaths ? { discoveredPaths: true } : {}),
         ...(this.#debugCapture ? { capture: this.#debugCapture } : {}),
       }),
-      ...webTools(this.#prompts.web),
+      ...this.#archiveAndWebTools(view, run),
     ];
     if (view.practice) {
       if (!this.#prompts.practice) {
@@ -1745,6 +1774,7 @@ export class Sessions {
       return live;
     }
     const capture = debugCapture(this.#debugCaptureDirectory, id);
+    const { lesson } = record.view();
     const session = new Session({
       ...(capture ? { capture } : {}),
       models: this.#models,
@@ -1760,6 +1790,27 @@ export class Sessions {
       },
       prompts: {
         course: this.#course,
+        ...(lesson
+          ? {
+              archive: {
+                list: () => this.#courses.archiveList(lesson.course),
+                read: (
+                  name: string,
+                  range: import("@learning-harness/course-builder").ArchiveRange
+                ) => this.#courses.archiveRead(lesson.course, name, range),
+                save: (
+                  url: string,
+                  page: import("@learning-harness/web").WebPage
+                ) =>
+                  this.#courses.archivePage(url, page, {
+                    at: new Date().toISOString(),
+                    course: lesson.course,
+                    lesson: lesson.lesson,
+                    session: id,
+                  }),
+              },
+            }
+          : {}),
         courseLesson: this.#lessonPrompt,
         pdf: this.#pdf,
         practice: this.#practicePrompt,

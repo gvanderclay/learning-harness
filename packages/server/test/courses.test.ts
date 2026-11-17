@@ -622,6 +622,74 @@ test("an archived web heading supplies only its subtree and its quote supports a
   );
 });
 
+test("fixture course archive reads support criteria without folders and project source-read history on the wire", async (t) => {
+  const { app, core, sessions } = await fixture(t, true);
+  let read = false;
+  core.setResponses(
+    Array.from({ length: 10 }, () => (context) => {
+      if (!read) {
+        read = true;
+        return fauxAssistantMessage(
+          fauxToolCall("archive_read", {
+            end: 2,
+            path: "notes/foundations.md",
+            source: "s-0123456789abcdef0123",
+            start: 2,
+          }),
+          { stopReason: "toolUse" }
+        );
+      }
+      const response = courseAttemptResponse(context);
+      if (!response) {
+        return acceptedChecker();
+      }
+      for (const block of response.content) {
+        if (block.type === "toolCall" && block.name === "probe_prepare") {
+          const brief = block.arguments.brief as ReturnType<
+            typeof courseBrief
+          >["brief"];
+          for (const criterion of brief.criteria) {
+            criterion.evidence = [
+              {
+                handle: "a1",
+                quote:
+                  "2|The Moon's gravity raises two tidal bulges, one facing the Moon and one on the opposite side.",
+              },
+            ];
+          }
+        }
+      }
+      return response;
+    })
+  );
+  const started = await app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(started.statusCode, 200, started.body);
+  const { id } = started.json<{ id: SessionId }>();
+  await settled(sessions, id);
+  const { record } = (await sessions.open(id)).view();
+  assert.equal(preparationOf(record).criteria[0]?.evidence[0]?.kind, "archive");
+  assert.ok(record.questions.some((question) => question.kind === "pending"));
+  const response = await app.inject({ headers, url: `/v1/sessions/${id}` });
+  assert.equal(response.statusCode, 200, response.body);
+  const item = response
+    .json()
+    .history.find(
+      (entry: { kind: string; tool?: string }) =>
+        entry.kind === "source-read" && entry.tool === "archive_read"
+    );
+  assert.ok(item, response.body);
+  assert.equal(
+    item.text,
+    "2|The Moon's gravity raises two tidal bulges, one facing the Moon and one on the opposite side."
+  );
+  assert.ok(item.target.includes("notes/foundations.md"));
+  assert.ok(!response.body.includes("fileHash"));
+});
+
 test("missing archived web pages and headings name the reference and create no attempt", async (t) => {
   await Promise.all(
     (["page", "heading"] as const).map((fault) =>

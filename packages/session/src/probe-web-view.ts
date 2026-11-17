@@ -5,7 +5,7 @@ import type {
   EvidenceViewManifest,
   RecordView,
 } from "@learning-harness/record";
-import { handlesOf, webSuccess } from "./probe-evidence.ts";
+import { archiveSuccess, handlesOf, webSuccess } from "./probe-evidence.ts";
 import { webSections } from "./probe-web-sections.ts";
 
 interface Span {
@@ -42,7 +42,7 @@ function union(spans: readonly Span[]): Span[] {
   return merged;
 }
 function quoteSource(item: QuoteRef): string {
-  if (item.kind === "lesson") {
+  if (item.kind === "lesson" || item.kind === "archive") {
     return `${item.target} SHA-256 ${item.snapshotHash}`;
   }
   if (item.kind === "learner") {
@@ -56,7 +56,9 @@ function quoteGroup(item: QuoteRef, index: number): Group {
   return {
     source: {
       entries: [],
-      ...(item.kind === "lesson" ? { snapshotHash: item.snapshotHash } : {}),
+      ...(item.kind === "lesson" || item.kind === "archive"
+        ? { snapshotHash: item.snapshotHash }
+        : {}),
       evidenceIds: [item.id],
       index,
       kind: item.kind,
@@ -174,6 +176,24 @@ function render(group: Group): void {
       .join("\n\n[... non-selected page content omitted ...]\n\n"),
   };
 }
+function archiveMatches(
+  view: RecordView,
+  handles: ReadonlyMap<string, string>,
+  item: Extract<Evidence, { kind: "archive" }>
+): boolean {
+  const entry = view.entries.find((candidate) => candidate.id === item.entryId);
+  const saved = entry?.kind === "tool" ? archiveSuccess(entry) : undefined;
+  return !!(
+    view.lesson &&
+    saved &&
+    handles.get(item.entryId) === item.handle &&
+    saved.archive.snapshotHash === item.snapshotHash &&
+    normalizeQuoteWhitespace(saved.source.text).includes(
+      normalizeQuoteWhitespace(item.quote)
+    )
+  );
+}
+
 /** Pure: use accepted identities and the full saved record, never IO, settings or
  * the compacted request tail. Quote-web evidence widens only on future checks. */
 export function resolveWebViews(
@@ -189,6 +209,9 @@ export function resolveWebViews(
   const groups: Group[] = [];
   const bySnapshot = new Map<string, Group>();
   for (const item of evidence) {
+    if (item.kind === "archive" && !archiveMatches(view, handles, item)) {
+      return { error: "Archive support does not match its saved read." };
+    }
     if (item.kind === "lesson") {
       const material = view.lesson?.material.find(
         (source) => source.hash === item.snapshotHash

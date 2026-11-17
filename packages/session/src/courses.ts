@@ -7,13 +7,17 @@ import type {
   CoursePageWire,
 } from "@learning-harness/contract";
 import {
+  type ArchiveRange,
+  archiveWebPage,
   BuildSchema,
   type Course,
   CourseSchema,
   callPrice,
+  type FoundDuringLesson,
   isCourseId,
   leftOutUnitLabel,
   lessonMaterial,
+  readArchiveRange,
   referenceLabel,
   type Unit,
 } from "@learning-harness/course-builder";
@@ -330,6 +334,42 @@ export class CourseCatalog {
     return attempt
       ? { ...detail, session: attempt.session, state: "in-progress" }
       : detail;
+  }
+
+  archivePage(
+    url: string,
+    page: import("@learning-harness/web").WebPage,
+    found: FoundDuringLesson
+  ) {
+    return archiveWebPage(this.#directory, url, page, found);
+  }
+
+  async archiveList(courseId: string) {
+    const loaded = await this.#load(courseId);
+    if (loaded.kind !== "course") {
+      throw new Error("Course archive is unavailable.");
+    }
+    return loaded.entry.course.sources.flatMap((source) =>
+      source.files.map((file) => ({
+        kind: file.kind,
+        lines: file.lines,
+        path: file.path,
+        source: source.id,
+      }))
+    );
+  }
+
+  async archiveRead(courseId: string, name: string, range: ArchiveRange) {
+    const loaded = await this.#load(courseId);
+    if (loaded.kind !== "course") {
+      throw new Error("Course archive is unavailable.");
+    }
+    return readArchiveRange(
+      this.#directory,
+      loaded.entry.course.sources,
+      name,
+      range
+    );
   }
 
   async packet(

@@ -110,6 +110,8 @@ the privacy boundary and omits draft keys, private criteria and checker packets.
 Local text/PDF snapshot authorization is current folder containment at explicit
 IO/checker boundaries, not a save-time Settings read or a re-hash of the original.
 
+Course-only archive reads use private `kind: "archive"` evidence with the saved entry ID, independent `aN` handle, target, exact quote and SHA-256 of the delivered numbered result. Matching collapses whitespace on both sides (as for copied lesson material); every other character, including text line prefixes, must match. The checker revalidates that saved entry/hash, not host files or folder grants. Read ranges and the original file hash stay in private tool details; public history exposes only the source-read item. Course web fetches additionally save a builder-format page marked `found` in the learning archive; typed-goal fetches still persist only in the transcript.
+
 Legacy fetched web quote evidence uses `kind: "web"` in the private evidence union, without
 a record-version or probe-policy change. It stores the URL, fetch time, exact
 quoted span and SHA-256 of the full delivered `details.web.markdown` (UTF-8

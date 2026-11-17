@@ -334,6 +334,9 @@ export const SourceReadSchema = named(
         Type.Literal("pdf"),
         Type.Literal("web_search"),
         Type.Literal("web_fetch"),
+        Type.Literal("archive_list"),
+        Type.Literal("archive_read"),
+        Type.Literal("archive_pdf"),
       ]),
     },
     { $id: "SourceRead" }

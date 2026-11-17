@@ -8,6 +8,7 @@ import {
   faux,
   ModelSettings,
 } from "@learning-harness/models";
+import { TOOL_TEXT_CHARS } from "../src/archive-reading.ts";
 import { estimateCost } from "../src/cost.ts";
 import { advanceBuild, loadBuild, withBuildLock } from "../src/index.ts";
 import { CHAPTER_MATERIAL_TOKENS } from "../src/limits.ts";
@@ -16,7 +17,7 @@ import { OUTLINE_ITERATIONS } from "../src/outline.ts";
 import { planProblems } from "../src/plan.ts";
 import { WEB_HEADINGS_SHOWN } from "../src/references.ts";
 import { stopAnswers, stopSections } from "../src/stop.ts";
-import { localKey, TOOL_TEXT_CHARS } from "../src/tools.ts";
+import { localKey } from "../src/tools.ts";
 import {
   call,
   finish,

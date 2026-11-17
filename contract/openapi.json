@@ -994,6 +994,24 @@
                 "enum": [
                   "web_fetch"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "archive_list"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "archive_read"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "archive_pdf"
+                ]
               }
             ]
           }
