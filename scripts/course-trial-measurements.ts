@@ -3,6 +3,7 @@ import { isCourseId } from "@learning-harness/course-builder";
 import type { CourseEvidenceWire } from "../packages/contract/src/index.ts";
 import {
   type CourseAnswerEvidence,
+  CourseRemovalError,
   courseAnswerEvidence,
   openStore,
   type QuestionState,
@@ -861,6 +862,12 @@ async function measureOne(
       ...(ownerMinutes === undefined ? {} : { ownerMinutes }),
     });
   } catch (error) {
+    if (
+      error instanceof CourseRemovalError &&
+      error.code === "course-recovery"
+    ) {
+      throw error;
+    }
     return { attempt: ref, reason: readableReason(error) };
   }
 }
@@ -1204,6 +1211,9 @@ export async function runTrialCommand(options: TrialCliOptions): Promise<{
 }> {
   const store = await openStore(options.learning, options.learning);
   try {
+    if (store.courseRemovalPending) {
+      throw new CourseRemovalError("course-recovery");
+    }
     const report = await measureTrial({
       attempts: options.attempts,
       checkChain: chainChecker(store),

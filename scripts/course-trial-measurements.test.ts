@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   mkdir,
@@ -11,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
@@ -49,6 +52,8 @@ import {
 const course = "trial-1234abcd";
 const lesson = "c1-l1";
 const LEASE_HELD = /Another backend holds/u;
+const RECOVERY_REQUIRED =
+  /Course removal needs reconciliation\. Restart the backend/u;
 const material = "A tide has two bulges. ".repeat(20);
 const packet: LessonPacket = {
   buildsOn: [],
@@ -921,4 +926,82 @@ test("the CLI report reads an explicit attempt and keeps its output free of raw 
   assert.ok(!result.text.includes("Where are the two bulges?"));
   assert.ok(!result.text.includes("One bulge faces the Moon"));
   assert.ok(!result.text.includes(learning));
+});
+
+test("the report CLI refuses a committed reset intent without running recovery or publishing a report", async (t) => {
+  const learning = await mkdtemp(join(tmpdir(), "course-trial-removal-"));
+  t.after(() => rm(learning, { force: true, recursive: true }));
+  const owner = join(learning, "courses", course);
+  const sibling = join(learning, "courses", "sibling-11aa22bb");
+  const archive = join(learning, "archive");
+  await Promise.all([
+    mkdir(join(owner, "lessons"), { recursive: true }),
+    mkdir(sibling, { recursive: true }),
+    mkdir(archive, { recursive: true }),
+  ]);
+  const { file, id } = syntheticFile();
+  await Promise.all([
+    writeFile(join(owner, "lessons", `${id}.json`), JSON.stringify(file)),
+    writeFile(join(owner, "course.json"), '{"synthetic":"target"}'),
+    writeFile(join(sibling, "course.json"), '{"synthetic":"sibling"}'),
+    writeFile(join(archive, "source.txt"), "Shared synthetic source."),
+  ]);
+  const store = await openStore(learning, learning, (step) => {
+    if (step === "intent") {
+      throw new Error("Stop after the actual Reset intent is durable.");
+    }
+  });
+  try {
+    const namespace = await store.courseNamespace(course);
+    assert.ok(namespace);
+    await store.setCourseClaim({
+      assertCurrent: () => Promise.resolve(),
+      build: "a".repeat(64),
+      claimed: true,
+      course,
+      lesson: "c1-l2",
+      namespace,
+    });
+    const plan = await store.prepareCourseRemoval(course, "reset");
+    await assert.rejects(store.removeCourse(plan), { code: "course-recovery" });
+  } finally {
+    await store.close();
+  }
+
+  const before = await hashes(learning);
+  assert.ok(before[".course-removal.json"]);
+  assert.ok(before[`courses/${course}/progress.json`]);
+  const command = fileURLToPath(
+    new URL("./course-trial-measurements.ts", import.meta.url)
+  );
+  await assert.rejects(
+    promisify(execFile)(process.execPath, [
+      command,
+      "--learning",
+      learning,
+      "--attempt",
+      `${course}/${lesson}/${id}`,
+      "--json",
+    ]),
+    {
+      code: 1,
+      stderr: RECOVERY_REQUIRED,
+      stdout: "",
+    }
+  );
+  assert.deepEqual(
+    await hashes(learning),
+    before,
+    "The report CLI must not reconcile the store"
+  );
+  const next = await openStore(learning, learning);
+  try {
+    assert.equal(
+      next.courseRemovalPending,
+      true,
+      "The journal remains for backend recovery"
+    );
+  } finally {
+    await next.close();
+  }
 });
