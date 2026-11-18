@@ -624,13 +624,15 @@ export function placeholder(): AgentToolResult<QuestionPlaceholder> {
 
 export function questionTools(
   mechanics: Mechanics,
-  teacher?: { readonly nodeIds: () => readonly string[] }
+  teacher?: { readonly nodeIds: () => readonly string[] },
+  mixedCourse = false
 ): readonly AgentTool<TSchema, QuestionPlaceholder>[] {
   const graded = teacher
     ? ({ choice: "quiz", recall: "explain" } as const)
     : ({ choice: "probe", recall: "recall" } as const);
   const names: readonly QuestionToolName[] = [
     graded[mechanics],
+    ...(mixedCourse && teacher ? ["explain" as const] : []),
     "ask_user_question",
   ];
   return names.map((name) => ({
@@ -667,7 +669,18 @@ export function questionTools(
     executionMode: "sequential",
     label: name,
     name,
-    parameters: schemas[name],
+    parameters:
+      mixedCourse && (name === "quiz" || name === "explain")
+        ? Type.Object({
+            ...schemas[name].properties,
+            courseOutcome: Type.Optional(
+              Type.Union([Type.Integer({ minimum: 1 }), Type.Null()], {
+                description:
+                  "For a check, the 1-based outcome in the saved lesson, or null if it checks only a prerequisite. Omit for a prediction.",
+              })
+            ),
+          })
+        : schemas[name],
     prepareArguments: (args: unknown) => prepare(name, args),
   }));
 }

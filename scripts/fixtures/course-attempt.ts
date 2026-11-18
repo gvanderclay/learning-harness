@@ -228,6 +228,11 @@ function courseTeaching(context: Context) {
         { text: courseStages.teaching, type: "text" },
         fauxToolCall("quiz", {
           ...bulgesQuestion,
+          ...(declaredTools(context).some(
+            (tool) => tool.name === "course_record_evidence"
+          )
+            ? { courseOutcome: 1 }
+            : {}),
           nodeId: "bulges",
           question: courseStages.check,
           type: "check",

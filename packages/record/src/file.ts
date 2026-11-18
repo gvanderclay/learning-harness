@@ -29,6 +29,7 @@ export interface SessionFile {
     readonly kind: "event-anchored";
     readonly version: 1;
   };
+  readonly courseEvidencePolicy?: import("./course-evidence.ts").CourseEvidencePolicy;
   readonly createdAt: number;
   readonly createId: string;
   readonly entries: readonly TranscriptEntry[];

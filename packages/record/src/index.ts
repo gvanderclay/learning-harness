@@ -18,6 +18,7 @@ import type {
   reviewInbox,
 } from "@learning-harness/review";
 import type { Compaction } from "./compaction.ts";
+import type { CourseEvidencePolicy } from "./course-evidence.ts";
 import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
 import type { NudgeReason } from "./texts.ts";
@@ -28,6 +29,15 @@ export {
   type Checkpoint,
   type Compaction,
 } from "./compaction.ts";
+export {
+  COURSE_EVIDENCE_TOOL,
+  type CourseAnswerEvidence,
+  type CourseEvidencePolicy,
+  courseAnswerEvidence,
+  courseEvidenceInput,
+  courseEvidenceJudgment,
+  evidenceFormat,
+} from "./course-evidence.ts";
 export { decodeFile } from "./file.ts";
 export { learningSessionIdFor } from "./ids.ts";
 export {
@@ -254,6 +264,7 @@ export interface RecordView {
   readonly compactions?: readonly Compaction[];
   /** Stamped at creation; absent means the historical request layout. */
   readonly contextLayout: "event-anchored" | "legacy";
+  readonly courseEvidencePolicy?: CourseEvidencePolicy;
   readonly currentPlan: SavedPlan | null;
   readonly entries: readonly TranscriptEntry[];
   readonly id: SessionId;
@@ -431,6 +442,7 @@ export interface RecordStore {
     readonly contextLayout?: "event-anchored";
     readonly practiceFrom?: SessionId;
     readonly lesson?: import("./lesson.ts").LessonPacket;
+    readonly courseEvidencePolicy?: CourseEvidencePolicy;
     readonly mechanics: Mechanics;
     readonly createId: string;
   }) => Promise<RecordHandle>;
@@ -448,6 +460,11 @@ export interface RecordStore {
     readonly record: RecordHandle;
     readonly repair: RepairReport;
   } | null>;
+  /** Read this exact attempt from its canonical owner without repairing or running it. */
+  readCourseAttempt: (
+    course: string,
+    lesson: string
+  ) => Promise<RecordView | undefined>;
   /** Narrow contained spec read; does not associate a lab or modify any record. */
   readLab: (
     lab: string

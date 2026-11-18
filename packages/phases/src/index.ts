@@ -678,7 +678,8 @@ function describedSchema(
 /** Select only on the stamped prober path; schemas, execution and roster remain unchanged. */
 export function proberV2Tools(
   tools: readonly AgentTool<TSchema>[],
-  mechanics: Mechanics
+  mechanics: Mechanics,
+  mixedCourse = false
 ): readonly AgentTool<TSchema>[] {
   const block = (name: string) => PROBER_V2_SHARED[name] ?? {};
   const source = (prefix: string) =>
@@ -688,6 +689,9 @@ export function proberV2Tools(
         value,
       ])
     );
+  const choiceKey = mixedCourse
+    ? "Choice: exact option value(s). Recall: full committed correct response, never displayed on the card."
+    : (block("recall").correctAnswer ?? "");
   return tools.map((tool) => {
     const own = PROBER_V2_TEXT[tool.name];
     if (!own) {
@@ -699,8 +703,8 @@ export function proberV2Tools(
       recall: block("recall"),
       probe_question_check: {
         ...block("choice"),
-        ...(mechanics === "recall"
-          ? { correctAnswer: block("recall").correctAnswer ?? "" }
+        ...(mixedCourse || mechanics === "recall"
+          ? { correctAnswer: choiceKey }
           : {}),
         ...source("evidence[]"),
       },
@@ -758,7 +762,8 @@ export function sourceGroundedProbeTurn(
   prepareTools: readonly AgentTool<TSchema>[],
   fileTools: readonly AgentTool<TSchema>[],
   offerPrepared: boolean,
-  evidence = false
+  evidence = false,
+  mixedCourse = false
 ): PhaseTurn {
   const askOnly = questionTools(mechanics).filter(
     (tool) => tool.name === "ask_user_question"
@@ -769,6 +774,7 @@ export function sourceGroundedProbeTurn(
     systemPrompt: prompt,
     tools: [
       ...(offerPrepared ? gradedQuestionTools(mechanics) : []),
+      ...(offerPrepared && mixedCourse ? gradedQuestionTools("recall") : []),
       ...askOnly,
       ...prepareTools,
       ...fileTools,
@@ -787,13 +793,17 @@ export function sourceGroundedProbeTurn(
 export function teacherTurn(
   prompt: string,
   mechanics: Mechanics,
-  nodeIds: () => readonly string[]
+  nodeIds: () => readonly string[],
+  mixedCourse = false
 ): PhaseTurn {
   return {
     finishTurn: questionStopper(),
     kind: "teacher",
     systemPrompt: prompt,
-    tools: [...questionTools(mechanics, { nodeIds }), planInitTool()],
+    tools: [
+      ...questionTools(mechanics, { nodeIds }, mixedCourse),
+      planInitTool(),
+    ],
   };
 }
 

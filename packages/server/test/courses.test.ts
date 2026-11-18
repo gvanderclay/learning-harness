@@ -15,12 +15,14 @@ import fsp, {
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import type { Context } from "@earendil-works/pi-ai";
 import {
   createFauxCore,
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import type {
+  CourseEvidenceWire,
   CourseLessonWire,
   CourseListWire,
   CoursePageWire,
@@ -1372,4 +1374,757 @@ test("typed-goal deletion preserves reviewed course attempts byte-for-byte while
       })
     )
   );
+});
+
+const courseEvidenceUrl = `/v1/courses/${courseFixtureId}/lessons/c1-l1/evidence`;
+
+const privateJudgment = "PRIVATE JUDGMENT CANARY";
+const privateCommitment = "PRIVATE OWN WORDS KEY CANARY";
+const privateChoice = "PRIVATE CHOICE EXPLANATION CANARY";
+
+function evidenceGrade(
+  answerRef: string,
+  verdict: string,
+  extra: Record<string, unknown> = {}
+) {
+  return fauxToolCall("course_record_evidence", {
+    answerRef,
+    assistance: "unaided",
+    rationale: privateJudgment,
+    standard: "at-standard",
+    verdict,
+    ...extra,
+  });
+}
+function checkedQuestion(
+  tool: "probe" | "recall",
+  question: Record<string, unknown>
+) {
+  return fauxAssistantMessage(
+    fauxToolCall("probe_question_check", {
+      ...question,
+      briefId: "current",
+      criterionId: "o1",
+      targetRevision: 1,
+      tool,
+    }),
+    { stopReason: "toolUse" }
+  );
+}
+function publishQuestion(
+  tool: "probe" | "recall",
+  question: Record<string, unknown>,
+  edit = false
+) {
+  return (context: Context) => {
+    const result = context.messages.findLast(
+      (msg) =>
+        msg.role === "toolResult" &&
+        msg.toolName === "probe_question_check" &&
+        !msg.isError
+    );
+    assert.ok(result?.role === "toolResult");
+    const details = result.details as { receipt?: { id: string } };
+    assert.ok(details.receipt?.id);
+    const exact = { ...question, supportReceipt: details.receipt.id };
+    return fauxAssistantMessage(
+      fauxToolCall(
+        tool,
+        edit
+          ? {
+              ...exact,
+              question: "Edited after committed check",
+            }
+          : exact
+      ),
+      { stopReason: "toolUse" }
+    );
+  };
+}
+
+async function courseEvidence(app: Awaited<ReturnType<typeof createServer>>) {
+  const result = await app.inject({ headers, url: courseEvidenceUrl });
+  assert.equal(result.statusCode, 200, result.body);
+  for (const hidden of [
+    privateCommitment,
+    privateChoice,
+    privateJudgment,
+    "supportReceipt",
+    "correctAnswer",
+    "seal",
+  ]) {
+    assert.ok(
+      !result.body.includes(hidden),
+      `Evidence read disclosed ${hidden}`
+    );
+  }
+  return result.json<CourseEvidenceWire>();
+}
+
+async function resumeEvidenceFixture(
+  f: Awaited<ReturnType<typeof fixture>>,
+  t: TestContext
+) {
+  const sessions = await startSessions({
+    labsDirectory: f.labs,
+    learningDirectory: f.learning,
+    models: {
+      model: f.core.getModel(),
+      stream: f.core.streamSimple,
+      thinking: "off",
+    },
+    promptsDirectory,
+  });
+  const app = await createServer({
+    bearerToken: "test-per-launch-secret",
+    sessions,
+  });
+  t.after(() => app.close());
+  return { app, sessions };
+}
+
+/** Emulate a cut after durable answer acceptance but before its ticket settles.
+ * The learner answer itself always enters through the real HTTP command. */
+async function cutBeforeGrade(path: string, commandId: string) {
+  const record = JSON.parse(await readFile(path, "utf8"));
+  const turn = {
+    command: commandId,
+    id: `turn:${commandId}`,
+    kind: "unfinished",
+  };
+  record.turn = turn;
+  await writeFile(path, JSON.stringify(record));
+  return turn;
+}
+
+test("opening evidence uses receipt-bound choice and own words, recovers an interrupted grade and never double counts", async (t) => {
+  const f = await fixture(t);
+  const choice = {
+    correctAnswer: "opposite",
+    explanation: privateChoice,
+    options: [
+      { label: "Opposite", value: "opposite" },
+      { label: "Same side", value: "same" },
+    ],
+    question: "Where is the other bulge?",
+  };
+  const harderChoice = {
+    ...choice,
+    question: "Which pair of opposite coasts could both see bulges?",
+  };
+  const thirdChoice = {
+    ...choice,
+    question: "Which longitudes would put both observers near a bulge?",
+  };
+  const ownWords = {
+    correctAnswer: `One facing the Moon and one on the opposite side. ${privateCommitment}`,
+    question: "Where are the two bulges relative to the Moon?",
+  };
+  const toolUse = { stopReason: "toolUse" } as const;
+  f.core.setResponses([
+    (context) => {
+      const prepared = courseAttemptResponse(context);
+      assert.ok(prepared);
+      return prepared;
+    },
+    (context) => {
+      const names = context.messages.flatMap((message) =>
+        message.role === "system"
+          ? (message.toolsAdded?.map((tool) => tool.name) ?? [])
+          : []
+      );
+      assert.ok(
+        names.includes("probe") &&
+          names.includes("recall") &&
+          names.includes("course_record_evidence"),
+        names.join(",")
+      );
+      return checkedQuestion("probe", choice);
+    },
+    acceptedChecker(),
+    publishQuestion("probe", choice),
+  ]);
+  const started = await f.app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(started.statusCode, 200, started.body);
+  const { id } = started.json<{ id: SessionId }>();
+  await settled(f.sessions, id);
+  const path = join(
+    f.learning,
+    "courses",
+    courseFixtureId,
+    "lessons",
+    `${id}.json`
+  );
+  const pending = async (sessions: Sessions) => {
+    const { record } = (await sessions.open(id)).view();
+    const state = record.questions.find((item) => item.kind === "pending");
+    assert.ok(state, JSON.stringify(record.entries.slice(-3)));
+    return state.entry;
+  };
+  assert.equal(
+    (await f.app.inject({ url: courseEvidenceUrl })).statusCode,
+    401
+  );
+  assert.equal(
+    (
+      await f.app.inject({
+        headers,
+        url: courseEvidenceUrl.replace("c1-l1", "c1-l2"),
+      })
+    ).statusCode,
+    404
+  );
+  assert.equal((await courseEvidence(f.app)).outcomes[0]?.score, null);
+
+  const first = await pending(f.sessions);
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:choice-one", "use-choice-result"),
+      toolUse
+    ),
+    checkedQuestion("probe", harderChoice),
+    acceptedChecker(),
+    publishQuestion("probe", harderChoice),
+  ]);
+  const answerChoice = {
+    kind: "submit",
+    thinking: "I explained the two positions in my own words.",
+    values: ["opposite"],
+  } as const;
+  const submitOne = await command(f.app, id, "choice-one", {
+    answer: answerChoice,
+    kind: "answer",
+    question: first.id,
+  });
+  assert.equal(submitOne.statusCode, 202, submitOne.body);
+  await settled(f.sessions, id);
+  assert.equal((await courseEvidence(f.app)).outcomes[0]?.score, 0.5);
+
+  const second = await pending(f.sessions);
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:choice-two", "use-choice-result"),
+      toolUse
+    ),
+    checkedQuestion("probe", thirdChoice),
+    acceptedChecker(),
+    publishQuestion("probe", thirdChoice),
+  ]);
+  const submitTwo = await command(f.app, id, "choice-two", {
+    answer: answerChoice,
+    kind: "answer",
+    question: second.id,
+  });
+  assert.equal(submitTwo.statusCode, 202, submitTwo.body);
+  await settled(f.sessions, id);
+  const [before] = (await courseEvidence(f.app)).outcomes;
+  assert.equal(before?.score, 0.8);
+  assert.deepEqual(
+    before?.window.map((row) => row.format),
+    ["choice", "choice"]
+  );
+  const third = await pending(f.sessions);
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:choice-three", "use-choice-result"),
+      toolUse
+    ),
+    checkedQuestion("recall", ownWords),
+    acceptedChecker(),
+    publishQuestion("recall", ownWords, true),
+    publishQuestion("recall", ownWords),
+  ]);
+  const submitThree = await command(f.app, id, "choice-three", {
+    answer: answerChoice,
+    kind: "answer",
+    question: third.id,
+  });
+  assert.equal(submitThree.statusCode, 202, submitThree.body);
+  await settled(f.sessions, id);
+  const [choices] = (await courseEvidence(f.app)).outcomes;
+  assert.equal(choices?.score, 1);
+  assert.equal(choices?.status, "not-shown");
+  assert.equal(choices?.reason, "needs-own-words");
+  const own = await pending(f.sessions);
+  assert.equal(own.face.kind, "recall");
+  assert.equal(
+    own.face.text,
+    ownWords.question,
+    "Edited publication must not consume the receipt or become a card"
+  );
+  const live = (await f.app.inject({ headers, url: `/v1/sessions/${id}` }))
+    .body;
+  assert.ok(
+    !live.includes(privateCommitment),
+    "No pending key in ordinary snapshot"
+  );
+  assert.ok(!live.includes(privateJudgment));
+
+  // Lose the follow-on tutor reply after the answer commit. Emulate a process
+  // cut at the unfinished ticket so cold open must perform ordinary repair.
+  f.core.setResponses([
+    fauxAssistantMessage("Disconnected.", { stopReason: "aborted" }),
+  ]);
+  const answer = {
+    answer: {
+      kind: "submit",
+      text: "One faces the Moon, the other faces away.",
+    },
+    kind: "answer",
+    question: own.id,
+  };
+  const submitted = await command(f.app, id, "own", answer);
+  assert.equal(submitted.statusCode, 202, submitted.body);
+  await settled(f.sessions, id);
+  await f.app.close();
+  const interrupted = await cutBeforeGrade(path, "own");
+
+  const reopened = await resumeEvidenceFixture(f, t);
+  const [afterCut] = (await courseEvidence(reopened.app)).outcomes;
+  assert.equal(afterCut?.status, "unresolved");
+  assert.equal(afterCut?.score, 1);
+  assert.deepEqual(
+    afterCut?.excluded.map((row) => [row.answerRef, row.reason]),
+    [["answer:own", "judgment-missing"]]
+  );
+  assert.deepEqual(
+    JSON.parse(await readFile(path, "utf8")).turn,
+    interrupted,
+    "Evidence GET does not repair or run a tutor"
+  );
+  f.core.setResponses([
+    (context) => {
+      const prompt = context.messages.find(
+        (message) => message.role === "system"
+      );
+      assert.ok(typeof prompt?.content === "string");
+      assert.ok(prompt.content.includes("Pending course evidence"));
+      assert.ok(prompt.content.includes(privateCommitment));
+      assert.ok(prompt.content.includes("answer:own"));
+      return fauxAssistantMessage(
+        [
+          evidenceGrade("answer:own", "use-choice-result"),
+          evidenceGrade("answer:own", "correct"),
+          evidenceGrade("answer:own", "incorrect"),
+        ],
+        toolUse
+      );
+    },
+    fauxAssistantMessage(
+      fauxToolCall("ask_user_question", { question: "What next?" }),
+      toolUse
+    ),
+  ]);
+  const continued = await command(reopened.app, id, "resume-grade", {
+    kind: "continue",
+  });
+  assert.equal(continued.statusCode, 202, continued.body);
+  await settled(reopened.sessions, id);
+  const projection = await courseEvidence(reopened.app);
+  const [result] = projection.outcomes;
+  assert.equal(result?.status, "shown");
+  assert.equal(result?.score, 1);
+  assert.deepEqual(
+    result?.window.map((row) => row.answerRef),
+    [
+      "answer:choice-one",
+      "answer:choice-two",
+      "answer:choice-three",
+      "answer:own",
+    ]
+  );
+  assert.deepEqual(result?.window.at(-1)?.response, [answer.answer.text]);
+  assert.equal(result?.window.at(-1)?.questionId, own.id);
+  const grades = (await reopened.sessions.open(id))
+    .view()
+    .record.entries.filter(
+      (item) =>
+        item.kind === "tool" &&
+        item.message.toolName === "course_record_evidence"
+    );
+  assert.deepEqual(
+    grades.map((entry) => entry.kind === "tool" && entry.message.isError),
+    [false, false, false, true, false, true]
+  );
+
+  const saved = await readFile(path, "utf8");
+  await reopened.app.close();
+  const cold = await resumeEvidenceFixture(f, t);
+  assert.deepEqual(await courseEvidence(cold.app), projection);
+  const replay = await command(cold.app, id, "own", answer);
+  assert.equal(replay.statusCode, 202, replay.body);
+  assert.deepEqual(replay.json(), submitted.json());
+  const duplicate = await command(cold.app, id, "different-id", answer);
+  assert.equal(duplicate.statusCode, 409, duplicate.body);
+  assert.equal(await readFile(path, "utf8"), saved);
+
+  // A copied or edited grade cannot serve evidence for a different saved answer.
+  await cold.app.close();
+  const damaged = JSON.parse(saved);
+  const grade = damaged.entries.find(
+    (entry: {
+      message?: { details?: { answerRef?: string; version?: number } };
+    }) =>
+      entry.message?.details?.answerRef === "answer:own" &&
+      entry.message.details.version === 1
+  );
+  assert.ok(grade);
+  grade.message.details.answerRef = "answer:choice-two";
+  await writeFile(path, JSON.stringify(damaged));
+  const refused = await resumeEvidenceFixture(f, t);
+  const corruption = await refused.app.inject({
+    headers,
+    url: courseEvidenceUrl,
+  });
+  assert.equal(corruption.statusCode, 422, corruption.body);
+  assert.equal(corruption.json().code, "corrupt-record");
+});
+
+test("teacher evidence is limited to attributed checks and recovers a grade without counting a hint or a prediction", async (t) => {
+  const f = await fixture(t);
+  const toolUse = { stopReason: "toolUse" } as const;
+  const responses = () =>
+    Array.from(
+      { length: 8 },
+      () => (context: Context) =>
+        courseAttemptResponse(context) ?? acceptedChecker()
+    );
+  f.core.setResponses(responses());
+  const created = await f.app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(created.statusCode, 200, created.body);
+  const { id } = created.json<{ id: SessionId }>();
+  const pending = async (sessions: Sessions) => {
+    const { record } = (await sessions.open(id)).view();
+    const state = record.questions.find((item) => item.kind === "pending");
+    assert.ok(state, JSON.stringify(record.entries.slice(-2)));
+    return state.entry;
+  };
+  const answerChoice = async (idSuffix: string, value: string) => {
+    const question = await pending(f.sessions);
+    const answered = await command(f.app, id, idSuffix, {
+      answer: { kind: "submit", values: [value] },
+      kind: "answer",
+      question: question.id,
+    });
+    assert.equal(answered.statusCode, 202, answered.body);
+    await settled(f.sessions, id);
+  };
+  await settled(f.sessions, id);
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:gravity", "use-choice-result", {
+        standard: "below-standard",
+      }),
+      toolUse
+    ),
+    ...responses(),
+  ]);
+  await answerChoice("gravity", "gravity");
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:opposite", "use-choice-result", {
+        assistance: "hinted",
+      }),
+      toolUse
+    ),
+    ...responses(),
+  ]);
+  await answerChoice("opposite", "opposite");
+  f.core.setResponses(responses());
+  await answerChoice("finish-control", "begin-teaching");
+
+  const lessonModel = (await f.sessions.open(id)).view().record;
+  assert.ok(lessonModel.currentPlan);
+  assert.ok(lessonModel.phaseEvents.at(-1)?.completion?.kind === "partial");
+  assert.deepEqual(
+    (await courseEvidence(f.app)).outcomes.flatMap((row) =>
+      row.excluded.map((item) => item.reason)
+    ),
+    ["hinted", "below-standard"],
+    "Both explicit ineligibility judgments survive the handoff"
+  );
+
+  const options = [
+    { label: "A different place", value: "no" },
+    { label: "The same place", value: "yes" },
+  ];
+  f.core.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall("quiz", {
+        correctAnswer: "no",
+        explanation: privateChoice,
+        nodeId: "bulges",
+        options,
+        question: "Predict whether the other bulge is in the same place.",
+        type: "predict",
+      }),
+      toolUse
+    ),
+  ]);
+  const approved = await command(f.app, id, "plan-acceptance", {
+    kind: "message",
+    text: "Let's begin.",
+  });
+  assert.equal(approved.statusCode, 202, approved.body);
+  await settled(f.sessions, id);
+
+  const ownWords = {
+    correctAnswer: privateCommitment,
+    nodeId: "bulges",
+    type: "check",
+  };
+  const valid = fauxToolCall("explain", {
+    ...ownWords,
+    courseOutcome: 1,
+    question: "How do the two bulge locations relate to each other?",
+  });
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:prediction", "use-choice-result"),
+      toolUse
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("explain", {
+        ...ownWords,
+        courseOutcome: 99,
+        question: "Out-of-range outcome should not publish",
+      }),
+      toolUse
+    ),
+    fauxAssistantMessage(valid, toolUse),
+  ]);
+  await answerChoice("prediction", "no");
+  const own = await pending(f.sessions);
+  assert.equal(own.face.kind, "recall");
+  assert.equal(own.face.text, valid.arguments.question);
+  assert.deepEqual(
+    (await courseEvidence(f.app)).unattributed.map((row) => row.reason),
+    ["prediction"]
+  );
+  assert.ok(
+    !(await f.app.inject({ headers, url: `/v1/sessions/${id}` })).body.includes(
+      privateCommitment
+    )
+  );
+
+  f.core.setResponses([
+    fauxAssistantMessage("Disconnected.", { stopReason: "aborted" }),
+  ]);
+  const ownResponse = {
+    answer: { kind: "submit", text: "They are on opposite sides." },
+    kind: "answer",
+    question: own.id,
+  };
+  const answered = await command(f.app, id, "teacher-own", ownResponse);
+  assert.equal(answered.statusCode, 202, answered.body);
+  await settled(f.sessions, id);
+  await f.app.close();
+  const path = join(
+    f.learning,
+    "courses",
+    courseFixtureId,
+    "lessons",
+    `${id}.json`
+  );
+  await cutBeforeGrade(path, "teacher-own");
+  const reopened = await resumeEvidenceFixture(f, t);
+  assert.equal(
+    (await courseEvidence(reopened.app)).outcomes[0]?.status,
+    "unresolved"
+  );
+
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:teacher-own", "correct"),
+      toolUse
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("quiz", {
+        correctAnswer: "no",
+        courseOutcome: 1,
+        explanation: privateChoice,
+        nodeId: "bulges",
+        options,
+        question: "Given one side, which location is the other bulge?",
+        type: "check",
+      }),
+      toolUse
+    ),
+  ]);
+  const resume = await command(reopened.app, id, "continue-teacher", {
+    kind: "continue",
+  });
+  assert.equal(resume.statusCode, 202, resume.body);
+  await settled(reopened.sessions, id);
+  const [scoredOwnWords] = (await courseEvidence(reopened.app)).outcomes;
+  assert.deepEqual(
+    scoredOwnWords?.window.map((row) => [
+      row.answerRef,
+      row.format,
+      row.phase,
+      row.correct,
+    ]),
+    [["answer:teacher-own", "own-words", "teach", true]]
+  );
+  assert.equal(scoredOwnWords?.score, 0.5);
+  assert.equal(scoredOwnWords?.reason, "below-pass-mark");
+
+  const teacherChoice = await pending(reopened.sessions);
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:teacher-choice", "use-choice-result"),
+      toolUse
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("explain", {
+        ...ownWords,
+        courseOutcome: 1,
+        question: "Describe and compare both locations.",
+      }),
+      toolUse
+    ),
+  ]);
+  const wrong = await command(reopened.app, id, "teacher-choice", {
+    answer: { kind: "submit", values: ["yes"] },
+    kind: "answer",
+    question: teacherChoice.id,
+  });
+  assert.equal(wrong.statusCode, 202, wrong.body);
+  await settled(reopened.sessions, id);
+  const projection = await courseEvidence(reopened.app);
+  assert.deepEqual(
+    projection.outcomes[0]?.window.map((row) => [
+      row.answerRef,
+      row.format,
+      row.correct,
+    ]),
+    [
+      ["answer:teacher-own", "own-words", true],
+      ["answer:teacher-choice", "choice", false],
+    ]
+  );
+  assert.ok((projection.outcomes[0]?.score ?? 1) < 0.5);
+  const partial = await pending(reopened.sessions);
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:teacher-partial", "partial"),
+      toolUse
+    ),
+    fauxAssistantMessage(
+      fauxToolCall("ask_user_question", {
+        question: "Do you want more practice?",
+      }),
+      toolUse
+    ),
+  ]);
+  const incomplete = await command(reopened.app, id, "teacher-partial", {
+    answer: { kind: "submit", text: "One faces the Moon." },
+    kind: "answer",
+    question: partial.id,
+  });
+  assert.equal(incomplete.statusCode, 202, incomplete.body);
+  await settled(reopened.sessions, id);
+  const unresolved = await courseEvidence(reopened.app);
+  assert.equal(unresolved.outcomes[0]?.status, "unresolved");
+  assert.equal(unresolved.outcomes[0]?.score, projection.outcomes[0]?.score);
+  assert.equal(
+    unresolved.outcomes[0]?.excluded.at(-1)?.reason,
+    "partial-credit-policy"
+  );
+  const savedBytes = await readFile(path, "utf8");
+  await reopened.app.close();
+  const cold = await resumeEvidenceFixture(f, t);
+  assert.deepEqual(await courseEvidence(cold.app), unresolved);
+  const replay = await command(cold.app, id, "teacher-own", ownResponse);
+  assert.equal(replay.statusCode, 202, replay.body);
+  assert.deepEqual(replay.json(), answered.json());
+  assert.equal(await readFile(path, "utf8"), savedBytes);
+});
+
+test("historical course attempts stay unscored and keep their original roster after reopen", async (t) => {
+  const f = await fixture(t);
+  f.core.setResponses(
+    Array.from(
+      { length: 8 },
+      () => (context) => courseAttemptResponse(context) ?? acceptedChecker()
+    )
+  );
+  const created = await f.app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(created.statusCode, 200, created.body);
+  const { id } = created.json<{ id: SessionId }>();
+  await settled(f.sessions, id);
+  const pending = (await f.sessions.open(id))
+    .view()
+    .record.questions.find((item) => item.kind === "pending");
+  assert.ok(pending);
+  await f.app.close();
+
+  // A pre-slice course record with only the original choice prepare/issue history.
+  const path = join(
+    f.learning,
+    "courses",
+    courseFixtureId,
+    "lessons",
+    `${id}.json`
+  );
+  const previous = JSON.parse(await readFile(path, "utf8"));
+  previous.courseEvidencePolicy = undefined;
+  await writeFile(path, JSON.stringify(previous));
+  const cold = await resumeEvidenceFixture(f, t);
+  const legacy = await courseEvidence(cold.app);
+  assert.equal(legacy.status, "unscored-legacy");
+  assert.deepEqual(legacy.outcomes, []);
+  const answer = await readFile(path, "utf8");
+  assert.deepEqual(
+    (
+      await cold.app.inject({ headers, method: "POST", url: attemptUrl })
+    ).json(),
+    { id }
+  );
+  assert.equal(
+    await readFile(path, "utf8"),
+    answer,
+    "Reopening a historical attempt does not add the new stamp"
+  );
+
+  let observed = false;
+  f.core.setResponses([
+    (context) => {
+      const names = context.messages.flatMap((msg) =>
+        msg.role === "system"
+          ? (msg.toolsAdded?.map((tool) => tool.name) ?? [])
+          : []
+      );
+      assert.ok(names.includes("probe"));
+      assert.ok(
+        !(names.includes("recall") || names.includes("course_record_evidence"))
+      );
+      observed = true;
+      return fauxAssistantMessage(
+        fauxToolCall("ask_user_question", { question: "Continue?" }),
+        { stopReason: "toolUse" }
+      );
+    },
+  ]);
+  const saved = await command(cold.app, id, "historical-answer", {
+    answer: { kind: "submit", values: ["gravity"] },
+    kind: "answer",
+    question: pending.entry.id,
+  });
+  assert.equal(saved.statusCode, 202, saved.body);
+  await settled(cold.sessions, id);
+  assert.ok(observed, "Historical roster was observed on a real model request");
+  assert.equal((await courseEvidence(cold.app)).status, "unscored-legacy");
 });

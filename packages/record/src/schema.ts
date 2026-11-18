@@ -351,6 +351,9 @@ export const fileSchema = Type.Object(
         version: Type.Literal(1),
       })
     ),
+    courseEvidencePolicy: Type.Optional(
+      Type.Object({ version: Type.Literal(1) }, { additionalProperties: false })
+    ),
     kind: literals(["learning", "practice"]),
     practice: Type.Optional(practiceMaterialSchema),
     probeConclusionPolicy: Type.Optional(conclusionPolicySchema),

@@ -1190,6 +1190,99 @@ export const CourseLessonParamsSchema = named(
     { $id: "CourseLessonParams", additionalProperties: false }
   )
 );
+const CourseEvidenceAnswerRefSchema = named(
+  Type.Object(
+    {
+      answeredAt: Type.Number(),
+      answerRef: Id,
+      questionId: Id,
+    },
+    { $id: "CourseEvidenceAnswerRef", additionalProperties: false }
+  )
+);
+const CourseEvidenceExclusion = Type.Union([
+  Type.Literal("skipped"),
+  Type.Literal("dont-know-policy"),
+  Type.Literal("unsupported-response"),
+  Type.Literal("prediction"),
+  Type.Literal("not-an-outcome-check"),
+  Type.Literal("unbound-diagnostic"),
+  Type.Literal("superseded-brief"),
+  Type.Literal("unsourced-diagnostic"),
+  Type.Literal("judgment-missing"),
+  Type.Literal("below-standard"),
+  Type.Literal("hinted"),
+  Type.Literal("eligibility-uncertain"),
+  Type.Literal("partial-credit-policy"),
+  Type.Literal("grade-uncertain"),
+]);
+const CourseEvidenceExcludedSchema = named(
+  Type.Object(
+    {
+      ...CourseEvidenceAnswerRefSchema.properties,
+      reason: CourseEvidenceExclusion,
+    },
+    { $id: "CourseEvidenceExcluded", additionalProperties: false }
+  )
+);
+const CourseEvidenceAnswerSchema = named(
+  Type.Object(
+    {
+      ...CourseEvidenceAnswerRefSchema.properties,
+      correct: Type.Boolean(),
+      format: Type.Union([Type.Literal("choice"), Type.Literal("own-words")]),
+      phase: Type.Union([Type.Literal("probe"), Type.Literal("teach")]),
+      question: Type.String(),
+      questionDetails: Type.Optional(Type.String()),
+      response: Type.Array(Type.String()),
+    },
+    { $id: "CourseEvidenceAnswer", additionalProperties: false }
+  )
+);
+const CourseEvidenceOutcomeSchema = named(
+  Type.Object(
+    {
+      excluded: Type.Array(ref(CourseEvidenceExcludedSchema)),
+      outcome: Type.Integer({ minimum: 1 }),
+      reason: Type.Union([
+        Type.Literal("shown"),
+        Type.Literal("no-eligible-evidence"),
+        Type.Literal("below-pass-mark"),
+        Type.Literal("needs-own-words"),
+        Type.Literal("own-words-window-policy"),
+        Type.Literal("unresolved-evidence"),
+      ]),
+      score: Type.Unsafe<number | null>({ type: ["number", "null"] }),
+      status: Type.Union([
+        Type.Literal("shown"),
+        Type.Literal("not-shown"),
+        Type.Literal("unresolved"),
+      ]),
+      text: Type.String(),
+      window: Type.Array(ref(CourseEvidenceAnswerSchema)),
+    },
+    { $id: "CourseEvidenceOutcome", additionalProperties: false }
+  )
+);
+export const CourseEvidenceSchema = named(
+  Type.Object(
+    {
+      kind: Type.Literal("formative"),
+      outcomes: Type.Array(ref(CourseEvidenceOutcomeSchema)),
+      passMark: Type.Literal(0.9),
+      revision: Type.Integer({ minimum: 1 }),
+      session: Id,
+      status: Type.Union([
+        Type.Literal("observed"),
+        Type.Literal("unscored-legacy"),
+      ]),
+      unattributed: Type.Array(ref(CourseEvidenceExcludedSchema)),
+    },
+    { $id: "CourseEvidence", additionalProperties: false }
+  )
+);
+export type CourseEvidenceWire = Static<typeof CourseEvidenceSchema>;
+
 export type CourseListWire = Static<typeof CourseListSchema>;
 export type CoursePageWire = Static<typeof CoursePageSchema>;
 export type CourseLessonWire = Static<typeof CourseLessonDetailSchema>;

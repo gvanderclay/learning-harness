@@ -53,6 +53,7 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
     "/v1/courses/{course}",
     "/v1/courses/{course}/lessons/{lesson}",
     "/v1/courses/{course}/lessons/{lesson}/attempt",
+    "/v1/courses/{course}/lessons/{lesson}/evidence",
     "/v1/labs",
     "/v1/learning-sessions",
     "/v1/review",
@@ -68,6 +69,10 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
     "/v1/settings/pdf-model",
     "/v1/settings/pdf-model/cancel",
   ]);
+  const evidenceRoute =
+    document.paths["/v1/courses/{course}/lessons/{lesson}/evidence"];
+  assert.ok(evidenceRoute && typeof evidenceRoute === "object");
+  assert.deepEqual(Object.keys(evidenceRoute), ["get"]);
   const sessionRoute = document.paths["/v1/sessions/{id}"];
   assert.ok(sessionRoute && typeof sessionRoute === "object");
   assert.deepEqual(Object.keys(sessionRoute).sort(), ["delete", "get"]);

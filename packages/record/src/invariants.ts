@@ -6,6 +6,10 @@ import {
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
 import { compactionProblems } from "./compaction.ts";
+import {
+  COURSE_EVIDENCE_TOOL,
+  courseEvidenceJudgment,
+} from "./course-evidence.ts";
 import type { SessionFile } from "./file.ts";
 import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
@@ -30,6 +34,7 @@ import {
   conclusions,
   handoffId,
   PROBE_DONE,
+  questionsIn,
   runsTools,
   sameRef,
   type ToolEntry,
@@ -396,7 +401,9 @@ function courseLessonProblems(file: SessionFile): string[] {
     (entry) => entry.kind === "user" && entry.origin === "lesson-material"
   );
   if (!entries.length) {
-    return [];
+    return file.courseEvidencePolicy
+      ? ["course evidence requires a course lesson"]
+      : [];
   }
   const lesson = courseLesson(file.entries);
   if (
@@ -408,6 +415,16 @@ function courseLessonProblems(file: SessionFile): string[] {
       `course:${lesson.course}:lesson:${lesson.lesson}:attempt:1`
   ) {
     return ["course lesson packet must be the immutable creation entry"];
+  }
+  if (
+    file.courseEvidencePolicy &&
+    (file.mechanics !== "choice" ||
+      !file.probePolicy ||
+      !file.probeConclusionPolicy)
+  ) {
+    return [
+      "course evidence requires the existing source-grounded choice conclusion policy",
+    ];
   }
   const problems = savedPreparations(file.entries).flatMap((preparation) => {
     const problem = lessonOutcomeProblem(lesson, preparation.criteria);
@@ -435,6 +452,48 @@ function courseLessonProblems(file: SessionFile): string[] {
   return problems;
 }
 
+function courseEvidenceProblems(file: SessionFile): string[] {
+  return file.entries.flatMap((entry, index) => {
+    if (
+      entry.kind === "tool" &&
+      entry.message.toolName === COURSE_EVIDENCE_TOOL &&
+      !entry.message.isError
+    ) {
+      const callOwner = owner(file.entries, index);
+      const call =
+        callOwner && toolCalls(callOwner.message)[entry.source.ordinal];
+      const expected = courseEvidenceJudgment(
+        file.courseEvidencePolicy,
+        file.entries.slice(0, index),
+        call?.arguments
+      );
+      return "judgment" in expected &&
+        isDeepStrictEqual(expected.judgment, entry.message.details)
+        ? []
+        : ["saved course evidence does not match its answer and question"];
+    }
+    if (entry.kind === "assistant" && file.courseEvidencePolicy) {
+      const before = file.entries.slice(0, index);
+      if (before.some((item) => item.kind === "probe-handoff")) {
+        const expected = questionsIn({
+          askedAt: entry.message.timestamp,
+          assistantId: entry.id,
+          before,
+          courseEvidencePolicy: file.courseEvidencePolicy,
+          mechanics: file.mechanics,
+          message: entry.message,
+        });
+        if (!isDeepStrictEqual(expected, entry.questions)) {
+          return [
+            "saved course teaching card does not match its authored question",
+          ];
+        }
+      }
+    }
+    return [];
+  });
+}
+
 export function fileProblems(file: SessionFile): string[] {
   const { entries } = file;
   return [
@@ -445,6 +504,7 @@ export function fileProblems(file: SessionFile): string[] {
       ? ["answer-evidence policy requires source-grounded choice learning"]
       : []),
     ...courseLessonProblems(file),
+    ...courseEvidenceProblems(file),
     ...steerProblems(file),
     ...compactionProblems(entries, file.compactions),
     ...((file.kind === "practice") !== (file.practice !== undefined) ||

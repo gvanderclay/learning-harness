@@ -7,6 +7,7 @@ import {
   AllowedFoldersUpdateSchema,
   type AllowedFoldersWire,
   CommandSchema,
+  CourseEvidenceSchema,
   CourseLessonDetailSchema,
   CourseLessonParamsSchema,
   CourseListSchema,
@@ -384,6 +385,29 @@ function registerRoutes(
         });
       }
       return lesson;
+    }
+  );
+  routes.get(
+    "/v1/courses/:course/lessons/:lesson/evidence",
+    {
+      schema: {
+        operationId: "readCourseOutcomeEvidence",
+        params: ref(CourseLessonParamsSchema),
+        response: { ...failureResponses, 200: ref(CourseEvidenceSchema) },
+      },
+    },
+    async (request, reply) => {
+      const evidence = await readySessions().courseEvidence(
+        request.params.course,
+        request.params.lesson
+      );
+      if (!evidence) {
+        return reply.code(404).send({
+          code: "missing",
+          message: "The lesson attempt does not exist.",
+        });
+      }
+      return evidence;
     }
   );
   routes.post(

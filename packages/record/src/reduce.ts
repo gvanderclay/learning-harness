@@ -10,6 +10,10 @@ import {
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
 import { compactionProblems } from "./compaction.ts";
+import {
+  COURSE_EVIDENCE_TOOL,
+  courseEvidenceJudgment,
+} from "./course-evidence.ts";
 import type { SessionFile } from "./file.ts";
 import { turnFor } from "./ids.ts";
 import type {
@@ -481,6 +485,9 @@ function appendAssistant(
             askedAt: message.timestamp,
             assistantId: change.messageId,
             before: superseded.entries,
+            ...(file.courseEvidencePolicy
+              ? { courseEvidencePolicy: file.courseEvidencePolicy }
+              : {}),
             mechanics: file.mechanics,
             message,
             ...(file.probeConclusionPolicy
@@ -511,6 +518,24 @@ function assertResultAllowed(
   message: ToolResultMessage
 ): void {
   if (message.isError) {
+    return;
+  }
+  if (message.toolName === COURSE_EVIDENCE_TOOL) {
+    const expected = courseEvidenceJudgment(
+      file.courseEvidencePolicy,
+      file.entries,
+      call.arguments
+    );
+    if (
+      !(
+        "judgment" in expected &&
+        isDeepStrictEqual(expected.judgment, message.details)
+      )
+    ) {
+      throw new Error(
+        "Course evidence result does not match its saved question and answer."
+      );
+    }
     return;
   }
   if (question) {

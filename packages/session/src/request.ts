@@ -29,6 +29,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { type EntryProjector, keptEntries } from "./compaction-core.ts";
 import { compactionHead } from "./compaction-state.ts";
+import { pendingEvidenceText } from "./course-tutor-evidence.ts";
 import { eventAnnotations } from "./event-state.ts";
 import { catalogText } from "./probe-evidence.ts";
 import { labelSourceResult, numberReadResult } from "./result-labels.ts";
@@ -307,7 +308,13 @@ export function preparePersistedRequest(input: {
           systemPrompt: `${webPlan.systemPrompt}\n\n---\n\n${catalogText(committed)}`,
         }
       : webPlan;
-  const projection = agentProjection(requestPlan, committed);
+  const pending = pendingEvidenceText(committed);
+  const projection = agentProjection(
+    pending
+      ? { ...requestPlan, systemPrompt: requestPlan.systemPrompt + pending }
+      : requestPlan,
+    committed
+  );
   const messages: AgentMessage[] = projection.messages;
   const tools = { tools: [...plan.tools] };
   const live = current.context.messages;

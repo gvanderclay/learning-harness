@@ -28,6 +28,25 @@ import {
 } from "./texts.ts";
 import { learningTitle } from "./title.ts";
 
+/** Course checks may deliberately be off-outcome (e.g. a prerequisite).
+ * null is an explicit non-outcome, not a guessed mapping. */
+export function courseTeachingQuestion(
+  before: readonly TranscriptEntry[],
+  call: ToolCall
+): boolean {
+  const { courseOutcome, type } = call.arguments;
+  if ((call.name !== "quiz" && call.name !== "explain") || type !== "check") {
+    return courseOutcome === undefined;
+  }
+  return (
+    courseOutcome === null ||
+    (typeof courseOutcome === "number" &&
+      Number.isInteger(courseOutcome) &&
+      courseOutcome >= 1 &&
+      courseOutcome <= (courseLesson(before)?.outcomes.length ?? 0))
+  );
+}
+
 export type AssistantEntry = Extract<TranscriptEntry, { kind: "assistant" }>;
 export type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
 
@@ -97,6 +116,7 @@ export function questionsIn(input: {
   readonly askedAt: number;
   readonly before: readonly TranscriptEntry[];
   readonly mechanics: Mechanics;
+  readonly courseEvidencePolicy?: RecordView["courseEvidencePolicy"];
   readonly message: AssistantMessage;
   readonly probeConclusionPolicy?: import("./probe-conclusion-schema.ts").ConclusionPolicy;
   readonly probePolicy?: "source-grounded" | "historical";
@@ -130,11 +150,19 @@ export function questionsIn(input: {
   const offered = new Set(
     questionTools(
       input.mechanics,
-      teaching ? { nodeIds: () => nodeIds } : undefined
+      teaching ? { nodeIds: () => nodeIds } : undefined,
+      teaching && input.courseEvidencePolicy !== undefined
     ).map((tool) => tool.name)
   );
   return toolCalls(input.message).flatMap((call, ordinal) => {
     if (!offered.has(call.name)) {
+      return [];
+    }
+    if (
+      teaching &&
+      input.courseEvidencePolicy &&
+      !courseTeachingQuestion(input.before, call)
+    ) {
       return [];
     }
     const built = questionFromCall(
@@ -150,7 +178,7 @@ export function questionsIn(input: {
   });
 }
 
-function answerIn(
+export function answerIn(
   question: QuestionEntry,
   result: ToolEntry
 ): LearnerAnswer | undefined {
@@ -206,6 +234,13 @@ export function questionRefusal(
   const teaching = view.entries
     .slice(0, index)
     .some((entry) => entry.kind === "probe-handoff");
+  if (
+    teaching &&
+    view.courseEvidencePolicy &&
+    !courseTeachingQuestion(view.entries.slice(0, index), call)
+  ) {
+    return "Set courseOutcome to a 1-based outcome from the saved lesson for a check; do not set it for predictions or asks.";
+  }
   if (view.probePolicy !== "source-grounded" || teaching) {
     return;
   }
@@ -472,6 +507,9 @@ export function toView(file: SessionFile): RecordView {
     ...(file.compactions ? { compactions: file.compactions } : {}),
     ...(lesson ? { lesson } : {}),
     ...(file.practice ? { practice: file.practice } : {}),
+    ...(file.courseEvidencePolicy
+      ? { courseEvidencePolicy: file.courseEvidencePolicy }
+      : {}),
     contextLayout: file.contextLayout ? "event-anchored" : "legacy",
     currentPlan: savedPlans(file.entries).at(-1) ?? null,
     entries: file.entries,

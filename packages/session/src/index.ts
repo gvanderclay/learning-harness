@@ -81,6 +81,8 @@ import type { WebClient } from "@learning-harness/web";
 import { type ArchiveReader, archiveTools } from "./archive.ts";
 import { ensureCompacted } from "./compaction.ts";
 import { type CourseReader, courseTools } from "./course.ts";
+import { courseOutcomeEvidence } from "./course-outcome-evidence.ts";
+import { courseEvidenceTurn } from "./course-tutor-evidence.ts";
 import { CourseCatalog } from "./courses.ts";
 import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
@@ -319,7 +321,14 @@ function offerPreparedRoster(view: RecordView, v2: boolean): boolean {
 }
 function proberText(turn: PhaseTurn, view: RecordView): PhaseTurn {
   return stampedProber(view, turn.kind)
-    ? { ...turn, tools: proberV2Tools(turn.tools, view.mechanics) }
+    ? {
+        ...turn,
+        tools: proberV2Tools(
+          turn.tools,
+          view.mechanics,
+          view.courseEvidencePolicy !== undefined
+        ),
+      }
     : turn;
 }
 function planningPrompt(prompts: SessionPrompts, view: RecordView): string {
@@ -755,8 +764,15 @@ export class Session {
       const partialTeacher =
         planningPrompt(this.#prompts, view) +
         coursePromptSuffix(this.#prompts, view);
-      const turn = teacherTurn(partialTeacher, view.mechanics, () =>
-        executingNodeIds(this.#record.view())
+      const turn = courseEvidenceTurn(
+        teacherTurn(
+          partialTeacher,
+          view.mechanics,
+          () => executingNodeIds(this.#record.view()),
+          view.courseEvidencePolicy !== undefined
+        ),
+        view,
+        () => this.#record.view()
       );
       return {
         ...turn,
@@ -800,9 +816,12 @@ export class Session {
         prepare,
         [...files, ...state],
         offerPrepared,
-        view.probeConclusionPolicy !== undefined
+        view.probeConclusionPolicy !== undefined,
+        view.courseEvidencePolicy !== undefined
       );
-      return proberText(turn, view);
+      return courseEvidenceTurn(proberText(turn, view), view, () =>
+        this.#record.view()
+      );
     }
     return probeTurn(this.#prompts.probe, view.mechanics, gate, [
       ...files,
@@ -1589,6 +1608,16 @@ export class Sessions {
     return this.#courses.lesson(course, lesson);
   }
 
+  async courseEvidence(course: string, lesson: string) {
+    this.#assertOpen();
+    const view = await this.#store
+      .readCourseAttempt(course, lesson)
+      .catch((error: unknown) => {
+        throw sessionAccessError(error);
+      });
+    return view ? courseOutcomeEvidence(view) : undefined;
+  }
+
   async listLearning(): Promise<
     Pick<LabsWire, "learningSessions" | "unavailableLearningSessions">
   > {
@@ -1643,6 +1672,7 @@ export class Sessions {
         }
         const record = await this.#store
           .createLearning({
+            courseEvidencePolicy: { version: 1 },
             createId,
             lesson: packet,
             mechanics: "choice",

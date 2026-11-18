@@ -1499,7 +1499,7 @@ async function runCheck(input: {
     );
   }
   const expectedTool = view.mechanics === "choice" ? "probe" : "recall";
-  if (input.params.tool !== expectedTool) {
+  if (!view.courseEvidencePolicy && input.params.tool !== expectedTool) {
     return refusal(
       `This session's graded tool is ${expectedTool}; the candidate must use it.`
     );

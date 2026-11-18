@@ -3570,6 +3570,385 @@
           }
         },
         "additionalProperties": false
+      },
+      "CourseEvidenceAnswerRef": {
+        "type": "object",
+        "required": [
+          "answeredAt",
+          "answerRef",
+          "questionId"
+        ],
+        "properties": {
+          "answeredAt": {
+            "type": "number"
+          },
+          "answerRef": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "questionId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseEvidenceExcluded": {
+        "type": "object",
+        "required": [
+          "answeredAt",
+          "answerRef",
+          "questionId",
+          "reason"
+        ],
+        "properties": {
+          "answeredAt": {
+            "type": "number"
+          },
+          "answerRef": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "questionId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "skipped"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "dont-know-policy"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unsupported-response"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "prediction"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "not-an-outcome-check"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unbound-diagnostic"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "superseded-brief"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unsourced-diagnostic"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "judgment-missing"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "below-standard"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "hinted"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "eligibility-uncertain"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "partial-credit-policy"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "grade-uncertain"
+                ]
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseEvidenceAnswer": {
+        "type": "object",
+        "required": [
+          "answeredAt",
+          "answerRef",
+          "questionId",
+          "correct",
+          "format",
+          "phase",
+          "question",
+          "response"
+        ],
+        "properties": {
+          "answeredAt": {
+            "type": "number"
+          },
+          "answerRef": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "questionId": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "own-words"
+                ]
+              }
+            ]
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "probe"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "teach"
+                ]
+              }
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "questionDetails": {
+            "type": "string"
+          },
+          "response": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseEvidenceOutcome": {
+        "type": "object",
+        "required": [
+          "excluded",
+          "outcome",
+          "reason",
+          "score",
+          "status",
+          "text",
+          "window"
+        ],
+        "properties": {
+          "excluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseEvidenceExcluded"
+            }
+          },
+          "outcome": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shown"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "no-eligible-evidence"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "below-pass-mark"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "needs-own-words"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "own-words-window-policy"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unresolved-evidence"
+                ]
+              }
+            ]
+          },
+          "score": {
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shown"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "not-shown"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unresolved"
+                ]
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "window": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseEvidenceAnswer"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseEvidence": {
+        "type": "object",
+        "required": [
+          "kind",
+          "outcomes",
+          "passMark",
+          "revision",
+          "session",
+          "status",
+          "unattributed"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "formative"
+            ]
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseEvidenceOutcome"
+            }
+          },
+          "passMark": {
+            "type": "number",
+            "enum": [
+              0.9
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "session": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "observed"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unscored-legacy"
+                ]
+              }
+            ]
+          },
+          "unattributed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseEvidenceExcluded"
+            }
+          }
+        },
+        "additionalProperties": false
       }
     }
   },
@@ -4088,6 +4467,113 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CourseLessonDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/courses/{course}/lessons/{lesson}/evidence": {
+      "get": {
+        "operationId": "readCourseOutcomeEvidence",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "course",
+            "required": true,
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "lesson",
+            "required": true,
+            "description": "A course lesson id: c<chapter>-l<number>."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseEvidence"
                 }
               }
             }

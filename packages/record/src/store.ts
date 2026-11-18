@@ -61,6 +61,7 @@ const O_EXLOCK = 0x20;
 const O_NONBLOCK = 0x4;
 
 const courseNamePattern = /^[a-z0-9][a-z0-9-]*-[a-f0-9]{8}$/u;
+const courseLessonPattern = /^c[0-9]+-l[0-9]+$/u;
 const labNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const pidPattern = /^\d+$/u;
 
@@ -575,6 +576,42 @@ class Store implements RecordStore {
     });
   }
 
+  readCourseAttempt(
+    course: string,
+    lesson: string
+  ): ReturnType<RecordStore["readCourseAttempt"]> {
+    return this.#serial(async () => {
+      if (
+        !(courseNamePattern.test(course) && courseLessonPattern.test(lesson))
+      ) {
+        return;
+      }
+      const id = learningSessionIdFor(
+        `course:${course}:lesson:${lesson}:attempt:1`
+      );
+      const directory = await this.#courseDirectory(course, false);
+      if (!directory) {
+        return;
+      }
+      const found = await this.#findLearning(id);
+      if (!found) {
+        return;
+      }
+      if (dirname(found.path) !== directory) {
+        throw new RecordFileError("The course attempt has the wrong owner.");
+      }
+      const active = this.#live(id);
+      const view =
+        active?.path === found.path ? active.view() : toView(found.file);
+      if (view.lesson?.course !== course || view.lesson.lesson !== lesson) {
+        throw new RecordFileError(
+          "The course attempt does not match its saved lesson."
+        );
+      }
+      return view;
+    });
+  }
+
   lessonFor(id: SessionId): ReturnType<RecordStore["lessonFor"]> {
     return this.#serial(async () => {
       if (!isSessionId(id)) {
@@ -929,6 +966,9 @@ class Store implements RecordStore {
       kind: practice ? "practice" : "learning",
       mechanics: input.mechanics,
       ...(practice ? { practice } : learningStamps(input)),
+      ...(input.courseEvidencePolicy
+        ? { courseEvidencePolicy: input.courseEvidencePolicy }
+        : {}),
       revision: 1,
       turn: { kind: "none" },
       updatedAt: now,

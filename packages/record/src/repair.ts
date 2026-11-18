@@ -33,6 +33,9 @@ function repose(
     askedAt: now,
     assistantId: last.id,
     before: file.entries.slice(0, -1),
+    ...(file.courseEvidencePolicy
+      ? { courseEvidencePolicy: file.courseEvidencePolicy }
+      : {}),
     mechanics: file.mechanics,
     message: last.message,
     ...(file.probeConclusionPolicy
