@@ -1,7 +1,9 @@
+import ShortcutKit
 import SwiftUI
 import WebKit
 
 struct ConversationWebView: NSViewRepresentable {
+  var shortcuts: ShortcutStore = .shared
   let sections: [LessonSection]
   var handoffSection: String? = nil
   var handoffReady: (String) -> Void = { _ in }
@@ -12,7 +14,8 @@ struct ConversationWebView: NSViewRepresentable {
   let disclosureChanged: (String, Bool) -> Void
   let layoutChanged: (ConversationLayout) -> Void
 
-  func makeCoordinator() -> ConversationCoordinator { ConversationCoordinator() }
+  func makeCoordinator() -> ConversationCoordinator { ConversationCoordinator(shortcuts: shortcuts)
+  }
 
   func makeNSView(context: Context) -> WKWebView {
     let configuration = WKWebViewConfiguration()
@@ -22,6 +25,7 @@ struct ConversationWebView: NSViewRepresentable {
     configuration.userContentController.add(context.coordinator, name: "diagramFocus")
     configuration.userContentController.add(context.coordinator, name: "reviewLater")
     let view = ScrollForwardingWebView(frame: .zero, configuration: configuration)
+    view.isReadOnlyDocument = true
     view.underPageBackgroundColor = .textBackgroundColor
     view.navigationDelegate = context.coordinator
     updateNSView(view, context: context)

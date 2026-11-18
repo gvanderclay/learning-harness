@@ -1,29 +1,30 @@
 import Session
+import ShortcutKit
 import SwiftUI
 
-/// The ⌘, Settings window.
+/// The native Settings window. Shortcuts are local, independent of the backend.
 struct SettingsWindow: View {
   let model: AllowedFoldersModel?
   let pdfModel: PdfModelModel?
   let models: ModelsSettingsModel?
+  let shortcuts: ShortcutStore
 
   var body: some View {
-    if let model {
-      TabView {
-        if let models {
+    TabView {
+      if let models {
+        Tab(ModelsSettingsCopy.models, systemImage: "cpu") {
           ModelsSettingsView(model: models)
-            .tabItem { Label(ModelsSettingsCopy.models, systemImage: "cpu") }
         }
-        AllowedFoldersView(model: model, pdfModel: pdfModel)
-          .tabItem { Label(ModelsSettingsCopy.files, systemImage: "folder") }
       }
-      .frame(minWidth: 420, idealWidth: 520, maxWidth: 520)
-    } else {
-      ContentUnavailableView(
-        "Settings unavailable", systemImage: "gearshape",
-        description: Text("Launch with just app or just app-live to connect to the local backend.")
-      )
-      .frame(width: 420, height: 240)
+      if let model {
+        Tab(ModelsSettingsCopy.files, systemImage: "folder") {
+          AllowedFoldersView(model: model, pdfModel: pdfModel)
+        }
+      }
+      Tab("Shortcuts", systemImage: "keyboard") {
+        ShortcutsSettingsView(store: shortcuts)
+      }
     }
+    .frame(minWidth: 420, idealWidth: 520, maxWidth: 520)
   }
 }

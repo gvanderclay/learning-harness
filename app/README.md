@@ -384,13 +384,18 @@ transport/storage fixture, not a scoring or calibration check.
 
 ### Native menus and windows
 
+**Change a shortcut.** Open **Settings → Shortcuts**, choose **Toggle Sidebar**, press the new keys and choose **Use Shortcut**. The current keys stay in the row until you confirm. A conflicting combination names the command that owns it and leaves both assignments alone. **Clear** removes the keys without disabling the command; **Restore Default** brings back the factory binding. These preferences are local to this Mac and separate from the tutor and course data. Shortcuts remains available without a backend connection.
+
+Menu shortcuts follow the active window. In learner input, the focused field owns the action: Return can send a message, open a waiting check, or submit an answer. Select a command to see its alternate bindings. The single-line *Other* answer doesn't insert line breaks. **Submit Answer** rejects Option plus a printable key: WebKit can deliver a different character from the one the native recorder displays (for example, ⌥⌘J can produce `∆`). The existing modified Return bindings are unaffected. Escape still cancels dialogs and closes an expanded diagram. **⌘↓** goes to the bottom of the reading or course page; while typing, it belongs to the text editor. It is not a shortcut setting. Key equivalents elsewhere in this guide are factory defaults.
+
+**Quick window check after rebuilding:** open two learning windows. In Settings change Toggle Sidebar to an unused combination. With each learning window in front, check the View menu and press the new keys: only that window should change. The old keys should no longer toggle it, and the toolbar button and Full Screen should still work. Reopen Settings and restore the default if you prefer it. No course reset is needed.
+
 **File → New Learning** (⌘N) opens a fresh learning window with an empty goal,
 matching the existing multiwindow scene. The current window keeps its session.
 **Learning → Stop** (⌘.) calls the same Abort method as composer **Stop** and
 is enabled only while the focused session runs. **Continue Stopped Reply** uses
 the button's Continue method and gates, and is offered only for an aborted reply.
-Settings retains ⌘,. These commands do not bind Return, Shift-Return, Tab or the
-text fields' editing shortcuts.
+Settings defaults to ⌘,. Standard text editing and Tab traversal are not app shortcuts.
 The session view publishes enablement booleans as focused scene values when its
 observed state changes. Menu actions and buttons use one tracked task owner;
 another action replaces that task, and leaving the session cancels it.
@@ -403,7 +408,7 @@ line pairs a decorative neutral dot with **Your answer**, **Reply stopped**, or
 **Reply failed**, and a trailing short time today or weekday/date on older
 status rows. Older idle rows have no secondary line. Full titles and
 **Updated …** dates remain in help/accessibility. The sidebar is shown by default and
-hidden with **View → Hide Sidebar** (⌃⌘S, from `SidebarCommands`) or the toolbar
+hidden with **View → Hide Sidebar** (default ⌃⌘S) or the toolbar
 toggle; each window remembers its choice (`@SceneStorage`). The selected row is
 the destination this window is opening/showing; selection commits before the
 asynchronous open. Failure clears it and shows an explicit entry error; choose

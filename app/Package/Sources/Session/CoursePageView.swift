@@ -1,9 +1,11 @@
 import Connection
+import Questions
 import SwiftUI
 
 /// One course: the next lesson and its Start/Carry On button, the build report, every lesson
 /// by milestone, and what was not built. Lesson rows open the full details page.
 public struct CoursePageView: View {
+  @State private var pagePosition = ScrollPosition()
   @Bindable private var model: CoursesModel
   private let courseID: CourseID
   private let openLesson: (String) -> Void
@@ -54,7 +56,9 @@ public struct CoursePageView: View {
       .padding(.horizontal, 28)
       .padding(.vertical, 32)
       .frame(maxWidth: .infinity, alignment: .top)
+      .pageEndNavigation { pagePosition.scrollTo(edge: .bottom) }
     }
+    .scrollPosition($pagePosition)
     .scrollDisabled(unconfirmed)
     .background(Color(nsColor: .textBackgroundColor))
     .overlay(alignment: .top) { progress }

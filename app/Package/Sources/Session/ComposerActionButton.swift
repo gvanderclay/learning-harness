@@ -24,7 +24,6 @@ struct ComposerActionButton: View {
     }
     .buttonStyle(ComposerActionButtonStyle())
     .accessibilityLabel(stop ? "Stop" : "Send")
-    .help(stop ? "Stop the current tutor turn (⌘.)." : "Send message (Return).")
     .disabled(!enabled)
   }
 }

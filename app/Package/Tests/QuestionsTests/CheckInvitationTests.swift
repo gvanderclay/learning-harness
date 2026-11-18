@@ -1,4 +1,3 @@
-import SwiftUI
 import Testing
 
 @testable import Questions
@@ -15,13 +14,4 @@ struct CheckInvitationTests {
     #expect(CheckInvitation.teaser(question) == teaser)
   }
 
-  @Test func returnOpensTheCheckButShiftReturnStaysANewline() {
-    #expect(CheckInvitation.returnOpensCheck([]))
-    #expect(!CheckInvitation.returnOpensCheck(.shift))
-    #expect(CheckInvitation.returnOpensCheck(.command))
-    #expect(CheckInvitation.returnOpensCheck([.shift, .command]), "upstream's universal chord")
-    #expect(CheckInvitation.returnOpensCheck([.shift, .control]))
-    #expect(!CheckInvitation.returnOpensCheck([.shift, .capsLock]), "Caps Lock is not a chord")
-    #expect(!CheckInvitation.returnOpensCheck([.shift, .option]))
-  }
 }

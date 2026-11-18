@@ -1,4 +1,5 @@
 import AppKit
+import ShortcutKit
 import SwiftUI
 import Testing
 import WebKit
@@ -30,13 +31,14 @@ final class ChoiceTestHost {
   var bridge: ChoicesCoordinator? { web?.navigationDelegate as? ChoicesCoordinator }
 
   init(_ card: QuestionCard, width: Double = 600, height: Double = 1200,
-       appearance: NSAppearance.Name = .aqua,
+       appearance: NSAppearance.Name = .aqua, shortcuts: ShortcutStore = .shared,
        submit: @escaping @MainActor (CardSubmission) async -> Void = { _ in }) {
     self.card = card
     window = NSWindow(contentRect: .init(x: 0, y: 0, width: width, height: height),
                       styleMask: [.titled], backing: .buffered, defer: true)
     window.isReleasedWhenClosed = false
-    host = NSHostingView(rootView: AnyView(QuestionCardView(card: card, submit: submit)
+    host = NSHostingView(rootView: AnyView(QuestionCardView(card: card, shortcuts: shortcuts,
+                                                            submit: submit)
         .padding(28).frame(maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .textBackgroundColor))))
     host.appearance = NSAppearance(named: appearance)

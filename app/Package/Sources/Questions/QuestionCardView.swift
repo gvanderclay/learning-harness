@@ -1,3 +1,4 @@
+import ShortcutKit
 import SwiftUI
 
 public struct QuestionCardView: View {
@@ -5,14 +6,12 @@ public struct QuestionCardView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let submit: @MainActor (CardSubmission) async -> Void
   private let retainsAnsweredControls: Bool
+  private let shortcuts: ShortcutStore
   private var showsControls: Bool { card.result == nil || retainsAnsweredControls }
   private var pending: Bool {
     card.submissionPending || (retainsAnsweredControls && card.result != nil) }
   @State private var submissionTask = QuestionSubmission()
-  @State private var readingSelection: TextSelection?
-  @State private var answerSelection: TextSelection?
   @State private var choices = ChoicesCoordinator()
-  @State private var thinkingSelection: TextSelection?
   @State private var checkHovered = false
   @State private var readyFragments: Set<Fragment> = []
   @FocusState private var thinkingFocused: Bool
@@ -34,9 +33,11 @@ public struct QuestionCardView: View {
   }
 
   public init(card: QuestionCard, retainsAnsweredControls: Bool = false,
+              shortcuts: ShortcutStore = .shared,
               submit: @escaping @MainActor (CardSubmission) async -> Void) {
     self.retainsAnsweredControls = retainsAnsweredControls
     self.card = card
+    self.shortcuts = shortcuts
     self.submit = submit
   }
 
@@ -60,24 +61,15 @@ public struct QuestionCardView: View {
       FieldLabel("Thinking while reading")
       TextField(
         "Whatever comes to mind as you read", text: $card.draft.thinkingWhileReading,
-        selection: $readingSelection, axis: .vertical
+        axis: .vertical
       )
       .lineLimit(1...6)
       .textFieldStyle(.roundedBorder)
-      .disabled(card.submissionPending)
-      .shiftReturnInsertsLineBreak(
-        $card.draft.thinkingWhileReading, selection: $readingSelection,
-        excluding: [.command, .control]
-      )
-      // Upstream: while the check waits closed, Return opens it; Shift-Return is a new line.
-      // Once open, Return keeps the field's ordinary behavior.
-      .onKeyPress(.return, phases: [.down, .repeat]) { press in
-        guard card.needsReveal, CheckInvitation.returnOpensCheck(press.modifiers) else {
-          return .ignored
-        }
-        if press.phase == .down { card.reveal() }
-        return .handled
+      .lessonFieldShortcuts(shortcuts, context: .check,
+                            action: card.needsReveal ? .openCheck : nil) {
+        if card.needsReveal { card.reveal() }
       }
+      .disabled(card.submissionPending)
     }
   }
 
@@ -165,7 +157,7 @@ public struct QuestionCardView: View {
   private var answerControls: some View {
     VStack(alignment: .leading, spacing: 16) {
       if !card.content.options.isEmpty {
-        QuestionChoices(card: card, bridge: choices, disabled: pending,
+        QuestionChoices(card: card, bridge: choices, disabled: pending, shortcuts: shortcuts,
                         onReady: { readyFragments.insert(.choices) },
                         onSubmit: { sendAnswer() })
       }
@@ -188,22 +180,15 @@ public struct QuestionCardView: View {
     VStack(alignment: .leading, spacing: 4) {
       FieldLabel("Your answer")
       TextField(
-        "Your answer", text: $card.draft.text, selection: $answerSelection,
+        "Your answer", text: $card.draft.text,
         prompt: Text("Type your answer…"), axis: .vertical
       )
       .lineLimit(lines)
       .focused($answerFocused)
       .modifier(QuestionFieldSurface(focused: answerFocused))
       .accessibilityLabel("Your answer")
-      .shiftReturnInsertsLineBreak(
-        $card.draft.text, selection: $answerSelection, excluding: [.command, .control]
-      )
-      .onSubmit { if card.canSubmit { sendAnswer() } }
-      // AppKit does not route modified Return through a vertical field's onSubmit.
-      .onKeyPress(.return, phases: [.down, .repeat]) { press in
-        guard !press.modifiers.isDisjoint(with: [.command, .control]) else { return .ignored }
-        if press.phase == .down, card.canSubmit { sendAnswer() }
-        return .handled
+      .lessonFieldShortcuts(shortcuts, context: .answer, action: .submitAnswer) {
+        if card.canSubmit { sendAnswer() }
       }
     }
   }
@@ -215,21 +200,15 @@ public struct QuestionCardView: View {
     VStack(alignment: .leading, spacing: 4) {
       FieldLabel("Your thinking")
       TextField(
-        "Your thinking", text: $card.draft.thinking, selection: $thinkingSelection,
+        "Your thinking", text: $card.draft.thinking,
         prompt: Text("Why this answer? Whatever comes to mind."), axis: .vertical
       )
       .lineLimit(card.role == .none ? 1...6 : 3...6)
       .modifier(QuestionFieldSurface(focused: thinkingFocused))
       .focused($thinkingFocused)
       .accessibilityLabel("Your thinking")
-      .shiftReturnInsertsLineBreak(
-        $card.draft.thinking, selection: $thinkingSelection, excluding: [.command, .control]
-      )
-      .onSubmit { if card.canSubmit { sendAnswer() } }
-      .onKeyPress(.return, phases: [.down, .repeat]) { press in
-        guard !press.modifiers.isDisjoint(with: [.command, .control]) else { return .ignored }
-        if press.phase == .down, card.canSubmit { sendAnswer() }
-        return .handled
+      .lessonFieldShortcuts(shortcuts, context: .answer, action: .submitAnswer) {
+        if card.canSubmit { sendAnswer() }
       }
     }
   }

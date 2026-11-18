@@ -1,4 +1,5 @@
 import Observation
+import ShortcutKit
 import SwiftUI
 import WebKit
 
@@ -21,13 +22,18 @@ final class ChoicesCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageH
   @ObservationIgnored private var renderTask: Task<Void, Never>?
   @ObservationIgnored private var patchTask: Task<Void, Never>?
   @ObservationIgnored private var patchSerial = 0
+  @ObservationIgnored private var shortcuts: ShortcutStore = .shared
+  @ObservationIgnored private var sentSubmitChords: [ShortcutChord] = []
+  @ObservationIgnored private var shortcutRevision = 0
 
   func update(card: QuestionCard, view: WKWebView, disabled: Bool, height: Binding<CGFloat>,
-              secondary: String = "GrayText", onReady: @escaping @MainActor () -> Void,
+              secondary: String = "GrayText", shortcuts: ShortcutStore? = nil,
+              onReady: @escaping @MainActor () -> Void,
               onSubmit: @escaping @MainActor () -> Void) {
     let changed = self.card !== card || self.view !== view
     self.card = card
     self.view = view
+    if let shortcuts { self.shortcuts = shortcuts }
     self.disabled = disabled
     self.secondary = secondary
     self.height = height
@@ -44,6 +50,8 @@ final class ChoicesCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageH
   private func invalidate() {
     generation = UUID().uuidString
     revision = 0
+    shortcutRevision = 0
+    sentSubmitChords = []
     ready = false
     renderTask?.cancel()
     patchTask?.cancel()
@@ -85,13 +93,30 @@ final class ChoicesCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageH
                         allowingReadAccessTo: LessonCoordinator.directory)
   }
 
+  static func submitChords(for card: QuestionCard, in shortcuts: ShortcutStore) -> [ShortcutChord] {
+    guard case .ask = card.content else { return [] }
+    return shortcuts.effectiveChords(.submitAnswer, context: .other)
+  }
+
   private func state(_ card: QuestionCard) -> [String: Any] {
-    ["selected": card.content.options.filter { card.draft.selected.contains($0.value) }
+    let latest = Self.submitChords(for: card, in: shortcuts)
+    if sentSubmitChords != latest {
+      sentSubmitChords = latest
+      shortcutRevision += 1
+    }
+    let chords = latest.map { chord -> [String: Any] in
+      ["key": chord.key, "command": chord.command, "option": chord.option,
+       "shift": chord.shift, "control": chord.control]
+    }
+    return ["selected": card.content.options.filter { card.draft.selected.contains($0.value) }
       .map(\.value),
       "dontKnow": card.draft.dontKnow, "otherSelected": card.otherSelected,
       "other": card.draft.other,
-      "disabled": disabled || flushing || card.submissionPending || card.result != nil,
-      "revision": revision, "card": card.id.value, "generation": generation, "secondary": secondary]
+      "disabled": disabled || card.submissionPending || card.result != nil,
+      "flushing": flushing,
+      "revision": revision, "card": card.id.value, "generation": generation,
+      "secondary": secondary,
+      "submitChords": chords, "shortcutRevision": shortcutRevision]
   }
 
   private func render(_ view: WKWebView) {
@@ -158,7 +183,13 @@ final class ChoicesCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageH
     revision = snapshot.revision
     snapshot.apply(to: card)
     patch(view)
-    if snapshot.kind == "submit", card.canSubmit { onSubmit?() }
+    // The preference may already have changed while WebKit still displays the old
+    // configuration. Keep valid input, but don't authorize that stale key.
+    if snapshot.kind == "submit", snapshot.shortcutRevision == shortcutRevision,
+       !sentSubmitChords.isEmpty,
+       sentSubmitChords == Self.submitChords(for: card, in: shortcuts), card.canSubmit {
+      onSubmit?()
+    }
     return true
   }
 
@@ -190,7 +221,7 @@ final class ChoicesCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageH
       guard !Task.isCancelled, self.view === view, self.card === card,
             self.generation == generation,
             !disabled, card.result == nil, !card.submissionPending,
-            let raw, let snapshot = ChoiceSnapshot.decode(raw),
+            let raw, let snapshot = ChoiceSnapshot.decode(raw), snapshot.kind == "draft",
             snapshot.card == card.id.value, snapshot.generation == generation,
             snapshot.revision >= revision, snapshot.valid(for: card) else {
         if self.generation == generation { finishFlush(for: card) }

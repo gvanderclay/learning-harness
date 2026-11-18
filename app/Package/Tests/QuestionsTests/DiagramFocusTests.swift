@@ -1,4 +1,5 @@
 import AppKit
+import ShortcutKit
 import Testing
 import WebKit
 
@@ -143,6 +144,70 @@ struct DiagramFocusTests {
     #expect(parent.isVisible == false)
   }
 
+  @Test
+  func alternateReadsTheCurrentStoreAndOnlyClosesAnActiveSheet() throws {
+    let suite = "DiagramFocusTests-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let shortcuts = ShortcutStore(defaults: defaults)
+    var active = false
+    var closed = 0
+    let content = DiagramFocusContent(
+      shortcuts: shortcuts, isActiveSheet: { active }, close: { closed += 1 }
+    )
+    let old = try key("j", code: 38, modifiers: .command)
+    let changed = try key("y", code: 16, modifiers: .command)
+    try #require(shortcuts.assign(.init("j", command: true), to: .closeDiagram) == nil)
+    #expect(!content.performKeyEquivalent(with: old))
+    #expect(closed == 0)
+
+    active = true
+    #expect(content.performKeyEquivalent(with: old))
+    #expect(closed == 1)
+    try #require(shortcuts.assign(.init("y", command: true), to: .closeDiagram) == nil)
+    #expect(!content.performKeyEquivalent(with: old))
+    let repeatEvent = try key("y", code: 16, modifiers: .command, repeatKey: true)
+    #expect(content.performKeyEquivalent(with: repeatEvent))
+    #expect(closed == 1)
+    #expect(content.performKeyEquivalent(with: changed))
+    #expect(closed == 2)
+    try #require(shortcuts.assign(nil, to: .closeDiagram) == nil)
+    #expect(!content.performKeyEquivalent(with: changed))
+    #expect(closed == 2)
+  }
+
+  @Test
+  func unattachedDiagramIgnoresAlternateButEscapeAndCancelStillClose() throws {
+    let suite = "DiagramFocusTests-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let shortcuts = ShortcutStore(defaults: defaults)
+    try #require(shortcuts.assign(.init("j", command: true), to: .closeDiagram) == nil)
+    let svg = "<svg viewBox=\"0 0 100 100\"></svg>"
+    let focus = DiagramFocusController(
+      svg: svg, size: NSSize(width: 500, height: 400), shortcuts: shortcuts
+    )
+    defer { focus.close() }
+    var closed = 0
+    focus.onClose = { closed += 1 }
+    let alternate = try key("j", code: 38, modifiers: .command)
+    #expect(!focus.panel.performKeyEquivalent(with: alternate))
+    #expect(closed == 0)
+    let escape = try key("\u{1b}", code: 53, windowNumber: focus.panel.windowNumber)
+    #expect(focus.panel.performKeyEquivalent(with: escape))
+    #expect(closed == 1)
+
+    try #require(shortcuts.assign(nil, to: .closeDiagram) == nil)
+    let next = DiagramFocusController(
+      svg: svg, size: NSSize(width: 500, height: 400), shortcuts: shortcuts
+    )
+    defer { next.close() }
+    next.onClose = { closed += 1 }
+    next.panel.cancelOperation(nil)
+    #expect(closed == 2)
+    #expect(!focus.panel.isVisible && !next.panel.isVisible)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func wheelZoomAnchorsAtTheCursorAndPanLocksAtFit() async throws {
     let page = OffscreenWebPage()
@@ -257,6 +322,17 @@ struct DiagramFocusTests {
     #expect(rejected == nil)
     #expect(parent.attachedSheet == nil)
     #expect(parent.isVisible == false)
+  }
+
+  private func key(
+    _ text: String, code: UInt16, modifiers: NSEvent.ModifierFlags = [],
+    windowNumber: Int = 0, repeatKey: Bool = false
+  ) throws -> NSEvent {
+    try #require(NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+      windowNumber: windowNumber, context: nil, characters: text,
+      charactersIgnoringModifiers: text, isARepeat: repeatKey, keyCode: code
+    ))
   }
 
   private func controls(_ view: NSView) -> [NSButton] {

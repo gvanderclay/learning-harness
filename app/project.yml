@@ -25,6 +25,8 @@ targets:
         product: Session
       - package: Session
         product: Connection
+      - package: Session
+        product: ShortcutKit
     settings:
       base:
         PRODUCT_NAME: LearningHarness

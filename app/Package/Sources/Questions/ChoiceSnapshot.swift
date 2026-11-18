@@ -11,15 +11,20 @@ struct ChoiceSnapshot: Codable, Equatable {
   let dontKnow: Bool
   let otherSelected: Bool
   let other: String
+  let shortcutRevision: Int?
 
   static func decode(_ raw: Any) -> Self? {
-    guard let body = raw as? [String: Any],
-          Set(body.keys) == ["card", "generation", "revision", "kind", "selected",
-                             "dontKnow", "otherSelected", "other"],
-          JSONSerialization.isValidJSONObject(body),
-          let data = try? JSONSerialization.data(withJSONObject: body)
+    guard let body = raw as? [String: Any], let kind = body["kind"] as? String
     else { return nil }
-    return try? JSONDecoder().decode(Self.self, from: data)
+    var keys: Set<String> = ["card", "generation", "revision", "kind", "selected",
+                             "dontKnow", "otherSelected", "other"]
+    if kind == "submit" { keys.insert("shortcutRevision") }
+    guard Set(body.keys) == keys, JSONSerialization.isValidJSONObject(body),
+          let data = try? JSONSerialization.data(withJSONObject: body),
+          let snapshot = try? JSONDecoder().decode(Self.self, from: data),
+          kind != "submit" || (snapshot.shortcutRevision ?? -1) >= 0
+    else { return nil }
+    return snapshot
   }
 
   @MainActor func valid(for card: QuestionCard) -> Bool {

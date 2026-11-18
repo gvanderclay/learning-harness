@@ -16,6 +16,7 @@ let package = Package(
   products: [
     .library(name: "Session", targets: ["Session"]),
     .library(name: "Connection", targets: ["Connection"]),
+    .library(name: "ShortcutKit", targets: ["ShortcutKit"]),
   ],
   dependencies: [
     .package(url: "https://github.com/apple/swift-openapi-generator", exact: "1.14.3"),
@@ -39,11 +40,16 @@ let package = Package(
         .product(name: "HTTPTypes", package: "swift-http-types"),
       ], swiftSettings: strict
     ),
+    .target(name: "ShortcutKit", swiftSettings: strict),
     .target(
-      name: "Questions", dependencies: ["API"], resources: [.copy("Resources")],
+      name: "Questions", dependencies: ["API", "ShortcutKit"], resources: [.copy("Resources")],
       swiftSettings: strict
     ),
-    .target(name: "Session", dependencies: ["Connection", "Questions"], swiftSettings: strict),
+    .target(
+      name: "Session", dependencies: ["Connection", "Questions", "ShortcutKit"],
+      swiftSettings: strict
+    ),
+    .testTarget(name: "ShortcutKitTests", dependencies: ["ShortcutKit"], swiftSettings: strict),
     .testTarget(
       name: "ConnectionTests",
       dependencies: [
@@ -56,7 +62,7 @@ let package = Package(
       name: "WebKitTestSupport", path: "Tests/WebKitTestSupport", swiftSettings: strict
     ),
     .testTarget(
-      name: "QuestionsTests", dependencies: ["Questions", "WebKitTestSupport"],
+      name: "QuestionsTests", dependencies: ["Questions", "ShortcutKit", "WebKitTestSupport"],
       swiftSettings: strict
     ),
     .testTarget(
@@ -64,6 +70,7 @@ let package = Package(
         "Session",
         "Questions",
         "Connection",
+        "ShortcutKit",
         "WebKitTestSupport"
       ],
       swiftSettings: strict

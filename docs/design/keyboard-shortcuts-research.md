@@ -2,6 +2,8 @@
 
 Research note · 2026-11-18 · Learning Harness `ba46202`
 
+**Implementation update.** This note describes the pre-build investigation. A native, background-only menu fixture on macOS 27.0.1 contradicted the documented Settings scene behavior below: changing its optional shortcut (even to nil at startup) left ⌘, in place. The app uses one `SettingsLink` in the app menu and removes the synthesized commands from the Settings scene; the scene still owns the window. The fixture found exactly one Settings item with the expected default, replacement, cleared or restored keys. This is startup evidence, not a two-window routing test.
+
 ## Recommendation
 
 **Keep real SwiftUI menu commands, and rebind the shortcuts at the surfaces that already own them.** Use one app-local preference catalogue and one small, explicitly focused recorder in a **Shortcuts** Settings tab. Apply menu shortcuts to the existing commands (including to the **Settings scene itself**), replace the optional **SidebarCommands** contribution with one focused-window View menu action, and keep Return-family actions local to the goal/composer/question fields or HTML Other. Preserve Escape in the diagram sheet; allow a sheet-only alternate. Do not introduce an event monitor, global hotkeys, extra menu equivalents for scoped actions, or a dependency. The recorder may need a small AppKit view, and the native newline already uses an AppKit field-editor operation.

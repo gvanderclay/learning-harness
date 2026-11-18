@@ -1380,6 +1380,8 @@ window.renderConversation = (
 };
 
 // Open choices use the same safe rich-label parser, but never enter saved history.
+const asciiUppercase = /^[A-Z]$/u;
+const composingChoiceInputs = new WeakSet();
 let choices = null;
 const choiceSnapshot = (kind = "draft") => ({
   card: choices.card,
@@ -1389,6 +1391,7 @@ const choiceSnapshot = (kind = "draft") => ({
   other: choices.other?.value ?? "",
   otherSelected: choices.otherChoice?.checked ?? false,
   revision: choices.revision,
+  ...(kind === "submit" ? { shortcutRevision: choices.shortcutRevision } : {}),
   selected: choices.options
     .filter(({ input }) => input.checked)
     .map(({ value }) => value),
@@ -1422,7 +1425,16 @@ window.patchChoices = (state) => {
   ) {
     return;
   }
-  choices.root.disabled = state.disabled;
+  // Preference ordering is independent of acknowledgments of DOM edits.
+  if (state.shortcutRevision > choices.shortcutRevision) {
+    choices.shortcutRevision = state.shortcutRevision;
+    choices.submitChords = state.submitChords;
+  }
+  // During a snapshot only freezeChoices may take the DOM lock. An
+  // unrelated patch must not end composition or undo a successful freeze.
+  if (!state.flushing || state.disabled) {
+    choices.root.disabled = state.disabled;
+  }
   choices.root.style.setProperty(
     "--open-secondary",
     state.secondary ?? "GrayText"
@@ -1439,7 +1451,10 @@ window.patchChoices = (state) => {
   if (choices.otherChoice) {
     choices.otherChoice.checked = state.otherSelected;
     // Equal echoes leave the caret, selection and composition untouched.
-    if (choices.other.value !== state.other) {
+    if (
+      !composingChoiceInputs.has(choices.other) &&
+      choices.other.value !== state.other
+    ) {
       choices.other.value = state.other;
     }
   }
@@ -1447,6 +1462,11 @@ window.patchChoices = (state) => {
   paintChoices();
 };
 window.freezeChoices = () => {
+  // Disabling a composing editor would end composition and could commit a
+  // partial candidate. Let the learner finish before taking the final input.
+  if (composingChoiceInputs.has(choices.other)) {
+    return null;
+  }
   choices.root.disabled = true;
   return choiceSnapshot();
 };
@@ -1528,11 +1548,43 @@ window.renderChoices = (payload) => {
       item.input.checked = true;
       publishChoices();
     });
+    editor.addEventListener("compositionstart", () => {
+      composingChoiceInputs.add(editor);
+    });
+    editor.addEventListener("compositionend", () => {
+      composingChoiceInputs.delete(editor);
+    });
     editor.addEventListener("keydown", (event) => {
-      // Other was always single-line; Shift/modified Return still submits.
-      // A composing Return belongs to the input method, not to the card.
-      if (event.key === "Enter" && !event.isComposing) {
-        event.preventDefault();
+      if (
+        choices.root !== root ||
+        root.disabled ||
+        document.activeElement !== editor ||
+        composingChoiceInputs.has(editor) ||
+        event.isComposing ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      // event.key is logical (layout-dependent), unlike event.code.
+      const { key } = event;
+      let logicalKey = asciiUppercase.test(key) ? key.toLowerCase() : key;
+      if (key === "Enter") {
+        logicalKey = "return";
+      }
+      if (
+        !choices.submitChords.some(
+          (chord) =>
+            chord.key === logicalKey &&
+            chord.command === event.metaKey &&
+            chord.option === event.altKey &&
+            chord.shift === event.shiftKey &&
+            chord.control === event.ctrlKey
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (!event.repeat) {
         publishChoices("submit");
       }
     });

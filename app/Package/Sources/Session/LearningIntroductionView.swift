@@ -1,11 +1,12 @@
 import Questions
+import ShortcutKit
 import SwiftUI
 
 struct LearningIntroductionView: View {
   @Bindable var model: LabEntryModel
   let send: () -> Void
   var minimumHeight: CGFloat = 0
-  @State private var goalSelection: TextSelection?
+  var shortcuts: ShortcutStore = .shared
   @State private var showsTutorDetails = false
   @FocusState private var goalFocused: Bool
   nonisolated static let disclosureTitle = "How the tutor works"
@@ -47,23 +48,19 @@ struct LearningIntroductionView: View {
       }
       HStack(alignment: .bottom, spacing: 10) {
         TextField(
-          "Describe what you want to understand", text: $model.openingWords,
-          selection: $goalSelection, axis: .vertical
+          "Describe what you want to understand", text: $model.openingWords, axis: .vertical
         )
         .textFieldStyle(.plain)
         .font(.system(size: 16))
         .focused($goalFocused)
         .lineLimit(2...6)
         .frame(minHeight: 72, alignment: .topLeading)
+        .lessonFieldShortcuts(shortcuts, context: .goal, action: .send, perform: startIfReady)
         .disabled(model.hasPendingStart)
-        // Shift-Return reaches a vertical field as a plain Return, which would submit; insert
-        // the new line here. Plain Return still submits through onSubmit.
-        .shiftReturnInsertsLineBreak($model.openingWords, selection: $goalSelection)
-        .onSubmit(send)
         // Matches the session composer's Send. A pending start's recovery stays a named button.
         if !model.hasPendingStart {
-          ComposerActionButton(stop: false, enabled: model.canStart, action: send)
-            .help("Start learning (Return). Shift-Return inserts a new line.")
+          ComposerActionButton(stop: false, enabled: model.canStart, action: startIfReady)
+            .help(shortcuts.composerHelp("Start learning"))
         }
       }
       .padding(.leading, 16)
@@ -83,6 +80,11 @@ struct LearningIntroductionView: View {
         }
       }
     }
+  }
+
+  private func startIfReady() {
+    guard model.canStart, !model.hasPendingStart else { return }
+    send()
   }
 
   private var recovery: some View {

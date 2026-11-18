@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// The collapsed check's invitation, copied from LearnHarness `713377f`
 /// (`components/question-dock.tsx` `QuestionDockBar`, `components/reading-thinking.tsx`).
@@ -23,9 +23,4 @@ enum CheckInvitation {
     return text.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// Return in the reading field opens a waiting check; Shift-Return stays a newline.
-  /// Command- or Control-Return also opens, as upstream's universal submit chord does.
-  static func returnOpensCheck(_ modifiers: EventModifiers) -> Bool {
-    !modifiers.contains(.shift) || modifiers.contains(.command) || modifiers.contains(.control)
-  }
 }

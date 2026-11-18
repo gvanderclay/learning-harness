@@ -1,3 +1,4 @@
+import ShortcutKit
 import SwiftUI
 import WebKit
 
@@ -6,9 +7,15 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
   private(set) var diagramFocus: DiagramFocusController?
   private let presentDiagram: (DiagramFocusController, NSWindow) -> Bool
 
-  init(presentDiagram: @escaping (DiagramFocusController, NSWindow) -> Bool = {
-    $0.present(on: $1)
-  }) {
+  private let shortcuts: ShortcutStore
+
+  init(
+    shortcuts: ShortcutStore = .shared,
+    presentDiagram: @escaping (DiagramFocusController, NSWindow) -> Bool = {
+      $0.present(on: $1)
+    }
+  ) {
+    self.shortcuts = shortcuts
     self.presentDiagram = presentDiagram
     super.init()
   }
@@ -174,7 +181,7 @@ final class ConversationCoordinator: NSObject, WKNavigationDelegate, WKScriptMes
       let available = parent.contentLayoutRect.size
       let size = NSSize(width: max(360, available.width - 32),
                         height: max(240, available.height - 32))
-      let focus = DiagramFocusController(svg: svg, size: size)
+      let focus = DiagramFocusController(svg: svg, size: size, shortcuts: shortcuts)
       if presentDiagram(focus, parent) {
         focus.onClose = { [weak self] in self?.diagramFocus = nil }
         diagramFocus = focus

@@ -1,19 +1,22 @@
 import Connection
+import ShortcutKit
 import SwiftUI
 
 public struct LabEntryView: View {
   @Bindable private var model: LabEntryModel
   @State private var action: Task<Void, Never>?
   @State private var loadingShown = false
+  private let shortcuts: ShortcutStore
   private let delayLoading: @MainActor (Duration) async throws -> Void
 
-  public init(model: LabEntryModel) {
-    self.init(model: model, delayLoading: { try await Task.sleep(for: $0) })
+  public init(model: LabEntryModel, shortcuts: ShortcutStore = .shared) {
+    self.init(model: model, shortcuts: shortcuts, delayLoading: { try await Task.sleep(for: $0) })
   }
 
-  init(model: LabEntryModel,
+  init(model: LabEntryModel, shortcuts: ShortcutStore = .shared,
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
     self.model = model
+    self.shortcuts = shortcuts
     self.delayLoading = delayLoading
   }
 
@@ -32,7 +35,8 @@ public struct LabEntryView: View {
             switch section {
             case .newGoal:
               LearningIntroductionView(model: model, send: start,
-                                       minimumHeight: max(0, geometry.size.height * 0.88 - 64))
+                                       minimumHeight: max(0, geometry.size.height * 0.88 - 64),
+                                       shortcuts: shortcuts)
             case .reload:
               Button("Reload learning", action: reload)
             }

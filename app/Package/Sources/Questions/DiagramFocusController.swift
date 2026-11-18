@@ -1,4 +1,5 @@
 import AppKit
+import ShortcutKit
 import WebKit
 
 /// A transient native sheet, leaving the single persistent conversation page intact.
@@ -12,7 +13,7 @@ final class DiagramFocusController: NSObject, WKNavigationDelegate {
   private(set) var ready = false
   private let status = NSTextField(labelWithString: "Drag to pan · scroll to zoom")
 
-  init(svg: String, size: NSSize) {
+  init(svg: String, size: NSSize, shortcuts: ShortcutStore = .shared) {
     self.svg = svg
     panel = DiagramFocusPanel(
       contentRect: NSRect(origin: .zero, size: size),
@@ -28,7 +29,7 @@ final class DiagramFocusController: NSObject, WKNavigationDelegate {
     panel.dismiss = { [weak self] in self?.close() }
     webView.navigationDelegate = self
     webView.underPageBackgroundColor = .textBackgroundColor
-    configureContent()
+    configureContent(shortcuts: shortcuts)
     webView.loadFileURL(Self.document, allowingReadAccessTo: LessonCoordinator.directory)
   }
 
@@ -61,8 +62,15 @@ final class DiagramFocusController: NSObject, WKNavigationDelegate {
     return button
   }
 
-  private func configureContent() {
-    let content = NSView()
+  private func configureContent(shortcuts: ShortcutStore) {
+    let content = DiagramFocusContent(
+      shortcuts: shortcuts,
+      isActiveSheet: { [weak panel] in
+        guard let panel else { return false }
+        return panel.isKeyWindow && panel.sheetParent?.attachedSheet === panel
+      },
+      close: { [weak self] in self?.close() }
+    )
     panel.contentView = content
     let controls = NSStackView(views: [
       button("Zoom out", symbol: "minus", action: #selector(zoomOut)),

@@ -330,7 +330,8 @@ shadows are limited to the shell exception above.
 ## Components
 
 ### Settings
-- Standard native **Models** (`cpu`) and **Files** (`folder`) tabs. Files retains the existing allowed-folders and PDF-model content and sizing.
+- Standard native **Models** (`cpu`), **Files** (`folder`) and **Shortcuts** (`keyboard`) tabs. Files retains the existing allowed-folders and PDF-model content and sizing. Shortcuts can be used without a backend.
+- **Shortcuts** follows the [accepted second mockup](docs/design/keyboard-shortcuts/v2/README.md): Toggle Sidebar first, current key equivalents aligned to the right, field scope below lesson commands. One expanded row previews the proposed keys while keeping the existing binding visible. **Use Shortcut** confirms; a named conflict blocks assignment. Clear and Restore Default affect only the selected binding. No pane-wide Save, global hotkeys, search, or editor for standard macOS navigation.
 - Models uses the native grouped Form at 420–520 pt wide with a 620 pt scrolling viewport; task sections come first, then Show all models, then Providers. Tutor and Question checker fit on the first screen. Native light/dark colours and controls need no new tokens or custom spacing.
 - Each task has model and thinking pickers; inherited auxiliary thinking is disabled and says Same as tutor. Provider groups keep unavailable choices disabled and current choices visible. Billing is subordinate footer text; errors pair system red with a warning symbol.
 - Mistral uses a compact SecureField with hidden visible label (accessible name Mistral API key), Paste API key prompt and adjacent Save; confirmed storage becomes Key saved + Remove. Keys are never displayed again.
@@ -672,7 +673,7 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 - Saved learning (owner, 2026-11-08; decisions §14). Each window is a native
   two-column `NavigationSplitView`; the detail column is the unchanged entry or
   lesson column (980 pt maximum, 28 pt gutters). The sidebar is **shown by
-  default**, hideable with View › Show/Hide Sidebar (⌃⌘S, `SidebarCommands`) and
+  default**, hideable with View › Show/Hide Sidebar (default ⌃⌘S, rebindable) and
   the system toolbar toggle, and remembered per window (`@SceneStorage`).
   Sidebar width 200–360 pt (ideal 260); with it shown, the window's minimum is
   the sidebar plus the existing 480 pt content minimum (740 pt at the ideal width,

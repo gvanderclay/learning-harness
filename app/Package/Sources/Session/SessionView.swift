@@ -1,5 +1,6 @@
 import Connection
 import Questions
+import ShortcutKit
 import SwiftUI
 
 public struct SessionView<DevelopmentControls: View>: View {
@@ -8,13 +9,13 @@ public struct SessionView<DevelopmentControls: View>: View {
   @State private var showingLabs = false
   @State private var showingDevelopmentControls = false
   private let developmentControls: DevelopmentControls
-  @State private var composerSelection: TextSelection?
   @FocusState private var composerFocused: Bool
   @Environment(\.displayScale) private var displayScale
   /// Set once an open has taken longer than `connectingDelay`, so a quick open shows no flash.
   @State private var connectingShown = false
   private static var connectingDelay: Duration { .milliseconds(500) }
   private let review: ReviewBankModel?
+  private let shortcuts: ShortcutStore
   private let labs: [LabCatalog.Lab]
   private let startPractice: (@MainActor () async throws -> Void)?
   private let practiceStartPending: Bool
@@ -24,11 +25,13 @@ public struct SessionView<DevelopmentControls: View>: View {
   public init(model: SessionModel, labs: [LabCatalog.Lab] = [], review: ReviewBankModel? = nil,
               startPractice: (@MainActor () async throws -> Void)? = nil,
               practiceStartPending: Bool = false, practiceStartBusy: Bool = false,
+              shortcuts: ShortcutStore = .shared,
               @ViewBuilder developmentControls: () -> DevelopmentControls = { EmptyView() }) {
     self.developmentControls = developmentControls()
     self.startPractice = startPractice
     self.practiceStartPending = practiceStartPending
     self.practiceStartBusy = practiceStartBusy
+    self.shortcuts = shortcuts
     self.model = model
     self.review = review
     self.labs = labs
@@ -36,7 +39,7 @@ public struct SessionView<DevelopmentControls: View>: View {
 
   public var body: some View {
     VStack(spacing: 0) {
-      SessionReadingView(model: model, review: review)
+      SessionReadingView(model: model, review: review, shortcuts: shortcuts)
         .id(model.sessionID)
         .overlay(alignment: .top) {
           // The hard scroll-edge effect does not promise a hairline:
@@ -182,18 +185,17 @@ public struct SessionView<DevelopmentControls: View>: View {
           }
         }
         HStack(alignment: .bottom, spacing: 10) {
-          TextField(composerPrompt, text: $model.draft, selection: $composerSelection,
-                    axis: .vertical)
+          TextField(composerPrompt, text: $model.draft, axis: .vertical)
             .lineLimit(1...6)
-            .shiftReturnInsertsLineBreak($model.draft, selection: $composerSelection)
-            .onKeyPress(.return, phases: [.down, .repeat]) { press in
-              guard !press.modifiers.contains(.shift) else { return .ignored }
-              if press.phase == .down { sendMessage() }
-              return .handled
-            }
             .textFieldStyle(.plain)
             .font(.system(size: 16))
             .focused($composerFocused)
+            .lessonFieldShortcuts(
+              shortcuts,
+              context: .composer,
+              action: .send,
+              perform: sendMessage
+            )
             .padding(.vertical, 3)
             .frame(minHeight: 28)
             .disabled(!model.canSend)
@@ -201,14 +203,16 @@ public struct SessionView<DevelopmentControls: View>: View {
             ComposerActionButton(stop: true, enabled: model.isRunning) {
               run { try await model.abort() }
             }
+            .help(shortcuts.composerHelp("Stop the current tutor turn", action: .stop))
           } else if model.activePracticeProblem != nil {
             Button("Submit thinking", action: sendMessage)
+              .help(shortcuts.composerHelp("Submit thinking"))
               .disabled(!canSendMessage)
           } else {
             ComposerActionButton(stop: false, enabled: canSendMessage, action: sendMessage)
-              .help(model
-                .isRunning ? "Queue message for the tutor’s next step (Return)." :
-                "Send message (Return). Shift-Return inserts a new line.")
+              .help(shortcuts.composerHelp(
+                model.isRunning ? "Queue message for the tutor’s next step" : "Send message"
+              ))
           }
         }
         .padding(.leading, 16)

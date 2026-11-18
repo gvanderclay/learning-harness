@@ -179,6 +179,55 @@ struct CoursePageCaptureTests {
     )
   }
 
+  @Test(arguments: [false, true])
+  func commandDownNavigatesCourseOrLesson(lesson: Bool) async throws {
+    let page = Self.page()
+    let detail = Self.detail()
+    let model = model(page: page, detail: detail)
+    let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 480, height: 320),
+                          styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: lesson
+      ? AnyView(CourseLessonView(model: model, courseID: page.id, lessonID: detail.id,
+                                 openLesson: { _ in }, back: {}))
+      : AnyView(CoursePageView(model: model, courseID: page.id, openLesson: { _ in })))
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+
+    func reader(_ view: NSView) -> NSScrollView? {
+      if let scroll = view as? NSScrollView { return scroll }
+      return view.subviews.lazy.compactMap(reader).first
+    }
+    func until(_ condition: () -> Bool) async throws {
+      let deadline = ContinuousClock.now + .seconds(8)
+      repeat {
+        host.layoutSubtreeIfNeeded()
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(10))
+      } while ContinuousClock.now < deadline
+      try #require(condition())
+    }
+    try await until {
+      let loaded = lesson ? model.detail?.id == detail.id : model.page?.id == page.id
+      return loaded && (reader(host)?.documentView?.frame.height ?? 0) > 400
+    }
+    let scroll = try #require(reader(host))
+    try #require(scroll.contentView.bounds.minY < 100)
+    let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero,
+                                              modifierFlags: [.command, .numericPad, .function],
+                                              timestamp: 0, windowNumber: window.windowNumber,
+                                              context: nil,
+                                              characters: "\u{f701}",
+                                              charactersIgnoringModifiers: "\u{f701}",
+                                              isARepeat: false, keyCode: 125))
+    try #require(window.performKeyEquivalent(with: event))
+    try await until {
+      guard let doc = scroll.documentView else { return false }
+      return abs(doc.bounds.maxY - scroll.documentVisibleRect.maxY) < 2
+    }
+    #expect(!window.isVisible && !window.isKeyWindow)
+  }
+
   nonisolated private static func progressPage(carryingOn: Bool) -> CoursePage {
     let first = CourseLessonSummary(
       id: "c1-l1", number: "1.1", title: "The Moon and the ocean", part: "part-1",

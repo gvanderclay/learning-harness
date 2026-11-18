@@ -1,5 +1,6 @@
 import AppKit
 import Connection
+import ShortcutKit
 import SwiftUI
 import WebKit
 
@@ -18,13 +19,15 @@ final class OffscreenReadingHost {
   var geometryChanged: ((ScrollGeometry) -> Void)?
 
   init(
+    shortcuts: ShortcutStore = .shared,
+    styleMask: NSWindow.StyleMask = [.titled, .fullSizeContentView],
     submit: @escaping @Sendable (SessionID, CommandID, SessionAction) async throws -> Acceptance = {
       _, _, _ in throw ConnectionFailure.invalidResponse
     }
   ) {
     window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 587, height: 1114),
-      styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true
+      styleMask: styleMask, backing: .buffered, defer: true
     )
     window.isReleasedWhenClosed = false
     let (stream, sink) = AsyncThrowingStream<SessionUpdate, any Error>.makeStream()
@@ -38,7 +41,7 @@ final class OffscreenReadingHost {
     host.frame = NSRect(x: 0, y: 0, width: 587, height: 1114)
     window.contentView = host
     host.rootView = AnyView(
-      SessionView(model: model)
+      SessionView(model: model, shortcuts: shortcuts)
         .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [weak self] _, next in
           self?.geometries.append(next)
           self?.geometryChanged?(next)

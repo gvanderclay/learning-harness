@@ -1,12 +1,9 @@
+import ShortcutKit
 import SwiftUI
 
-/// Shift-Return in a vertical SwiftUI `TextField` on macOS reaches the field as a plain Return:
-/// it ends editing and selects the text, so the next keystroke replaces it. Fields that promise
-/// Shift-Return as a new line handle it themselves with this.
 public enum LineBreak {
-  /// Edit AppKit synchronously: writing only the binding lets the next key overwrite the
-  /// newline before SwiftUI has copied it into the field editor. AppKit notifies the binding
-  /// and preserves its native caret, selection replacement and undo behavior.
+  /// A newline is an AppKit edit, not a write to the draft binding. The editor applies
+  /// selection replacement, caret and undo synchronously, before another key can arrive.
   @MainActor
   public static func insert(in editor: NSTextView) -> KeyPress.Result {
     guard !editor.hasMarkedText() else { return .ignored }
@@ -16,41 +13,71 @@ public enum LineBreak {
 }
 
 extension View {
-  /// Makes Shift-Return insert a new line directly in a vertical `TextField`'s editor.
-  /// AppKit updates the supplied text/selection bindings through the field editor's delegate.
-  /// Plain Return and excluded modifier combinations keep the field's own behavior.
-  public func shiftReturnInsertsLineBreak(
-    _: Binding<String>, selection _: Binding<TextSelection?>,
-    excluding modifiers: EventModifiers = []
+  /// Attach directly to a vertical lesson TextField. The field's own key handler is the
+  /// focus gate; no app-level Return handler or onSubmit may dispatch the same action.
+  /// Leave selection in AppKit: a separate SwiftUI TextSelection binding can restore a
+  /// stale caret between repeated edits and the next key.
+  public func lessonFieldShortcuts(
+    _ shortcuts: ShortcutStore,
+    context: ShortcutContext,
+    action: ShortcutAction?,
+    perform: @escaping @MainActor () -> Void
   ) -> some View {
-    modifier(ShiftReturnLineBreak(excludedModifiers: modifiers))
+    modifier(LessonFieldShortcuts(
+      shortcuts: shortcuts, context: context, action: action, perform: perform))
   }
 }
 
-private struct ShiftReturnLineBreak: ViewModifier {
-  let excludedModifiers: EventModifiers
-  // Resolve the editor in this field's window, including unshown windows in key tests.
-  // NSApp.keyWindow/currentEvent can belong to another window (or be nil).
+private struct LessonFieldShortcuts: ViewModifier {
+  let shortcuts: ShortcutStore
+  let context: ShortcutContext
+  let action: ShortcutAction?
+  let perform: @MainActor () -> Void
+  @Environment(\.isEnabled) private var isEnabled
+  // Resolve the editor in this field's own window, including unshown test windows.
   @State private var anchor = NSView(frame: .zero)
 
   func body(content: Content) -> some View {
     content
       .background {
-        LineBreakWindowAnchor(view: anchor)
+        FieldWindowAnchor(view: anchor)
           .frame(width: 0, height: 0)
           .allowsHitTesting(false)
           .accessibilityHidden(true)
       }
-      .onKeyPress(.return, phases: [.down, .repeat]) { press in
-        guard press.modifiers.contains(.shift), press.modifiers.isDisjoint(with: excludedModifiers),
-              let editor = anchor.window?.firstResponder as? NSTextView,
-              editor.isFieldEditor else { return .ignored }
-        return LineBreak.insert(in: editor)
-      }
+      .onKeyPress(phases: [.down, .repeat], action: handle)
+  }
+
+  private func handle(_ press: KeyPress) -> KeyPress.Result {
+    // The focused field must own the active AppKit editor. Yield to its input context
+    // before matching any chord, even Return.
+    guard isEnabled,
+          let editor = anchor.window?.firstResponder as? NSTextView, editor.isFieldEditor,
+          let field = editor.delegate as? NSTextField, field.currentEditor() === editor,
+          !editor.hasMarkedText(), let chord = ShortcutChord(press: press)
+    else { return .ignored }
+
+    if shortcuts.matches(chord, action: .newline, context: context) {
+      return LineBreak.insert(in: editor)
+    }
+    if let action, shortcuts.matches(chord, action: action, context: context) {
+      if press.phase == .down { perform() }
+      return .handled
+    }
+    guard chord.key == "return" else { return .ignored }
+    // The old goal/form onSubmit left Option- and Control-Return to AppKit's text input.
+    // Native answers likewise left Option-Return alone. An explicit binding wins above.
+    if !chord.command, !chord.shift {
+      if context == .goal, chord.option || chord.control { return .ignored }
+      if context == .answer, chord.option, !chord.control { return .ignored }
+    }
+    // AppKit's unmatched Return can end editing/select the entire draft; the next ordinary
+    // keystroke would then replace it. Keep the editor and selection unchanged instead.
+    return .handled
   }
 }
 
-private struct LineBreakWindowAnchor: NSViewRepresentable {
+private struct FieldWindowAnchor: NSViewRepresentable {
   let view: NSView
 
   func makeNSView(context: Context) -> NSView { view }

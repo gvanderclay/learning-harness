@@ -1,6 +1,7 @@
 import Connection
 import Foundation
 import Session
+import ShortcutKit
 import SwiftUI
 
 private extension Notification.Name {
@@ -8,6 +9,8 @@ private extension Notification.Name {
 }
 
 struct SessionWindow: View {
+  let shortcuts: ShortcutStore
+
   @State private var review: ReviewBankModel?
   @State private var showingReview = false
   @State private var model: SessionModel?
@@ -29,7 +32,7 @@ struct SessionWindow: View {
   @State private var createRequest: CreateRequest?
   @State private var actionTask: Task<Void, Never>?
   /// Shown by default and remembered per window (owner, 2026-11-08; HIG Sidebars: avoid
-  /// hiding the sidebar by default). View › Show/Hide Sidebar (⌃⌘S) and the toolbar toggle.
+  /// hiding the sidebar by default). View › Show/Hide Sidebar and the toolbar update the same state.
   @SceneStorage("savedLearningSidebarShown") private var sidebarShown = true
 
   private struct CreateRequest {
@@ -52,6 +55,10 @@ struct SessionWindow: View {
     } detail: {
       detail
     }
+    .focusedSceneValue(\.learningSidebar, LearningSidebarAction(
+      shown: sidebarShown,
+      toggle: { sidebarShown.toggle() }
+    ))
     .focusedSceneValue(\.reloadSavedLearning, ReloadSavedLearningAction(
       enabled: entry != nil && entry?
         .busy == false && !busy && createRequest == nil && !opening && courses?.removalBusy != true,
@@ -137,7 +144,7 @@ struct SessionWindow: View {
       } else if let model, showsSession {
         session(model)
       } else if let entry {
-        LabEntryView(model: entry).disabled(createRequest != nil)
+        LabEntryView(model: entry, shortcuts: shortcuts).disabled(createRequest != nil)
       } else {
         ContentUnavailableView(
           "Local learning session", systemImage: "text.book.closed",
@@ -553,7 +560,7 @@ struct SessionWindow: View {
       try await entry.startPractice(from: source)
       showingDevelopmentSession = false
     }, practiceStartPending: entry?.hasPendingStart == true,
-    practiceStartBusy: entry?.busy == true) {
+    practiceStartBusy: entry?.busy == true, shortcuts: shortcuts) {
       developmentControls
     }
   }

@@ -15,6 +15,7 @@ struct LessonWebView: NSViewRepresentable {
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(context.coordinator, name: "lessonHeight")
     let view = ScrollForwardingWebView(frame: .zero, configuration: configuration)
+    view.isReadOnlyDocument = true
     view.underPageBackgroundColor = .textBackgroundColor
     view.navigationDelegate = context.coordinator
     context.coordinator.update(

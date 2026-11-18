@@ -1,7 +1,9 @@
+import ShortcutKit
 import SwiftUI
 
 /// Stays mounted while the session changes its content, including an empty history.
 public struct ConversationDocument: View {
+  private let shortcuts: ShortcutStore
   private let sections: [LessonSection]
   private let handoffSection: String?
   private let handoffReady: (String) -> Void
@@ -13,7 +15,7 @@ public struct ConversationDocument: View {
   @State private var retry = 0
 
   public init(
-    sections: [LessonSection],
+    sections: [LessonSection], shortcuts: ShortcutStore = .shared,
     handoffSection: String? = nil, handoffReady: @escaping (String) -> Void = { _ in },
     reviewLater: @escaping (String) -> Void = { _ in },
     layoutChanged: @escaping (ConversationLayout) -> Void = { _ in },
@@ -23,6 +25,7 @@ public struct ConversationDocument: View {
     self.handoffReady = handoffReady
     self.reviewLater = reviewLater
     self.layoutChanged = layoutChanged
+    self.shortcuts = shortcuts
     self.sections = sections
     self.disclosureChanged = disclosureChanged
   }
@@ -30,7 +33,8 @@ public struct ConversationDocument: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       ConversationWebView(
-        sections: sections, handoffSection: handoffSection, handoffReady: handoffReady,
+        shortcuts: shortcuts, sections: sections, handoffSection: handoffSection,
+        handoffReady: handoffReady,
         height: $height, failure: $failure,
         retry: retry, reviewLater: reviewLater, disclosureChanged: disclosureChanged,
         layoutChanged: layoutChanged

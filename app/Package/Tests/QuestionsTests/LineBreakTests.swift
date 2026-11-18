@@ -27,6 +27,24 @@ struct LineBreakTests {
     #expect(editor.selectedRange() == NSRange(location: caret, length: 0))
   }
 
+  @Test func lineBreakUsesTheNativeUndoManager() throws {
+    let editor = EditorWithUndoManager()
+    editor.allowsUndo = true
+    editor.string = "First"
+    editor.setSelectedRange(NSRange(location: 1, length: 2))
+    let undo = try #require(editor.undoManager)
+    undo.beginUndoGrouping()
+    #expect(LineBreak.insert(in: editor) == .handled)
+    undo.endUndoGrouping()
+    #expect(editor.string == "F\nst")
+    try #require(undo.canUndo)
+    undo.undo()
+    #expect(editor.string == "First")
+    try #require(undo.canRedo)
+    undo.redo()
+    #expect(editor.string == "F\nst")
+  }
+
   @Test func leavesMarkedTextAndItsSelectionUntouched() throws {
     let editor = NSTextView()
     editor.string = "First"
@@ -46,4 +64,11 @@ struct LineBreakTests {
     #expect(editor.markedRange() == marked)
     #expect(editor.selectedRange() == selection)
   }
+}
+
+// An unattached NSTextView has no responder-chain undo manager. Supply a real one,
+// without a second field-editor host or a menu action taking focus from a sibling test.
+private final class EditorWithUndoManager: NSTextView {
+  private let manager = UndoManager()
+  override var undoManager: UndoManager? { manager }
 }

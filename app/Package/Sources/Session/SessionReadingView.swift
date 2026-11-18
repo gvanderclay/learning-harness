@@ -1,9 +1,11 @@
 import Questions
+import ShortcutKit
 import SwiftUI
 
 struct SessionReadingView: View {
   @Bindable var model: SessionModel
   var review: ReviewBankModel?
+  var shortcuts: ShortcutStore = .shared
   @State private var reviewAction: Task<Void, Never>?
   // Non-observable policy state: scrolling does not re-project the transcript every frame.
   @State private var scroll = ReadingScrollState()
@@ -26,7 +28,7 @@ struct SessionReadingView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 28) {
         ConversationDocument(
-          sections: reading.sections,
+          sections: reading.sections, shortcuts: shortcuts,
           handoffSection: handoff,
           handoffReady: { id in
             guard id == handoff else { return }
@@ -45,7 +47,8 @@ struct SessionReadingView: View {
         }
         if let card {
           let session = model.sessionID
-          QuestionCardView(card: card, retainsAnsweredControls: true) { submission in
+          QuestionCardView(card: card, retainsAnsweredControls: true,
+                           shortcuts: shortcuts) { submission in
             do {
               try await model.answer(card, draft: submission)
             } catch is CancellationError {
@@ -61,6 +64,7 @@ struct SessionReadingView: View {
           .id(card.id)
         }
       }
+      .pageEndNavigation { apply(scroll.jumpToLatest()) }
       .frame(maxWidth: 980, alignment: .leading)
       .background(alignment: .topLeading) {
         ReadingScrollBridgeAnchor(bridge: bridge).frame(width: 0, height: 0)

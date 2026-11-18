@@ -1,4 +1,5 @@
 import AppKit
+import ShortcutKit
 import SwiftUI
 import Testing
 import Vision
@@ -138,7 +139,7 @@ struct ReadingFieldKeyTests {
   /// Synthetic key events reach the reading field's key handler, which inserts Shift-Return's
   /// newline itself (a vertical SwiftUI TextField would otherwise end editing).
   @Test(.timeLimit(.minutes(1)), arguments: [
-    NSEvent.ModifierFlags(), .command, .control, [.command, .shift], [.control, .shift],
+    NSEvent.ModifierFlags(), .command, .control, [.command, .shift], [.control, .shift], .option,
   ])
   func shiftReturnAddsALineAndReturnOpensTheCheck(modifiers: NSEvent.ModifierFlags) async throws {
     let card = QuestionCard(
@@ -239,8 +240,10 @@ struct ReadingFieldKeyTests {
   @Test(.timeLimit(.minutes(1)), arguments: [
     "Whatever comes to mind as you read", "Type your answer…",
     "Why this answer? Whatever comes to mind.",
-  ])
-  func typingImmediatelyAfterShiftReturnKeepsTheNewline(placeholder: String) async throws {
+  ], [false, true])
+  func typingImmediatelyAfterShiftReturnKeepsTheNewline(
+    placeholder: String, repeatNewline: Bool
+  ) async throws {
     let card = QuestionCard(
       id: CardID("c"), content: .recall(text: "What does the guard cover?", details: nil),
       restored: nil, role: .check)
@@ -268,34 +271,189 @@ struct ReadingFieldKeyTests {
         editor.selectedRange() == NSRange(location: 5, length: 0)
     }
 
-    send("\r", keyCode: 36, modifiers: .shift, to: window)
+    send("\r", keyCode: 36, modifiers: .shift, to: window, release: !repeatNewline)
+    #expect(editor.string == "First\n")
+    #expect(editor.selectedRange() == NSRange(location: 6, length: 0))
+    if repeatNewline {
+      send("\r", keyCode: 36, modifiers: .shift, to: window, isRepeat: true)
+      #expect(editor.string == "First\n\n")
+      #expect(editor.selectedRange() == NSRange(location: 7, length: 0))
+    }
     send("x", keyCode: 0, modifiers: [], to: window)
 
     try await settle()
-    #expect(editor.string == "First\nx")
-    #expect(editor.selectedRange() == NSRange(location: 7, length: 0))
+    let expected = repeatNewline ? "First\n\nx" : "First\nx"
+    #expect(editor.string == expected)
+    #expect(editor.selectedRange() == NSRange(location: expected.utf16.count, length: 0))
     let draft = switch placeholder {
     case "Whatever comes to mind as you read": card.draft.thinkingWhileReading
     case "Type your answer…": card.draft.text
     default: card.draft.thinking
     }
-    #expect(draft == "First\nx")
+    #expect(draft == expected)
     if placeholder == "Whatever comes to mind as you read" { #expect(card.needsReveal) }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func changesWhileEditingPreserveTheDraftAndOpenOnlyAWaitingCheck() async throws {
+    let shortcuts = try FieldShortcutPreferences()
+    defer { shortcuts.clear() }
+    let card = QuestionCard(
+      id: CardID("rebound"), content: .recall(text: "What is shared?", details: nil),
+      restored: nil, role: .check)
+    let window = makeWindow()
+    var submissions: [CardSubmission] = []
+    let host = NSHostingView(rootView: QuestionCardView(card: card, shortcuts: shortcuts.store) {
+      submissions.append($0)
+    })
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+    let editor = try await focus(try await readingField(in: host), in: window)
+    try await type("First", into: window)
+    try #require(editor.string == "First")
+
+    let open = ShortcutChord("j", command: true)
+    let newline = ShortcutChord("j", command: true, shift: true)
+    try #require(shortcuts.store.assign(open, to: .openCheck) == nil)
+    try #require(shortcuts.store.assign(newline, to: .newline) == nil)
+    send("\r", keyCode: 36, modifiers: [], to: window)
+    send("\r", keyCode: 36, modifiers: .shift, to: window)
+    send("\u{3}", keyCode: 76, modifiers: .numericPad, to: window)
+    send("x", keyCode: 7, modifiers: [], to: window)
+    #expect(editor.string == "Firstx")
+    #expect(card.needsReveal)
+    try await waitUntil("the immediate edit to reach the draft") {
+      card.draft.thinkingWhileReading == "Firstx"
+    }
+
+    // The new line break replaces the native selection and supports repeat. The next
+    // character goes at the new caret even without another trip through the run loop.
+    let replacing = NSRange(location: 1, length: 2)
+    editor.setSelectedRange(replacing)
+    try await settle() // Let the host synchronize the deliberately installed programmatic selection.
+    try #require(editor.selectedRange() == replacing)
+    send("J", keyCode: 38, modifiers: [.command, .shift], to: window)
+    #expect(editor.string == "F\nstx")
+    #expect(editor.selectedRange() == NSRange(location: 2, length: 0))
+    send("J", keyCode: 38, modifiers: [.command, .shift], to: window, isRepeat: true)
+    send("y", keyCode: 16, modifiers: [], to: window)
+    #expect(editor.string == "F\n\nystx")
+    #expect(editor.selectedRange() == NSRange(location: 4, length: 0))
+    try await waitUntil("the rebound newline and edits to reach the draft") {
+      card.draft.thinkingWhileReading == "F\n\nystx"
+    }
+    #expect(card.needsReveal, "extra Shift must not match the custom Open shortcut")
+
+    send("j", keyCode: 38, modifiers: .command, to: window, isRepeat: true)
+    #expect(card.needsReveal)
+    send("j", keyCode: 38, modifiers: .command, to: window)
+    try await waitUntil("the changed shortcut to open the check") { !card.needsReveal }
+    try #require(editor === window.firstResponder)
+
+    // The reading field stays mounted, but after reveal it is not an answer field.
+    card.draft.text = "A ready answer"
+    try #require(card.canSubmit)
+    send("j", keyCode: 38, modifiers: .command, to: window)
+    send("\r", keyCode: 36, modifiers: [], to: window)
+    send("z", keyCode: 6, modifiers: [], to: window)
+    try await waitUntil("plain editing in the open reading field") {
+      card.draft.thinkingWhileReading == "F\n\nyzstx"
+    }
+    #expect(submissions.isEmpty)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    "Type your answer…", "Why this answer? Whatever comes to mind.",
+  ])
+  func answerShortcutCanBeReboundAndClearedWhileEditing(placeholder: String) async throws {
+    let shortcuts = try FieldShortcutPreferences()
+    defer { shortcuts.clear() }
+    let card = QuestionCard(
+      id: CardID("rebound"), content: .recall(text: "What is shared?", details: nil), restored: nil)
+    let window = makeWindow()
+    var submissions: [CardSubmission] = []
+    let host = NSHostingView(rootView: QuestionCardView(card: card, shortcuts: shortcuts.store) {
+      submissions.append($0)
+    })
+    host.frame = window.contentRect(forFrameRect: window.frame)
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+    let field = try await textField(placeholder, in: host)
+    let editor = try await focus(field, in: window)
+    let thinking = placeholder != "Type your answer…"
+    if thinking { card.draft.text = "A ready answer" }
+    try await type("First", into: window)
+    try #require(card.canSubmit)
+
+    let submit = ShortcutChord("j", command: true)
+    try #require(shortcuts.store.assign(submit, to: .submitAnswer) == nil)
+    send("\r", keyCode: 36, modifiers: [], to: window)
+    send("x", keyCode: 7, modifiers: [], to: window)
+    #expect(editor.string == "Firstx", "the old Return is neither a submit nor a selection change")
+    send("\r", keyCode: 36, modifiers: .option, to: window)
+    send("y", keyCode: 16, modifiers: [], to: window)
+    #expect(editor.string == "Firstx\ny", "native Option-Return remains an ordinary edit")
+    send("j", keyCode: 38, modifiers: .command, to: window, isRepeat: true)
+    try await settle()
+    #expect(submissions.isEmpty)
+
+    send("j", keyCode: 38, modifiers: .command, to: window)
+    try await waitUntil("the changed answer shortcut to submit once") { submissions.count == 1 }
+    #expect(submissions == [card.submission()])
+    try #require(shortcuts.store.assign(nil, to: .submitAnswer) == nil)
+    send("j", keyCode: 38, modifiers: .command, to: window)
+    send("\r", keyCode: 36, modifiers: [], to: window)
+    send("z", keyCode: 6, modifiers: [], to: window)
+    try await settle()
+    #expect(submissions.count == 1)
+    #expect(editor.string == "Firstx\nyz")
+
+    // Only the primary was cleared; Cmd-Return is a distinct factory slot.
+    send("\r", keyCode: 36, modifiers: .command, to: window)
+    try await waitUntil("the distinct default alternate to submit") { submissions.count == 2 }
+    #expect(submissions.last == card.submission())
+  }
+
+  private func makeWindow() -> NSWindow {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 650),
+      styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    return window
+  }
+
+  private func focus(_ field: NSTextField, in window: NSWindow) async throws -> NSTextView {
+    try #require(window.makeFirstResponder(field))
+    try await waitUntil("the requested native field editor to take focus") {
+      field.currentEditor() === window.firstResponder && field.currentEditor() != nil
+    }
+    return try #require(field.currentEditor() as? NSTextView)
   }
 
   /// A composed input's Return belongs to AppKit's input context. Compare real key events
   /// with an ordinary vertical TextField, rather than assuming how an IME commits its text.
-  @Test(.timeLimit(.minutes(1)))
-  func shiftReturnWithMarkedTextKeepsTheNativeInputPath() async throws {
+  @Test(.timeLimit(.minutes(1)), arguments: ["submit", "newline", "rebound"])
+  func shortcutsWithMarkedTextKeepTheNativeInputPath(path: String) async throws {
+    let shortcuts = try FieldShortcutPreferences()
+    defer { shortcuts.clear() }
+    if path == "rebound" {
+      try #require(shortcuts.store
+        .assign(ShortcutChord("j", command: true), to: .submitAnswer) == nil)
+    }
     func outcome(withHandler: Bool) async throws -> (String, NSRange, Bool) {
+      var submissions = 0
       let card = QuestionCard(
         id: CardID("ime"), content: .recall(text: "Input", details: nil), restored: nil)
       let input = TextField("IME input", text: Binding(
         get: { card.draft.text }, set: { card.draft.text = $0 }), axis: .vertical)
       let view = withHandler
-        ? AnyView(input.shiftReturnInsertsLineBreak(
-          Binding(get: { card.draft.text }, set: { card.draft.text = $0 }),
-          selection: .constant(nil)))
+        ? AnyView(input.lessonFieldShortcuts(
+          shortcuts.store,
+          context: .answer,
+          action: .submitAnswer) {
+            submissions += 1
+          })
         : AnyView(input)
       let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 600, height: 200),
@@ -319,8 +477,13 @@ struct ReadingFieldKeyTests {
         replacementRange: NSRange(location: NSNotFound, length: 0))
       try #require(editor.hasMarkedText())
 
-      send("\r", keyCode: 36, modifiers: .shift, to: window)
+      if path == "rebound" {
+        send("j", keyCode: 38, modifiers: .command, to: window)
+      } else {
+        send("\r", keyCode: 36, modifiers: path == "newline" ? .shift : [], to: window)
+      }
 
+      #expect(submissions == 0)
       return (editor.string, editor.selectedRange(), editor.hasMarkedText())
     }
     let native = try await outcome(withHandler: false)
@@ -594,13 +757,15 @@ struct ReadingFieldKeyTests {
   }
 
   private func send(
-    _ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, to window: NSWindow
+    _ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
+    to window: NSWindow, isRepeat: Bool = false, release: Bool = true
   ) {
-    for type in [NSEvent.EventType.keyDown, .keyUp] {
+    for type in release ? [NSEvent.EventType.keyDown, .keyUp] : [.keyDown] {
       let event = NSEvent.keyEvent(
         with: type, location: .zero, modifierFlags: modifiers, timestamp: 0,
         windowNumber: window.windowNumber, context: nil, characters: characters,
-        charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)
+        charactersIgnoringModifiers: characters, isARepeat: type == .keyDown && isRepeat,
+        keyCode: keyCode)
       if let event { window.sendEvent(event) }
     }
   }
@@ -612,4 +777,18 @@ struct ReadingFieldKeyTests {
     }
     try await Task.sleep(for: .milliseconds(20))
   }
+}
+
+@MainActor
+private struct FieldShortcutPreferences {
+  let suite = "learning-harness-field-shortcuts-\(UUID().uuidString)"
+  let defaults: UserDefaults
+  let store: ShortcutStore
+
+  init() throws {
+    defaults = try #require(UserDefaults(suiteName: suite))
+    store = ShortcutStore(defaults: defaults)
+  }
+
+  func clear() { defaults.removePersistentDomain(forName: suite) }
 }
