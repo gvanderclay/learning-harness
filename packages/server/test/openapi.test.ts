@@ -54,6 +54,7 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
     "/v1/courses/{course}/lessons/{lesson}",
     "/v1/courses/{course}/lessons/{lesson}/attempt",
     "/v1/courses/{course}/lessons/{lesson}/attempts/{session}/result",
+    "/v1/courses/{course}/lessons/{lesson}/claim",
     "/v1/courses/{course}/lessons/{lesson}/evidence",
     "/v1/courses/{course}/lessons/{lesson}/finish",
     "/v1/courses/{course}/lessons/{lesson}/retake",
@@ -76,6 +77,7 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
   for (const [suffix, method] of [
     ["evidence", "get"],
     ["attempts/{session}/result", "get"],
+    ["claim", "post"],
     ["finish", "post"],
     ["retake", "post"],
   ]) {
