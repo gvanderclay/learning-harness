@@ -180,7 +180,7 @@ struct CoursePageCaptureTests {
   }
 
   @Test(arguments: [false, true])
-  func commandDownNavigatesCourseOrLesson(lesson: Bool) async throws {
+  func commandArrowsNavigateCourseOrLesson(lesson: Bool) async throws {
     let page = Self.page()
     let detail = Self.detail()
     let model = model(page: page, detail: detail)
@@ -213,17 +213,25 @@ struct CoursePageCaptureTests {
     }
     let scroll = try #require(reader(host))
     try #require(scroll.contentView.bounds.minY < 100)
-    let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero,
-                                              modifierFlags: [.command, .numericPad, .function],
-                                              timestamp: 0, windowNumber: window.windowNumber,
-                                              context: nil,
-                                              characters: "\u{f701}",
-                                              charactersIgnoringModifiers: "\u{f701}",
-                                              isARepeat: false, keyCode: 125))
-    try #require(window.performKeyEquivalent(with: event))
+    func arrow(up: Bool) throws -> NSEvent {
+      let character = up ? "\u{f700}" : "\u{f701}"
+      return try #require(NSEvent.keyEvent(with: .keyDown, location: .zero,
+                                           modifierFlags: [.command, .numericPad, .function],
+                                           timestamp: 0, windowNumber: window.windowNumber,
+                                           context: nil,
+                                           characters: character,
+                                           charactersIgnoringModifiers: character,
+                                           isARepeat: false, keyCode: up ? 126 : 125))
+    }
+    try #require(window.performKeyEquivalent(with: arrow(up: false)))
     try await until {
       guard let doc = scroll.documentView else { return false }
       return abs(doc.bounds.maxY - scroll.documentVisibleRect.maxY) < 2
+    }
+    try #require(window.performKeyEquivalent(with: arrow(up: true)))
+    try await until {
+      guard let doc = scroll.documentView else { return false }
+      return abs(doc.bounds.minY - scroll.documentVisibleRect.minY) < 2
     }
     #expect(!window.isVisible && !window.isKeyWindow)
   }

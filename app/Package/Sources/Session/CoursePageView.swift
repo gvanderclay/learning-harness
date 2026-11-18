@@ -56,7 +56,7 @@ public struct CoursePageView: View {
       .padding(.horizontal, 28)
       .padding(.vertical, 32)
       .frame(maxWidth: .infinity, alignment: .top)
-      .pageEndNavigation { pagePosition.scrollTo(edge: .bottom) }
+      .pageEdgeNavigation { pagePosition.scrollTo(edge: .bottom) }
     }
     .scrollPosition($pagePosition)
     .scrollDisabled(unconfirmed)

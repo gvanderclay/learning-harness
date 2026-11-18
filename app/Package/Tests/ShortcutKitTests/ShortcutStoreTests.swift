@@ -161,7 +161,8 @@ struct ShortcutStoreTests {
   }
 
   @Test(arguments: [
-    ShortcutChord("down", command: true), ShortcutChord("tab", shift: true),
+    ShortcutChord("up", command: true), ShortcutChord("down", command: true),
+    ShortcutChord("tab", shift: true),
     ShortcutChord("space", command: true), ShortcutChord("escape"),
     ShortcutChord("delete", control: true), ShortcutChord("k", option: true),
     ShortcutChord("a"), ShortcutChord("v", command: true, option: true, shift: true),

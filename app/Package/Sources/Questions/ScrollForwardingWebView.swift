@@ -7,15 +7,12 @@ final class ScrollForwardingWebView: WKWebView {
   var isReadOnlyDocument = false
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if isReadOnlyDocument, let window, event.isPageEnd(in: window),
+    if isReadOnlyDocument, let window, let edge = event.pageEdge(in: window),
        let focused = window.firstResponder as? NSView, focused.isDescendant(of: self),
-       let scroll = enclosingScrollView, let document = scroll.documentView {
+       let scroll = enclosingScrollView {
       // WebKit claims the equivalent before the hosting page. Scroll its native parent,
       // including any question below the web content, as a one-shot reader navigation.
-      let clip = scroll.contentView
-      let y = document.isFlipped ? document.frame.maxY - clip.bounds.height : document.frame.minY
-      clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
-      scroll.reflectScrolledClipView(clip)
+      scroll.scrollPage(to: edge)
       return true
     }
     return super.performKeyEquivalent(with: event)
