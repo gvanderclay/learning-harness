@@ -112,7 +112,7 @@ struct SessionWindow: View {
         CourseRemovalStatusView(
           message: courses.removalNotice,
           activity: courses.removalActivity,
-          reload: courses.removalNeedsReload ? reloadCourseRemoval : nil,
+          reload: courses.removalNeedsReload ? { reloadCourseRemoval() } : nil,
           dismiss: courses.dismissCourseRemovalNotice
         )
       }
