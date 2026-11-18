@@ -34,7 +34,34 @@ public enum CourseLessonState: String, Sendable, Equatable {
   /// immutable result; a gap is not a wrong answer.
   case finishedWithGaps = "finished-with-gaps"
 
-  public var isFinished: Bool { self == .done || self == .finishedWithGaps }
+  case needsReview = "needs-review"
+  case claimed
+
+  public var isFinished: Bool { self == .done || self == .finishedWithGaps || self == .needsReview }
+
+  fileprivate var defaultAction: CourseLessonAction {
+    if self == .inProgress { return .carryOn }
+    return isFinished ? .takeAgain : .start
+  }
+
+  fileprivate var defaultStanding: CourseLessonStanding? {
+    CourseLessonStanding(rawValue: rawValue)
+  }
+}
+
+/// The available attempt action, independent of the lesson's demonstrated standing.
+public enum CourseLessonAction: String, Equatable, Sendable {
+  case start
+  case carryOn = "carry-on"
+  case takeAgain = "take-again"
+}
+
+/// The course's current assessment of a lesson, not the verdict saved with any one attempt.
+/// An active retake can carry a standing, and a learner claim never has one.
+public enum CourseLessonStanding: String, Equatable, Sendable {
+  case done
+  case finishedWithGaps = "finished-with-gaps"
+  case needsReview = "needs-review"
 }
 
 /// A sealed attempt's own terminal state. This is narrower than `CourseLessonState` so a result
@@ -91,8 +118,8 @@ public struct CourseAttemptSummary: Identifiable, Equatable, Sendable {
 
 /// One saved public note in a finished result: the tutor's diagnostic summary or an entry the
 /// attempt records as taught or misunderstood. `entryRef` identifies the saved conversation
-/// entry it came from. The result view renders `tutorSummary` as a closed note; `taught` and
-/// `misunderstandings` stay in the snapshot rather than being joined to the current lesson.
+/// entry it came from. The result view shows saved opening feedback and selected teaching
+/// excerpts in separate closed disclosures; it does not infer a misunderstanding.
 public struct CourseResultNote: Equatable, Sendable {
   public let text: String
   public let entryRef: String
@@ -179,17 +206,46 @@ public struct CoursePart: Identifiable, Equatable, Sendable {
   }
 }
 
+public struct CourseMilestoneCounts: Equatable, Sendable {
+  public let total: Int
+  public let done: Int
+  public let finishedWithGaps: Int
+  public let needsReview: Int
+  public let claimed: Int
+  /// Active attempts, including retakes whose standing is also counted above.
+  public let inProgress: Int
+
+  public init(
+    total: Int, done: Int = 0, finishedWithGaps: Int = 0, needsReview: Int = 0,
+    claimed: Int = 0, inProgress: Int = 0
+  ) {
+    self.total = total
+    self.done = done
+    self.finishedWithGaps = finishedWithGaps
+    self.needsReview = needsReview
+    self.claimed = claimed
+    self.inProgress = inProgress
+  }
+}
+
 public struct CourseMilestone: Identifiable, Equatable, Sendable {
   public let id: String
   public let name: String
   public let sentences: [String]
   /// Lesson ids in the recommended path's order.
   public let lessons: [String]
-  public init(id: String, name: String, sentences: [String], lessons: [String]) {
+  public let counts: CourseMilestoneCounts
+  public let reached: Bool
+  public init(
+    id: String, name: String, sentences: [String], lessons: [String],
+    counts: CourseMilestoneCounts? = nil, reached: Bool = false
+  ) {
     self.id = id
     self.name = name
     self.sentences = sentences
     self.lessons = lessons
+    self.counts = counts ?? .init(total: lessons.count)
+    self.reached = reached
   }
 }
 
@@ -202,11 +258,14 @@ public struct CourseLessonSummary: Identifiable, Equatable, Sendable {
   public let hasLab: Bool
   public let failedCheck: Bool
   public let state: CourseLessonState
+  public let action: CourseLessonAction
+  public let standing: CourseLessonStanding?
   /// The lesson's latest safe attempt, when the backend reports one.
   public let session: SessionID?
   public init(
     id: String, number: String, title: String, part: String, milestone: String,
-    hasLab: Bool, failedCheck: Bool, state: CourseLessonState, session: SessionID? = nil
+    hasLab: Bool, failedCheck: Bool, state: CourseLessonState, session: SessionID? = nil,
+    action: CourseLessonAction? = nil, standing: CourseLessonStanding? = nil
   ) {
     self.id = id
     self.number = number
@@ -216,6 +275,8 @@ public struct CourseLessonSummary: Identifiable, Equatable, Sendable {
     self.hasLab = hasLab
     self.failedCheck = failedCheck
     self.state = state
+    self.action = action ?? state.defaultAction
+    self.standing = action == nil ? standing ?? state.defaultStanding : standing
     self.session = session
   }
 }
@@ -308,11 +369,16 @@ public struct CoursePage: Identifiable, Equatable, Sendable {
   public let milestones: [CourseMilestone]
   public let parts: [CoursePart]
   public let recommended: String?
+  /// Lessons with gaps or a standing of Needs review, in the recommended path's order.
+  public let needsLook: [String]
+  public let progressAvailable: Bool
+  public let claimsAvailable: Bool
   public let report: CourseReport
   public init(
     id: CourseID, goal: String, builtAt: String, lessons: [CourseLessonSummary],
     milestones: [CourseMilestone], parts: [CoursePart], recommended: String?,
-    report: CourseReport
+    report: CourseReport, needsLook: [String] = [], progressAvailable: Bool = true,
+    claimsAvailable: Bool = true
   ) {
     self.id = id
     self.goal = goal
@@ -321,6 +387,9 @@ public struct CoursePage: Identifiable, Equatable, Sendable {
     self.milestones = milestones
     self.parts = parts
     self.recommended = recommended
+    self.needsLook = needsLook
+    self.progressAvailable = progressAvailable
+    self.claimsAvailable = claimsAvailable
     self.report = report
   }
 
@@ -426,8 +495,14 @@ public struct CourseLessonDetail: Identifiable, Equatable, Sendable {
   public let failedCheck: String?
   public let moved: CourseLessonMoved?
   public let state: CourseLessonState
-  /// The lesson's latest safe attempt, including a sealed one. A terminal state plus a session
-  /// means that attempt is sealed; `in-progress` plus a session means it is still open.
+  public let action: CourseLessonAction
+  public let standing: CourseLessonStanding?
+  /// The build the server observed on this read. Echo it to guard a claim mutation.
+  public let build: String
+  /// Whether Already Known can be marked or undone for this lesson now.
+  public let claimAvailable: Bool
+  public let progressAvailable: Bool
+  /// The canonical session for the active attempt or the latest compatible seal.
   public let session: SessionID?
   /// The live attempt's saved revision. Only an `in-progress` attempt carries one; Finish sends
   /// it back so a changed attempt is refused rather than sealed on stale evidence.
@@ -441,7 +516,9 @@ public struct CourseLessonDetail: Identifiable, Equatable, Sendable {
     goodPerformance: CourseGoodPerformance?, lab: CourseLab, buildsOn: [CourseLessonLink],
     references: [String], failedCheck: String?, moved: CourseLessonMoved?,
     state: CourseLessonState, session: SessionID? = nil, revision: Int? = nil,
-    results: [CourseAttemptSummary] = []
+    results: [CourseAttemptSummary] = [], action: CourseLessonAction? = nil,
+    standing: CourseLessonStanding? = nil, build: String = "", claimAvailable: Bool = false,
+    progressAvailable: Bool = true
   ) {
     self.id = id
     self.number = number
@@ -457,8 +534,16 @@ public struct CourseLessonDetail: Identifiable, Equatable, Sendable {
     self.failedCheck = failedCheck
     self.moved = moved
     self.state = state
+    self.action = action ?? state.defaultAction
+    self.standing = action == nil ? standing ?? state.defaultStanding : standing
+    self.build = build
+    self.claimAvailable = claimAvailable
+    self.progressAvailable = progressAvailable
     self.session = session
     self.revision = revision
     self.results = results
   }
+
+  public var currentResultSession: SessionID? { action == .takeAgain ? session : nil }
+  public var activeSession: SessionID? { action == .carryOn ? session : nil }
 }

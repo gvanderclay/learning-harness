@@ -13,13 +13,65 @@ enum CourseText {
   /// The prominent button's label. A failed request that could succeed on a retry becomes an
   /// explicit Retry; a refused lesson keeps the state's label and its button is disabled.
   static func startLabel(
-    _ state: CourseLessonState, failure: CourseLessonStartFailure? = nil
+    _ action: CourseLessonAction, failure: CourseLessonStartFailure? = nil
   ) -> String {
     if failure?.canRetry == true { return "Retry" }
+    switch action {
+    case .start: return "Start"
+    case .carryOn: return "Carry On"
+    case .takeAgain: return "View result"
+    }
+  }
+
+  static func state(_ state: CourseLessonState) -> String {
     switch state {
-    case .notStarted: return "Start"
-    case .inProgress: return "Carry On"
-    case .done, .finishedWithGaps: return "View result"
+    case .notStarted: "Not started"
+    case .inProgress: "In progress"
+    case .done: "Done"
+    case .finishedWithGaps: "Finished with gaps"
+    case .needsReview: "Needs review"
+    case .claimed: "Already known"
+    }
+  }
+
+  static func milestoneCounts(_ counts: CourseMilestoneCounts) -> String {
+    var parts = ["\(counts.done) of \(counts.total) done"]
+    if counts.finishedWithGaps > 0 { parts.append("\(counts.finishedWithGaps) with gaps") }
+    if counts.needsReview > 0 { parts.append("\(counts.needsReview) to review") }
+    if counts.claimed > 0 { parts.append("\(counts.claimed) marked already known") }
+    return parts.joined(separator: " · ")
+  }
+
+  static func milestoneActivity(_ count: Int) -> String {
+    count == 1 ? "1 active attempt" : "\(count) active attempts"
+  }
+
+  static func needsLook(_ count: Int) -> String {
+    count == 1 ? "1 lesson needs another look" : "\(count) lessons need another look"
+  }
+
+  static let progressUnavailable = "Saved progress is unavailable. You can still read the course."
+  static let claimsUnavailable = "Already Known marks are unavailable."
+  static let claimLabel = "Mark as Already Known"
+  static let undoClaimLabel = "Undo Already Known"
+  static let claimHint = "Skip this lesson in recommendations. This doesn’t count toward the milestone."
+  static let claimedNote = "You marked this lesson as already known. It doesn’t count toward the milestone."
+
+  static func standingNote(_ detail: CourseLessonDetail) -> String? {
+    switch (detail.action, detail.standing) {
+    case (.carryOn, .some(.done)):
+      "Your earlier evidence still counts while this attempt is in progress."
+    case (.carryOn, .some(.finishedWithGaps)):
+      "Your earlier result had gaps. Carry on with this attempt to work on them."
+    case (.carryOn, .some(.needsReview)):
+      "Newer evidence no longer shows every outcome. Carry on with this attempt to review them."
+    case (.takeAgain, .some(.needsReview)):
+      "Newer evidence no longer shows every outcome. The dated results below are unchanged."
+    case (.takeAgain, .some(.done))
+      where detail.results.first(where: { $0.session == detail.currentResultSession })?.state
+      == .finishedWithGaps:
+      "Earlier evidence still counts toward the milestone. The latest attempt’s result is shown below."
+    default: nil
     }
   }
 
@@ -65,7 +117,8 @@ enum CourseText {
 
   /// The line under the recommended lesson's title: what it is, then where it sits.
   static func nextLesson(_ lesson: CourseLessonSummary, part: String, milestone: String) -> String {
-    "Next lesson · \(lesson.number) · \(part) · \(milestone)"
+    let lead = lesson.action == .carryOn ? "In progress" : "Next lesson"
+    return "\(lead) · \(lesson.number) · \(part) · \(milestone)"
   }
 
   /// A milestone with no sentences still says so, rather than leaving a silent gap.

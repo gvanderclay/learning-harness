@@ -12,6 +12,7 @@ struct CourseAttemptResultView: View {
   /// Which outcomes' counted answers are open, closed on arrival.
   @State private var expandedOutcomes: Set<Int> = []
   @State private var showsSummary = false
+  @State private var showsTeaching = false
   @State private var showsUnattributed = false
 
   init(result: CourseAttemptResult, showsHeading: Bool = true, showsNote: Bool = true,
@@ -45,7 +46,12 @@ struct CourseAttemptResultView: View {
       }
       outcomeRows
       if let summary = result.tutorSummary {
-        summaryDisclosure(summary)
+        notesDisclosure("Opening assessment", notes: [summary], isExpanded: $showsSummary)
+          .help("Saved from this attempt's opening diagnostic feedback, not a new assessment.")
+      }
+      if !result.taught.isEmpty {
+        notesDisclosure("From teaching", notes: result.taught, isExpanded: $showsTeaching)
+          .help("Selected excerpts saved from this attempt, not a summary of everything taught.")
       }
       if !result.unattributed.isEmpty {
         unattributedDisclosure(result.unattributed)
@@ -69,17 +75,23 @@ struct CourseAttemptResultView: View {
     }
   }
 
-  private func summaryDisclosure(_ summary: CourseResultNote) -> some View {
-    DisclosureGroup(isExpanded: $showsSummary) {
-      Text(verbatim: summary.text)
-        .font(.system(size: 14))
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .textSelection(.enabled)
-        .padding(.top, 8)
+  private func notesDisclosure(
+    _ title: String, notes: [CourseResultNote], isExpanded: Binding<Bool>
+  ) -> some View {
+    DisclosureGroup(isExpanded: isExpanded) {
+      VStack(alignment: .leading, spacing: 8) {
+        ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
+          Text(verbatim: note.text)
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+        }
+      }
+      .padding(.top, 8)
     } label: {
-      Button { showsSummary.toggle() } label: {
-        Text("Opening assessment")
+      Button { isExpanded.wrappedValue.toggle() } label: {
+        Text(title)
           .font(.system(size: 14))
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -89,10 +101,7 @@ struct CourseAttemptResultView: View {
       .focusable(false)
       .accessibilityHidden(true)
     }
-    .accessibilityLabel("Opening assessment")
-    .help(
-      "Saved from this attempt's opening diagnostic feedback, not a new end-of-lesson assessment."
-    )
+    .accessibilityLabel(title)
   }
 
   private func unattributedDisclosure(_ rows: [CourseEvidenceExcluded]) -> some View {

@@ -82,6 +82,8 @@ struct CourseAttemptConnectionTests {
 
   private static let detail = #"""
   {
+    "action": "carry-on", "standing": "needs-review", "progressAvailable": true,
+    "claimAvailable": false, "build": "\#(String(repeating: "a", count: 64))",
     "buildsOn": [],
     "failedCheck": null,
     "goal": {"origin": "builder", "text": "Explain invariance."},
@@ -103,7 +105,7 @@ struct CourseAttemptConnectionTests {
       }
     ],
     "revision": 12,
-    "session": "\#(Self.session.value)",
+    "session": "\#(Self.successor.value)",
     "state": "in-progress",
     "title": {"origin": "builder", "text": "Invariants"}
   }
@@ -111,6 +113,8 @@ struct CourseAttemptConnectionTests {
 
   private static let oldDetail = #"""
   {
+    "action": "carry-on", "standing": null, "progressAvailable": true,
+    "claimAvailable": false, "build": "\#(String(repeating: "a", count: 64))",
     "buildsOn": [],
     "failedCheck": null,
     "goal": {"origin": "builder", "text": "Explain invariance."},
@@ -231,7 +235,9 @@ struct CourseAttemptConnectionTests {
       course: Self.course, lesson: Self.lesson
     )
     #expect(detail.state == .inProgress)
-    #expect(detail.session == Self.session)
+    #expect(detail.session == Self.successor)
+    #expect(detail.action == .carryOn && detail.standing == .needsReview)
+    #expect(detail.activeSession == Self.successor && detail.currentResultSession == nil)
     #expect(detail.revision == 12)
     #expect(detail.results.map(\.session) == [Self.session])
     #expect(detail.results.first?.attempt == 1)
@@ -239,7 +245,7 @@ struct CourseAttemptConnectionTests {
     #expect(detail.results.first?.finishedDate == Date(timeIntervalSince1970: 1_795_000_000))
   }
 
-  @Test func anOlderServerWithoutAttemptFieldsLeavesThemAbsent() async throws {
+  @Test func aDetailWithoutOptionalAttemptFieldsLeavesThemAbsent() async throws {
     let transport = AttemptTransport(status: .ok, response: Self.oldDetail)
     let detail = try await connection(transport).courseLesson(
       course: Self.course, lesson: Self.lesson

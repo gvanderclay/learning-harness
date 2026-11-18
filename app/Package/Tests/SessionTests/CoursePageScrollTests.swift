@@ -9,7 +9,7 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct CoursePageScrollTests {
-  nonisolated private static func page() -> CoursePage {
+  nonisolated private static func page(allNeedReview: Bool) -> CoursePage {
     let lessons: [CourseLessonSummary] = (1...205).map { index in
       .init(id: "lesson-\(index)", number: "\((index - 1) / 20 + 1).\((index - 1) % 20 + 1)",
             title: [
@@ -19,7 +19,7 @@ struct CoursePageScrollTests {
             ][index % 3] + " \(index)",
             part: "part-\((index - 1) % 7)", milestone: index <= 140 ? "m1" : "m2",
             hasLab: index <= 203, failedCheck: index == 17,
-            state: index == 1 ? .inProgress : .notStarted)
+            state: allNeedReview ? .needsReview : (index == 1 ? .inProgress : .notStarted))
     }
     return .init(
       id: CourseID("coastal-observations-12345678"), goal: "Understand coastal observations",
@@ -27,10 +27,13 @@ struct CoursePageScrollTests {
       milestones: [
         .init(id: "m1", name: "Explain the mechanisms",
               sentences: ["Explain the mechanisms and describe the evidence."],
-              lessons: lessons.prefix(140).map(\.id)),
+              lessons: lessons.prefix(140).map(\.id),
+              counts: .init(total: 140, needsReview: allNeedReview ? 140 : 0,
+                            inProgress: allNeedReview ? 0 : 1)),
         .init(id: "m2", name: "Apply the observations",
               sentences: ["Apply the observations and explain their limits."],
-              lessons: lessons.dropFirst(140).map(\.id)),
+              lessons: lessons.dropFirst(140).map(\.id),
+              counts: .init(total: 65, needsReview: allNeedReview ? 65 : 0)),
       ],
       parts: (0..<7).map {
         .init(id: "part-\($0)",
@@ -41,19 +44,25 @@ struct CoursePageScrollTests {
                      "Reading the coast — understanding observations and predictions",
                      "Observations in the field", "Field practice and coastal predictions"][$0])
       },
-      recommended: lessons.first?.id, report: .init(sources: 7)
+      recommended: allNeedReview ? nil : lessons.first?.id, report: .init(sources: 7),
+      needsLook: allNeedReview ? lessons.map(\.id) : []
     )
   }
 
-  @Test func revisitingAMilestoneRealizesLessonsIncrementally() async throws {
-    let page = Self.page()
+  @Test(arguments: [false, true])
+  func revisitingAMilestoneAndTheReviewListRealizesRowsIncrementally(
+    allNeedReview: Bool
+  ) async throws {
+    let page = Self.page(allNeedReview: allNeedReview)
+    let reads = CourseScrollReads(page: page)
     let model = CoursesModel(transport: .init(
-      list: { .init() }, page: { _ in page },
+      list: { .init() }, page: { _ in await reads.open() },
       lesson: { _, _ in throw ConnectionFailure.invalidResponse },
-      evidence: { _, _ in throw ConnectionFailure.missing },
+      evidence: { _, _ in try await reads.evidence() },
       attempt: { _, _ in throw ConnectionFailure.invalidResponse }
     ))
     var realized: Set<String> = []
+    var realizedForReview: Set<String> = []
     var evaluations = 0
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 650, height: 800),
@@ -62,8 +71,12 @@ struct CoursePageScrollTests {
     window.isReleasedWhenClosed = false
     let host = NSHostingView(rootView: AnyView(CoursePageView(
       model: model, courseID: page.id, openLesson: { _ in },
-      rowBodyEvaluated: {
-        realized.insert($0)
+      rowBodyEvaluated: { lesson, forReview in
+        if forReview {
+          realizedForReview.insert(lesson)
+        } else {
+          realized.insert(lesson)
+        }
         evaluations += 1
       },
       delayLoading: { try await Task.sleep(for: $0) }
@@ -86,7 +99,8 @@ struct CoursePageScrollTests {
     host.layoutSubtreeIfNeeded()
     let scroll = try #require(descendants(host).compactMap { $0 as? NSScrollView }.first)
     let milestoneSize = try #require(page.milestones.first?.lessons.count)
-    var largestBatch = 0
+    // Initial load must not eagerly inflate the new review section either.
+    var largestBatch = evaluations
     // Down is essential setup: the original nested lazy stacks only rebuilt all 140
     // first-milestone rows together when revisiting it from the second milestone.
     for down in [true, false] {
@@ -116,8 +130,11 @@ struct CoursePageScrollTests {
       #expect(reachedEdge, "The test must traverse the whole page in both directions")
     }
     #expect(realized == Set(page.lessons.map(\.id)), "Every lesson must remain reachable")
+    #expect(realizedForReview == Set(page.needsLook), "Every review row can be reached")
+    #expect(await reads.pageCount == 1)
+    #expect(await reads.evidenceCount == 0)
     #expect(largestBatch < milestoneSize,
-            "A small scroll step recreated a whole milestone (\(largestBatch) row bodies)")
+            "Load or a small scroll step eagerly realized \(largestBatch) row bodies")
     #expect(window.isVisible == false)
     #expect(window.isKeyWindow == false)
   }
@@ -130,5 +147,23 @@ struct CoursePageScrollTests {
 
   private func descendants(_ view: NSView) -> [NSView] {
     view.subviews.flatMap { [$0] + descendants($0) }
+  }
+}
+
+private actor CourseScrollReads {
+  let page: CoursePage
+  private(set) var pageCount = 0
+  private(set) var evidenceCount = 0
+
+  init(page: CoursePage) { self.page = page }
+
+  func open() -> CoursePage {
+    pageCount += 1
+    return page
+  }
+
+  func evidence() throws -> CourseEvidence {
+    evidenceCount += 1
+    throw ConnectionFailure.missing
   }
 }

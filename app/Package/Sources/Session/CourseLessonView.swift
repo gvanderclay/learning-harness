@@ -49,12 +49,13 @@ public struct CourseLessonView: View {
   }
 
   public var body: some View {
-    ScrollView {
+    let read = attemptRead
+    return ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         if let error = model.detailError {
           errorView(error)
         }
-        if let detail = model.detail, detail.id == lessonID {
+        if let detail = model.detail(for: route) {
           content(detail)
         }
       }
@@ -71,28 +72,21 @@ public struct CourseLessonView: View {
           .help("Back to the course")
       }
     }
-    // A live attempt reads formative evidence; a sealed one reads its immutable result. Coming
-    // back from the conversation recreates this page, so the read is current again.
-    .task(id: lessonID) {
-      await model.loadLesson(course: courseID, lesson: lessonID)
-      guard !Task.isCancelled, let detail = model.detail, detail.id == lessonID else { return }
-      if detail.state.isFinished {
-        if let session = detail.session {
+    .task(id: route) { await model.loadLesson(course: courseID, lesson: lessonID) }
+    // Key reads to the actual session. A progress standing can differ from the dated result,
+    // and a claim or a lesson without an attempt has no evidence request to make.
+    .task(id: read) {
+      // Capture the observed key. An older nil-key task must not read a newly loaded session
+      // and steal its fetch before SwiftUI cancels that task.
+      switch read {
+      case .formative(let session):
+        await model.loadEvidence(course: courseID, lesson: lessonID, session: session)
+      case .sealed(let session):
+        if model.result(for: session) == nil {
           await model.loadResult(course: courseID, lesson: lessonID, session: session)
         }
-      } else {
-        await model.loadEvidence(course: courseID, lesson: lessonID)
+      case nil: break
       }
-    }
-    // A finish conflict or a manual reload can turn a live page terminal without changing
-    // `lessonID`. Key the result read on that terminal state so the page never sits on a
-    // spinner waiting for an earlier task that will not run again.
-    .task(id: resultLoadKey) {
-      guard let detail = model.detail, detail.id == lessonID,
-            detail.state.isFinished, let session = detail.session,
-            model.result(for: session) == nil,
-            !model.isLoadingResult(session) else { return }
-      await model.loadResult(course: courseID, lesson: lessonID, session: session)
     }
     .task(id: model.detailLoading) {
       loadingShown = false
@@ -103,10 +97,22 @@ public struct CourseLessonView: View {
     .onDisappear { action?.cancel() }
   }
 
-  private var resultLoadKey: String? {
-    guard let detail = model.detail, detail.id == lessonID,
-          detail.state.isFinished, let session = detail.session else { return nil }
-    return "\(lessonID)|\(session.value)|\(detail.state.rawValue)"
+  private var route: CourseLessonRoute { .init(course: courseID, lesson: lessonID) }
+
+  private enum AttemptRead: Equatable {
+    case formative(SessionID)
+    case sealed(SessionID)
+  }
+
+  private var attemptRead: AttemptRead? {
+    guard let detail = model.detail(for: route), detail.progressAvailable else { return nil }
+    if let session = detail.currentResultSession { return .sealed(session) }
+    if let session = detail.activeSession { return .formative(session) }
+    return nil
+  }
+
+  private var attemptActionDisabled: Bool {
+    model.isMutating || model.detailLoading || model.detailError != nil
   }
 
   private var progress: some View {
@@ -160,9 +166,9 @@ public struct CourseLessonView: View {
       .font(.system(size: 15))
       .foregroundStyle(.secondary)
       actions(detail)
-      if let result = model.result(for: detail.session) {
-        resultSection(detail, result)
-      } else if detail.state.isFinished {
+      if let result = model.result(for: detail.currentResultSession ?? detail.activeSession) {
+        resultSection(result)
+      } else if detail.action == .takeAgain && detail.progressAvailable {
         resultReadSection(detail)
         outcomes(detail)
       } else {
@@ -182,8 +188,11 @@ public struct CourseLessonView: View {
   private func outcomes(_ detail: CourseLessonDetail) -> some View {
     let builder = !detail.outcomes.isEmpty
       && detail.outcomes.allSatisfy { $0.origin == .builder }
-    let read = detail.state.isFinished
-      ? nil : (model.evidenceLesson == detail.id ? model.evidence : nil)
+    let read: CourseEvidenceRead? = switch (detail.progressAvailable, detail.action) {
+    case (true, .start): .absent
+    case (true, .carryOn): model.evidence(for: route, session: detail.activeSession)
+    default: nil
+    }
     let evidence = joinedEvidence(read, detail)
     return section("Outcomes", builder: builder) {
       if detail.outcomes.isEmpty {
@@ -232,7 +241,8 @@ public struct CourseLessonView: View {
     if let read {
       switch read {
       case .absent:
-        evidenceNote(CourseEvidenceText.absent)
+        evidenceNote(detail.action == .start
+          ? CourseEvidenceText.absent : "Saved evidence for this attempt is unavailable.")
       case .failed(let message):
         VStack(alignment: .leading, spacing: 8) {
           Label(message, systemImage: "exclamationmark.triangle")
@@ -240,7 +250,11 @@ public struct CourseLessonView: View {
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
           Button("Retry") {
-            action = Task { await model.loadEvidence(course: courseID, lesson: lessonID) }
+            action = Task {
+              await model.loadEvidence(
+                course: courseID, lesson: lessonID, session: detail.activeSession
+              )
+            }
           }
         }
         .font(.system(size: 14))
@@ -309,26 +323,24 @@ public struct CourseLessonView: View {
 
   private func actions(_ detail: CourseLessonDetail) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      if detail.state.isFinished {
-        terminalActions(detail)
-      } else if model.result(for: detail.session) != nil {
-        VStack(alignment: .leading, spacing: 8) {
-          Button(CourseAttemptText.reloadLesson) {
-            action = Task { await model.loadLesson(course: courseID, lesson: lessonID) }
-          }
-          .buttonStyle(.bordered)
-          .help("Read the lesson's current finished state.")
-          Text("This attempt is finished, but the lesson page has not caught up yet.")
-            .font(.system(size: 14))
-            .foregroundStyle(.secondary)
-        }
-      } else if detail.state == .inProgress {
-        liveActions(detail)
+      if !detail.progressAvailable {
+        evidenceNote(CourseText.progressUnavailable)
+      } else if detail.state != .notStarted || detail.claimAvailable {
+        CourseLessonStatusMark(state: detail.state)
+          .font(.system(size: 14))
       } else {
-        CourseStartButton(state: detail.state, busy: model.isMutating,
-                          failure: model.startFailure.flatMap {
-                            $0.lesson == detail.id ? $0 : nil
-                          }) { startLesson(detail.id) }
+        evidenceNote(CourseText.claimsUnavailable)
+      }
+      if detail.progressAvailable, let note = CourseText.standingNote(detail) {
+        evidenceNote(note)
+      }
+      if detail.progressAvailable { availableActions(detail) }
+      if let message = model.claimFailure {
+        Label(message, systemImage: "exclamationmark.triangle")
+          .font(.system(size: 14))
+          .foregroundStyle(.red)
+          .fixedSize(horizontal: false, vertical: true)
+          .textSelection(.enabled)
       }
       // A conflict can reload the page into another state. Keep its plain message beside the
       // lesson whatever the reload found, rather than letting the failure become a silent no-op.
@@ -341,16 +353,63 @@ public struct CourseLessonView: View {
     }
   }
 
-  private func liveActions(_ detail: CourseLessonDetail) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
-        CourseStartButton(state: detail.state, busy: model.isMutating,
-                          failure: model.startFailure.flatMap {
-                            $0.lesson == detail.id ? $0 : nil
-                          }) { startLesson(detail.id) }
-        if detail.session != nil, detail.revision != nil {
-          finishButton(detail)
+  @ViewBuilder
+  private func availableActions(_ detail: CourseLessonDetail) -> some View {
+    if detail.action == .takeAgain {
+      terminalActions(detail)
+    } else if model.result(for: detail.activeSession) != nil {
+      VStack(alignment: .leading, spacing: 8) {
+        Button(CourseAttemptText.reloadLesson) {
+          action = Task { await model.loadLesson(course: courseID, lesson: lessonID) }
         }
+        .buttonStyle(.bordered)
+        .help("Read the lesson's current finished state.")
+        Text("This attempt is finished, but the lesson page has not caught up yet.")
+          .font(.system(size: 14))
+          .foregroundStyle(.secondary)
+      }
+    } else if detail.action == .carryOn {
+      liveActions(detail)
+    } else {
+      startButton(detail)
+      if detail.claimAvailable || detail.state == .claimed {
+        claimAction(detail)
+      }
+    }
+  }
+
+  private func startButton(_ detail: CourseLessonDetail) -> some View {
+    CourseStartButton(
+      attemptAction: detail.action, busy: attemptActionDisabled,
+      failure: model.startFailure.flatMap { $0.lesson == detail.id ? $0 : nil }
+    ) { startLesson(detail.id) }
+  }
+
+  private func claimAction(_ detail: CourseLessonDetail) -> some View {
+    let marked = detail.state == .claimed
+    return VStack(alignment: .leading, spacing: 6) {
+      if detail.claimAvailable {
+        Button {
+          action = Task { await model.setAlreadyKnown(!marked, for: detail, course: courseID) }
+        } label: {
+          HStack(spacing: 6) {
+            if model.changingClaim { ProgressView().controlSize(.small) }
+            Text(marked ? CourseText.undoClaimLabel : CourseText.claimLabel)
+          }
+        }
+        .buttonStyle(.bordered)
+        .disabled(attemptActionDisabled)
+      }
+      evidenceNote(marked ? CourseText.claimedNote : CourseText.claimHint)
+    }
+    .padding(.top, 4)
+  }
+
+  private func liveActions(_ detail: CourseLessonDetail) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      startButton(detail)
+      if detail.activeSession != nil, detail.revision != nil {
+        finishButton(detail)
       }
     }
   }
@@ -363,12 +422,12 @@ public struct CourseLessonView: View {
       }
     }
     .buttonStyle(.bordered)
-    .disabled(model.isMutating)
+    .disabled(attemptActionDisabled)
     .help("Finish this attempt and save its result. You can take it again later.")
     .alert(CourseAttemptText.finishTitle, isPresented: $confirmFinish) {
       Button("Cancel", role: .cancel) {}
       Button("Finish Lesson") {
-        guard let session = detail.session, let revision = detail.revision else { return }
+        guard let session = detail.activeSession, let revision = detail.revision else { return }
         action = Task {
           await model.finish(
             detail.id, course: courseID, session: session, expectedRevision: revision
@@ -382,7 +441,7 @@ public struct CourseLessonView: View {
 
   private func terminalActions(_ detail: CourseLessonDetail) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      if let session = detail.session {
+      if let session = detail.currentResultSession {
         Button { confirmTakeAgain = true } label: {
           HStack(spacing: 6) {
             if model.isRetaking { ProgressView().controlSize(.small) }
@@ -391,7 +450,7 @@ public struct CourseLessonView: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
-        .disabled(model.isMutating)
+        .disabled(attemptActionDisabled)
         .help("Start a new attempt. This finished result stays saved.")
         .alert(CourseAttemptText.takeAgainTitle, isPresented: $confirmTakeAgain) {
           Button("Cancel", role: .cancel) {}
@@ -444,8 +503,9 @@ public struct CourseLessonView: View {
           .textSelection(.enabled)
         switch failure.recovery {
         case .retry:
-          if let session = detail.session {
+          if let session = detail.currentResultSession {
             Button("Retry") { takeAgain(detail.id, session) }
+              .disabled(attemptActionDisabled)
           }
         case .reloadLesson:
           Button(CourseAttemptText.reloadLesson) {
@@ -459,9 +519,7 @@ public struct CourseLessonView: View {
     }
   }
 
-  private func resultSection(
-    _ detail: CourseLessonDetail, _ result: CourseAttemptResult
-  ) -> some View {
+  private func resultSection(_ result: CourseAttemptResult) -> some View {
     section(CourseAttemptText.resultTitle) {
       CourseAttemptResultView(result: result)
     }
@@ -471,7 +529,7 @@ public struct CourseLessonView: View {
     section(CourseAttemptText.resultTitle) {
       VStack(alignment: .leading, spacing: 24) {
         VStack(alignment: .leading, spacing: 8) {
-          if let session = detail.session {
+          if let session = detail.currentResultSession {
             if let error = model.resultError(session) {
               Label(error, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.red)
@@ -502,7 +560,8 @@ public struct CourseLessonView: View {
 
   @ViewBuilder
   private func pastAttempts(_ detail: CourseLessonDetail) -> some View {
-    let rows = detail.results.filter { $0.session != detail.session }
+    let current = detail.currentResultSession ?? model.result(for: detail.activeSession)?.session
+    let rows = detail.results.filter { $0.session != current }
     if !rows.isEmpty {
       VStack(alignment: .leading, spacing: 10) {
         Text(CourseAttemptText.pastAttemptsLabel(rows.count))

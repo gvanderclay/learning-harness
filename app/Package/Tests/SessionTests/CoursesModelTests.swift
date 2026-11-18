@@ -115,7 +115,7 @@ struct CoursesModelTests {
     #expect(model.startFailure?.canRetry == true)
     #expect(!model.isStarting, "The button is enabled again")
     #expect(await opened.ids.isEmpty, "A failed request opens nothing")
-    #expect(CourseText.startLabel(.notStarted, failure: model.startFailure) == "Retry")
+    #expect(CourseText.startLabel(.start, failure: model.startFailure) == "Retry")
 
     // The retry is the same request, and the page keeps its place until it succeeds.
     await backend.setAttempt(.opened(lessonSession))
@@ -137,7 +137,7 @@ struct CoursesModelTests {
     #expect(model.startFailure?.message
       == "The lesson exceeds the brief bounds: 12 outcomes, at most 8.")
     #expect(model.startFailure?.canRetry == false, "Retrying a refused lesson cannot succeed")
-    #expect(CourseText.startLabel(.notStarted, failure: model.startFailure) == "Start")
+    #expect(CourseText.startLabel(.start, failure: model.startFailure) == "Start")
   }
 
   @Test func aFailedOpenKeepsThePageAndOffersARetry() async throws {

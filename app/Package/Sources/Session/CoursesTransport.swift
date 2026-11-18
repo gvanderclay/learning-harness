@@ -8,6 +8,7 @@ struct CoursesTransport: Sendable {
   /// details page asks, so a 200-lesson course makes no per-lesson reads.
   var evidence: @Sendable (CourseID, String) async throws -> CourseEvidence
   var attempt: @Sendable (CourseID, String) async throws -> CourseLessonAttempt
+  var claim: @Sendable (CourseID, String, String, Bool) async throws -> CourseLessonDetail
   /// Seals the live attempt with the exact revision the learner confirmed.
   var finish: @Sendable (CourseID, String, SessionID, Int) async throws -> CourseAttemptResult
   /// Returns the one immediate successor of a sealed attempt; repeating it replays that id.
@@ -21,6 +22,9 @@ struct CoursesTransport: Sendable {
     lesson = { try await connection.courseLesson(course: $0, lesson: $1) }
     evidence = { try await connection.courseEvidence(course: $0, lesson: $1) }
     attempt = { try await connection.attemptCourseLesson(course: $0, lesson: $1) }
+    claim = { try await connection.setCourseLessonClaim(
+      course: $0, lesson: $1, build: $2, claimed: $3
+    ) }
     finish = { try await connection.finishCourseLesson(
       course: $0, lesson: $1, session: $2, expectedRevision: $3
     ) }
@@ -40,13 +44,16 @@ struct CoursesTransport: Sendable {
       _, _, _ in throw ConnectionFailure.invalidResponse
     },
     result: @escaping @Sendable (CourseID, String, SessionID) async throws
-      -> CourseAttemptResult = { _, _, _ in throw ConnectionFailure.invalidResponse }
+      -> CourseAttemptResult = { _, _, _ in throw ConnectionFailure.invalidResponse },
+    claim: @escaping @Sendable (CourseID, String, String, Bool) async throws
+      -> CourseLessonDetail = { _, _, _, _ in throw ConnectionFailure.invalidResponse }
   ) {
     self.list = list
     self.page = page
     self.lesson = lesson
     self.evidence = evidence
     self.attempt = attempt
+    self.claim = claim
     self.finish = finish
     self.retake = retake
     self.result = result

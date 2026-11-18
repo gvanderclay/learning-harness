@@ -110,6 +110,37 @@ struct CourseAttemptCaptureTests {
   }
 
   @Test(arguments: [1036.0, 480.0], [false, true])
+  func needsReviewCanCoexistWithADatedDoneResult(width: CGFloat, dark: Bool) async throws {
+    let detail = Self.detail(
+      state: .needsReview,
+      results: [Self.summary(attemptCaptureSession, .done),
+                Self.summary(attemptCaptureOlder, .finishedWithGaps, attempt: 1,
+                             finishedAt: 1_794_000_000_000)]
+    )
+    let result = Self.result(
+      session: attemptCaptureSession, state: .done,
+      outcomes: [Self.outcome(1, "Explain an invariant.", .shown, .shown, score: 0.95)]
+    )
+    let model = Self.model(detail: detail, result: result)
+    try await capture(
+      CourseLessonView(model: model, courseID: attemptCaptureCourse, lessonID: detail.id,
+                       openLesson: { _ in }, back: {}),
+      ready: {
+        model.detail?.state == .needsReview && model.result(for: attemptCaptureSession) == result },
+      name: "lesson-needs-review-\(Int(width))-\(dark ? "dark" : "light").png",
+      dark: dark, width: width, height: 960
+    )
+    #expect(model.detail?.currentResultSession == attemptCaptureSession)
+    #expect(model.detail?.standing == .needsReview)
+    #expect(model.result(for: attemptCaptureSession)?.state == .done)
+    #expect(
+      model.result(for: attemptCaptureOlder) == nil,
+      "Older results load on disclosure, not eagerly"
+    )
+    #expect(model.evidence == nil, "A terminal projection must not fetch formative evidence")
+  }
+
+  @Test(arguments: [1036.0, 480.0], [false, true])
   func aFinishedWithGapsResultShowsItsMissingOutcomes(width: CGFloat, dark: Bool) async throws {
     let detail = Self.detail(
       state: .finishedWithGaps, results: [Self.summary(attemptCaptureSession, .finishedWithGaps)]
@@ -126,7 +157,11 @@ struct CourseAttemptCaptureTests {
       tutorSummary: .init(
         text: "Your opening answers located the invariant but left the failure case open.",
         entryRef: "entry:1"
-      )
+      ),
+      taught: [.init(
+        text: "Start by looking at what the update rule preserves.",
+        entryRef: "entry:2"
+      )]
     )
     let model = Self.model(detail: detail, result: result)
     try await capture(
@@ -373,12 +408,12 @@ struct CourseAttemptCaptureTests {
 
   nonisolated private static func result(
     session: SessionID, state: CourseAttemptState, outcomes: [CourseEvidenceOutcome],
-    tutorSummary: CourseResultNote? = nil
+    tutorSummary: CourseResultNote? = nil, taught: [CourseResultNote] = []
   ) -> CourseAttemptResult {
     .init(
       session: session, attempt: 2, finishedAt: 1_795_000_000_000, state: state,
       passMark: 0.9, outcomes: outcomes, unattributed: [], status: .observed,
-      tutorSummary: tutorSummary
+      tutorSummary: tutorSummary, taught: taught
     )
   }
 

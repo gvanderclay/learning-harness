@@ -73,11 +73,22 @@ struct CourseTextTests {
     #expect(CourseText.lessons(1, inProgress: 1) == "1 lesson · 1 in progress")
   }
 
-  @Test func theStartButtonIsCarryOnForAnInProgressLesson() {
-    #expect(CourseText.startLabel(.notStarted) == "Start")
-    #expect(CourseText.startLabel(.inProgress) == "Carry On")
-    #expect(CourseText.startLabel(.done) == "View result")
-    #expect(CourseText.startLabel(.finishedWithGaps) == "View result")
+  @Test func theButtonFollowsTheAvailableAction() {
+    #expect(CourseText.startLabel(.start) == "Start")
+    #expect(CourseText.startLabel(.carryOn) == "Carry On")
+    #expect(CourseText.startLabel(.takeAgain) == "View result")
+  }
+
+  @Test func milestoneStandingAndActivityAreSeparate() {
+    let counts = CourseMilestoneCounts(
+      total: 7, done: 3, finishedWithGaps: 1, needsReview: 1, claimed: 1, inProgress: 2
+    )
+    #expect(CourseText.milestoneCounts(counts)
+      == "3 of 7 done · 1 with gaps · 1 to review · 1 marked already known")
+    #expect(CourseText.milestoneActivity(counts.inProgress) == "2 active attempts")
+    #expect(CourseText.milestoneCounts(.init(total: 2)) == "0 of 2 done")
+    #expect(CourseText.needsLook(1) == "1 lesson needs another look")
+    #expect(CourseText.needsLook(2) == "2 lessons need another look")
   }
 
   @Test func aRetryableFailureBecomesRetryAndARefusalDoesNot() {
@@ -85,14 +96,14 @@ struct CourseTextTests {
       lesson: "c1-l1", message: "This creation id already names a different session.",
       canRetry: true
     )
-    #expect(CourseText.startLabel(.notStarted, failure: retryable) == "Retry")
-    #expect(CourseText.startLabel(.inProgress, failure: retryable) == "Retry")
+    #expect(CourseText.startLabel(.start, failure: retryable) == "Retry")
+    #expect(CourseText.startLabel(.carryOn, failure: retryable) == "Retry")
     let refused = CourseLessonStartFailure(
       lesson: "c1-l1", message: "The lesson exceeds the brief bounds.", canRetry: false
     )
-    #expect(CourseText.startLabel(.notStarted, failure: refused) == "Start",
+    #expect(CourseText.startLabel(.start, failure: refused) == "Start",
             "A refused lesson offers no Retry")
-    #expect(CourseText.startLabel(.inProgress, failure: refused) == "Carry On")
+    #expect(CourseText.startLabel(.carryOn, failure: refused) == "Carry On")
   }
 
   @Test func theReportSummaryCountsOnlyWhatTheBuildLeft() {

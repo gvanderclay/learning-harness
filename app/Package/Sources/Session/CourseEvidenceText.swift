@@ -18,6 +18,7 @@ enum CourseEvidenceText {
   /// own attempt, and an attempt is never joined to another lesson's outcomes by index or text.
   static func joins(_ evidence: CourseEvidence, _ detail: CourseLessonDetail) -> Bool {
     guard evidence.status == .observed,
+          evidence.session == detail.activeSession,
           evidence.outcomes.count == detail.outcomes.count else { return false }
     return evidence.outcomes.enumerated().allSatisfy { index, outcome in
       outcome.outcome == index + 1 && outcome.text == detail.outcomes[index].text

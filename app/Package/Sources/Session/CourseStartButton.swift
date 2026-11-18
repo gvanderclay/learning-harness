@@ -5,7 +5,7 @@ import SwiftUI
 /// the lesson's details page. A failed request leaves the page in place: the backend's own
 /// message appears under the button, and a retry is offered only when repeating could succeed.
 struct CourseStartButton: View {
-  let state: CourseLessonState
+  let attemptAction: CourseLessonAction
   /// A request or the open after it is unfinished; every start button is disabled.
   let busy: Bool
   /// The latest failure, when it belongs to this lesson.
@@ -14,7 +14,7 @@ struct CourseStartButton: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Button(CourseText.startLabel(state, failure: failure), action: start)
+      Button(CourseText.startLabel(attemptAction, failure: failure), action: start)
         .buttonStyle(.borderedProminent)
         .disabled(busy || refused)
         .help(help)
@@ -33,12 +33,12 @@ struct CourseStartButton: View {
   private var help: String {
     if refused { return "This lesson cannot be started as it stands." }
     if retrying { return "Try the same request again." }
-    switch state {
-    case .inProgress:
+    switch attemptAction {
+    case .carryOn:
       return "Carry on with this lesson in the same conversation."
-    case .done, .finishedWithGaps:
+    case .takeAgain:
       return "Open this lesson's finished result."
-    case .notStarted:
+    case .start:
       return "Start this lesson and its first question."
     }
   }

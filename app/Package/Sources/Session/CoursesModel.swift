@@ -85,6 +85,8 @@ public final class CoursesModel {
   /// The lesson whose explicit Take Again request, or the open after it, is unfinished.
   public private(set) var retakingLesson: String?
   public private(set) var retakeFailure: CourseRetakeFailure?
+  private(set) var changingClaim = false
+  private(set) var claimFailure: String?
   /// Results read for the lesson on screen, keyed by the sealed attempt's own session id.
   public private(set) var attemptResults: [SessionID: CourseAttemptResult] = [:]
   public private(set) var loadingResultSessions: Set<SessionID> = []
@@ -96,9 +98,13 @@ public final class CoursesModel {
   private var pageGeneration = 0
   private var detailGeneration = 0
   private var evidenceGeneration = 0
+  private var detailScope: CourseLessonRoute?
+  private var evidenceScope: CourseLessonRoute?
+  private var evidenceSession: SessionID?
+  private var claimRefreshVersions: [CourseID: Int] = [:]
   private var finishIntent: FinishIntent?
   private var retakeIntent: RetakeIntent?
-  private var resultScope: String?
+  private var resultScope: CourseLessonRoute?
   private var resultEpoch = 0
 
   private struct FinishIntent: Equatable, Sendable {
@@ -129,9 +135,20 @@ public final class CoursesModel {
   public var isStarting: Bool { startingLesson != nil }
   public var isFinishing: Bool { finishingLesson != nil }
   public var isRetaking: Bool { retakingLesson != nil }
-  /// One course mutation at a time; lesson buttons use this gate so an open, finish and retake
-  /// can never overlap in the same window.
-  public var isMutating: Bool { isStarting || isFinishing || isRetaking }
+  /// Serialize actions in this window; Already Known never overlaps with an attempt action.
+  public var isMutating: Bool { isStarting || isFinishing || isRetaking || changingClaim }
+
+  func claimRefreshVersion(for course: CourseID) -> Int {
+    claimRefreshVersions[course, default: 0]
+  }
+
+  func detail(for route: CourseLessonRoute) -> CourseLessonDetail? {
+    detailScope == route ? detail : nil
+  }
+
+  func evidence(for route: CourseLessonRoute, session: SessionID?) -> CourseEvidenceRead? {
+    evidenceScope == route && evidenceSession == session ? evidence : nil
+  }
 
   public func load() async {
     listGeneration += 1
@@ -177,10 +194,15 @@ public final class CoursesModel {
   public func loadLesson(course: CourseID, lesson: String) async {
     detailGeneration += 1
     let generation = detailGeneration
-    if detail?.id != lesson { detail = nil }
+    let route = CourseLessonRoute(course: course, lesson: lesson)
+    if detailScope != route {
+      detail = nil
+      detailScope = route
+    }
     useResultScope(course, lesson)
     detailLoading = true
     detailError = nil
+    claimFailure = nil
     finishFailure = nil
     retakeFailure = nil
     finishIntent = nil
@@ -200,10 +222,13 @@ public final class CoursesModel {
   /// Reads one lesson's evidence. The details page asks for the lesson it shows; the course
   /// page never does. An absent attempt (404) is `absent`, not an error: the lesson has not
   /// been started, or this rebuilt course has its own attempt without evidence.
-  public func loadEvidence(course: CourseID, lesson: String) async {
+  public func loadEvidence(course: CourseID, lesson: String, session: SessionID? = nil) async {
     evidenceGeneration += 1
     let generation = evidenceGeneration
-    if evidenceLesson != lesson {
+    let route = CourseLessonRoute(course: course, lesson: lesson)
+    if evidenceScope != route || evidenceSession != session {
+      evidenceScope = route
+      evidenceSession = session
       evidenceLesson = lesson
       evidence = nil
     }
@@ -229,6 +254,35 @@ public final class CoursesModel {
     }
   }
 
+  /// Echo the build the learner saw. On failure, read before offering another write;
+  /// a lost response may mean that the server saved the change. Never apply it locally.
+  func setAlreadyKnown(_ claimed: Bool, for shown: CourseLessonDetail, course: CourseID) async {
+    let route = CourseLessonRoute(course: course, lesson: shown.id)
+    guard !isMutating, !detailLoading, detailError == nil, detail(for: route) == shown,
+          shown.progressAvailable, shown.claimAvailable, shown.action == .start,
+          !shown.build.isEmpty, (shown.state == .claimed) != claimed else { return }
+    let generation = detailGeneration
+    changingClaim = true
+    claimFailure = nil
+    defer {
+      changingClaim = false
+      // The page reloads on return, including if it was opened while this write was in flight.
+      claimRefreshVersions[course, default: 0] += 1
+    }
+    do {
+      let updated = try await transport.claim(course, shown.id, shown.build, claimed)
+      try Task.checkCancellation()
+      guard detailGeneration == generation else { return }
+      detail = updated
+    } catch {
+      guard detailGeneration == generation, !Task.isCancelled else { return }
+      let message = Self.claimMessage(error)
+      await loadLesson(course: course, lesson: shown.id)
+      guard detailGeneration == generation + 1, !Task.isCancelled else { return }
+      claimFailure = message
+    }
+  }
+
   /// The one Start/Carry On request. Repeating it is safe, so a second click while the request
   /// or the open after it is unfinished does nothing and never opens a second lesson.
   /// `open` returns false when the returned session could not be shown.
@@ -236,7 +290,7 @@ public final class CoursesModel {
     _ lesson: String, course: CourseID,
     open: @MainActor (SessionID) async -> Bool
   ) async {
-    guard startingLesson == nil, finishingLesson == nil, retakingLesson == nil else { return }
+    guard !isMutating else { return }
     startingLesson = lesson
     startFailure = nil
     defer { startingLesson = nil }
@@ -270,11 +324,12 @@ public final class CoursesModel {
     guard !loadingResultSessions.contains(session) else { return }
     loadingResultSessions.insert(session)
     resultErrors[session] = nil
-    defer { loadingResultSessions.remove(session) }
+    defer { if epoch == resultEpoch { loadingResultSessions.remove(session) } }
     do {
       let loaded = try await transport.result(course, lesson, session)
       try Task.checkCancellation()
-      guard epoch == resultEpoch, loaded.session == session else { return }
+      guard epoch == resultEpoch else { return }
+      guard loaded.session == session else { throw ConnectionFailure.invalidResponse }
       attemptResults[session] = loaded
     } catch is CancellationError {
       return
@@ -303,7 +358,7 @@ public final class CoursesModel {
   public func finish(
     _ lesson: String, course: CourseID, session: SessionID, expectedRevision: Int
   ) async {
-    guard finishingLesson == nil, startingLesson == nil, retakingLesson == nil else { return }
+    guard !isMutating else { return }
     guard expectedRevision > 0 else {
       finishFailure = .init(
         lesson: lesson, message: "This lesson's attempt has no saved revision to finish.",
@@ -320,7 +375,7 @@ public final class CoursesModel {
 
   /// Repeats the saved finish intent only when the failure says repeating could succeed.
   public func retryFinish() async {
-    guard finishingLesson == nil,
+    guard !isMutating,
           finishFailure?.recovery == .retry,
           let intent = finishIntent else { return }
     await performFinish(intent)
@@ -384,7 +439,7 @@ public final class CoursesModel {
     _ lesson: String, course: CourseID, predecessor: SessionID,
     open: @MainActor (SessionID) async -> Bool
   ) async {
-    guard retakingLesson == nil, startingLesson == nil, finishingLesson == nil else { return }
+    guard !isMutating else { return }
     retakingLesson = lesson
     retakeFailure = nil
     defer { retakingLesson = nil }
@@ -457,7 +512,7 @@ public final class CoursesModel {
   }
 
   private func useResultScope(_ course: CourseID, _ lesson: String) {
-    let scope = "\(course.value)/\(lesson)"
+    let scope = CourseLessonRoute(course: course, lesson: lesson)
     guard resultScope != scope else { return }
     resultScope = scope
     resultEpoch += 1
@@ -485,6 +540,16 @@ public final class CoursesModel {
     case ConnectionFailure.unauthorized: "Courses are not authorized. Relaunch the app."
     case ConnectionFailure.missing: "The course or lesson is unavailable."
     default: "The lesson could not be started. Retry to reconnect."
+    }
+  }
+
+  private static func claimMessage(_ error: any Error) -> String {
+    switch error {
+    case ConnectionFailure.invalid(let text), ConnectionFailure.conflict(let text),
+         ConnectionFailure.unavailable(let text): text
+    case ConnectionFailure.unauthorized: "Courses are not authorized. Relaunch the app."
+    case ConnectionFailure.missing: "The course or lesson is unavailable."
+    default: "Could not confirm the Already Known change."
     }
   }
 

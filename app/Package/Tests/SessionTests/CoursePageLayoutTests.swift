@@ -29,13 +29,27 @@ struct CoursePageLayoutTests {
   @Test func theRowReadsItsMarksInTheAccessibilityLabel() {
     #expect(
       CourseLessonRow.label(Self.lesson, part: "Tides and the coast", moved: true)
-        == "2.3 Local effects: bays and estuaries, Tides and the coast, has a lab, failed the check, moved out of the source order"
+        == "2.3 Local effects: bays and estuaries, Tides and the coast, not started, has a lab, failed the check, moved out of the source order"
     )
     let plain = CourseLessonSummary(
       id: "c1-l1", number: "1.1", title: "The Moon and the ocean", part: "The Moon",
       milestone: "m1", hasLab: false, failedCheck: false, state: .notStarted
     )
     #expect(CourseLessonRow.label(plain, part: "The Moon", moved: false)
+      == "1.1 The Moon and the ocean, The Moon, not started")
+    #expect(CourseLessonRow.label(plain, part: "The Moon", moved: false, showsState: false)
       == "1.1 The Moon and the ocean, The Moon")
+  }
+
+  @Test func theReviewRowShowsStandingWithoutHidingItsActiveRetake() {
+    let retake = CourseLessonSummary(
+      id: "c2-l1", number: "2.1", title: "The tidal day", part: "Prediction",
+      milestone: "m2", hasLab: false, failedCheck: false, state: .inProgress,
+      action: .carryOn, standing: .needsReview
+    )
+    #expect(CourseLessonRow.label(retake, part: "Prediction", moved: false, forReview: true)
+      == "2.1 The tidal day, Prediction, needs review, in progress")
+    #expect(CourseLessonRow.label(retake, part: "Prediction", moved: false)
+      == "2.1 The tidal day, Prediction, in progress")
   }
 }

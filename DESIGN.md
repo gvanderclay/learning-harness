@@ -737,12 +737,14 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   build report had more weight than the course, and section headings were smaller
   than their own text.
 - **Next lesson** is a plain button: the recommended lesson's title at 20 pt medium
-  and **Next lesson · N.N · part · milestone** at 14 pt secondary below it. The
-  label is in that line, not above the title. The whole block opens the lesson's
-  details.
+  and **Next lesson · N.N · part · milestone** at 14 pt secondary below it.
+  The line starts **In progress** for an open attempt. The whole title block
+  opens the lesson's details. An open attempt comes first; otherwise use the
+  first unstarted, unclaimed lesson in milestone order, then lesson order
+  within that milestone. The block is absent when there is no recommendation.
 - **Start / Carry On** is the prominent (`.borderedProminent`) large button 14 pt
-  below that block, labelled from the lesson's saved state: **Start** when not started,
-  **Carry On** when in progress. It sends one idempotent attempt request and opens
+  below that block, labelled from the available attempt action: **Start** for a
+  new attempt, **Carry On** for an open one. It sends one idempotent attempt request and opens
   the returned conversation; a second click never creates a second lesson. It is
   disabled while that request or the open after it is unfinished, and the same
   button appears on the lesson details page. A failed request keeps the page in
@@ -752,14 +754,14 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   material cannot be resolved) shows its message with the state's label and a
   disabled button, since no retry can succeed. Checked offscreen at 1036 and 480 pt
   in both appearances (`course-page-start-*`, `course-page-failed-*`).
-- **Finished lessons** never offer Start or Carry On. The next-lesson block shows
-  **View result** as a large bordered button with a seal mark; it opens the lesson
-  details and never calls the attempt endpoint. Each finished row carries a
-  secondary **Done** (tinted) or **Finished with gaps** checkmark label, included
-  in its accessible name. There is no course dashboard, completion count,
-  certificate or retake control on the page; those acts belong to the lesson and
-  its result. Checked offscreen as `course-page-finished-*` and
-  `course-page-result-link-*`.
+- **N lessons need another look** is a 17 pt semibold heading directly beneath
+  the recommendation, followed by **Finished with gaps** and **Needs review**
+  lesson links in milestone path order. An active retake can still be listed
+  under its standing; the live attempt remains available as **Carry On** on
+  its details page. The full path below still includes these lessons. Review
+  links and path rows are individually lazy in a single stack, with distinct
+  identities even for the same lesson. A row opens details; it never starts,
+  finishes or retakes a lesson.
 - **Build report** is the page's last section, after the milestones and **Not
   built**, and starts closed on each visit (owner, 2026-11-17): a native
   disclosure whose whole 14 pt semibold **Build report** label opens it, not only
@@ -775,17 +777,25 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   course id and build date in UserDefaults; **Build Report** in the toolbar's More
   menu clears that record and shows the report again (disabled while it is
   visible). A new build date shows the report again.
-- **Milestones** follow in the given order: the name at 17 pt semibold, a 13 pt
-  secondary **N lessons** (with **· K in progress** when K is above zero), the
-  milestone's sentences at 14 pt secondary, then its lessons in the given order. Rows are
-  separated by 1 pt dividers in a lazy stack, so a 200-lesson course builds only
-  visible rows.
+- **Milestones** follow in the given order: the name at 17 pt semibold, plus
+  a 13 pt tinted **Reached** seal only when every lesson's outcomes have been
+  shown in saved evidence. A separate 13 pt secondary line gives **N of M done**
+  and the nonzero **with gaps**, **to review** and **marked already known** counts.
+  **Active attempts** sit on their own line: a retake can also count toward its
+  prior standing. Already Known never counts toward Reached. The milestone's
+  sentences follow at 14 pt secondary, then its lessons with dividers.
+- An unavailable progress read shows a quiet message, leaves built rows
+  navigable and does not substitute zero progress or Not started labels.
+  If only claims are unavailable, established standing remains visible; the
+  recommendation can still offer Carry On.
 - **Lesson row** is a plain button with 9 pt vertical padding: a 13 pt
   monospaced-digit number in a 28 pt column, the title at 15 pt, marks, and the
-  part name at 13 pt secondary. Marks are 12 pt secondary: a half-filled circle
-  with the words **In progress** in the accent colour for a started lesson, a test
-  tube for a lab, a red warning triangle for a failed check, and a turn-down-right
-  arrow for a lesson moved out of the source order. At the wide width the marks
+  part name at 13 pt secondary. State marks are 12 pt with distinct symbols and
+  labels: **Not started**, **In progress** and **Done** (the latter two tinted),
+  **Finished with gaps**, semibold **Needs review**, and **Already known** with
+  a bookmark. A test tube marks a lab, a red warning triangle marks a failed
+  check, and a turn-down-right arrow marks a lesson moved out of source order.
+  At the wide width the marks
   follow the title and the part sits alone at the trailing edge, so part names
   share one edge whatever a row carries; at the 480 pt content minimum (424 pt
   inside the gutters) the part and marks move under the title, aligned with it,
@@ -809,8 +819,9 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   a **Goal** section.
 - The milestone and part are one 15 pt secondary line, **Milestone · Part**; a
   builder's-own milestone carries the mark beside its name.
-- The lesson's **Start / Carry On** button follows that line, before **Outcomes**,
-  with the same label, gate, failure message and Retry rule as the course page. A
+- The lesson's state and actions follow that line, before **Outcomes**. The
+  **Start / Carry On** button has the same gate, failure message and Retry rule
+  as the course page. A
   live attempt with a saved session and revision also shows a secondary bordered
   **Finish Lesson…** beside it. Either button asks for confirmation first: the
   alert says the attempt ends, an open question is left unanswered and a result is
@@ -824,7 +835,16 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   the reload lands on a different lesson state, so a 409 never becomes a silent
   no-op; the lesson stays on screen. On success the page reads and shows the saved
   result; it does not invent completion from the response alone.
-- A finished lesson replaces that live control with **Take Again…**, a bordered
+- When an unstarted lesson permits claims, the bordered **Mark as Already Known**
+  button sets the learner's mark and removes the lesson from recommendations.
+  The marked lesson keeps **Start** and offers **Undo Already Known**. A 14 pt
+  secondary line says that the mark does not count toward the milestone.
+  An attempt replaces the claim's display; it is not made or finished by claiming.
+  After a failed mark or undo, the page rereads the lesson and shows the plain
+  error without assuming the write succeeded or replaying it. With unavailable
+  progress, lesson material remains readable without mutation controls.
+- A finished lesson (including one that needs review) replaces the live control
+  with **Take Again…**, a bordered
   confirmation that is disabled while a request or open is unfinished. No path
   starts a retake automatically; only the learner's explicit confirmation creates
   the one immediate successor, and a failed open retries that successor rather
@@ -832,8 +852,11 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   message after the lesson reloads, even when that reload lands on not-started or
   in-progress; the page stays put. A finished lesson whose backend gives no attempt
   id says so quietly instead of offering a broken retake.
-- **Result** follows the controls for a finished attempt, as a dated heading such
-  as **Done · 18 Nov 2026 at 5:06 PM** or **Finished with gaps · …**. It renders
+- **Attempt result** follows the controls for a finished attempt, as a dated
+  heading such as **Done · 18 Nov 2026 at 5:06 PM** or **Finished with gaps · …**.
+  The course's current standing is above the controls and never replaces this
+  dated verdict. The current lesson can need review even when the dated result
+  says Done. The section renders
   the result's own saved outcome texts and statuses, never the current lesson's
   outcomes joined by position; a matching label from another build stays a
   separate result. Gap outcomes keep **No counted answers · Unresolved** or
@@ -843,8 +866,9 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   result says it was saved before scoring rather than showing invented numbers.
   An optional tutor summary sits behind a closed **Opening assessment** disclosure
   because it comes from saved opening diagnostic feedback, not a fresh
-  end-of-lesson judgement; a missing summary is simply absent, not a claim that
-  nothing remains to learn. **Past attempts · N** lists every older sealed summary
+  end-of-lesson judgement. **From teaching** discloses selected saved teaching
+  excerpts when present, not a list of everything taught or a guess at a
+  misunderstanding. Missing notes make no claim. **Past attempts · N** lists every older sealed summary
   newest first; opening one reads that session's own immutable result, shows no
   Take Again on the row, and leaves the top-level result and its date in place.
   The section also appears on a not-started or in-progress rebuilt lesson when
@@ -859,8 +883,10 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   showing a spinner forever.
 - Finished-attempt evidence is the immutable result, not the changing formative
   evidence read. The page reads formative evidence only for a live attempt; a
-  sealed attempt reads its result, so the two projections cannot disagree. The
-  offscreen checks are `lesson-finish-live-*`, `lesson-finish-conflict-*`,
+  sealed attempt reads its result, with no formative evidence merged into it.
+  The offscreen progress checks include `course-progress-*`,
+  `lesson-already-known-*` and `lesson-needs-review-*`; attempt checks include
+  `lesson-finish-live-*`, `lesson-finish-conflict-*`,
   `lesson-result-done-*`, `lesson-result-gaps-*`, `result-gap-open-*`,
   `lesson-result-past-*`, `lesson-past-after-rebuild-*`,
   `lesson-past-two-chains-*` and `course-page-finished-*` at 1036 and 480 pt in
@@ -869,8 +895,8 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 - **Outcomes** is a `.headline` with a bulleted list. When every outcome is the
   builder's own, the mark sits once beside the heading; otherwise each builder
   outcome carries it.
-- **Outcome evidence** sits under each outcome, read once each time the lesson
-  details page appears (and on its own Retry) from the protected attempt read
+- **Outcome evidence** sits under each outcome, read for the live attempt
+  on the lesson details page (and on its own Retry) from the protected attempt read
   (`GET /v1/courses/{course}/lessons/{lesson}/evidence`). The course page never
   reads it, so listing 200 lessons adds no per-lesson requests. A quiet 14 pt secondary line under the heading says the view is
   formative and can change, not a final result or lesson completion. A lesson
@@ -889,8 +915,8 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   from the backend's reason: no counted answers, needs an own-words answer,
   own-words only before the counted window, or some answers could not be settled.
   Evidence is joined only to the attempt of the lesson on screen, and only when
-  the attempt's saved outcomes are exactly that lesson's texts and numbers; a
-  rebuilt course has its own course id and its own attempt, so two builds are
+  the session and the saved outcome texts and numbers match the lesson's active
+  attempt. A new build can have its own attempt even under the same course id, so two builds are
   never merged by display index or text.
 - **Inspecting evidence** is a native disclosure per outcome, closed by default
   and labelled **N counted answers · M excluded answers**, with the whole label

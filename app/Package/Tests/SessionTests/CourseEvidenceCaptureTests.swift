@@ -13,6 +13,10 @@ private let evidenceCourse = CourseID("tides-5f3a9c21")
 @MainActor
 struct CourseEvidenceCaptureTests {
   nonisolated private static let lessonID = "c1-l1"
+  nonisolated private static let session = SessionID("learning_" + String(
+    repeating: "e",
+    count: 32
+  ))
 
   @Test(arguments: [1036.0, 480.0], [false, true])
   func evidenceStaysQuietUntilItIsOpened(width: CGFloat, dark: Bool) async throws {
@@ -44,11 +48,14 @@ struct CourseEvidenceCaptureTests {
 
   @Test(arguments: [1036.0, 480.0], [false, true])
   func aLessonWithNoAttemptSaysSo(width: CGFloat, dark: Bool) async throws {
-    let model = Self.model { _, _ in throw ConnectionFailure.missing }
+    let model = Self.model(state: .notStarted) { _, _ in
+      Issue.record("A lesson without an attempt must not request formative evidence")
+      throw ConnectionFailure.missing
+    }
     try await capture(
       CourseLessonView(model: model, courseID: evidenceCourse, lessonID: Self.lessonID,
                        openLesson: { _ in }, back: {}),
-      ready: { model.detail != nil && model.evidence != nil },
+      ready: { model.detail != nil },
       name: "lesson-evidence-none-\(Int(width))-\(dark ? "dark" : "light").png",
       dark: dark, width: width, height: 1200
     )
@@ -134,12 +141,13 @@ struct CourseEvidenceCaptureTests {
   }
 
   private static func model(
+    state: CourseLessonState = .inProgress,
     evidence: @escaping @Sendable (CourseID, String) async throws -> CourseEvidence
   ) -> CoursesModel {
     CoursesModel(transport: .init(
       list: { .init() },
       page: { _ in page() },
-      lesson: { _, _ in detail() },
+      lesson: { _, _ in detail(state: state) },
       evidence: evidence,
       attempt: { _, _ in throw ConnectionFailure.invalidResponse }
     ))
@@ -166,7 +174,9 @@ struct CourseEvidenceCaptureTests {
     )
   }
 
-  nonisolated private static func detail() -> CourseLessonDetail {
+  nonisolated private static func detail(
+    state: CourseLessonState = .inProgress
+  ) -> CourseLessonDetail {
     CourseLessonDetail(
       id: lessonID, number: "1.1",
       title: .init(text: "The Moon and the ocean", origin: .builder),
@@ -184,7 +194,8 @@ struct CourseEvidenceCaptureTests {
       ),
       lab: .none(reason: "No safe measurement."),
       buildsOn: [], references: ["notes/foundations.md — lines 1–40"],
-      failedCheck: nil, moved: nil, state: .inProgress
+      failedCheck: nil, moved: nil, state: state, session: state == .inProgress ? session : nil,
+      claimAvailable: state == .notStarted
     )
   }
 
@@ -248,12 +259,14 @@ struct CourseEvidenceCaptureTests {
       unattributed: [
         excluded("answer:prediction", 1794907860000, .prediction),
         excluded("answer:prerequisite", 1794907920000, .notAnOutcomeCheck),
-      ]
+      ],
+      session: session
     )
   }
 
   nonisolated private static func legacy() -> CourseEvidence {
-    CourseEvidence(status: .unscoredLegacy, passMark: 0.9, outcomes: [], unattributed: [])
+    CourseEvidence(status: .unscoredLegacy, passMark: 0.9, outcomes: [],
+                   unattributed: [], session: session)
   }
 
   nonisolated private static func longEvidence() -> CourseEvidence {
@@ -282,7 +295,7 @@ struct CourseEvidenceCaptureTests {
           status: .notShown, reason: .noEligibleEvidence, score: nil, window: [], excluded: []
         ),
       ],
-      unattributed: []
+      unattributed: [], session: session
     )
   }
 

@@ -13,7 +13,7 @@ public struct CoursePageView: View {
   @State private var reportExpanded = false
   private let delayLoading: @MainActor (Duration) async throws -> Void
   // Internal diagnostics for offscreen realization tests; never mutates view state.
-  private let rowBodyEvaluated: (@MainActor (String) -> Void)?
+  private let rowBodyEvaluated: (@MainActor (String, Bool) -> Void)?
 
   public init(model: CoursesModel, courseID: CourseID,
               openLesson: @escaping (String) -> Void,
@@ -24,7 +24,7 @@ public struct CoursePageView: View {
 
   init(model: CoursesModel, courseID: CourseID, openLesson: @escaping (String) -> Void,
        startLesson: @escaping (String) -> Void = { _ in },
-       rowBodyEvaluated: (@MainActor (String) -> Void)? = nil,
+       rowBodyEvaluated: (@MainActor (String, Bool) -> Void)? = nil,
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
     self.model = model
     self.courseID = courseID
@@ -51,7 +51,12 @@ public struct CoursePageView: View {
     }
     .background(Color(nsColor: .textBackgroundColor))
     .overlay(alignment: .top) { progress }
-    .task(id: courseID) { await model.loadPage(courseID) }
+    .task(id: PageLoadKey(
+      course: courseID,
+      claimVersion: model.claimRefreshVersion(for: courseID)
+    )) {
+      await model.loadPage(courseID)
+    }
     .task(id: model.pageLoading) {
       loadingShown = false
       guard model.pageLoading else { return }
@@ -59,6 +64,11 @@ public struct CoursePageView: View {
       if !Task.isCancelled { loadingShown = true }
     }
     .onDisappear { action?.cancel() }
+  }
+
+  private struct PageLoadKey: Equatable {
+    let course: CourseID
+    let claimVersion: Int
   }
 
   private var progress: some View {
@@ -88,22 +98,51 @@ public struct CoursePageView: View {
   private func content(_ page: CoursePage) -> some View {
     // One page-wide lazy stack: a milestone-sized lazy item containing another lazy stack
     // recreated the entire milestone when scrolling back up (see docs/course-page-scroll-performance.md).
-    LazyVStack(alignment: .leading, spacing: 0) {
+    let lessons = Dictionary(
+      page.lessons.map { ($0.id, $0) },
+      uniquingKeysWith: { first, _ in first }
+    )
+    let moved = Set(page.report.moved.map(\.lesson))
+    return LazyVStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 6) {
         Text(page.goal)
           .font(.system(size: 26, weight: .semibold))
         Text(CourseText.lessons(
-          page.lessons.count, inProgress: page.lessons.filter { $0.state == .inProgress }.count
+          page.lessons.count,
+          inProgress: page.progressAvailable ? page.lessons.filter { $0.action == .carryOn }
+            .count : 0
         ))
         .font(.system(size: 14))
         .foregroundStyle(.secondary)
+        if !page.progressAvailable || !page.claimsAvailable {
+          Text(page.progressAvailable ? CourseText.claimsUnavailable : CourseText
+            .progressUnavailable)
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
+        }
       }
       .textSelection(.enabled)
-      if let recommended = page.recommended, let lesson = page.lesson(recommended) {
+      if page.progressAvailable, let recommended = page.recommended,
+         let lesson = lessons[recommended] {
         nextLesson(page, lesson).padding(.top, 36)
       }
+      if page.progressAvailable && !page.needsLook.isEmpty {
+        Section {
+          lessonRows(page.needsLook.compactMap { lessons[$0] }, in: page, moved: moved,
+                     forReview: true)
+        } header: {
+          Text(CourseText.needsLook(page.needsLook.count))
+            .font(.system(size: 17, weight: .semibold))
+            .padding(.top, 36)
+            .padding(.bottom, 10)
+        }
+      }
       ForEach(page.milestones) { milestone in
-        milestoneSection(page, milestone)
+        Section {
+          lessonRows(milestone.lessons.compactMap { lessons[$0] }, in: page, moved: moved)
+        } header: {
+          milestoneHeader(milestone, progressAvailable: page.progressAvailable)
+        }
       }
       if !page.report.notBuilt.isEmpty {
         notBuilt(page.report.notBuilt).padding(.top, 36)
@@ -134,13 +173,13 @@ public struct CoursePageView: View {
       }
       .buttonStyle(.plain)
       .help("Open lesson details")
-      if lesson.state.isFinished {
+      if lesson.action == .takeAgain {
         Button("View result", systemImage: "checkmark.seal") { openLesson(lesson.id) }
           .buttonStyle(.bordered)
           .controlSize(.large)
           .help("Open this lesson's finished result and past attempts.")
       } else {
-        CourseStartButton(state: lesson.state, busy: model.isMutating,
+        CourseStartButton(attemptAction: lesson.action, busy: model.isMutating,
                           failure: failure(for: lesson.id)) { startLesson(lesson.id) }
           .controlSize(.large)
       }
@@ -237,40 +276,75 @@ public struct CoursePageView: View {
     }
   }
 
-  private func milestoneSection(_ page: CoursePage, _ milestone: CourseMilestone) -> some View {
-    let lessons = milestone.lessons.compactMap(page.lesson)
-    let moved = Set(page.report.moved.map(\.lesson))
-    // Section exposes each lesson directly to the page's lazy stack; a whole milestone
-    // must not be one estimated-height lazy item.
-    return Section {
-      ForEach(Array(lessons.enumerated()), id: \.element.id) { index, lesson in
-        VStack(spacing: 0) {
-          CourseLessonRow(lesson: lesson, part: page.partName(lesson.part),
-                          moved: moved.contains(lesson.id), bodyEvaluated: rowBodyEvaluated) {
-            openLesson(lesson.id)
-          }
-          if index < lessons.count - 1 { Divider() }
+  private func lessonRows(
+    _ lessons: [CourseLessonSummary], in page: CoursePage, moved: Set<String>,
+    forReview: Bool = false
+  ) -> some View {
+    // A lesson appears in both lists. Their IDs must differ even across Sections: otherwise
+    // the lazy stack can lay out a row's height in both places while drawing it only once.
+    let rows = lessons.enumerated().map { index, lesson in
+      LessonListItem(lesson: lesson, forReview: forReview, divider: index < lessons.count - 1)
+    }
+    // Section exposes each row directly to the page-wide lazy stack.
+    return ForEach(rows) { row in
+      let lesson = row.lesson
+      VStack(spacing: 0) {
+        CourseLessonRow(
+          lesson: lesson, part: page.partName(lesson.part), moved: moved.contains(lesson.id),
+          forReview: forReview,
+          showsState: page
+            .progressAvailable && (page.claimsAvailable || lesson.state != .notStarted),
+          bodyEvaluated: rowBodyEvaluated
+        ) { openLesson(lesson.id) }
+        if row.divider { Divider() }
+      }
+    }
+  }
+
+  private struct LessonListItem: Identifiable {
+    enum ID: Hashable {
+      case review(String)
+      case milestone(String)
+    }
+
+    let lesson: CourseLessonSummary
+    let forReview: Bool
+    let divider: Bool
+
+    var id: ID { forReview ? .review(lesson.id) : .milestone(lesson.id) }
+  }
+
+  private func milestoneHeader(
+    _ milestone: CourseMilestone, progressAvailable: Bool
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(milestone.name).font(.system(size: 17, weight: .semibold))
+        if progressAvailable && milestone.reached {
+          Label("Reached", systemImage: "checkmark.seal")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.tint)
+            .fixedSize()
         }
       }
-    } header: {
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(milestone.name).font(.system(size: 17, weight: .semibold))
-          Text(CourseText.lessons(
-            lessons.count, inProgress: lessons.filter { $0.state == .inProgress }.count
-          ))
+      Text(progressAvailable
+        ? CourseText.milestoneCounts(milestone.counts)
+        : CourseText.lessons(milestone.lessons.count))
+        .font(.system(size: 13))
+        .foregroundStyle(.secondary)
+      if progressAvailable && milestone.counts.inProgress > 0 {
+        Text(CourseText.milestoneActivity(milestone.counts.inProgress))
           .font(.system(size: 13))
           .foregroundStyle(.secondary)
-        }
-        ForEach(CourseText.milestoneSentences(milestone.sentences), id: \.self) { sentence in
-          Text(sentence)
-            .font(.system(size: 14))
-            .foregroundStyle(.secondary)
-        }
       }
-      .padding(.top, 36)
-      .padding(.bottom, 10)
+      ForEach(CourseText.milestoneSentences(milestone.sentences), id: \.self) { sentence in
+        Text(sentence)
+          .font(.system(size: 14))
+          .foregroundStyle(.secondary)
+      }
     }
+    .padding(.top, 36)
+    .padding(.bottom, 10)
   }
 
   private func notBuilt(_ chapters: [CourseNotBuilt]) -> some View {
@@ -294,11 +368,13 @@ struct CourseLessonRow: View {
   let lesson: CourseLessonSummary
   let part: String
   let moved: Bool
-  var bodyEvaluated: (@MainActor (String) -> Void)? = nil
+  var forReview = false
+  var showsState = true
+  var bodyEvaluated: (@MainActor (String, Bool) -> Void)? = nil
   let open: () -> Void
 
   var body: some View {
-    let _ = bodyEvaluated?(lesson.id)
+    let _ = bodyEvaluated?(lesson.id, forReview)
     Button(action: open) {
       ViewThatFits(in: .horizontal) {
         inline.frame(minWidth: 520)
@@ -310,7 +386,9 @@ struct CourseLessonRow: View {
     }
     .buttonStyle(.plain)
     .help("Open lesson details")
-    .accessibilityLabel(Self.label(lesson, part: part, moved: moved))
+    .accessibilityLabel(Self.label(
+      lesson, part: part, moved: moved, forReview: forReview, showsState: showsState
+    ))
   }
 
   /// Marks follow the title, so the part names share one trailing edge whatever a row carries.
@@ -330,8 +408,8 @@ struct CourseLessonRow: View {
       VStack(alignment: .leading, spacing: 4) {
         title.lineLimit(2)
         HStack(spacing: 10) {
-          partName
           marks
+          partName
         }
       }
     }
@@ -358,20 +436,13 @@ struct CourseLessonRow: View {
   }
 
   private var marks: some View {
-    HStack(spacing: 6) {
-      if lesson.state == .inProgress {
-        Label("In progress", systemImage: "circle.lefthalf.filled")
-          .labelStyle(.titleAndIcon)
+    let state = Self.displayState(lesson, forReview: forReview)
+    return HStack(spacing: 6) {
+      if showsState { CourseLessonStatusMark(state: state) }
+      if showsState && state != .inProgress && lesson.action == .carryOn {
+        Image(systemName: "circle.lefthalf.filled")
           .foregroundStyle(.tint)
-      }
-      if lesson.state == .done {
-        Label("Done", systemImage: "checkmark.circle")
-          .labelStyle(.titleAndIcon)
-          .foregroundStyle(.tint)
-      }
-      if lesson.state == .finishedWithGaps {
-        Label("Finished with gaps", systemImage: "checkmark.circle")
-          .labelStyle(.titleAndIcon)
+          .help("In progress")
       }
       if lesson.hasLab {
         Image(systemName: "testtube.2")
@@ -392,14 +463,29 @@ struct CourseLessonRow: View {
     }
     .font(.system(size: 12))
     .foregroundStyle(.secondary)
+    .fixedSize()
     .accessibilityHidden(true)
   }
 
-  static func label(_ lesson: CourseLessonSummary, part: String, moved: Bool) -> String {
+  private static func displayState(
+    _ lesson: CourseLessonSummary, forReview: Bool
+  ) -> CourseLessonState {
+    if forReview, let standing = lesson.standing {
+      return CourseLessonState(rawValue: standing.rawValue) ?? lesson.state
+    }
+    return lesson.state
+  }
+
+  static func label(
+    _ lesson: CourseLessonSummary, part: String, moved: Bool, forReview: Bool = false,
+    showsState: Bool = true
+  ) -> String {
+    let state = displayState(lesson, forReview: forReview)
     var parts = ["\(lesson.number) \(lesson.title)", part]
-    if lesson.state == .inProgress { parts.append("in progress") }
-    if lesson.state == .done { parts.append("done") }
-    if lesson.state == .finishedWithGaps { parts.append("finished with gaps") }
+    if showsState {
+      parts.append(CourseText.state(state).lowercased())
+      if state != .inProgress && lesson.action == .carryOn { parts.append("in progress") }
+    }
     if lesson.hasLab { parts.append("has a lab") }
     if lesson.failedCheck { parts.append("failed the check") }
     if moved { parts.append("moved out of the source order") }

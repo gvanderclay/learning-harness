@@ -18,7 +18,7 @@ public enum CourseFinishCopy {
 /// learner-facing phrase and date is testable without rendering. Nothing here computes a
 /// status, score or gap: the protected result decides them.
 enum CourseAttemptText {
-  static let resultTitle = "Result"
+  static let resultTitle = "Attempt result"
   static let resultNote =
     "This result is saved. Taking the lesson again starts a new attempt; this result stays readable."
   static let legacyResult =

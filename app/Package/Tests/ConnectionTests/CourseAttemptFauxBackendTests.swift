@@ -147,8 +147,12 @@ private actor FauxCourseServer: ClientTransport {
     let results = firstSealed
       ? #","results":[{"attempt":1,"finishedAt":1795000000000,"session":"\#(first.value)","state":"finished-with-gaps"}]"#
       : ""
+    let action = firstSealed && !secondLive ? "take-again" : "carry-on"
+    let standing = firstSealed ? #""finished-with-gaps""# : "null"
     return #"""
     {
+      "action": "\#(action)", "standing": \#(standing), "progressAvailable": true,
+      "claimAvailable": false, "build": "\#(String(repeating: "a", count: 64))",
       "buildsOn": [], "failedCheck": null,
       "goal": {"origin": "builder", "text": "Explain invariance."},
       "goodPerformance": null, "id": "\#(lesson)",

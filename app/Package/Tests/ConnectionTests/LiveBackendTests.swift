@@ -96,14 +96,14 @@ struct LiveBackendTests {
     await #expect(throws: ConnectionFailure.self) { _ = try await unauthorized.open(id) }
   }
 
-  /// A real faux-server course journey: the initial scripted turn settles, the learner
-  /// explicitly finishes, the immutable result is read after reopening, and a deliberate
-  /// retake creates one successor while the old result stays readable. Scratch folder only.
+  /// A real faux-server course journey over the production generated client: mark, skip,
+  /// reject a stale build, undo, start anyway, finish, then deliberately retake. Dated
+  /// results stay immutable. Scratch folder only.
   @Test(
     .enabled(if: ProcessInfo.processInfo.environment["LH_SWIFT_INTEGRATION"] == "1"),
     .timeLimit(.minutes(2))
   )
-  func courseAttemptFinishesReadsItsDatedResultAndRetakes() async throws {
+  func courseProgressMarksUndoesFinishesAndKeepsDatedResults() async throws {
     let env = ProcessInfo.processInfo.environment
     let address = try #require(env["LH_BASE_URL"])
     let url = try #require(URL(string: address))
@@ -114,7 +114,46 @@ struct LiveBackendTests {
     let list = try await backend.courseList()
     let course = try #require(list.courses.first).id
     let page = try await backend.coursePage(course)
-    let lesson = try #require(page.recommended ?? page.lessons.first?.id)
+    #expect(page.progressAvailable && page.claimsAvailable)
+    let lesson = try #require(page.recommended)
+    #expect(lesson == page.milestones.first?.lessons.first)
+    let before = try await backend.courseLesson(course: course, lesson: lesson)
+    #expect(before.state == .notStarted && before.claimAvailable)
+
+    let marked = try await backend.setCourseLessonClaim(
+      course: course, lesson: lesson, build: before.build, claimed: true
+    )
+    #expect(marked.state == .claimed && marked.action == .start)
+    #expect(marked.standing == nil && marked.results.isEmpty && marked.session == nil)
+    let markedPage = try await backend.coursePage(course)
+    #expect(markedPage.lesson(lesson)?.state == .claimed)
+    #expect(markedPage.recommended == page.milestones.first?.lessons.dropFirst().first)
+    #expect(markedPage.milestones.first?.counts.claimed == 1)
+    #expect(markedPage.milestones.first?.counts.done == 0)
+    #expect(markedPage.milestones.first?.reached == false)
+
+    let staleBuild = String(repeating: before.build.first == "f" ? "a" : "f", count: 64)
+    do {
+      _ = try await backend.setCourseLessonClaim(
+        course: course, lesson: lesson, build: staleBuild, claimed: false
+      )
+      Issue.record("The server accepted a claim mutation for the wrong build")
+    } catch ConnectionFailure.conflict {
+      let reloaded = try await backend.courseLesson(course: course, lesson: lesson)
+      #expect(reloaded.state == .claimed && reloaded.build == before.build)
+    }
+
+    let undone = try await backend.setCourseLessonClaim(
+      course: course, lesson: lesson, build: marked.build, claimed: false
+    )
+    #expect(undone.state == .notStarted)
+    let undonePage = try await backend.coursePage(course)
+    #expect(undonePage.recommended == lesson)
+    #expect(undonePage.milestones.first?.counts.claimed == 0)
+
+    _ = try await backend.setCourseLessonClaim(
+      course: course, lesson: lesson, build: undone.build, claimed: true
+    )
     let attempt = try await backend.attemptCourseLesson(course: course, lesson: lesson)
     let session: SessionID
     switch attempt {
@@ -126,8 +165,12 @@ struct LiveBackendTests {
     _ = try await settled(backend, session)
 
     let live = try await backend.courseLesson(course: course, lesson: lesson)
-    #expect(live.state == .inProgress)
-    #expect(live.session == session)
+    #expect(live.state == .inProgress && live.action == .carryOn)
+    #expect(live.activeSession == session && !live.claimAvailable)
+    let livePage = try await backend.coursePage(course)
+    #expect(livePage.recommended == lesson)
+    #expect(livePage.milestones.first?.counts.claimed == 0)
+    #expect(livePage.milestones.first?.counts.inProgress == 1)
     let revision = try #require(live.revision)
     #expect(revision > 0, "Any saved mutation gives the live attempt a revision to confirm")
 
@@ -149,12 +192,16 @@ struct LiveBackendTests {
     ) == result)
 
     let sealed = try await backend.courseLesson(course: course, lesson: lesson)
-    #expect(sealed.state.rawValue == result.state.rawValue)
-    #expect(sealed.session == session)
+    #expect(sealed.state == .finishedWithGaps && sealed.standing == .finishedWithGaps)
+    #expect(sealed.action == .takeAgain && sealed.currentResultSession == session)
     #expect(sealed.revision == nil)
     #expect(sealed.results.first?.session == session)
     #expect(sealed.results.first?.state == result.state)
     #expect(sealed.results.first?.finishedAt == result.finishedAt)
+    let reviewed = try await backend.coursePage(course)
+    #expect(reviewed.needsLook == [lesson])
+    #expect(reviewed.recommended != lesson)
+    #expect(reviewed.milestones.first?.counts.finishedWithGaps == 1)
 
     let successor = try await backend.retakeCourseLesson(
       course: course, lesson: lesson, session: session
@@ -164,9 +211,14 @@ struct LiveBackendTests {
       course: course, lesson: lesson, session: session
     ) == successor, "The sealed predecessor replays its one successor")
     let retaken = try await backend.courseLesson(course: course, lesson: lesson)
-    #expect(retaken.state == .inProgress)
-    #expect(retaken.session == successor)
+    #expect(retaken.state == .inProgress && retaken.action == .carryOn)
+    #expect(retaken.standing == .finishedWithGaps)
+    #expect(retaken.activeSession == successor && retaken.currentResultSession == nil)
     #expect(retaken.results.contains { $0.session == session })
+    let retakenPage = try await backend.coursePage(course)
+    #expect(retakenPage.recommended == lesson && retakenPage.needsLook == [lesson])
+    #expect(retakenPage.milestones.first?.counts.finishedWithGaps == 1)
+    #expect(retakenPage.milestones.first?.counts.inProgress == 1)
     #expect(try await backend.courseAttemptResult(
       course: course, lesson: lesson, session: session
     ) == result, "The old immutable result stays readable after the retake")

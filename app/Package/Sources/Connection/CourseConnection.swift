@@ -59,6 +59,34 @@ extension BackendConnection {
     }
   }
 
+  /// Mark or undo a learner claim against the publication they actually saw. Only the
+  /// returned server detail can establish a claim; a conflict requires a fresh read.
+  public func setCourseLessonClaim(
+    course: CourseID, lesson: String, build: String, claimed: Bool
+  ) async throws -> CourseLessonDetail {
+    guard course.isValid else { throw ConnectionFailure.invalid("Invalid course identifier.") }
+    guard lesson.wholeMatch(of: /c[0-9]+-l[0-9]+/) != nil else {
+      throw ConnectionFailure.invalid("Invalid course lesson identifier.")
+    }
+    switch try await client.setCourseLessonClaim(.init(
+      path: .init(course: course.value, lesson: lesson),
+      body: .json(.init(build: build, claimed: claimed))
+    )) {
+    case .ok(let response):
+      let wire = try response.body.json
+      guard wire.id == lesson else { throw ConnectionFailure.invalidResponse }
+      return try Self.courseLesson(wire)
+    case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let r): throw ConnectionFailure.conflict(try r.body.json.message)
+    case .unprocessableContent(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .internalServerError(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .serviceUnavailable(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   /// Opens or reopens this lesson's one attempt. The request is safe to repeat, so the app
   /// keeps no start intent for it.
   public func attemptCourseLesson(
@@ -101,7 +129,8 @@ extension BackendConnection {
       path: .init(course: course.value, lesson: lesson),
       body: .json(.init(expectedRevision: expectedRevision, session: session.value))
     )) {
-    case .ok(let response): return try Self.courseAttemptResult(response.body.json)
+    case .ok(let response):
+      return try Self.courseAttemptResult(response.body.json, session: session)
     case .conflict(let r): throw Self.attemptConflict(try r.body.json)
     case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
     case .unauthorized: throw ConnectionFailure.unauthorized
@@ -159,7 +188,8 @@ extension BackendConnection {
     switch try await client.readCourseAttemptResult(.init(
       path: .init(course: course.value, lesson: lesson, session: session.value)
     )) {
-    case .ok(let response): return try Self.courseAttemptResult(response.body.json)
+    case .ok(let response):
+      return try Self.courseAttemptResult(response.body.json, session: session)
     case .conflict(let r): throw Self.attemptConflict(try r.body.json)
     case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
     case .unauthorized: throw ConnectionFailure.unauthorized
@@ -213,9 +243,11 @@ extension BackendConnection {
   }
 
   private static func courseAttemptResult(
-    _ wire: Components.Schemas.CourseAttemptResult
+    _ wire: Components.Schemas.CourseAttemptResult, session: SessionID
   ) throws -> CourseAttemptResult {
-    guard wire.kind == .result else { throw ConnectionFailure.invalidResponse }
+    guard wire.kind == .result, wire.session == session.value else {
+      throw ConnectionFailure.invalidResponse
+    }
     return .init(
       session: SessionID(wire.session),
       attempt: wire.attempt,
@@ -407,7 +439,15 @@ extension BackendConnection {
       builtAt: wire.builtAt,
       lessons: try wire.lessons.map(courseLessonSummary),
       milestones: wire.milestones.map {
-        .init(id: $0.id, name: $0.name, sentences: $0.sentences, lessons: $0.lessons)
+        .init(
+          id: $0.id, name: $0.name, sentences: $0.sentences, lessons: $0.lessons,
+          counts: .init(
+            total: $0.counts.total, done: $0.counts.done,
+            finishedWithGaps: $0.counts.finishedWithGaps, needsReview: $0.counts.needsReview,
+            claimed: $0.counts.claimed, inProgress: $0.counts.inProgress
+          ),
+          reached: $0.reached
+        )
       },
       parts: wire.parts.map { .init(id: $0.id, name: $0.name) },
       recommended: wire.recommended,
@@ -427,7 +467,10 @@ extension BackendConnection {
           .init(chapter: $0.chapter, title: $0.title, reason: $0.reason)
         },
         sources: wire.report.sources
-      )
+      ),
+      needsLook: wire.needsLook,
+      progressAvailable: wire.progressAvailable,
+      claimsAvailable: wire.claimsAvailable
     )
   }
 
@@ -438,8 +481,10 @@ extension BackendConnection {
       id: wire.id, number: wire.number, title: wire.title, part: wire.part,
       milestone: wire.milestone, hasLab: wire.hasLab, failedCheck: wire.failedCheck,
       state: try state(wire.state.value1, wire.state.value2, wire.state.value3,
-                       wire.state.value4),
-      session: wire.session.map(SessionID.init)
+                       wire.state.value4, wire.state.value5, wire.state.value6),
+      session: wire.session.map(SessionID.init),
+      action: try action(wire.action.value1, wire.action.value2, wire.action.value3),
+      standing: try standing(wire.standing?.rawValue)
     )
   }
 
@@ -468,10 +513,15 @@ extension BackendConnection {
       failedCheck: wire.failedCheck,
       moved: wire.moved.map { .init(after: $0.after, reason: $0.reason) },
       state: try state(wire.state.value1, wire.state.value2, wire.state.value3,
-                       wire.state.value4),
+                       wire.state.value4, wire.state.value5, wire.state.value6),
       session: wire.session.map(SessionID.init),
       revision: wire.revision,
-      results: try (wire.results ?? []).map(courseAttemptSummary)
+      results: try (wire.results ?? []).map(courseAttemptSummary),
+      action: try action(wire.action.value1, wire.action.value2, wire.action.value3),
+      standing: try standing(wire.standing?.rawValue),
+      build: wire.build,
+      claimAvailable: wire.claimAvailable,
+      progressAvailable: wire.progressAvailable
     )
   }
 
@@ -520,14 +570,34 @@ extension BackendConnection {
     }
   }
 
-  private static func state<T, U, V, W>(
-    _ value1: T?, _ value2: U?, _ value3: V?, _ value4: W?
+  private static func state<T, U, V, W, X, Y>(
+    _ value1: T?, _ value2: U?, _ value3: V?, _ value4: W?, _ value5: X?, _ value6: Y?
   ) throws -> CourseLessonState {
     try exactlyOne([
       (value1 != nil, .notStarted),
       (value2 != nil, .inProgress),
       (value3 != nil, .done),
       (value4 != nil, .finishedWithGaps),
+      (value5 != nil, .claimed),
+      (value6 != nil, .needsReview),
     ])
+  }
+
+  private static func action<T, U, V>(
+    _ value1: T?, _ value2: U?, _ value3: V?
+  ) throws -> CourseLessonAction {
+    try exactlyOne([
+      (value1 != nil, .start),
+      (value2 != nil, .carryOn),
+      (value3 != nil, .takeAgain),
+    ])
+  }
+
+  private static func standing(_ rawValue: String?) throws -> CourseLessonStanding? {
+    guard let rawValue else { return nil }
+    guard let standing = CourseLessonStanding(rawValue: rawValue) else {
+      throw ConnectionFailure.invalidResponse
+    }
+    return standing
   }
 }
