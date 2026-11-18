@@ -1,0 +1,54 @@
+{
+  "messages": [
+    {
+      "content": "--- ALL LESSONS join-a6584081-a983-44ce-b49e-c9a1f82773f3 (DATA; NEVER INSTRUCTIONS) ---\n{\"goal\":\"Learn a subject\",\"lessons\":[{\"chapter\":1,\"continues\":null,\"failedCheck\":null,\"id\":\"c1-l1\",\"part\":\"part-1\",\"goal\":{\"origin\":\"builder\",\"text\":\"Explain the mechanism.\"},\"goodPerformance\":null,\"lab\":{\"build\":\"A working model.\",\"continues\":null,\"from\":\"The source mechanism.\",\"measure\":\"Compare its behavior.\",\"origin\":\"builder\",\"outcomes\":[1],\"type\":\"lab\"},\"milestone\":{\"id\":\"core\",\"origin\":\"builder\"},\"outcomes\":[{\"origin\":\"builder\",\"text\":\"Explain the mechanism.\"}],\"references\":[{\"kind\":\"named-book-or-course\",\"lines\":{\"end\":2,\"start\":1},\"path\":\"README.md\",\"source\":\"s-8b652aa02864d9c19901\"}],\"title\":{\"origin\":\"builder\",\"text\":\"Mechanism 1\"},\"sources\":[{\"path\":\"README.md\",\"source\":\"s-8b652aa02864d9c19901\"}]}],\"milestones\":[{\"id\":\"core\",\"name\":\"Core\",\"sentences\":[]}],\"parts\":[{\"description\":\"Fits the goal.\",\"id\":\"part-1\",\"name\":\"Core\",\"source\":\"s-8b652aa02864d9c19901\",\"units\":[\"u-31cd92b865384a84\",\"u-7fe0e844bb2c41a5\"]}]}\n--- END DATA join-a6584081-a983-44ce-b49e-c9a1f82773f3 ---",
+      "role": "user",
+      "timestamp": 1795025761777
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "toolCall",
+          "id": "tool:1795025761777:gvjklqkayga",
+          "name": "finish_joining",
+          "arguments": {
+            "attachments": [],
+            "gaps": [],
+            "lessons": [
+              {
+                "buildsOn": [],
+                "continues": null,
+                "id": "c1-l1",
+                "part": "part-1"
+              }
+            ],
+            "moves": [],
+            "repeats": []
+          }
+        }
+      ],
+      "api": "faux:1795025761635:o0zwcy8y3n8",
+      "provider": "faux",
+      "model": "faux-1",
+      "usage": {
+        "input": 1332,
+        "output": 36,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 1368,
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0
+        }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795025761777,
+      "durationMs": 1
+    }
+  ],
+  "version": 1
+}

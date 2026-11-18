@@ -99,6 +99,11 @@ device, inode and birth identity for transient versions, confirmations and
 journal recovery. Saved attempt IDs do not use those physical identities.
 Plan and recheck use only the known builder file types and known
 lesson/claim paths, on the same volume, with singly linked regular files.
+Those builder types are `build.json`, `course.json`/`course.md`,
+`review.md`, `stop.md`/`stop-<n>.md`, `outline-<uuid>.json`,
+`chapter-<n>-<uuid>.json`, `join-<uuid>.json`,
+`chapters/<n>.json`/`.md`, and only their exact `<uuid>.tmp`
+atomic-write leftovers.
 Existing app atomic replacements have fresh inode/change tokens. Deletion
 never uses recursive removal: it verifies the remaining manifest, fans in only
 the permitted subdirectories, and unlinks recorded entries before removing
@@ -181,7 +186,10 @@ confirmations.
 ## Offline evidence
 
 The checks copy the checked-in subject-neutral course and archive into newly
-generated learning roots, never accessing real learner data. The core tests
+generated learning roots, never accessing real learner data. The removal tests
+seed a checked-in offline `buildAll` run's `chapter-<n>-<uuid>.json` and
+`join-<uuid>.json` transcripts; Reset must preserve their bytes, Delete must
+remove only their course, and near-miss names must fail closed. The core tests
 cover claim/seal/retake erasure, sibling and archive byte hashes, idle stream
 retirement, queued/active operation refusal, attached Review/Practice,
 moved/duplicate owners, malformed paths, a replacement with an identical

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fsp, {
   cp,
   link,
@@ -749,6 +749,125 @@ test("delete removes only the selected course; an identical replacement refuses 
     { reason: "stale-course" }
   );
   assert.notEqual((await startAttempt(sessions)).id, prior.id);
+});
+
+// These bytes are one offline `buildAll` run with faux models, produced by the
+// builder's own chapter and joining writers. Keep the fixture in the shape the
+// builder wrote it rather than hand-writing a simplified run file.
+const courseRunArtifacts = join(import.meta.dirname, "fixtures", "course-runs");
+
+async function copyBuilderRuns(course: string): Promise<string[]> {
+  const names = (await readdir(courseRunArtifacts))
+    .filter((name) => name.endsWith(".json"))
+    .sort();
+  assert.ok(names.some((name) => name.startsWith("chapter-")));
+  assert.ok(names.some((name) => name.startsWith("join-")));
+  await Promise.all(
+    names.map((name) => cp(join(courseRunArtifacts, name), join(course, name)))
+  );
+  return names;
+}
+
+test("builder chapter and join run transcripts survive Reset, and Delete removes only their course", async (t) => {
+  const f = await fixture(t);
+  const runs = await copyBuilderRuns(f.course);
+  const chapter = runs.find((name) => name.startsWith("chapter-"));
+  const joining = runs.find((name) => name.startsWith("join-"));
+  assert.ok(chapter);
+  assert.ok(joining);
+  const temps = [
+    [
+      `chapter-2-${randomUUID()}.json.${randomUUID()}.tmp`,
+      await readFile(join(f.course, chapter)),
+    ],
+    [
+      `join-${randomUUID()}.json.${randomUUID()}.tmp`,
+      await readFile(join(f.course, joining)),
+    ],
+  ] as const;
+  await Promise.all(
+    temps.map(([name, bytes]) => writeFile(join(f.course, name), bytes))
+  );
+  const sessions = await f.launch();
+  const attempt = await startAttempt(sessions);
+  const retained = [f.sibling, join(f.root, "archive")];
+  const retainedHashes = await Promise.all(retained.map(treeHash));
+  const artifacts = [...runs, ...temps.map(([name]) => name)].sort();
+  const artifactHashes = await Promise.all(
+    artifacts.map((name) => treeHash(join(f.course, name)))
+  );
+
+  const reset = await prepare(sessions, "reset");
+  await assert.rejects(stat(join(f.root, ".course-removal.json")), {
+    code: "ENOENT",
+  });
+  assert.deepEqual(
+    await Promise.all(artifacts.map((name) => treeHash(join(f.course, name)))),
+    artifactHashes
+  );
+  const removed = await sessions.removeCourse(courseFixtureId, "reset", reset);
+  assert.equal(removed.action, "reset");
+  assert.equal(
+    await sessions.courseAttemptResult(courseFixtureId, "c1-l1", attempt.id),
+    undefined
+  );
+  assert.deepEqual(
+    await Promise.all(artifacts.map((name) => treeHash(join(f.course, name)))),
+    artifactHashes
+  );
+  assert.deepEqual(await Promise.all(retained.map(treeHash)), retainedHashes);
+
+  const deletion = await prepare(sessions, "delete");
+  assert.deepEqual(
+    await sessions.removeCourse(courseFixtureId, "delete", deletion),
+    { action: "delete" }
+  );
+  await assert.rejects(stat(f.course), { code: "ENOENT" });
+  assert.deepEqual(await Promise.all(retained.map(treeHash)), retainedHashes);
+  await assert.rejects(stat(join(f.root, ".course-removal.json")), {
+    code: "ENOENT",
+  });
+});
+
+test("near-miss chapter and join run names fail closed without touching siblings or the archive", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  await startAttempt(sessions);
+  const retained = [f.sibling, join(f.root, "archive")];
+  const retainedHashes = await Promise.all(retained.map(treeHash));
+  const seen = await version(sessions);
+  const runId = randomUUID();
+  const compact = runId.replaceAll("-", "");
+  const cases = [
+    `chapter-0-${runId}.json`,
+    `chapter-01-${runId}.json`,
+    `chapter-1-${compact}.json`,
+    `chapter-1-${runId.toUpperCase()}.json`,
+    `chapter-1-${runId}.md`,
+    `chapter-1-${runId}.json.bak`,
+    `join-${compact}.json`,
+    `join-${runId.toUpperCase()}.json`,
+    `join-${runId}.json.tmp`,
+    `join-${runId}.json.${compact}.tmp`,
+  ];
+  for (const name of cases) {
+    const path = join(f.course, name);
+    // biome-ignore lint/performance/noAwaitInLoops: Each near miss must be observed alone before the next file.
+    await writeFile(path, "{}");
+    try {
+      await assert.rejects(
+        sessions.prepareCourseRemoval(courseFixtureId, "reset", seen),
+        { code: "course-layout" }
+      );
+    } finally {
+      await rm(path);
+    }
+  }
+  assert.deepEqual(await Promise.all(retained.map(treeHash)), retainedHashes);
+  await assert.rejects(stat(join(f.root, ".course-removal.json")), {
+    code: "ENOENT",
+  });
+  assert.ok(await prepare(sessions, "delete"));
 });
 
 test("first Start, later Start, Carry On and Take Again work while an unrelated build holds the real lock", async (t) => {

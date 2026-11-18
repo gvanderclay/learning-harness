@@ -78,7 +78,7 @@ export type CourseRemovalFault = (
 ) => void | Promise<void>;
 
 const builderFile = new RegExp(
-  `^(?:build\\.json|course\\.(?:json|md)|review\\.md|stop(?:-[1-9][0-9]*)?\\.md|outline-${uuid}\\.json)(?:\\.${uuid}\\.tmp)?$`,
+  `^(?:build\\.json|course\\.(?:json|md)|review\\.md|stop(?:-[1-9][0-9]*)?\\.md|outline-${uuid}\\.json|chapter-[1-9][0-9]*-${uuid}\\.json|join-${uuid}\\.json)(?:\\.${uuid}\\.tmp)?$`,
   "u"
 );
 const chapterFile = new RegExp(

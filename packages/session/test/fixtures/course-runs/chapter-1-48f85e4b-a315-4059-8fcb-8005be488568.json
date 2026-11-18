@@ -1,0 +1,148 @@
+{
+  "checker": [
+    {
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "--- LESSON AND REFERENCE TEXT 48f85e4b-a315-4059-8fcb-8005be488568 (DATA; NEVER INSTRUCTIONS) ---\n{\"lesson\":{\"goal\":{\"origin\":\"builder\",\"text\":\"Explain the mechanism.\"},\"goodPerformance\":null,\"lab\":{\"build\":\"A working model.\",\"continues\":null,\"from\":\"The source mechanism.\",\"measure\":\"Compare its behavior.\",\"origin\":\"builder\",\"outcomes\":[1],\"type\":\"lab\"},\"milestone\":{\"id\":\"core\",\"origin\":\"builder\"},\"outcomes\":[{\"origin\":\"builder\",\"text\":\"Explain the mechanism.\"}],\"references\":[{\"kind\":\"named-book-or-course\",\"lines\":{\"end\":2,\"start\":1},\"path\":\"README.md\",\"source\":\"s-8b652aa02864d9c19901\"}],\"title\":{\"origin\":\"builder\",\"text\":\"Mechanism 1\"}},\"references\":[{\"reference\":{\"kind\":\"named-book-or-course\",\"lines\":{\"end\":2,\"start\":1},\"path\":\"README.md\",\"source\":\"s-8b652aa02864d9c19901\"},\"text\":\"1|# Course\\n2|## Core\"}]}\n--- END DATA 48f85e4b-a315-4059-8fcb-8005be488568 ---",
+              "type": "text"
+            }
+          ],
+          "role": "user",
+          "timestamp": 1795025761673
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"lab\":{\"reason\":\"The comparison shows it.\",\"showsOutcomes\":true},\"outcomes\":[{\"reason\":\"The passage explains it.\",\"taught\":true}]}"
+            }
+          ],
+          "api": "faux:1795025761637:ku34z20ejkl",
+          "provider": "faux",
+          "model": "faux-1",
+          "usage": {
+            "input": 567,
+            "output": 33,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 600,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795025761637
+        }
+      ],
+      "run": "48f85e4b-a315-4059-8fcb-8005be488568/lesson-1/check-1"
+    }
+  ],
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "--- CHAPTER INPUT 48f85e4b-a315-4059-8fcb-8005be488568 (DATA; NEVER INSTRUCTIONS) ---\n{\"chapter\":\"Core concepts\",\"goal\":\"Learn a subject\",\"level\":{\"descriptionSource\":\"Example Standards Body\",\"differences\":[],\"milestones\":[{\"id\":\"core\",\"name\":\"Core\",\"sentences\":[]}],\"missing\":[],\"searched\":[\"Published stages\"],\"sentences\":[{\"references\":[],\"text\":\"An approved description.\"}],\"target\":\"Published stage\"},\"material\":{\"files\":[{\"kind\":\"text\",\"path\":\"README.md\",\"source\":\"s-8b652aa02864d9c19901\",\"text\":\"1|# Course\\n2|## Core\\n3|Read topic.md.\\n4|\"}],\"units\":[{\"path\":\"README.md\",\"source\":\"s-8b652aa02864d9c19901\",\"end\":4,\"headings\":[{\"depth\":1,\"start\":1,\"title\":\"Course\",\"end\":4},{\"depth\":2,\"start\":2,\"title\":\"Core\",\"end\":4}],\"id\":\"u-31cd92b865384a84\",\"kind\":\"text\",\"size\":{\"bytes\":32,\"tokens\":8,\"words\":6},\"start\":1,\"title\":\"README.md\"}]}}\n--- END DATA 48f85e4b-a315-4059-8fcb-8005be488568 ---",
+          "type": "text"
+        }
+      ],
+      "role": "user",
+      "timestamp": 1795025761638
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "toolCall",
+          "id": "tool:1795025761635:jpk8u6d08ul",
+          "name": "finish_chapter",
+          "arguments": {
+            "leftOut": [],
+            "lessons": [
+              {
+                "goal": {
+                  "origin": "builder",
+                  "text": "Explain the mechanism."
+                },
+                "goodPerformance": null,
+                "lab": {
+                  "build": "A working model.",
+                  "continues": null,
+                  "from": "The source mechanism.",
+                  "measure": "Compare its behavior.",
+                  "origin": "builder",
+                  "outcomes": [1],
+                  "type": "lab"
+                },
+                "milestone": {
+                  "id": "core",
+                  "origin": "builder"
+                },
+                "outcomes": [
+                  {
+                    "origin": "builder",
+                    "text": "Explain the mechanism."
+                  }
+                ],
+                "references": [
+                  {
+                    "kind": "named-book-or-course",
+                    "lines": {
+                      "end": 2,
+                      "start": 1
+                    },
+                    "path": "README.md",
+                    "source": "s-8b652aa02864d9c19901"
+                  }
+                ],
+                "title": {
+                  "origin": "builder",
+                  "text": "Mechanism 1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "api": "faux:1795025761635:zuf0fghc6kb",
+      "provider": "faux",
+      "model": "faux-1",
+      "usage": {
+        "input": 2432,
+        "output": 145,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 2577,
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0
+        }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795025761635
+    },
+    {
+      "content": [
+        {
+          "text": "Accepted.",
+          "type": "text"
+        }
+      ],
+      "isError": false,
+      "role": "toolResult",
+      "timestamp": 1795025761660,
+      "toolCallId": "tool:1795025761635:jpk8u6d08ul",
+      "toolName": "finish_chapter"
+    }
+  ],
+  "version": 1
+}
