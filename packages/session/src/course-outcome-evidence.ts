@@ -169,7 +169,9 @@ export function courseOutcomeEvidence(
   const classified = classifiedAnswers(view);
   const previous = earlier.flatMap((attempt) =>
     attempt.courseAttempt?.seal &&
-    attempt.courseAttempt.build === view.courseAttempt?.build &&
+    attempt.courseAttempt.build !== undefined &&
+    attempt.courseAttempt.chainStart === view.courseAttempt?.chainStart &&
+    attempt.courseAttempt.build === view.courseAttempt.build &&
     isDeepStrictEqual(attempt.lesson, view.lesson)
       ? classifiedAnswers(attempt).filter(({ result }) => "correct" in result)
       : []

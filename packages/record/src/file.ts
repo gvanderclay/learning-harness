@@ -30,6 +30,7 @@ export interface SessionFile {
     readonly version: 1;
   };
   readonly courseBuild?: string;
+  readonly courseChainStart?: number;
   readonly courseEvidencePolicy?: import("./course-evidence.ts").CourseEvidencePolicy;
   readonly courseSeal?: import("./course-attempt.ts").SealedCourseAttempt;
   readonly createdAt: number;

@@ -460,11 +460,14 @@ export class Session {
           kind: "finish-course",
           seal: { expectedRevision, result, version: 1 },
         });
-        if (change.kind !== "committed") {
+        const finished =
+          change.kind === "committed" &&
+          change.view.courseAttempt?.seal?.result;
+        if (!finished) {
           throw new SessionAccessError("stale-attempt");
         }
         this.#publish(agentEnd(this.view()));
-        return result;
+        return finished;
       })
       .catch((error: unknown) => {
         throw sessionAccessError(error);
@@ -549,18 +552,19 @@ export class Session {
   async #accept(command: Command): Promise<CommandOutcome> {
     this.#assertOpen();
     const view = this.#record.view();
-    if (view.courseAttempt?.seal) {
-      return { kind: "refused", reason: "finished-attempt" };
-    }
     const decision = decide(
       view,
       this.#activity.kind === "running",
       command,
       this.#record.receipt(command.id, command.action)
     );
+    if (decision.kind === "replay") {
+      return decision.outcome;
+    }
+    if (view.courseAttempt?.seal) {
+      return { kind: "refused", reason: "finished-attempt" };
+    }
     switch (decision.kind) {
-      case "replay":
-        return decision.outcome;
       case "refuse":
         return { kind: "refused", reason: decision.reason };
       case "accept":
@@ -1743,11 +1747,19 @@ export class Sessions {
       if (!prior) {
         return;
       }
-      if (!prior.courseAttempt?.seal) {
+      const position = prior.courseAttempt;
+      if (
+        !position?.seal ||
+        position.chainStart !== history.at(-1)?.courseAttempt?.chainStart
+      ) {
         throw new SessionAccessError("stale-attempt");
       }
       const successor = history[index + 1];
       if (successor) {
+        // A replay is not authority to resume an older build via Take Again.
+        if (!(await this.#courses.matchesBuild(successor))) {
+          throw new SessionAccessError("stale-attempt");
+        }
         if (!successor.courseAttempt?.seal) {
           await Sessions.#startCourseAttempt(await this.#open(successor.id));
         }
@@ -1766,15 +1778,15 @@ export class Sessions {
         });
       if (
         !material ||
-        (prior.courseAttempt.build !== undefined &&
-          prior.courseAttempt.build !== material.build) ||
+        (position.build !== undefined && position.build !== material.build) ||
         !isDeepStrictEqual(prior.lesson, material.packet)
       ) {
         throw new SessionAccessError("stale-attempt");
       }
       const session = await this.#createCourseAttempt(
         material,
-        prior.courseAttempt.number + 1
+        position.ordinal + 1,
+        position.chainStart
       );
       await Sessions.#startCourseAttempt(session);
       return session.id;
@@ -1845,22 +1857,25 @@ export class Sessions {
     return this.#own(Sessions.#initialCourseId(course, lesson), async () => {
       this.#assertOpen();
       const latest = (await this.#courseHistory(course, lesson, true)).at(-1);
-      if (latest) {
-        if (latest.courseAttempt?.seal) {
-          throw new SessionAccessError("finished-attempt");
-        }
-        if (!(await this.#courses.matchesBuild(latest, true))) {
-          throw new SessionAccessError("stale-attempt");
-        }
+      const position = latest?.courseAttempt;
+      if (latest && !position?.seal) {
         const session = await this.#open(latest.id);
         await Sessions.#startCourseAttempt(session);
         return session;
       }
-      const material = await this.#courses.packet(course, lesson);
+      const material = await this.#courses.startPacket(course, lesson, latest);
+      if (material === "finished") {
+        throw new SessionAccessError("finished-attempt");
+      }
       if (!material) {
         return;
       }
-      const session = await this.#createCourseAttempt(material, 1);
+      const ordinal = (position?.ordinal ?? 0) + 1;
+      const session = await this.#createCourseAttempt(
+        material,
+        ordinal,
+        ordinal
+      );
       await Sessions.#startCourseAttempt(session);
       return session;
     });
@@ -1868,14 +1883,16 @@ export class Sessions {
 
   async #createCourseAttempt(
     material: NonNullable<Awaited<ReturnType<CourseCatalog["packet"]>>>,
-    attempt: number
+    ordinal: number,
+    chainStart: number
   ): Promise<Session> {
     const { build, packet } = material;
     const record = await this.#store
       .createLearning({
         courseBuild: build,
+        ...(chainStart === 1 ? {} : { courseChainStart: chainStart }),
         courseEvidencePolicy: { version: 1 },
-        createId: attemptCreateId(packet.course, packet.lesson, attempt),
+        createId: attemptCreateId(packet.course, packet.lesson, ordinal),
         lesson: packet,
         mechanics: "choice",
         ...(this.#contextLayout ? { contextLayout: this.#contextLayout } : {}),

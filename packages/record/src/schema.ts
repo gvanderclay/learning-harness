@@ -353,6 +353,7 @@ export const fileSchema = Type.Object(
       })
     ),
     courseBuild: Type.Optional(Type.String({ minLength: 1 })),
+    courseChainStart: Type.Optional(Type.Integer({ minimum: 2 })),
     courseEvidencePolicy: Type.Optional(
       Type.Object({ version: Type.Literal(1) }, { additionalProperties: false })
     ),

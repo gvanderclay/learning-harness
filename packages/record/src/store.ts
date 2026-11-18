@@ -25,7 +25,11 @@ import {
   type SourceQuestion,
   withoutSessions,
 } from "@learning-harness/review";
-import { attemptCreateId, attemptNumber } from "./course-attempt.ts";
+import {
+  attemptCreateId,
+  courseAttempt,
+  followsCourseAttempt,
+} from "./course-attempt.ts";
 import { decodeFile, decodeForRecovery, type SessionFile } from "./file.ts";
 import { isSessionId, learningSessionIdFor } from "./ids.ts";
 import {
@@ -301,6 +305,15 @@ class Handle implements RecordHandle {
     this.#view = deepFreeze(toView(this.#file));
     return withView(result, this.#view);
   }
+}
+
+function courseStamps(input: Parameters<RecordStore["createLearning"]>[0]) {
+  const { courseBuild, courseChainStart, courseEvidencePolicy } = input;
+  return {
+    ...(courseBuild === undefined ? {} : { courseBuild }),
+    ...(courseChainStart === undefined ? {} : { courseChainStart }),
+    ...(courseEvidencePolicy ? { courseEvidencePolicy } : {}),
+  };
 }
 
 /** Creation stamps of a new learning session; practice carries none of them. */
@@ -650,10 +663,18 @@ class Store implements RecordStore {
         if (!file) {
           break;
         }
-        if (result.length > 0 && !result.at(-1)?.courseAttempt?.seal) {
-          throw new RecordFileError("A retake's predecessor is not sealed.");
+        const view = toView(file);
+        const prior = result.at(-1)?.courseAttempt;
+        if (
+          !view.courseAttempt ||
+          (prior && !prior.seal) ||
+          !followsCourseAttempt(view.courseAttempt, prior)
+        ) {
+          throw new RecordFileError(
+            "The course attempt history is inconsistent."
+          );
         }
-        result.push(toView(file));
+        result.push(view);
       }
       const directory = await this.#courseDirectory(course, false);
       if (directory) {
@@ -725,34 +746,32 @@ class Store implements RecordStore {
             return;
           }
           const lesson = courseLesson(found.file.entries);
-          const attempt = lesson && attemptNumber(found.file.createId, lesson);
-          const {
-            courseBuild: build,
-            courseSeal: seal,
-            revision,
-            updatedAt,
-          } = found.file;
+          const attempt = lesson && courseAttempt(found.file, lesson);
+          if (!attempt || lesson?.course !== course) {
+            return;
+          }
+          const { build, chainStart, ordinal, seal } = attempt;
+          const { revision, updatedAt } = found.file;
           const result = seal?.result;
-          return lesson?.course === course && attempt
-            ? {
-                attempt,
-                ...(build === undefined ? {} : { build }),
-                lesson,
-                ...(result
-                  ? {
-                      result: {
-                        attempt: result.attempt,
-                        finishedAt: result.finishedAt,
-                        session: result.session,
-                        state: result.state,
-                      },
-                    }
-                  : {}),
-                revision,
-                session: id,
-                updatedAt,
-              }
-            : undefined;
+          return {
+            chainStart,
+            ordinal,
+            ...(build === undefined ? {} : { build }),
+            lesson,
+            ...(result
+              ? {
+                  result: {
+                    attempt: result.attempt,
+                    finishedAt: result.finishedAt,
+                    session: result.session,
+                    state: result.state,
+                  },
+                }
+              : {}),
+            revision,
+            session: id,
+            updatedAt,
+          };
         })
     );
     return attempts.filter((item) => item !== undefined);
@@ -1078,12 +1097,7 @@ class Store implements RecordStore {
       kind: practice ? "practice" : "learning",
       mechanics: input.mechanics,
       ...(practice ? { practice } : learningStamps(input)),
-      ...(input.courseBuild === undefined
-        ? {}
-        : { courseBuild: input.courseBuild }),
-      ...(input.courseEvidencePolicy
-        ? { courseEvidencePolicy: input.courseEvidencePolicy }
-        : {}),
+      ...courseStamps(input),
       revision: 1,
       turn: { kind: "none" },
       updatedAt: now,

@@ -18,6 +18,7 @@ import type {
   reviewInbox,
 } from "@learning-harness/review";
 import type { Compaction } from "./compaction.ts";
+import type { CourseAttempt } from "./course-attempt.ts";
 import type { CourseEvidencePolicy } from "./course-evidence.ts";
 import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
@@ -32,6 +33,7 @@ export {
 export {
   attemptCreateId,
   type CourseAttempt,
+  followsCourseAttempt,
   type SealedCourseAttempt,
 } from "./course-attempt.ts";
 export {
@@ -270,7 +272,7 @@ export interface RecordView {
   readonly compactions?: readonly Compaction[];
   /** Stamped at creation; absent means the historical request layout. */
   readonly contextLayout: "event-anchored" | "legacy";
-  readonly courseAttempt?: import("./course-attempt.ts").CourseAttempt;
+  readonly courseAttempt?: CourseAttempt;
   readonly courseEvidencePolicy?: CourseEvidencePolicy;
   readonly currentPlan: SavedPlan | null;
   readonly entries: readonly TranscriptEntry[];
@@ -443,9 +445,8 @@ export interface StoredLab {
   readonly id: string;
   readonly spec: string;
 }
-export interface CourseAttemptListing {
-  readonly attempt: number;
-  readonly build?: string;
+export interface CourseAttemptListing
+  extends Pick<CourseAttempt, "build" | "chainStart" | "ordinal"> {
   readonly lesson: import("./lesson.ts").LessonPacket;
   readonly result?: import("@learning-harness/contract").CourseAttemptSummaryWire;
   readonly revision: number;
@@ -461,6 +462,7 @@ export interface RecordStore {
     readonly practiceFrom?: SessionId;
     readonly lesson?: import("./lesson.ts").LessonPacket;
     readonly courseBuild?: string;
+    readonly courseChainStart?: number;
     readonly courseEvidencePolicy?: CourseEvidencePolicy;
     readonly mechanics: Mechanics;
     readonly createId: string;
@@ -485,7 +487,7 @@ export interface RecordStore {
     lesson: string,
     session: SessionId
   ) => Promise<RecordView | undefined>;
-  /** Read an ordered, contiguous attempt chain without repairing it. */
+  /** Read the ordered, contiguous lineage of all build chains without repairing it. */
   readCourseHistory: (
     course: string,
     lesson: string,

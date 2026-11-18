@@ -977,7 +977,7 @@ export function reduce(
     };
   }
   switch (change.kind) {
-    case "finish-course":
+    case "finish-course": {
       if (
         file.revision !== change.seal.expectedRevision ||
         file.turn.kind === "unfinished"
@@ -987,9 +987,18 @@ export function reduce(
           result: { kind: "conflict", reason: "stale-attempt" },
         };
       }
-      return committed(
-        saved(file, { courseSeal: change.seal }, change.seal.result.finishedAt)
+      // An earlier wall-clock reading cannot predate the saved revision or creation.
+      const finishedAt = Math.max(
+        change.seal.result.finishedAt,
+        file.updatedAt,
+        file.createdAt
       );
+      const courseSeal = {
+        ...change.seal,
+        result: { ...change.seal.result, finishedAt },
+      };
+      return committed(saved(file, { courseSeal }, finishedAt));
+    }
     case "deliver-steers":
       return reduceDelivery(file, change);
     case "compaction": {

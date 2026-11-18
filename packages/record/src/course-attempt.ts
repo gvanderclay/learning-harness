@@ -9,12 +9,12 @@ import type { LessonPacket } from "./lesson.ts";
 export function attemptCreateId(
   course: string,
   lesson: string,
-  attempt: number
+  ordinal: number
 ): string {
-  return `course:${course}:lesson:${lesson}:attempt:${attempt}`;
+  return `course:${course}:lesson:${lesson}:attempt:${ordinal}`;
 }
 
-export function attemptNumber(
+function attemptOrdinal(
   createId: string,
   packet: LessonPacket
 ): number | undefined {
@@ -35,10 +35,58 @@ export const courseSealSchema = Type.Object(
   { additionalProperties: false }
 );
 export type SealedCourseAttempt = Static<typeof courseSealSchema>;
-export interface CourseAttempt {
+interface CourseAttemptPosition {
   readonly build?: string;
+  /** The first storage ordinal in this build's chain. */
+  readonly chainStart: number;
+  /** Contiguous across builds; used for storage identity and dated history. */
+  readonly ordinal: number;
+}
+
+export interface CourseAttempt extends CourseAttemptPosition {
+  /** Display number, relative to the start of the build's chain. */
   readonly number: number;
   readonly seal?: SealedCourseAttempt;
+}
+
+export function followsCourseAttempt(
+  current: CourseAttemptPosition,
+  previous: CourseAttemptPosition | undefined
+): boolean {
+  if (!previous) {
+    return current.ordinal === 1 && current.chainStart === 1;
+  }
+  return (
+    current.ordinal === previous.ordinal + 1 &&
+    (current.chainStart === previous.chainStart
+      ? // A pre-build-stamp attempt 1 may be the first predecessor in an existing chain.
+        previous.build === undefined || current.build === previous.build
+      : current.chainStart === current.ordinal &&
+        current.build !== previous.build)
+  );
+}
+
+export function courseAttempt(
+  file: SessionFile,
+  packet: LessonPacket
+): CourseAttempt | undefined {
+  const ordinal = attemptOrdinal(file.createId, packet);
+  const chainStart = file.courseChainStart ?? 1;
+  if (
+    !ordinal ||
+    chainStart > ordinal ||
+    !Number.isSafeInteger(chainStart) ||
+    (ordinal > 1 && !(file.courseBuild && file.courseEvidencePolicy))
+  ) {
+    return;
+  }
+  return {
+    ...(file.courseBuild === undefined ? {} : { build: file.courseBuild }),
+    ...(file.courseSeal ? { seal: file.courseSeal } : {}),
+    chainStart,
+    number: ordinal - chainStart + 1,
+    ordinal,
+  };
 }
 
 function matchesSeal(
@@ -73,21 +121,18 @@ export function courseAttemptProblem(
 ): string | undefined {
   const seal = file.courseSeal;
   if (!packet) {
-    return seal || file.courseBuild
+    return seal || file.courseBuild || file.courseChainStart !== undefined
       ? "attempt data requires a course lesson"
       : undefined;
   }
-  const number = attemptNumber(file.createId, packet);
-  if (
-    !number ||
-    (number > 1 && !(file.courseBuild && file.courseEvidencePolicy))
-  ) {
+  const attempt = courseAttempt(file, packet);
+  if (!attempt) {
     return "invalid course attempt identity";
   }
   return seal &&
     (file.turn.kind === "unfinished" ||
       file.revision !== seal.expectedRevision + 1 ||
-      !matchesSeal(file, packet, number, seal.result))
+      !matchesSeal(file, packet, attempt.number, seal.result))
     ? "invalid sealed course attempt"
     : undefined;
 }

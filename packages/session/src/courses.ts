@@ -25,6 +25,7 @@ import {
 } from "@learning-harness/course-builder";
 import {
   type CourseAttemptListing,
+  followsCourseAttempt,
   type LessonPacket,
   PROBE_BOUNDS,
   type RecordStore,
@@ -262,18 +263,25 @@ function newestAttempt(
 ): CourseAttemptListing | undefined {
   const ordered = attempts
     .filter((attempt) => attempt.lesson.lesson === lesson)
-    .toSorted((a, b) => a.attempt - b.attempt);
+    .toSorted((a, b) => a.ordinal - b.ordinal);
   return ordered.every(
     (attempt, index) =>
-      attempt.attempt === index + 1 &&
+      followsCourseAttempt(attempt, ordered[index - 1]) &&
       (attempt.result || index === ordered.length - 1)
   )
     ? ordered.at(-1)
     : undefined;
 }
 
-function isBuildGeneration(build: string | undefined, course: Course): boolean {
-  return build === undefined || build.startsWith(`${course.at}:`);
+function matchesBuild(
+  entry: CachedCourse,
+  lesson: Course["lessons"][number],
+  packet: LessonPacket,
+  build: string | undefined
+): boolean {
+  return build === undefined
+    ? matchesOutline(packet, detailFor(entry.course, lesson))
+    : build === entry.buildIdentity;
 }
 
 function currentAttempt(
@@ -282,15 +290,9 @@ function currentAttempt(
   attempts: readonly CourseAttemptListing[]
 ): CourseAttemptListing | undefined {
   const latest = newestAttempt(attempts, lesson.id);
-  if (!(latest && isBuildGeneration(latest.build, entry.course))) {
-    return;
-  }
-  if (!latest.result) {
-    return latest;
-  }
-  return latest.build === entry.buildIdentity ||
-    (latest.build === undefined &&
-      matchesOutline(latest.lesson, detailFor(entry.course, lesson)))
+  // An open attempt always owns Carry On, even after a manifest rewrite.
+  return latest &&
+    (!latest.result || matchesBuild(entry, lesson, latest.lesson, latest.build))
     ? latest
     : undefined;
 }
@@ -426,7 +428,7 @@ export class CourseCatalog {
     const attempt = currentAttempt(loaded.entry, lesson, attempts);
     const results = attempts
       .filter((item) => item.lesson.lesson === lessonId)
-      .toSorted((a, b) => b.attempt - a.attempt)
+      .toSorted((a, b) => b.ordinal - a.ordinal)
       .flatMap((item) => (item.result ? [item.result] : []));
     return {
       ...detail,
@@ -441,13 +443,13 @@ export class CourseCatalog {
     };
   }
 
-  async matchesBuild(view: RecordView, forResume = false): Promise<boolean> {
+  async matchesBuild(view: RecordView): Promise<boolean> {
     const packet = view.lesson;
     if (!packet) {
       return false;
     }
     const loaded = await this.#load(packet.course);
-    // Saved attempts remain readable and resumable if the build file goes away.
+    // A missing manifest cannot reattribute a saved attempt to another build.
     if (loaded.kind !== "course") {
       return true;
     }
@@ -456,15 +458,12 @@ export class CourseCatalog {
     if (!lesson) {
       return false;
     }
-    const { build } = view.courseAttempt ?? {};
-    // Preserve ordinary Carry On for an already-open immutable packet after
-    // incidental edits in the same generation. Scoring the current build is stricter.
-    if (forResume) {
-      return isBuildGeneration(build, course);
-    }
-    return build === undefined
-      ? matchesOutline(packet, detailFor(course, lesson))
-      : build === loaded.entry.buildIdentity;
+    return matchesBuild(
+      loaded.entry,
+      lesson,
+      packet,
+      view.courseAttempt?.build
+    );
   }
 
   archivePage(
@@ -513,10 +512,27 @@ export class CourseCatalog {
     );
   }
 
-  async packet(
-    courseId: string,
-    lessonId: string
-  ): Promise<{ build: string; packet: LessonPacket } | undefined> {
+  async packet(courseId: string, lessonId: string) {
+    const target = await this.#loadLesson(courseId, lessonId);
+    return target && this.#makePacket(target.entry, target.lesson);
+  }
+
+  async startPacket(courseId: string, lessonId: string, sealed?: RecordView) {
+    const target = await this.#loadLesson(courseId, lessonId);
+    if (!target) {
+      return;
+    }
+    const { entry, lesson } = target;
+    if (
+      sealed?.lesson &&
+      matchesBuild(entry, lesson, sealed.lesson, sealed.courseAttempt?.build)
+    ) {
+      return "finished" as const;
+    }
+    return this.#makePacket(entry, lesson);
+  }
+
+  async #loadLesson(courseId: string, lessonId: string) {
     if (!(isCourseId(courseId) && LESSON_ID.test(lessonId))) {
       return;
     }
@@ -526,9 +542,14 @@ export class CourseCatalog {
     }
     const { course } = loaded.entry;
     const lesson = course.lessons.find((item) => item.id === lessonId);
-    if (!lesson) {
-      return;
-    }
+    return lesson ? { entry: loaded.entry, lesson } : undefined;
+  }
+
+  async #makePacket(
+    entry: CachedCourse,
+    lesson: Course["lessons"][number]
+  ): Promise<{ build: string; packet: LessonPacket }> {
+    const { course } = entry;
     const detail = detailFor(course, lesson);
     const outcomes = detail.outcomes.map((item) => item.text);
     let bound: string | undefined;
@@ -545,7 +566,7 @@ export class CourseCatalog {
     }
     if (bound) {
       throw new CourseLessonBoundError(
-        `Lesson ${lessonId} (${detail.title.text}) exceeds the diagnostic brief bound: ${bound}.`
+        `Lesson ${lesson.id} (${detail.title.text}) exceeds the diagnostic brief bound: ${bound}.`
       );
     }
     const material = await lessonMaterial(
@@ -557,14 +578,14 @@ export class CourseCatalog {
       (item) => item.id === detail.milestone.id
     );
     return {
-      build: loaded.entry.buildIdentity,
+      build: entry.buildIdentity,
       packet: {
         buildsOn: detail.buildsOn.map((item) => item.title),
-        course: courseId,
+        course: course.course,
         goal: detail.goal.text,
         goodPerformance: detail.goodPerformance,
         lab: JSON.stringify(detail.lab),
-        lesson: lessonId,
+        lesson: lesson.id,
         material: material.map((item) => ({
           ...item,
           hash: createHash("sha256").update(item.text).digest("hex"),
@@ -575,7 +596,7 @@ export class CourseCatalog {
         },
         number: detail.number,
         otherLessons: course.lessons
-          .filter((item) => item.id !== lessonId)
+          .filter((item) => item.id !== lesson.id)
           .map((item) => ({
             goal: item.checked.lesson.goal.text,
             title: item.checked.lesson.title.text,
