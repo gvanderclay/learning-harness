@@ -780,6 +780,38 @@ async function seedCourseRemovalFixtures(learning: string, scratch: string) {
   };
 }
 
+async function runSwiftBackendTests(
+  root: string,
+  selectors: string[],
+  environment: NodeJS.ProcessEnv,
+  signal: AbortSignal
+): Promise<number> {
+  signal.throwIfAborted();
+  const child = spawn(
+    "swift",
+    [
+      "test",
+      // Same compile-job cap as the justfile's build_jobs; priority comes from the niced recipe.
+      "--jobs",
+      "4",
+      "--package-path",
+      join(root, "app/Package"),
+      ...selectors,
+    ],
+    { env: environment, stdio: "inherit" }
+  );
+  const stopTest = () => child.kill("SIGTERM");
+  signal.addEventListener("abort", stopTest, { once: true });
+  try {
+    return await new Promise<number>((finish, reject) => {
+      child.once("error", reject);
+      child.once("exit", (code) => finish(code ?? 1));
+    });
+  } finally {
+    signal.removeEventListener("abort", stopTest);
+  }
+}
+
 async function runFauxCommand(): Promise<void> {
   const options = fauxOptions(process.argv.slice(2));
   const { mode } = options;
@@ -964,39 +996,31 @@ async function runFauxCommand(): Promise<void> {
   process.on("SIGTERM", stop);
   try {
     if (testing) {
-      const child = spawn(
-        "swift",
-        [
-          "test",
-          // Same compile-job cap as the justfile's build_jobs; priority comes from the niced recipe.
-          "--jobs",
-          "4",
-          "--package-path",
-          join(root, "app/Package"),
-          "--filter",
-          "LiveBackendTests",
-        ],
-        {
-          env: {
-            ...environment,
-            LH_COURSE_REMOVAL_SIBLING: removal?.sibling,
-            LH_COURSE_REMOVAL_TARGET: removal?.target,
-          },
-          stdio: "inherit",
-        }
+      const removalSuite = "CourseRemovalLiveBackendTests";
+      process.exitCode = await runSwiftBackendTests(
+        root,
+        ["--filter", "LiveBackendTests", "--skip", removalSuite],
+        environment,
+        cancel.signal
       );
-      const stopTest = () => child.kill("SIGTERM");
-      cancel.signal.addEventListener("abort", stopTest, { once: true });
-      try {
-        process.exitCode = await new Promise<number>((finish, reject) => {
-          child.once("error", reject);
-          child.once("exit", (code) => finish(code ?? 1));
-        });
+      if (process.exitCode === 0) {
+        await verifyNativeCompletion(sessions);
+        assert.ok(removal);
+        // Removal briefly fences admissions to the whole store. Don't run this
+        // suite alongside other live suites that are starting sessions.
+        process.exitCode = await runSwiftBackendTests(
+          root,
+          ["--skip-build", "--filter", removalSuite],
+          {
+            ...environment,
+            LH_COURSE_REMOVAL_SIBLING: removal.sibling,
+            LH_COURSE_REMOVAL_TARGET: removal.target,
+          },
+          cancel.signal
+        );
         if (process.exitCode === 0) {
-          await verifyNativeCompletion(sessions);
+          await removal.verify();
         }
-      } finally {
-        cancel.signal.removeEventListener("abort", stopTest);
       }
     } else {
       process.exitCode = await launchFauxApp(

@@ -1,5 +1,7 @@
+import AppKit
 import Connection
 import Foundation
+import SwiftUI
 import Testing
 @testable import Session
 
@@ -188,6 +190,55 @@ struct CourseRemovalModelTests {
     #expect(selection.sidebar == .session(RemovalFixture.session))
   }
 
+  @Test(arguments: [480, 1036], [false, true])
+  func checkOnlyRecoveryIsVisibleInTheOffscreenCourseSurface(width: Int, dark: Bool) async throws {
+    let fixture = RemovalFixture()
+    let model = fixture.model
+    let shown = try await fixture.prepare(.reset)
+    await fixture.server.loseReplyAndFailRead()
+    try #require(model.authorizeCourseRemoval(shown))
+    await model.applyCourseRemoval()
+    try #require(model.removalNeedsReload)
+    let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: width, height: 420),
+      styleMask: [.titled, .resizable], backing: .buffered, defer: false
+    )
+    window.isReleasedWhenClosed = false
+    window.appearance = appearance
+    let host = NSHostingView(rootView: VStack(spacing: 0) {
+      CourseRemovalStatusView(message: model.removalNotice, activity: model.removalActivity,
+                              reload: {}, dismiss: {})
+      CoursePageView(model: model, courseID: RemovalFixture.course, openLesson: { _ in })
+    }
+    .frame(width: CGFloat(width), height: 420)
+    .background(Color(nsColor: .textBackgroundColor)))
+    host.appearance = appearance
+    window.contentView = host
+    defer {
+      window.contentView = nil
+      window.close()
+    }
+    host.frame = NSRect(x: 0, y: 0, width: width, height: 420)
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+    host.layoutSubtreeIfNeeded()
+    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    appearance.performAsCurrentDrawingAppearance {
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+    }
+    #expect(host.bounds.size == NSSize(width: width, height: 420))
+    let png = try #require(bitmap.representation(using: .png, properties: [:]))
+    let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../.scratch/tmp/ui-validation", isDirectory: true)
+      .standardizedFileURL
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let name = "course-removal-reload-\(width)-\(dark ? "dark" : "light").png"
+    try png.write(to: directory.appendingPathComponent(name))
+    #expect(!window.isVisible && !window.isKeyWindow)
+  }
+
   @Test func deleteLeavesSelectionEvenIfAReplacementReusesTheSlug() async throws {
     let fixture = RemovalFixture()
     let model = fixture.model
@@ -236,7 +287,7 @@ private final class RemovalFixture {
         CourseEvidence(status: .observed, passMark: 0.9, outcomes: [], unattributed: [],
                        session: Self.session)
       },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
       result: { _, _, _ in try await server.result() }
     )
     transport.prepareRemoval = { try await server.prepare($0, $1, $2) }

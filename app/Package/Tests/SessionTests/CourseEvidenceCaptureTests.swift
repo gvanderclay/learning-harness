@@ -118,7 +118,7 @@ struct CourseEvidenceCaptureTests {
         await calls.record(course, lesson)
         throw ConnectionFailure.missing
       },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse }
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse }
     ))
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 1036, height: 900),
@@ -149,7 +149,7 @@ struct CourseEvidenceCaptureTests {
       page: { _ in page() },
       lesson: { _, _ in detail(state: state) },
       evidence: evidence,
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse }
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse }
     ))
   }
 

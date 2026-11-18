@@ -62,7 +62,7 @@ struct CourseEvidenceModelTests {
       page: { _ in throw ConnectionFailure.invalidResponse },
       lesson: { _, _ in throw ConnectionFailure.invalidResponse },
       evidence: { _, lesson in try await gate.evidence(lesson) },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse }
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse }
     ))
     let first = Task { await model.loadEvidence(course: modelCourse, lesson: "c1-l1") }
     await gate.wait(for: "c1-l1")
@@ -130,7 +130,7 @@ private actor EvidenceBackend {
       },
       lesson: { _, _ in try await self.lessonResult.get() },
       evidence: { course, lesson in try await self.evidence(course, lesson) },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse }
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse }
     )
   }
 

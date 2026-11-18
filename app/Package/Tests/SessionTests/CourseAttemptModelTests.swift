@@ -35,7 +35,7 @@ struct CourseAttemptModelTests {
       lesson: { _, _ in Self.detail(state: .finishedWithGaps, revision: nil,
                                     results: [Self.summary()]) },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
       finish: { _, _, _, revision in try await gate.finish(revision) }
     ))
     let first = Task {
@@ -186,7 +186,7 @@ struct CourseAttemptModelTests {
       page: { _ in Self.page() },
       lesson: { _, _ in Self.detail(state: .inProgress, session: successorSession, revision: 1) },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
       retake: { _, _, predecessor in try await gate.retake(predecessor) }
     ))
     let first = Task {
@@ -262,7 +262,7 @@ struct CourseAttemptModelTests {
       lesson: { _, _ in Self.detail(state: .finishedWithGaps, revision: nil,
                                     results: [Self.summary()]) },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
       result: { _, _, session in try await gate.result(session) }
     ))
     let first = Task {
@@ -293,7 +293,7 @@ struct CourseAttemptModelTests {
                     results: [Self.summary()])
       },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
       result: { _, _, session in try await gate.result(session) }
     ))
     let old = Task {
@@ -394,7 +394,7 @@ private actor AttemptBackend {
       page: { _ in CourseAttemptModelTests.page() },
       lesson: { _, _ in await self.lessonValue() },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
       finish: { _, _, session, revision in try await self.finish(session, revision) },
       retake: { _, _, predecessor in try await self.retake(predecessor) },
       result: { _, _, session in try await self.result(session) }

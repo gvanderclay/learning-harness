@@ -120,8 +120,8 @@ struct CourseClaimModelTests {
       list: { .init() }, page: { _ in throw ConnectionFailure.invalidResponse },
       lesson: { _, _ in try await server.read() },
       evidence: { _, _ in throw ConnectionFailure.invalidResponse },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
-      claim: { _, _, build, claimed in try await server.write(build, claimed) }
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
+      claim: { _, _, build, claimed, _ in try await server.write(build, claimed) }
     ))
   }
 

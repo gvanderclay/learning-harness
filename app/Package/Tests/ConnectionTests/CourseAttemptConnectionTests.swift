@@ -83,6 +83,7 @@ struct CourseAttemptConnectionTests {
   private static let detail = #"""
   {
     "action": "carry-on", "standing": "needs-review", "progressAvailable": true,
+    "courseVersion": "\#(String(repeating: "a", count: 64))",
     "claimAvailable": false, "build": "\#(String(repeating: "a", count: 64))",
     "buildsOn": [],
     "failedCheck": null,
@@ -114,6 +115,7 @@ struct CourseAttemptConnectionTests {
   private static let oldDetail = #"""
   {
     "action": "carry-on", "standing": null, "progressAvailable": true,
+    "courseVersion": "\#(String(repeating: "a", count: 64))",
     "claimAvailable": false, "build": "\#(String(repeating: "a", count: 64))",
     "buildsOn": [],
     "failedCheck": null,

@@ -62,19 +62,23 @@ extension BackendConnection {
   /// Mark or undo a learner claim against the publication they actually saw. Only the
   /// returned server detail can establish a claim; a conflict requires a fresh read.
   public func setCourseLessonClaim(
-    course: CourseID, lesson: String, build: String, claimed: Bool
+    course: CourseID, lesson: String, build: String, claimed: Bool, courseVersion: String
   ) async throws -> CourseLessonDetail {
-    guard course.isValid else { throw ConnectionFailure.invalid("Invalid course identifier.") }
+    guard course.isValid, Self.validCourseVersion(courseVersion) else {
+      throw ConnectionFailure.invalid("Reload the course before changing this lesson.")
+    }
     guard lesson.wholeMatch(of: /c[0-9]+-l[0-9]+/) != nil else {
       throw ConnectionFailure.invalid("Invalid course lesson identifier.")
     }
     switch try await client.setCourseLessonClaim(.init(
       path: .init(course: course.value, lesson: lesson),
-      body: .json(.init(build: build, claimed: claimed))
+      body: .json(.init(build: build, claimed: claimed, courseVersion: courseVersion))
     )) {
     case .ok(let response):
       let wire = try response.body.json
-      guard wire.id == lesson else { throw ConnectionFailure.invalidResponse }
+      guard wire.id == lesson, wire.courseVersion == courseVersion else {
+        throw ConnectionFailure.invalidResponse
+      }
       return try Self.courseLesson(wire)
     case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
     case .unauthorized: throw ConnectionFailure.unauthorized
@@ -90,21 +94,27 @@ extension BackendConnection {
   /// Opens or reopens this lesson's one attempt. The request is safe to repeat, so the app
   /// keeps no start intent for it.
   public func attemptCourseLesson(
-    course: CourseID, lesson: String
+    course: CourseID, lesson: String, courseVersion: String
   ) async throws -> CourseLessonAttempt {
-    guard course.isValid else { throw ConnectionFailure.invalid("Invalid course identifier.") }
+    guard course.isValid, Self.validCourseVersion(courseVersion) else {
+      throw ConnectionFailure.invalid("Reload the course before starting this lesson.")
+    }
     guard lesson.wholeMatch(of: /c[0-9]+-l[0-9]+/) != nil else {
       throw ConnectionFailure.invalid("Invalid course lesson identifier.")
     }
-    switch try await client.attemptCourseLesson(
-      .init(path: .init(course: course.value, lesson: lesson))
-    ) {
+    switch try await client.attemptCourseLesson(.init(
+      path: .init(course: course.value, lesson: lesson),
+      body: .json(.init(courseVersion: courseVersion))
+    )) {
     case .ok(let response): return .opened(SessionID(try response.body.json.id))
     case .unprocessableContent(let r): return .refused(try r.body.json.message)
     case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
     case .unauthorized: throw ConnectionFailure.unauthorized
     case .notFound: throw ConnectionFailure.missing
-    case .conflict(let r): throw ConnectionFailure.conflict(try r.body.json.message)
+    case .conflict(let r):
+      let problem = try r.body.json
+      if problem.code.value6 == .stale_hyphen_course { return .refused(problem.message) }
+      throw ConnectionFailure.conflict(problem.message)
     case .internalServerError(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
     case .serviceUnavailable(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
     case .undocumented: throw ConnectionFailure.invalidResponse
@@ -285,7 +295,7 @@ extension BackendConnection {
       code = .busy
     } else if wire.code.value4 == .stale_hyphen_attempt {
       code = .staleAttempt
-    } else if wire.code.value7 == .finished_hyphen_attempt {
+    } else if wire.code.value13 == .finished_hyphen_attempt {
       code = .finishedAttempt
     } else {
       code = .unknown
@@ -433,7 +443,8 @@ extension BackendConnection {
   }
 
   private static func coursePage(_ wire: Components.Schemas.CoursePage) throws -> CoursePage {
-    .init(
+    guard validCourseVersion(wire.courseVersion) else { throw ConnectionFailure.invalidResponse }
+    return .init(
       id: CourseID(wire.id),
       goal: wire.goal,
       builtAt: wire.builtAt,
@@ -470,7 +481,8 @@ extension BackendConnection {
       ),
       needsLook: wire.needsLook,
       progressAvailable: wire.progressAvailable,
-      claimsAvailable: wire.claimsAvailable
+      claimsAvailable: wire.claimsAvailable,
+      courseVersion: wire.courseVersion
     )
   }
 
@@ -491,7 +503,8 @@ extension BackendConnection {
   private static func courseLesson(
     _ wire: Components.Schemas.CourseLessonDetail
   ) throws -> CourseLessonDetail {
-    .init(
+    guard validCourseVersion(wire.courseVersion) else { throw ConnectionFailure.invalidResponse }
+    return .init(
       id: wire.id,
       number: wire.number,
       title: try attributed(wire.title),
@@ -521,7 +534,8 @@ extension BackendConnection {
       standing: try standing(wire.standing?.rawValue),
       build: wire.build,
       claimAvailable: wire.claimAvailable,
-      progressAvailable: wire.progressAvailable
+      progressAvailable: wire.progressAvailable,
+      courseVersion: wire.courseVersion
     )
   }
 

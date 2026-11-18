@@ -788,6 +788,22 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   navigable and does not substitute zero progress or Not started labels.
   If only claims are unavailable, established standing remains visible; the
   recommendation can still offer Carry On.
+- On the selected **course page**, the toolbar's **More** menu holds
+  **Reset Course…** and **Delete Course…**, separated from routine commands.
+  Neither command is available inside lesson detail or conversation. A fresh
+  check precedes the native alert. The title names the action and selected
+  course; the message distinguishes permanent progress loss from removal of
+  the course itself, and names what stays. **Cancel** is the default and Escape
+  dismisses; only the action-specific destructive button submits.
+- A compact native status strip above the course scroll area announces checking,
+  updating or refreshing. An unconfirmed write hides stale progress from the
+  page, accessibility tree and sidebar counts until fresh reads complete, while
+  retaining the course scroll view. **Reload Courses** checks state without
+  replaying the write; it is not a Retry button. A confirmed Reset keeps the
+  page and its scroll position, with the new recommendation and progress.
+  A confirmed Delete leaves the course; if an unconfirmed reply is followed by a
+  new course version or no course, the app leaves the old route without claiming
+  success. It never selects a same-slug replacement as part of recovery.
 - **Lesson row** is a plain button with 9 pt vertical padding: a 13 pt
   monospaced-digit number in a 28 pt column, the title at 15 pt, marks, and the
   part name at 13 pt secondary. State marks are 12 pt with distinct symbols and

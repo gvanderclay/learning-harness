@@ -23,7 +23,11 @@ struct CourseAttemptFauxBackendTests {
     let server = FauxCourseServer()
     let backend = try connection(server)
 
-    let attempt = try await backend.attemptCourseLesson(course: Self.course, lesson: Self.lesson)
+    let attempt = try await backend.attemptCourseLesson(
+      course: Self.course,
+      lesson: Self.lesson,
+      courseVersion: String(repeating: "a", count: 64)
+    )
     #expect(attempt == .opened(Self.first))
     let live = try await backend.courseLesson(course: Self.course, lesson: Self.lesson)
     #expect(live.state == .inProgress)
@@ -152,6 +156,7 @@ private actor FauxCourseServer: ClientTransport {
     return #"""
     {
       "action": "\#(action)", "standing": \#(standing), "progressAvailable": true,
+      "courseVersion": "\#(String(repeating: "a", count: 64))",
       "claimAvailable": false, "build": "\#(String(repeating: "a", count: 64))",
       "buildsOn": [], "failedCheck": null,
       "goal": {"origin": "builder", "text": "Explain invariance."},

@@ -122,7 +122,8 @@ struct LiveBackendTests {
     #expect(before.state == .notStarted && before.claimAvailable)
 
     let marked = try await backend.setCourseLessonClaim(
-      course: course, lesson: lesson, build: before.build, claimed: true
+      course: course, lesson: lesson, build: before.build, claimed: true,
+      courseVersion: before.courseVersion
     )
     #expect(marked.state == .claimed && marked.action == .start)
     #expect(marked.standing == nil && marked.results.isEmpty && marked.session == nil)
@@ -136,7 +137,8 @@ struct LiveBackendTests {
     let staleBuild = String(repeating: before.build.first == "f" ? "a" : "f", count: 64)
     do {
       _ = try await backend.setCourseLessonClaim(
-        course: course, lesson: lesson, build: staleBuild, claimed: false
+        course: course, lesson: lesson, build: staleBuild, claimed: false,
+        courseVersion: before.courseVersion
       )
       Issue.record("The server accepted a claim mutation for the wrong build")
     } catch ConnectionFailure.conflict {
@@ -145,7 +147,8 @@ struct LiveBackendTests {
     }
 
     let undone = try await backend.setCourseLessonClaim(
-      course: course, lesson: lesson, build: marked.build, claimed: false
+      course: course, lesson: lesson, build: marked.build, claimed: false,
+      courseVersion: marked.courseVersion
     )
     #expect(undone.state == .notStarted)
     let undonePage = try await backend.coursePage(course)
@@ -153,9 +156,14 @@ struct LiveBackendTests {
     #expect(undonePage.milestones.first?.counts.claimed == 0)
 
     _ = try await backend.setCourseLessonClaim(
-      course: course, lesson: lesson, build: undone.build, claimed: true
+      course: course, lesson: lesson, build: undone.build, claimed: true,
+      courseVersion: undone.courseVersion
     )
-    let attempt = try await backend.attemptCourseLesson(course: course, lesson: lesson)
+    let attempt = try await backend.attemptCourseLesson(
+      course: course,
+      lesson: lesson,
+      courseVersion: undone.courseVersion
+    )
     let session: SessionID
     switch attempt {
     case .opened(let id): session = id

@@ -138,7 +138,7 @@ struct CoursePageCaptureTests {
       page: { _ in page },
       lesson: { _, _ in Self.detail() },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in
+      attempt: { _, _, _ in
         throw ConnectionFailure.conflict("This creation id already names a different session.")
       }
     ))
@@ -147,7 +147,11 @@ struct CoursePageCaptureTests {
                       ready: { model.page != nil },
                       name: "course-page-failed-\(Int(width))-\(dark ? "dark" : "light").png",
                       dark: dark, width: width, height: 1500,
-                      action: { await model.start("c1-l1", course: page.id) { _ in true } },
+                      action: { await model.start(
+                        "c1-l1",
+                        course: page.id,
+                        courseVersion: page.courseVersion
+                      ) { _ in true } },
                       settled: { model.startFailure != nil })
   }
 
@@ -226,7 +230,7 @@ struct CoursePageCaptureTests {
       page: { _ in page },
       lesson: { _, _ in detail },
       evidence: { _, _ in Self.evidence(for: detail) },
-      attempt: { _, _ in .opened(SessionID("learning_" + String(repeating: "a", count: 32))) }
+      attempt: { _, _, _ in .opened(SessionID("learning_" + String(repeating: "a", count: 32))) }
     ))
   }
 

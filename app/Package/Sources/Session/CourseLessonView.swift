@@ -8,7 +8,7 @@ public struct CourseLessonView: View {
   private let courseID: CourseID
   private let lessonID: String
   private let openLesson: (String) -> Void
-  private let startLesson: (String) -> Void
+  private let startLesson: (String, String) -> Void
   private let takeAgain: (String, SessionID) -> Void
   private let back: () -> Void
   @State private var action: Task<Void, Never>?
@@ -22,7 +22,7 @@ public struct CourseLessonView: View {
 
   public init(model: CoursesModel, courseID: CourseID, lessonID: String,
               openLesson: @escaping (String) -> Void,
-              startLesson: @escaping (String) -> Void = { _ in },
+              startLesson: @escaping (String, String) -> Void = { _, _ in },
               takeAgain: @escaping (String, SessionID) -> Void = { _, _ in },
               back: @escaping () -> Void) {
     self.init(model: model, courseID: courseID, lessonID: lessonID, openLesson: openLesson,
@@ -32,7 +32,7 @@ public struct CourseLessonView: View {
 
   init(model: CoursesModel, courseID: CourseID, lessonID: String,
        openLesson: @escaping (String) -> Void,
-       startLesson: @escaping (String) -> Void = { _ in },
+       startLesson: @escaping (String, String) -> Void = { _, _ in },
        takeAgain: @escaping (String, SessionID) -> Void = { _, _ in },
        back: @escaping () -> Void,
        initiallyExpandedOutcomes: Set<Int> = [],
@@ -382,7 +382,7 @@ public struct CourseLessonView: View {
     CourseStartButton(
       attemptAction: detail.action, busy: attemptActionDisabled,
       failure: model.startFailure.flatMap { $0.lesson == detail.id ? $0 : nil }
-    ) { startLesson(detail.id) }
+    ) { startLesson(detail.id, detail.courseVersion) }
   }
 
   private func claimAction(_ detail: CourseLessonDetail) -> some View {

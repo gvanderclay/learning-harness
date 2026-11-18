@@ -28,7 +28,7 @@ struct CourseAttemptCaptureTests {
     let model = Self.model(detail: detail, evidence: Self.evidence())
     try await capture(
       CourseLessonView(model: model, courseID: attemptCaptureCourse, lessonID: detail.id,
-                       openLesson: { _ in }, startLesson: { _ in }, takeAgain: { _, _ in },
+                       openLesson: { _ in }, startLesson: { _, _ in }, takeAgain: { _, _ in },
                        back: {}),
       ready: { model.detail != nil && model.evidence != nil },
       name: "lesson-finish-live-\(Int(width))-\(dark ? "dark" : "light").png",
@@ -54,7 +54,7 @@ struct CourseAttemptCaptureTests {
       list: { .init() }, page: { _ in Self.page() },
       lesson: { _, _ in await lesson.current() },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
       finish: { _, _, _, _ in
         throw CourseAttemptConflict(
           code: .finishedAttempt, message: "This attempt is already finished."
@@ -64,7 +64,7 @@ struct CourseAttemptCaptureTests {
     ))
     try await capture(
       CourseLessonView(model: model, courseID: attemptCaptureCourse, lessonID: live.id,
-                       openLesson: { _ in }, startLesson: { _ in }, takeAgain: { _, _ in },
+                       openLesson: { _ in }, startLesson: { _, _ in }, takeAgain: { _, _ in },
                        back: {}),
       ready: {
         model.detail?.state == .inProgress || model.result(for: attemptCaptureSession) != nil
@@ -101,7 +101,7 @@ struct CourseAttemptCaptureTests {
     let model = Self.model(detail: detail, result: result)
     try await capture(
       CourseLessonView(model: model, courseID: attemptCaptureCourse, lessonID: detail.id,
-                       openLesson: { _ in }, startLesson: { _ in }, takeAgain: { _, _ in },
+                       openLesson: { _ in }, startLesson: { _, _ in }, takeAgain: { _, _ in },
                        back: {}),
       ready: { model.detail != nil && model.result(for: attemptCaptureSession) != nil },
       name: "lesson-result-done-\(Int(width))-\(dark ? "dark" : "light").png",
@@ -166,7 +166,7 @@ struct CourseAttemptCaptureTests {
     let model = Self.model(detail: detail, result: result)
     try await capture(
       CourseLessonView(model: model, courseID: attemptCaptureCourse, lessonID: detail.id,
-                       openLesson: { _ in }, startLesson: { _ in }, takeAgain: { _, _ in },
+                       openLesson: { _ in }, startLesson: { _, _ in }, takeAgain: { _, _ in },
                        back: {}),
       ready: { model.detail != nil && model.result(for: attemptCaptureSession) != nil },
       name: "lesson-result-gaps-\(Int(width))-\(dark ? "dark" : "light").png",
@@ -211,7 +211,7 @@ struct CourseAttemptCaptureTests {
     let model = Self.model(detail: detail, result: oldResult)
     try await capture(
       CourseLessonView(model: model, courseID: attemptCaptureCourse, lessonID: detail.id,
-                       openLesson: { _ in }, startLesson: { _ in }, takeAgain: { _, _ in },
+                       openLesson: { _ in }, startLesson: { _, _ in }, takeAgain: { _, _ in },
                        back: {}),
       ready: { model.detail != nil },
       name: "lesson-past-after-rebuild-\(Int(width)).png",
@@ -229,7 +229,7 @@ struct CourseAttemptCaptureTests {
     let model = Self.model(detail: detail, result: nil)
     try await capture(
       CourseLessonView(model: model, courseID: attemptCaptureCourse, lessonID: detail.id,
-                       openLesson: { _ in }, startLesson: { _ in }, takeAgain: { _, _ in },
+                       openLesson: { _ in }, startLesson: { _, _ in }, takeAgain: { _, _ in },
                        back: {}),
       ready: { model.detail?.results.count == 2 },
       name: "lesson-past-two-chains-1036.png",
@@ -257,7 +257,7 @@ struct CourseAttemptCaptureTests {
     let model = Self.model(detail: detail, result: result)
     try await capture(
       CourseLessonView(model: model, courseID: attemptCaptureCourse, lessonID: detail.id,
-                       openLesson: { _ in }, startLesson: { _ in }, takeAgain: { _, _ in },
+                       openLesson: { _ in }, startLesson: { _, _ in }, takeAgain: { _, _ in },
                        back: {}),
       ready: { model.detail != nil && model.result(for: attemptCaptureSession) != nil },
       name: "lesson-result-past-\(Int(width)).png",
@@ -272,7 +272,7 @@ struct CourseAttemptCaptureTests {
       list: { .init() }, page: { _ in page },
       lesson: { _, _ in Self.detail(state: .done, results: []) },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse }
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse }
     ))
     try await capture(
       CoursePageView(model: model, courseID: page.id) { _ in },
@@ -289,7 +289,7 @@ struct CourseAttemptCaptureTests {
       list: { .init() }, page: { _ in page },
       lesson: { _, _ in Self.detail(state: .inProgress, results: []) },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse }
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse }
     ))
     try await capture(
       CoursePageView(model: model, courseID: page.id) { _ in },
@@ -311,7 +311,7 @@ struct CourseAttemptCaptureTests {
         if let evidence { return evidence }
         throw ConnectionFailure.missing
       },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse },
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse },
       finish: { _, _, _, _ in
         guard let result else { throw ConnectionFailure.invalidResponse }
         return result

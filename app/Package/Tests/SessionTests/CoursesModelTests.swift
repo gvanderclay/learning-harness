@@ -56,7 +56,7 @@ struct CoursesModelTests {
       page: { try await gate.page($0) },
       lesson: { _, _ in throw ConnectionFailure.invalidResponse },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in throw ConnectionFailure.invalidResponse }
+      attempt: { _, _, _ in throw ConnectionFailure.invalidResponse }
     ))
     let first = Task { await model.loadPage(CourseID("a-00000000")) }
     await gate.wait(for: "a-00000000")
@@ -77,19 +77,20 @@ struct CoursesModelTests {
       page: { _ in coursePage() },
       lesson: { _, _ in courseDetail() },
       evidence: { _, _ in throw ConnectionFailure.missing },
-      attempt: { _, _ in try await gate.attempt() }
+      attempt: { _, _, _ in try await gate.attempt() }
     ))
     let opened = OpenLog()
     let first = Task {
-      await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { id in
-        await opened.record(id)
-        return true
-      }
+      await model
+        .start("c1-l1", course: CourseID("tides-5f3a9c21"), courseVersion: "fixture") { id in
+          await opened.record(id)
+          return true
+        }
     }
     await gate.waitForRequest()
     #expect(model.isStarting, "Every start button is disabled while the request is unfinished")
     // The second click lands while the first request is still unfinished.
-    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { id in
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21"), courseVersion: "fixture") { id in
       await opened.record(id)
       return true
     }
@@ -106,7 +107,7 @@ struct CoursesModelTests {
     await backend.failAttempt(.conflict("This creation id already names a different session."))
     let model = CoursesModel(transport: backend.transport)
     let opened = OpenLog()
-    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { id in
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21"), courseVersion: "fixture") { id in
       await opened.record(id)
       return true
     }
@@ -119,7 +120,7 @@ struct CoursesModelTests {
 
     // The retry is the same request, and the page keeps its place until it succeeds.
     await backend.setAttempt(.opened(lessonSession))
-    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { id in
+    await model.start("c1-l1", course: CourseID("tides-5f3a9c21"), courseVersion: "fixture") { id in
       await opened.record(id)
       return true
     }
@@ -133,7 +134,8 @@ struct CoursesModelTests {
       "The lesson exceeds the brief bounds: 12 outcomes, at most 8."
     ))
     let model = CoursesModel(transport: backend.transport)
-    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { _ in true }
+    await model
+      .start("c1-l1", course: CourseID("tides-5f3a9c21"), courseVersion: "fixture") { _ in true }
     #expect(model.startFailure?.message
       == "The lesson exceeds the brief bounds: 12 outcomes, at most 8.")
     #expect(model.startFailure?.canRetry == false, "Retrying a refused lesson cannot succeed")
@@ -143,7 +145,8 @@ struct CoursesModelTests {
   @Test func aFailedOpenKeepsThePageAndOffersARetry() async throws {
     let backend = CoursesBackend()
     let model = CoursesModel(transport: backend.transport)
-    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { _ in false }
+    await model
+      .start("c1-l1", course: CourseID("tides-5f3a9c21"), courseVersion: "fixture") { _ in false }
     #expect(model.startFailure?.message == "The lesson could not be opened. Retry.")
     #expect(model.startFailure?.canRetry == true)
     #expect(!model.isStarting)
@@ -153,7 +156,8 @@ struct CoursesModelTests {
     let backend = CoursesBackend()
     await backend.failAttempt(.unavailable("The backend is restarting."))
     let model = CoursesModel(transport: backend.transport)
-    await model.start("c1-l1", course: CourseID("tides-5f3a9c21")) { _ in true }
+    await model
+      .start("c1-l1", course: CourseID("tides-5f3a9c21"), courseVersion: "fixture") { _ in true }
     #expect(model.startFailure?.message == "The backend is restarting.")
     await model.loadPage(CourseID("tides-5f3a9c21"))
     #expect(model.startFailure == nil)
@@ -268,7 +272,7 @@ private actor CoursesBackend {
       page: { _ in try await self.pageResult.get() },
       lesson: { _, _ in try await self.lessonResult.get() },
       evidence: { course, lesson in try await self.evidence(course, lesson) },
-      attempt: { _, lesson in try await self.attempt(lesson) }
+      attempt: { _, lesson, _ in try await self.attempt(lesson) }
     )
   }
 

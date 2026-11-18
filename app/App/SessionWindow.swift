@@ -1,6 +1,11 @@
 import Connection
+import Foundation
 import Session
 import SwiftUI
+
+private extension Notification.Name {
+  static let courseRemoval = Notification.Name("dev.learningharness.app.courseRemoval")
+}
 
 struct SessionWindow: View {
   @State private var review: ReviewBankModel?
@@ -15,6 +20,8 @@ struct SessionWindow: View {
   @State private var session = ""
   @State private var recall = false
   @State private var showingDevelopmentControls = false
+  @State private var presentedRemoval: CourseRemovalPrompt?
+  @State private var courseRemovalTask: Task<Void, Never>?
   @State private var confirmingFinish = false
   @State private var error: String?
   @State private var busy = false
@@ -47,20 +54,32 @@ struct SessionWindow: View {
     }
     .focusedSceneValue(\.reloadSavedLearning, ReloadSavedLearningAction(
       enabled: entry != nil && entry?
-        .busy == false && !busy && createRequest == nil && !opening,
+        .busy == false && !busy && createRequest == nil && !opening && courses?.removalBusy != true,
       perform: reloadSavedLearning
     ))
     // A turn ending or a question appearing can change a row's status.
     .task(id: model?.savedStatusChanges) { await entry?.refreshSaved() }
-    .task(id: model?.deletedSessionID) {
-      guard model?.deletedSessionID != nil else { return }
-      showingDevelopmentSession = false
-      showingReview = false
-      selection.closeSession()
-      await entry?.refreshSaved()
+    .task(id: model?.deletedSessionID) { await handleDeletedSession() }
+    .onChange(of: selection) { _, _ in courses?.cancelCourseRemoval() }
+    .onChange(of: showingReview) { _, review in
+      if review { courses?.cancelCourseRemoval() }
+    }
+    .onChange(of: courses?.removalPrompt) { _, prompt in presentedRemoval = prompt }
+    .onChange(of: presentedRemoval) { previous, prompt in
+      if let previous, prompt == nil, courses?.removalPrompt == previous {
+        courses?.cancelCourseRemoval()
+      }
+    }
+    .onChange(of: courses?.removalResolution) { _, result in
+      if let result { applyCourseRemovalResolution(result) }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .courseRemoval)) { notice in
+      if let event = notice.object as? CourseRemovalBroadcast { receiveCourseRemoval(event) }
     }
     .task { await configure() }
     .onDisappear {
+      courseRemovalTask?.cancel()
+      courses?.cancelCourseRemoval()
       actionTask?.cancel()
       model?.close()
     }
@@ -89,6 +108,14 @@ struct SessionWindow: View {
 
   private var detail: some View {
     VStack(spacing: 0) {
+      if let courses {
+        CourseRemovalStatusView(
+          message: courses.removalNotice,
+          activity: courses.removalActivity,
+          reload: courses.removalNeedsReload ? reloadCourseRemoval : nil,
+          dismiss: courses.dismissCourseRemovalNotice
+        )
+      }
       if let error {
         Label(error, systemImage: "exclamationmark.triangle")
           .foregroundStyle(.red)
@@ -105,8 +132,7 @@ struct SessionWindow: View {
                            openLesson: openLesson, startLesson: startLesson,
                            takeAgain: retakeLesson, back: backToCourse)
         } else {
-          CoursePageView(model: courses, courseID: course, openLesson: openLesson,
-                         startLesson: startLesson)
+          coursePage(courses, course: course)
         }
       } else if let model, showsSession {
         session(model)
@@ -159,7 +185,12 @@ struct SessionWindow: View {
           Menu("More", systemImage: "ellipsis") {
             if selection.course != nil, !showingReview {
               Button("Build Report", systemImage: "doc.text") { courses?.showReport() }
-                .disabled(courses?.page == nil || courses?.reportHidden != true)
+                .disabled(courses?.page == nil || courses?.reportHidden != true
+                  || courses?.removalBusy == true)
+              if let course = courseRemovalDestination, let courses {
+                Divider()
+                courseRemovalCommands(courses, course: course)
+              }
               Divider()
             }
             Button("Development controls", systemImage: "slider.horizontal.3") {
@@ -188,6 +219,40 @@ struct SessionWindow: View {
     }
   }
 
+  private func coursePage(_ courses: CoursesModel, course: CourseID) -> some View {
+    CoursePageView(model: courses, courseID: course, openLesson: openLesson,
+                   startLesson: startLesson)
+      .alert(presentedRemoval?.title ?? "", isPresented: removalPresented,
+             presenting: presentedRemoval) { shown in
+        Button("Cancel", role: .cancel) { courses.cancelCourseRemoval() }
+          .keyboardShortcut(.defaultAction)
+        Button(shown.action.confirmationLabel, role: .destructive) {
+          confirmCourseRemoval(shown)
+        }
+      } message: { shown in
+        Text(shown.message)
+      }
+  }
+
+  private var removalPresented: Binding<Bool> {
+    Binding(
+      get: { presentedRemoval != nil },
+      set: { if !$0 { presentedRemoval = nil } }
+    )
+  }
+
+  private func courseRemovalCommands(_ courses: CoursesModel, course: CourseID) -> some View {
+    Group {
+      Button("Reset Course…", systemImage: "arrow.counterclockwise") {
+        prepareCourseRemoval(.reset, for: course)
+      }
+      Button("Delete Course…", systemImage: "trash", role: .destructive) {
+        prepareCourseRemoval(.delete, for: course)
+      }
+    }
+    .disabled(!canSwitchDevelopmentSession || !courses.canPrepareRemoval(for: course))
+  }
+
   private func deleteSaved(_ id: SessionID) {
     guard canSwitchDevelopmentSession, let entry else { return }
     actionTask = Task {
@@ -205,6 +270,8 @@ struct SessionWindow: View {
     guard canSwitchDevelopmentSession, let entry else { return }
     if showingReview { openReviewSource(id); return }
     guard id != selection.session else { return }
+    courses?.cancelCourseRemoval()
+    courses?.dismissCourseRemovalNotice()
     // Commit native List selection in its setter, not after the watch has restored history.
     selection.choose(.session(id))
     opening = true
@@ -219,6 +286,8 @@ struct SessionWindow: View {
 
   private func openCourse(_ id: CourseID) {
     guard canSwitchDevelopmentSession else { return }
+    courses?.cancelCourseRemoval()
+    courses?.dismissCourseRemovalNotice()
     let wasCourseLesson = courseLessonOpen
     selection.choose(.course(id))
     if showingReview { showingReview = false }
@@ -239,14 +308,17 @@ struct SessionWindow: View {
 
   /// One request for a lesson's Start or Carry On. It is safe to repeat, so a second click
   /// while the request or the open is unfinished does nothing.
-  private func startLesson(_ lesson: String) {
+  private func startLesson(_ lesson: String, courseVersion: String) {
     guard let courses, let course = selection.course, let entry else { return }
     actionTask = Task {
-      await courses.start(lesson, course: course) { id in
+      await courses.start(lesson, course: course, courseVersion: courseVersion) { id in
+        guard selection.course == course else { return false }
         await entry.openCourseLesson(id)
-        guard entry.showingSession, !Task.isCancelled else { return false }
+        guard selection.course == course, entry.showingSession, !Task.isCancelled else {
+          return false
+        }
         showingDevelopmentSession = false
-        selection.openCourseLesson(id)
+        selection.openCourseLesson(id, courseVersion: courseVersion)
         return true
       }
       // The sidebar's in-progress count comes from the course list, not the page.
@@ -269,6 +341,82 @@ struct SessionWindow: View {
   }
 
   private var courseLessonOpen: Bool { selection.courseLesson != nil }
+
+  private var courseRemovalDestination: CourseID? {
+    guard !showingReview, !courseLessonOpen, selection.lesson == nil else { return nil }
+    return selection.course
+  }
+
+  private func prepareCourseRemoval(_ action: CourseRemovalAction, for course: CourseID) {
+    guard courseRemovalDestination == course, canSwitchDevelopmentSession, let courses,
+          courses.canPrepareRemoval(for: course) else { return }
+    courseRemovalTask = Task { await courses.prepareCourseRemoval(action, for: course) }
+  }
+
+  private func confirmCourseRemoval(_ shown: CourseRemovalPrompt) {
+    guard courseRemovalDestination == shown.course, canSwitchDevelopmentSession,
+          let courses, courses.authorizeCourseRemoval(shown) else { return }
+    courseRemovalTask = Task { await courses.applyCourseRemoval() }
+  }
+
+  private func reloadCourseRemoval() {
+    guard let courses, courses.removalNeedsReload else { return }
+    courseRemovalTask = Task { await courses.reloadAfterCourseRemoval() }
+  }
+
+  private func applyCourseRemovalResolution(_ result: CourseRemovalResolution) {
+    if let store = entry?.catalog?.storeID, result.receipt != nil || result.leaveCourse {
+      NotificationCenter.default.post(
+        name: .courseRemoval, object: CourseRemovalBroadcast(storeID: store, change: result)
+      )
+    }
+    if selection.course == result.course, result.receipt != nil || result.leaveCourse {
+      closeCourseConversation(in: result.course, removed: result.receipt != nil)
+      selection.applyCourseRemoval(result)
+    }
+  }
+
+  private func receiveCourseRemoval(_ event: CourseRemovalBroadcast) {
+    guard let courses, event.change != courses.removalResolution,
+          let storeID = entry?.catalog?.storeID, event.belongs(to: storeID) else { return }
+    let observed = selection.courseLessonVersion ?? selection.course.flatMap {
+      courses.observedVersion(of: $0, lesson: selection.lesson)
+    }
+    if courses.receiveCourseRemoval(
+      event, storeID: storeID, selectedCourse: selection.course, selectedVersion: observed
+    ) {
+      closeCourseConversation(in: event.change.course, removed: event.change.receipt != nil)
+      selection.closeCourse()
+    }
+    Task { await courses.load() }
+  }
+
+  private func closeCourseConversation(in course: CourseID, removed: Bool) {
+    guard let model, model.courseLesson?.course == course, let id = model.sessionID else {
+      return
+    }
+    if removed {
+      model.forgetDeleted(id)
+    } else {
+      // A changed publication proves the route is stale, not that any particular
+      // conversation was deleted. Close it without reporting a deletion.
+      leaveCourseLesson()
+    }
+  }
+
+  private func handleDeletedSession() async {
+    guard let id = model?.deletedSessionID else { return }
+    if selection.courseLesson == id, let course = selection.course {
+      courses?.forgetRemovedCourseSession(in: course)
+      selection.closeCourse()
+      await courses?.load()
+    } else if selection.session == id {
+      showingDevelopmentSession = false
+      showingReview = false
+      selection.closeSession()
+    }
+    await entry?.refreshSaved()
+  }
 
   /// The conversation shows finish failures as an alert; the lesson page shows the same model
   /// failure inline under its Finish button. Dismissing either clears the saved retry intent.
@@ -382,12 +530,16 @@ struct SessionWindow: View {
 
   private func retakeLesson(_ lesson: String, predecessor: SessionID) {
     guard let courses, let course = selection.course, let entry else { return }
+    let version = courses.observedVersion(of: course, lesson: lesson)
     actionTask = Task {
       await courses.retake(lesson, course: course, predecessor: predecessor) { id in
+        guard selection.course == course else { return false }
         await entry.openCourseLesson(id)
-        guard entry.showingSession, !Task.isCancelled else { return false }
+        guard selection.course == course, entry.showingSession, !Task.isCancelled else {
+          return false
+        }
         showingDevelopmentSession = false
-        selection.openCourseLesson(id)
+        selection.openCourseLesson(id, courseVersion: version)
         return true
       }
       guard courses.retakeFailure == nil, !Task.isCancelled else { return }
@@ -475,7 +627,7 @@ struct SessionWindow: View {
   }
 
   private var canSwitchDevelopmentSession: Bool {
-    canRunDevelopmentAction && createRequest == nil && !opening
+    canRunDevelopmentAction && createRequest == nil && !opening && courses?.removalBusy != true
   }
 
   private var canRunDevelopmentAction: Bool {
@@ -514,10 +666,19 @@ struct SessionWindow: View {
   }
 
   private func reloadSavedLearning() {
-    guard let entry, !entry.busy, !busy, createRequest == nil, !opening else { return }
+    guard let entry, !entry.busy, !busy, createRequest == nil, !opening,
+          courses?.removalBusy != true else { return }
+    if courses?.removalNeedsReload == true { reloadCourseRemoval(); return }
+    let route = selection
     actionTask = Task {
       await entry.load()
       await courses?.load()
+      guard route == selection, let course = route.course else { return }
+      if let lesson = route.lesson {
+        await courses?.loadLesson(course: course, lesson: lesson)
+      } else if route.courseLesson == nil {
+        await courses?.loadPage(course)
+      }
     }
   }
 

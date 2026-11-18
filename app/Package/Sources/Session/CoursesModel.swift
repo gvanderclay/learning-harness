@@ -153,6 +153,12 @@ public final class CoursesModel {
 
   public var removalNeedsReload: Bool { removalCheck != nil && !removalBusy }
 
+  public var removalActivity: String? {
+    if preparingRemoval != nil { return "Checking saved course…" }
+    if !removalBusy { return nil }
+    return removalCheck == nil ? "Updating saved course…" : "Refreshing courses…"
+  }
+
   public func courseStateUnconfirmed(_ course: CourseID) -> Bool {
     removalTarget == course
   }
@@ -295,7 +301,9 @@ public final class CoursesModel {
       claimRefreshVersions[course, default: 0] += 1
     }
     do {
-      let updated = try await transport.claim(course, shown.id, shown.build, claimed)
+      let updated = try await transport.claim(
+        course, shown.id, shown.build, claimed, shown.courseVersion
+      )
       try Task.checkCancellation()
       guard detailGeneration == generation else { return }
       detail = updated
@@ -312,7 +320,7 @@ public final class CoursesModel {
   /// or the open after it is unfinished does nothing and never opens a second lesson.
   /// `open` returns false when the returned session could not be shown.
   public func start(
-    _ lesson: String, course: CourseID,
+    _ lesson: String, course: CourseID, courseVersion: String,
     open: @MainActor (SessionID) async -> Bool
   ) async {
     guard !isMutating, !courseStateUnconfirmed(course) else { return }
@@ -320,7 +328,7 @@ public final class CoursesModel {
     startFailure = nil
     defer { startingLesson = nil }
     do {
-      let attempt = try await transport.attempt(course, lesson)
+      let attempt = try await transport.attempt(course, lesson, courseVersion)
       try Task.checkCancellation()
       switch attempt {
       case .refused(let message):
@@ -336,7 +344,8 @@ public final class CoursesModel {
     } catch is CancellationError {
       return
     } catch {
-      startFailure = .init(lesson: lesson, message: Self.startMessage(error), canRetry: true)
+      let canRetry = if case ConnectionFailure.missing = error { false } else { true }
+      startFailure = .init(lesson: lesson, message: Self.startMessage(error), canRetry: canRetry)
     }
   }
 
@@ -744,7 +753,7 @@ public final class CoursesModel {
       receipt
     } else { nil }
 
-    if receipt == .deleted {
+    if receipt == .deleted, removalResolution?.id != check.id {
       // Confirmed deletion unselects before the new list, even if the slug is reused.
       if let page, page.id == course, page.courseVersion == check.courseVersion,
          dismissal.isDismissed(page) {
@@ -752,6 +761,11 @@ public final class CoursesModel {
       }
       leaveRemovedCourse(check, receipt: receipt)
       removeCourseRow(course)
+    } else if case .reset = receipt, removalResolution?.id != check.id {
+      // This receipt alone proves old identities were retired. Other windows need
+      // not wait for this window's refresh; the origin still hides stale progress.
+      removalResolution = .init(course: course, previousVersion: check.courseVersion,
+                                receipt: receipt, leaveCourse: false, id: check.id)
     }
 
     removalNotice = recoveryMessage(check, loaded: false)
@@ -825,7 +839,7 @@ public final class CoursesModel {
         ? (removalResolution?.leaveCourse == true
           ? "The reply was lost and the original course is no longer available. No request was repeated."
           : "The reply was lost. Showing what’s saved now; no request was repeated.")
-        : "Couldn’t confirm the action. Reload Courses to check what’s saved. Nothing will be resent."
+        : "Couldn’t confirm the action. Reload Courses to check what’s saved. If it still won’t load, relaunch the app. Nothing will be resent."
     }
   }
 

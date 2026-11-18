@@ -7,7 +7,7 @@ public struct CoursePageView: View {
   @Bindable private var model: CoursesModel
   private let courseID: CourseID
   private let openLesson: (String) -> Void
-  private let startLesson: (String) -> Void
+  private let startLesson: (String, String) -> Void
   @State private var action: Task<Void, Never>?
   @State private var loadingShown = false
   @State private var reportExpanded = false
@@ -17,13 +17,13 @@ public struct CoursePageView: View {
 
   public init(model: CoursesModel, courseID: CourseID,
               openLesson: @escaping (String) -> Void,
-              startLesson: @escaping (String) -> Void = { _ in }) {
+              startLesson: @escaping (String, String) -> Void = { _, _ in }) {
     self.init(model: model, courseID: courseID, openLesson: openLesson,
               startLesson: startLesson, delayLoading: { try await Task.sleep(for: $0) })
   }
 
   init(model: CoursesModel, courseID: CourseID, openLesson: @escaping (String) -> Void,
-       startLesson: @escaping (String) -> Void = { _ in },
+       startLesson: @escaping (String, String) -> Void = { _, _ in },
        rowBodyEvaluated: (@MainActor (String, Bool) -> Void)? = nil,
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
     self.model = model
@@ -35,13 +35,19 @@ public struct CoursePageView: View {
   }
 
   public var body: some View {
+    let unconfirmed = model.courseStateUnconfirmed(courseID)
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         if let error = model.pageError {
           errorView(error)
         }
         if let page = model.page, page.id == courseID {
+          // Keep layout and row identity, but never present cached progress after a write
+          // until the publication and current progress can be read from the backend.
           content(page)
+            .opacity(unconfirmed ? 0 : 1)
+            .accessibilityHidden(unconfirmed)
+            .allowsHitTesting(!unconfirmed)
         }
       }
       .frame(maxWidth: 980, alignment: .leading)
@@ -49,6 +55,7 @@ public struct CoursePageView: View {
       .padding(.vertical, 32)
       .frame(maxWidth: .infinity, alignment: .top)
     }
+    .scrollDisabled(unconfirmed)
     .background(Color(nsColor: .textBackgroundColor))
     .overlay(alignment: .top) { progress }
     .task(id: PageLoadKey(
@@ -180,8 +187,10 @@ public struct CoursePageView: View {
           .help("Open this lesson's finished result and past attempts.")
       } else {
         CourseStartButton(attemptAction: lesson.action, busy: model.isMutating,
-                          failure: failure(for: lesson.id)) { startLesson(lesson.id) }
-          .controlSize(.large)
+                          failure: failure(for: lesson.id)) {
+          startLesson(lesson.id, page.courseVersion)
+        }
+        .controlSize(.large)
       }
     }
   }

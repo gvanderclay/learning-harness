@@ -88,7 +88,7 @@ extension CourseRemovalRefusal {
     case .staleCourse, .staleConfirmation:
       "The course or its progress changed. Review the current course before confirming a new action."
     case .referenced:
-      "This course has lesson attempts used by Review or separate practice. They were left untouched."
+      "Review or separate practice still uses a lesson attempt in this course. Nothing was changed. Suspending a Review item doesn’t remove its link."
     case .unsupportedLayout:
       "This course’s saved files couldn’t be verified. They were left untouched."
     case .missing:

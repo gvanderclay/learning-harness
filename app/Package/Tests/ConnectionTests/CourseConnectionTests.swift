@@ -16,6 +16,7 @@ struct CourseConnectionTests {
     "goal":"Understand tides",
     "id":"tides-5f3a9c21",
     "progressAvailable":true,
+    "courseVersion":"\#(Self.version)",
     "claimsAvailable":true,
     "lessons":[
       {"action":"take-again","standing":"done","failedCheck":false,"hasLab":true,"id":"c1-l1","milestone":"m1","number":"1.1","part":"part-1","state":"done","title":"The Moon and the ocean"},
@@ -50,10 +51,11 @@ struct CourseConnectionTests {
   """#
 
   private static let build = String(repeating: "a", count: 64)
+  private static let version = String(repeating: "b", count: 64)
 
   private static let lesson = #"""
   {
-    "action":"start","standing":null,"progressAvailable":true,"claimAvailable":true,"build":"\#(Self.build)",
+    "action":"start","standing":null,"courseVersion":"\#(Self.version)","progressAvailable":true,"claimAvailable":true,"build":"\#(Self.build)",
     "buildsOn":[{"lesson":"c1-l1","number":"1.1","title":"The Moon and the ocean"}],
     "failedCheck":"The lab shows only one of the two outcomes it names.",
     "goal":{"origin":"builder","text":"Read a tide table."},
@@ -73,7 +75,7 @@ struct CourseConnectionTests {
 
   private static let noLab = #"""
   {
-    "action":"carry-on","standing":null,"progressAvailable":true,"claimAvailable":false,"build":"\#(Self.build)",
+    "action":"carry-on","standing":null,"courseVersion":"\#(Self.version)","progressAvailable":true,"claimAvailable":false,"build":"\#(Self.build)",
     "buildsOn":[],
     "failedCheck":null,
     "goal":{"origin":"builder","text":"Report what you saw."},
@@ -114,6 +116,7 @@ struct CourseConnectionTests {
     let transport = CourseTransport(response: Self.page)
     let page = try await connection(transport).coursePage(CourseID("tides-5f3a9c21"))
     #expect(page.id.value == "tides-5f3a9c21")
+    #expect(page.courseVersion == Self.version)
     #expect(page.goal == "Understand tides")
     #expect(page.builtAt == "2026-11-17T09:30:00.000Z")
     #expect(page.recommended == "c2-l1")
@@ -177,6 +180,7 @@ struct CourseConnectionTests {
     #expect(lesson.state == .notStarted)
     #expect(lesson.action == .start && lesson.standing == nil)
     #expect(lesson.build == Self.build)
+    #expect(lesson.courseVersion == Self.version)
     #expect(lesson.progressAvailable && lesson.claimAvailable)
     #expect(lesson.buildsOn.first?.number == "1.1")
     guard case .lab(let lab) = lesson.lab else {
@@ -210,7 +214,7 @@ struct CourseConnectionTests {
   }
 
   @Test(arguments: [true, false])
-  func claimSendsOnlyTheDesiredValueAndObservedBuild(claimed: Bool) async throws {
+  func claimSendsOnlyTheDesiredValueAndObservedCourse(claimed: Bool) async throws {
     let response = claimed
       ? Self.lesson.replacingOccurrences(
         of: "\"state\":\"not-started\"",
@@ -219,7 +223,8 @@ struct CourseConnectionTests {
       : Self.lesson
     let transport = CourseStatusTransport(status: .ok, response: response)
     let detail = try await connection(transport).setCourseLessonClaim(
-      course: .init("tides-5f3a9c21"), lesson: "c2-l2", build: Self.build, claimed: claimed
+      course: .init("tides-5f3a9c21"), lesson: "c2-l2", build: Self.build, claimed: claimed,
+      courseVersion: Self.version
     )
     #expect(detail.state == (claimed ? .claimed : .notStarted))
     #expect(detail.action == .start && detail.standing == nil)
@@ -233,7 +238,8 @@ struct CourseConnectionTests {
       .jsonObject(with: Data(body.utf8)) as? [String: Any])
     #expect(sent["build"] as? String == Self.build)
     #expect(sent["claimed"] as? Bool == claimed)
-    #expect(sent.count == 2)
+    #expect(sent["courseVersion"] as? String == Self.version)
+    #expect(sent.count == 3)
   }
 
   @Test(arguments: ["stale-build", "claim-not-available"])
@@ -243,7 +249,8 @@ struct CourseConnectionTests {
     )
     do {
       _ = try await connection(transport).setCourseLessonClaim(
-        course: .init("tides-5f3a9c21"), lesson: "c2-l2", build: Self.build, claimed: true
+        course: .init("tides-5f3a9c21"), lesson: "c2-l2", build: Self.build, claimed: true,
+        courseVersion: Self.version
       )
       Issue.record("Expected a claim conflict")
     } catch ConnectionFailure.conflict(let message) {
@@ -258,10 +265,29 @@ struct CourseConnectionTests {
       status: .ok, response: "{\"id\":\"\(Self.lessonSession.value)\"}"
     )
     let attempt = try await connection(transport)
-      .attemptCourseLesson(course: CourseID("tides-5f3a9c21"), lesson: "c1-l1")
+      .attemptCourseLesson(
+        course: CourseID("tides-5f3a9c21"),
+        lesson: "c1-l1",
+        courseVersion: Self.version
+      )
     #expect(attempt == .opened(Self.lessonSession))
     #expect(await transport.path == "/v1/courses/tides-5f3a9c21/lessons/c1-l1/attempt")
     #expect(await transport.method == .post)
+  }
+
+  @Test func staleCourseStartIsARefusalRatherThanAnUnversionedRetry() async throws {
+    let reply = CourseStatusTransport(
+      status: .conflict,
+      response: #"{"code":"stale-course","message":"The course changed."}"#
+    )
+    let result = try await connection(reply).attemptCourseLesson(
+      course: CourseID("tides-5f3a9c21"), lesson: "c1-l1", courseVersion: Self.version
+    )
+    #expect(result == .refused("The course changed."))
+    let body = try #require(await reply.body)
+    let sent = try #require(try JSONSerialization.jsonObject(with: Data(body.utf8))
+      as? [String: String])
+    #expect(sent == ["courseVersion": Self.version])
   }
 
   @Test func attemptKeepsTheBackendsConflictAndRefusalMessages() async throws {
@@ -271,7 +297,11 @@ struct CourseConnectionTests {
     )
     do {
       _ = try await connection(conflict)
-        .attemptCourseLesson(course: CourseID("tides-5f3a9c21"), lesson: "c1-l1")
+        .attemptCourseLesson(
+          course: CourseID("tides-5f3a9c21"),
+          lesson: "c1-l1",
+          courseVersion: Self.version
+        )
       Issue.record("Expected a conflict")
     } catch ConnectionFailure.conflict(let message) {
       #expect(message == "This creation id already names a different session.")
@@ -282,7 +312,11 @@ struct CourseConnectionTests {
       response: #"{"code":"invalid","message":"The lesson exceeds the brief bounds."}"#
     )
     #expect(try await connection(refused)
-      .attemptCourseLesson(course: CourseID("tides-5f3a9c21"), lesson: "c1-l1")
+      .attemptCourseLesson(
+        course: CourseID("tides-5f3a9c21"),
+        lesson: "c1-l1",
+        courseVersion: Self.version
+      )
       == .refused("The lesson exceeds the brief bounds."))
   }
 
@@ -290,9 +324,88 @@ struct CourseConnectionTests {
     let transport = CourseStatusTransport(status: .ok, response: #"{"id":"x"}"#)
     await #expect(throws: ConnectionFailure.self) {
       _ = try await connection(transport)
-        .attemptCourseLesson(course: CourseID("tides-5f3a9c21"), lesson: "../etc")
+        .attemptCourseLesson(
+          course: CourseID("tides-5f3a9c21"),
+          lesson: "../etc",
+          courseVersion: Self.version
+        )
     }
     #expect(await transport.path == nil)
+  }
+  private static let proof = "79533f4b-1a0e-4f04-9c16-c5ef1d06ad8e"
+
+  @Test(arguments: CourseRemovalAction.allCases)
+  func generatedRemovalRoutesSendTheExactShownActionAndSeparateProof(
+    action: CourseRemovalAction
+  ) async throws {
+    let course = CourseID("tides-5f3a9c21")
+    let preflight = CourseStatusTransport(
+      status: .ok, response: #"{"confirmation":"\#(Self.proof)"}"#
+    )
+    let proof = try await connection(preflight).prepareCourseRemoval(
+      course: course, action: action, courseVersion: Self.version
+    )
+    #expect(proof == Self.proof)
+    #expect(await preflight.path == "/v1/courses/tides-5f3a9c21/prepare-removal")
+    #expect(await preflight.method == .post)
+    let preflightBody = try #require(await preflight.body)
+    #expect(try JSONSerialization.jsonObject(with: Data(preflightBody.utf8)) as? [String: String]
+      == ["courseVersion": Self.version, "action": action.rawValue])
+
+    let nextVersion = String(repeating: "f", count: 64)
+    let removal = CourseStatusTransport(status: .ok, response: action == .reset
+      ? #"{"action":"reset","courseVersion":"\#(nextVersion)"}"#
+      : #"{"action":"delete"}"#)
+    let result = try await connection(removal).removeCourse(
+      course: course, action: action, confirmation: proof
+    )
+    #expect(result == (action == .reset ? .reset(courseVersion: nextVersion) : .deleted))
+    #expect(await removal.path == "/v1/courses/tides-5f3a9c21/remove")
+    #expect(await removal.method == .post)
+    let removalBody = try #require(await removal.body)
+    #expect(try JSONSerialization.jsonObject(with: Data(removalBody.utf8)) as? [String: String]
+      == ["confirmation": Self.proof, "action": action.rawValue])
+  }
+
+  @Test(arguments: [
+    ("course-busy", CourseRemovalRefusal.busy),
+    ("stale-course", .staleCourse), ("stale-confirmation", .staleConfirmation),
+    ("course-referenced", .referenced), ("course-layout", .unsupportedLayout),
+  ])
+  func removalOnlyTreatsDocumentedPrecommitConflictsAsRefusals(
+    code: String, expected: CourseRemovalRefusal
+  ) async throws {
+    let transport = CourseStatusTransport(
+      status: .conflict,
+      response: #"{"code":"\#(code)","message":"The course action was refused."}"#
+    )
+    let backend = try connection(transport)
+    await #expect(throws: expected) {
+      try await backend.removeCourse(
+        course: CourseID("tides-5f3a9c21"), action: .reset, confirmation: Self.proof
+      )
+    }
+  }
+
+  @Test func removalDoesNotTreatRecoveryOrWrongSuccessIdentityAsDefinite() async throws {
+    for (status, body) in [
+      (HTTPResponse.Status.serviceUnavailable,
+       #"{"code":"course-recovery","message":"Check the saved course."}"#),
+      (.ok, #"{"action":"delete"}"#),
+    ] {
+      let transport = CourseStatusTransport(status: status, response: body)
+      let backend = try connection(transport)
+      do {
+        _ = try await backend.removeCourse(
+          course: CourseID("tides-5f3a9c21"), action: .reset, confirmation: Self.proof
+        )
+        Issue.record("Expected uncertainty, not a successful Reset")
+      } catch ConnectionFailure.invalidResponse {
+        #expect(await transport.path?.hasSuffix("/remove") == true)
+      } catch {
+        Issue.record("Expected uncertainty, got \(error)")
+      }
+    }
   }
 }
 

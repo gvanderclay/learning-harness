@@ -304,13 +304,32 @@ still carry prior credit. Finishing a retake without new evidence does not take
 credit away or clear a review standing; later scored evidence can change it.
 These are projections of saved evidence, not a certification of mastery.
 
+**Reset or delete a course.** Open its course page and choose **Reset Course…**
+or **Delete Course…** from the toolbar’s **More (…)** menu. Both name the
+course and ask before doing anything permanent. **Cancel** is the safe default.
+Reset removes that course’s attempts, conversations, results, scores and Already
+Known marks, but keeps its course, level and archived sources. Delete also
+removes the course itself; its sources stay in the shared archive. Neither
+action deletes an unrelated course or standalone session. There’s no undo.
+
+A successful reset stays on the course page and reads its recommendation and
+progress again. Deletion returns to learning and refreshes the sidebar. An old
+window or session cannot write new progress into the removed version. If the
+course is busy, let its work finish before choosing again. If a saved Review
+item or separate Practice session uses an attempt, the action is refused and
+those records are kept; suspending Review does not remove its link. If the app
+can’t confirm what was saved, use **Reload Courses** to check without resending
+anything. If recovery still blocks the read, relaunch the app. A new course with
+the old folder name is never selected automatically as part of recovery.
+See [the removal contract and offline safety evidence](../docs/course-removal.md).
+
 In an unstarted lesson's details, **Mark as Already Known** skips that lesson
 in recommendations without giving it credit. While marked, both **Start** and
 **Undo Already Known** remain available. Once an attempt exists, its state takes
-precedence over the mark. Claim and undo use the published build shown on the
-lesson page; a stale/conflicting build or a failed write shows a message and
-rereads the lesson, without granting or removing a mark locally or automatically
-sending another write. If the reread fails, retry the read before changing the
+precedence over the mark. Start uses the course version shown in the window;
+claim and undo also use the displayed build. After a claim or undo refusal or
+failed response, the app rereads the lesson without granting or removing a mark
+locally or automatically sending another write. If the reread fails, retry the read before changing the
 mark again. Built material stays readable if progress or claim storage cannot
 be read, and the app does not treat missing data as zero progress.
 
@@ -802,8 +821,30 @@ failed reloads without local grants. `CourseAttemptModelTests` covers retry,
 conflicts, result scoping and a failed open. The generated-client tests cover
 paths, bodies, conflict codes and DTO mapping. `LiveBackendTests` runs the
 scratch-only claim → undo → start → finish → retake journey against the real
-faux server when `LH_SWIFT_INTEGRATION=1`. These are offscreen captures and
-disposable-data checks, not a running-window or owner acceptance check.
+faux server when `LH_SWIFT_INTEGRATION=1`.
+
+`CourseRemovalLiveBackendTests` uses a nonce-named target and sibling
+provisioned only by `just app-integration`, in a new scratch root (ignoring
+`LH_FAUX_LABS`). The Swift subprocess receives the fixture IDs, not a
+filesystem path. It cancels Reset and Delete independently without submitting
+either, makes a confirmation stale from a second connection, resets through
+the generated API, observes terminal deletion on the old attempt’s watcher
+and refuses an old Start. It then discards one genuine successful response
+before the model sees it, checks read-only recovery, and explicitly selects
+the course again to delete it. Sibling claims and a connected standalone
+session survive. The launcher checks that the original archive files and
+sibling/shared publications are byte-identical, and the target folder is gone.
+The first-five report CLI also refuses a valid pending reset intent with a
+nonzero code, no report, and no byte changes. No owner data or inference is used.
+
+`CourseRemovalModelTests` exercises independent Cancel paths, busy, stale and
+uncertain writes, failed reload, invalidation of late cached data and same-slug
+nonselection across course versions/roots. Its `course-removal-reload-*` PNGs
+in `.scratch/tmp/ui-validation/` show read-only recovery at 480 and 1036 pt in
+both appearances. The scroll test also checks that reset keeps the course
+scroll view and does not jump to the top. These are offscreen captures and
+disposable-data checks, not a running-window or owner acceptance check; actual
+menu/alert interaction and keyboard focus are not exercised.
 
 ## Target ownership
 

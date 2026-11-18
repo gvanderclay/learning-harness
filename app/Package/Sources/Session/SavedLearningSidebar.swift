@@ -55,7 +55,10 @@ public struct SavedLearningSidebar: View {
           Section("Courses") {
             if let list = courses.list {
               ForEach(list.courses) { course in
-                CourseSidebarRow(course: course).tag(SidebarSelection.course(course.id))
+                CourseSidebarRow(
+                  course: course, progressUnconfirmed: courses.courseStateUnconfirmed(course.id)
+                )
+                .tag(SidebarSelection.course(course.id))
               }
               if list.unavailable > 0 {
                 Text(
@@ -129,21 +132,24 @@ public struct SavedLearningSidebar: View {
 
 struct CourseSidebarRow: View {
   let course: CourseSummary
+  var progressUnconfirmed = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(course.goal)
         .lineLimit(2)
         .truncationMode(.tail)
-      Text(CourseText.lessons(course.lessons, inProgress: course.inProgress))
+      Text(progressUnconfirmed ? "Progress not yet confirmed"
+        : CourseText.lessons(course.lessons, inProgress: course.inProgress))
         .font(.system(size: 11.5))
         .foregroundStyle(.secondary)
         .lineLimit(1)
     }
     .padding(.vertical, 2)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Self.label(course))
-    .help(Self.label(course))
+    .accessibilityLabel(progressUnconfirmed
+      ? "\(course.goal), progress not yet confirmed" : Self.label(course))
+    .help(progressUnconfirmed ? "\(course.goal), progress not yet confirmed" : Self.label(course))
   }
 
   static func label(_ course: CourseSummary) -> String {
