@@ -952,15 +952,15 @@ test("the report CLI refuses a committed reset intent without running recovery o
     }
   });
   try {
-    const namespace = await store.courseNamespace(course);
-    assert.ok(namespace);
+    const incarnation = await store.courseIncarnation(course);
+    assert.ok(incarnation);
     await store.setCourseClaim({
       assertCurrent: () => Promise.resolve(),
       build: "a".repeat(64),
       claimed: true,
       course,
+      incarnation,
       lesson: "c1-l2",
-      namespace,
     });
     const plan = await store.prepareCourseRemoval(course, "reset");
     await assert.rejects(store.removeCourse(plan), { code: "course-recovery" });
