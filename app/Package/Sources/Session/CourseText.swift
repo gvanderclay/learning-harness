@@ -16,7 +16,11 @@ enum CourseText {
     _ state: CourseLessonState, failure: CourseLessonStartFailure? = nil
   ) -> String {
     if failure?.canRetry == true { return "Retry" }
-    return state == .inProgress ? "Carry On" : "Start"
+    switch state {
+    case .notStarted: return "Start"
+    case .inProgress: return "Carry On"
+    case .done, .finishedWithGaps: return "View result"
+    }
   }
 
   static func built(_ page: CoursePage, locale: Locale = .autoupdatingCurrent) -> String {

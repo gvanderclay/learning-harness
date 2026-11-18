@@ -15,6 +15,36 @@ public struct CourseLessonStartFailure: Equatable, Sendable {
   }
 }
 
+/// What the page can do after a finish or retake request fails. A retry repeats the same saved
+/// intent; a reload reads the authoritative lesson state; dismiss only clears the message.
+public enum CourseAttemptRecovery: Equatable, Sendable {
+  case retry
+  case reloadLesson
+  case dismiss
+}
+
+public struct CourseFinishFailure: Equatable, Sendable {
+  public let lesson: String
+  public let message: String
+  public let recovery: CourseAttemptRecovery
+  public init(lesson: String, message: String, recovery: CourseAttemptRecovery) {
+    self.lesson = lesson
+    self.message = message
+    self.recovery = recovery
+  }
+}
+
+public struct CourseRetakeFailure: Equatable, Sendable {
+  public let lesson: String
+  public let message: String
+  public let recovery: CourseAttemptRecovery
+  public init(lesson: String, message: String, recovery: CourseAttemptRecovery) {
+    self.lesson = lesson
+    self.message = message
+    self.recovery = recovery
+  }
+}
+
 /// One lesson's protected evidence read. An attempt that does not exist yet (404) is `absent`,
 /// which is different from an outcome with no answered evidence.
 public enum CourseEvidenceRead: Equatable, Sendable {
@@ -49,6 +79,16 @@ public final class CoursesModel {
   /// The lesson whose start request, or the open after it, is still unfinished.
   public private(set) var startingLesson: String?
   public private(set) var startFailure: CourseLessonStartFailure?
+  /// The lesson whose explicit Finish request is unfinished.
+  public private(set) var finishingLesson: String?
+  public private(set) var finishFailure: CourseFinishFailure?
+  /// The lesson whose explicit Take Again request, or the open after it, is unfinished.
+  public private(set) var retakingLesson: String?
+  public private(set) var retakeFailure: CourseRetakeFailure?
+  /// Results read for the lesson on screen, keyed by the sealed attempt's own session id.
+  public private(set) var attemptResults: [SessionID: CourseAttemptResult] = [:]
+  public private(set) var loadingResultSessions: Set<SessionID> = []
+  public private(set) var resultErrors: [SessionID: String] = [:]
 
   private let transport: CoursesTransport
   private let dismissal: CourseReportDismissal
@@ -56,6 +96,24 @@ public final class CoursesModel {
   private var pageGeneration = 0
   private var detailGeneration = 0
   private var evidenceGeneration = 0
+  private var finishIntent: FinishIntent?
+  private var retakeIntent: RetakeIntent?
+  private var resultScope: String?
+  private var resultEpoch = 0
+
+  private struct FinishIntent: Equatable, Sendable {
+    let course: CourseID
+    let lesson: String
+    let session: SessionID
+    let revision: Int
+  }
+
+  private struct RetakeIntent: Equatable, Sendable {
+    let course: CourseID
+    let lesson: String
+    let predecessor: SessionID
+    var successor: SessionID
+  }
 
   public convenience init(connection: BackendConnection, defaults: UserDefaults = .standard) {
     self.init(transport: .init(connection: connection), dismissal: .init(defaults: defaults))
@@ -69,6 +127,11 @@ public final class CoursesModel {
   public var hasCourses: Bool { !(list?.courses.isEmpty ?? true) }
   /// Every Start and Carry On button is disabled while a request or an open is unfinished.
   public var isStarting: Bool { startingLesson != nil }
+  public var isFinishing: Bool { finishingLesson != nil }
+  public var isRetaking: Bool { retakingLesson != nil }
+  /// One course mutation at a time; lesson buttons use this gate so an open, finish and retake
+  /// can never overlap in the same window.
+  public var isMutating: Bool { isStarting || isFinishing || isRetaking }
 
   public func load() async {
     listGeneration += 1
@@ -94,6 +157,10 @@ public final class CoursesModel {
     pageLoading = true
     pageError = nil
     startFailure = nil
+    finishFailure = nil
+    retakeFailure = nil
+    finishIntent = nil
+    retakeIntent = nil
     defer { if generation == pageGeneration { pageLoading = false } }
     do {
       let loaded = try await transport.page(id)
@@ -111,8 +178,13 @@ public final class CoursesModel {
     detailGeneration += 1
     let generation = detailGeneration
     if detail?.id != lesson { detail = nil }
+    useResultScope(course, lesson)
     detailLoading = true
     detailError = nil
+    finishFailure = nil
+    retakeFailure = nil
+    finishIntent = nil
+    retakeIntent = nil
     defer { if generation == detailGeneration { detailLoading = false } }
     do {
       let loaded = try await transport.lesson(course, lesson)
@@ -164,7 +236,7 @@ public final class CoursesModel {
     _ lesson: String, course: CourseID,
     open: @MainActor (SessionID) async -> Bool
   ) async {
-    guard startingLesson == nil else { return }
+    guard startingLesson == nil, finishingLesson == nil, retakingLesson == nil else { return }
     startingLesson = lesson
     startFailure = nil
     defer { startingLesson = nil }
@@ -177,7 +249,8 @@ public final class CoursesModel {
       case .opened(let session):
         guard await open(session) else {
           startFailure = .init(
-            lesson: lesson, message: "The lesson could not be opened. Retry.", canRetry: true)
+            lesson: lesson, message: "The lesson could not be opened. Retry.", canRetry: true
+          )
           return
         }
       }
@@ -186,6 +259,211 @@ public final class CoursesModel {
     } catch {
       startFailure = .init(lesson: lesson, message: Self.startMessage(error), canRetry: true)
     }
+  }
+
+  /// Reads one sealed attempt's immutable result. The response is cached by its own session,
+  /// so opening an older attempt never replaces the latest one, and a response for a lesson no
+  /// longer on screen is discarded.
+  public func loadResult(course: CourseID, lesson: String, session: SessionID) async {
+    useResultScope(course, lesson)
+    let epoch = resultEpoch
+    guard !loadingResultSessions.contains(session) else { return }
+    loadingResultSessions.insert(session)
+    resultErrors[session] = nil
+    defer { loadingResultSessions.remove(session) }
+    do {
+      let loaded = try await transport.result(course, lesson, session)
+      try Task.checkCancellation()
+      guard epoch == resultEpoch, loaded.session == session else { return }
+      attemptResults[session] = loaded
+    } catch is CancellationError {
+      return
+    } catch {
+      guard epoch == resultEpoch, !Task.isCancelled else { return }
+      resultErrors[session] = Self.resultMessage(error)
+    }
+  }
+
+  public func result(for session: SessionID?) -> CourseAttemptResult? {
+    guard let session else { return nil }
+    return attemptResults[session]
+  }
+
+  public func isLoadingResult(_ session: SessionID) -> Bool {
+    loadingResultSessions.contains(session)
+  }
+
+  public func resultError(_ session: SessionID) -> String? {
+    resultErrors[session]
+  }
+
+  /// The one explicit Finish request for a live attempt. `expectedRevision` is captured when
+  /// the learner confirms, and Retry repeats that exact session and revision, never a newer
+  /// one. A `stale-attempt` conflict reloads the lesson and requires a fresh confirmation.
+  public func finish(
+    _ lesson: String, course: CourseID, session: SessionID, expectedRevision: Int
+  ) async {
+    guard finishingLesson == nil, startingLesson == nil, retakingLesson == nil else { return }
+    guard expectedRevision > 0 else {
+      finishFailure = .init(
+        lesson: lesson, message: "This lesson's attempt has no saved revision to finish.",
+        recovery: .reloadLesson
+      )
+      return
+    }
+    let intent = FinishIntent(
+      course: course, lesson: lesson, session: session, revision: expectedRevision
+    )
+    finishIntent = intent
+    await performFinish(intent)
+  }
+
+  /// Repeats the saved finish intent only when the failure says repeating could succeed.
+  public func retryFinish() async {
+    guard finishingLesson == nil,
+          finishFailure?.recovery == .retry,
+          let intent = finishIntent else { return }
+    await performFinish(intent)
+  }
+
+  public func dismissFinishFailure() {
+    finishFailure = nil
+    finishIntent = nil
+  }
+
+  private func performFinish(_ intent: FinishIntent) async {
+    guard finishingLesson == nil else { return }
+    finishingLesson = intent.lesson
+    finishFailure = nil
+    defer { finishingLesson = nil }
+    do {
+      let result = try await transport.finish(
+        intent.course, intent.lesson, intent.session, intent.revision
+      )
+      try Task.checkCancellation()
+      guard finishIntent == intent else { return }
+      useResultScope(intent.course, intent.lesson)
+      attemptResults[result.session] = result
+      finishIntent = nil
+      // The response is authoritative even if this refresh fails; the cached result keeps the
+      // page from offering Finish again while the detail catches up.
+      await loadLesson(course: intent.course, lesson: intent.lesson)
+    } catch is CancellationError {
+      return
+    } catch let conflict as CourseAttemptConflict {
+      guard finishIntent == intent else { return }
+      await failFinish(conflict, intent: intent)
+    } catch {
+      guard finishIntent == intent, !Task.isCancelled else { return }
+      let outcome = Self.finishOutcome(error)
+      finishFailure = .init(lesson: intent.lesson, message: outcome.0, recovery: outcome.1)
+      if outcome.1 != .retry { finishIntent = nil }
+    }
+  }
+
+  private func failFinish(_ conflict: CourseAttemptConflict, intent: FinishIntent) async {
+    switch conflict.code {
+    case .busy:
+      finishFailure = .init(
+        lesson: intent.lesson, message: conflict.message, recovery: .retry
+      )
+    case .staleAttempt, .finishedAttempt, .unknown:
+      finishIntent = nil
+      await loadLesson(course: intent.course, lesson: intent.lesson)
+      finishFailure = .init(
+        lesson: intent.lesson, message: conflict.message,
+        recovery: detailError == nil ? .dismiss : .reloadLesson
+      )
+    }
+  }
+
+  /// Starts the one immediate successor of the exact sealed attempt shown at the top of the
+  /// lesson. The predecessor is the idempotency key: after a lost response or a failed open,
+  /// Retry either replays the same successor or opens the one already created.
+  public func retake(
+    _ lesson: String, course: CourseID, predecessor: SessionID,
+    open: @MainActor (SessionID) async -> Bool
+  ) async {
+    guard retakingLesson == nil, startingLesson == nil, finishingLesson == nil else { return }
+    retakingLesson = lesson
+    retakeFailure = nil
+    defer { retakingLesson = nil }
+
+    var intent = retakeIntent
+    if intent?.course != course || intent?.lesson != lesson
+      || intent?.predecessor != predecessor
+    {
+      intent = nil
+    }
+
+    if intent == nil {
+      do {
+        let successor = try await transport.retake(course, lesson, predecessor)
+        try Task.checkCancellation()
+        intent = RetakeIntent(
+          course: course, lesson: lesson, predecessor: predecessor, successor: successor
+        )
+        retakeIntent = intent
+      } catch is CancellationError {
+        return
+      } catch let conflict as CourseAttemptConflict {
+        await failRetake(conflict, course: course, lesson: lesson)
+        return
+      } catch {
+        let outcome = Self.retakeOutcome(error)
+        retakeFailure = .init(lesson: lesson, message: outcome.0, recovery: outcome.1)
+        if outcome.1 != .retry { retakeIntent = nil }
+        return
+      }
+    }
+
+    guard let intent else { return }
+    let opened = await open(intent.successor)
+    guard !Task.isCancelled else { return }
+    if opened {
+      retakeIntent = nil
+      retakeFailure = nil
+      await loadLesson(course: course, lesson: lesson)
+    } else {
+      retakeFailure = .init(
+        lesson: lesson,
+        message: "The new attempt started, but could not be opened. Retry to open it.",
+        recovery: .retry
+      )
+    }
+  }
+
+  private func failRetake(
+    _ conflict: CourseAttemptConflict, course: CourseID, lesson: String
+  ) async {
+    retakeIntent = nil
+    switch conflict.code {
+    case .busy:
+      retakeFailure = .init(
+        lesson: lesson, message: conflict.message, recovery: .retry
+      )
+    case .staleAttempt, .finishedAttempt, .unknown:
+      await loadLesson(course: course, lesson: lesson)
+      retakeFailure = .init(
+        lesson: lesson, message: conflict.message,
+        recovery: detailError == nil ? .dismiss : .reloadLesson
+      )
+    }
+  }
+
+  public func dismissRetakeFailure() {
+    retakeFailure = nil
+    retakeIntent = nil
+  }
+
+  private func useResultScope(_ course: CourseID, _ lesson: String) {
+    let scope = "\(course.value)/\(lesson)"
+    guard resultScope != scope else { return }
+    resultScope = scope
+    resultEpoch += 1
+    attemptResults.removeAll()
+    loadingResultSessions.removeAll()
+    resultErrors.removeAll()
   }
 
   public func dismissReport() {
@@ -216,6 +494,48 @@ public final class CoursesModel {
          ConnectionFailure.unavailable(let text): text
     case ConnectionFailure.unauthorized: "Courses are not authorized. Relaunch the app."
     default: "This attempt's evidence could not be loaded. Retry to reconnect."
+    }
+  }
+
+  private static func resultMessage(_ error: any Error) -> String {
+    switch error {
+    case ConnectionFailure.invalid(let text), ConnectionFailure.conflict(let text),
+         ConnectionFailure.unavailable(let text): text
+    case ConnectionFailure.unauthorized: "Courses are not authorized. Relaunch the app."
+    case ConnectionFailure.missing: "This attempt's saved result is unavailable."
+    default: CourseAttemptText.oldResultUnavailable
+    }
+  }
+
+  private static func finishOutcome(
+    _ error: any Error
+  ) -> (String, CourseAttemptRecovery) {
+    switch error {
+    case ConnectionFailure.unavailable(let text): (text, .retry)
+    case ConnectionFailure.invalid(let text), ConnectionFailure.conflict(let text):
+      (text, .reloadLesson)
+    case ConnectionFailure.unauthorized:
+      ("Courses are not authorized. Relaunch the app.", .dismiss)
+    case ConnectionFailure.missing:
+      ("This lesson's attempt is unavailable. Reload the lesson to check its state.",
+       .reloadLesson)
+    default: ("The lesson could not be finished. Retry to reconnect.", .retry)
+    }
+  }
+
+  private static func retakeOutcome(
+    _ error: any Error
+  ) -> (String, CourseAttemptRecovery) {
+    switch error {
+    case ConnectionFailure.unavailable(let text): (text, .retry)
+    case ConnectionFailure.invalid(let text), ConnectionFailure.conflict(let text):
+      (text, .reloadLesson)
+    case ConnectionFailure.unauthorized:
+      ("Courses are not authorized. Relaunch the app.", .dismiss)
+    case ConnectionFailure.missing:
+      ("This lesson's finished attempt is unavailable. Reload the lesson.",
+       .reloadLesson)
+    default: ("The lesson could not be started again. Retry to reconnect.", .retry)
     }
   }
 

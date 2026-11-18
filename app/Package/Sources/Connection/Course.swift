@@ -28,6 +28,38 @@ public struct CourseAttributed: Equatable, Sendable {
 public enum CourseLessonState: String, Sendable, Equatable {
   case notStarted = "not-started"
   case inProgress = "in-progress"
+  /// The attempt was finished with every outcome shown.
+  case done
+  /// The attempt was finished while some outcomes were not shown. Their reasons are in the
+  /// immutable result; a gap is not a wrong answer.
+  case finishedWithGaps = "finished-with-gaps"
+
+  public var isFinished: Bool { self == .done || self == .finishedWithGaps }
+}
+
+/// A sealed attempt's own terminal state. This is narrower than `CourseLessonState` so a result
+/// summary or result cannot claim to be unstarted or still in progress.
+public enum CourseAttemptState: String, Sendable, Equatable {
+  case done
+  case finishedWithGaps = "finished-with-gaps"
+}
+
+/// Why a lesson detail could not hold an attempt's finished result. The code is stable; the
+/// message is the backend's. Only these conflicts change what the learner should do next.
+public enum CourseAttemptConflictCode: String, Sendable, Equatable {
+  case busy
+  case staleAttempt = "stale-attempt"
+  case finishedAttempt = "finished-attempt"
+  case unknown
+}
+
+public struct CourseAttemptConflict: Error, Equatable, Sendable {
+  public let code: CourseAttemptConflictCode
+  public let message: String
+  public init(code: CourseAttemptConflictCode, message: String) {
+    self.code = code
+    self.message = message
+  }
 }
 
 /// What one attempt request answered. A refusal is the backend's own reason and repeating the
@@ -36,6 +68,84 @@ public enum CourseLessonAttempt: Sendable, Equatable {
   case opened(SessionID)
   /// The lesson exceeds the brief bounds or its material cannot be resolved (422).
   case refused(String)
+}
+
+/// One sealed attempt listed on a lesson's details page, newest first. The result itself is
+/// read separately and remains readable after a later attempt.
+public struct CourseAttemptSummary: Identifiable, Equatable, Sendable {
+  public var id: SessionID { session }
+  public let session: SessionID
+  public let attempt: Int
+  /// Epoch milliseconds, as saved in the attempt record.
+  public let finishedAt: Double
+  public let state: CourseAttemptState
+  public init(session: SessionID, attempt: Int, finishedAt: Double, state: CourseAttemptState) {
+    self.session = session
+    self.attempt = attempt
+    self.finishedAt = finishedAt
+    self.state = state
+  }
+
+  public var finishedDate: Date { Date(timeIntervalSince1970: finishedAt / 1000) }
+}
+
+/// One saved public note in a finished result: the tutor's diagnostic summary or an entry the
+/// attempt records as taught or misunderstood. `entryRef` identifies the saved conversation
+/// entry it came from. The result view renders `tutorSummary` as a closed note; `taught` and
+/// `misunderstandings` stay in the snapshot rather than being joined to the current lesson.
+public struct CourseResultNote: Equatable, Sendable {
+  public let text: String
+  public let entryRef: String
+  public init(text: String, entryRef: String) {
+    self.text = text
+    self.entryRef = entryRef
+  }
+}
+
+/// One attempt's immutable finished result. It is a saved snapshot, not the current formative
+/// evidence: later attempts never rewrite it. A gap is an outcome whose status is not `shown`;
+/// it is missing evidence, not a wrong answer.
+public struct CourseAttemptResult: Identifiable, Equatable, Sendable {
+  public var id: SessionID { session }
+  public let session: SessionID
+  public let attempt: Int
+  /// Epoch milliseconds, as saved in the attempt record.
+  public let finishedAt: Double
+  public let state: CourseAttemptState
+  public let passMark: Double
+  /// This attempt's own outcomes in packet order. They are never merged with another course
+  /// build's lesson outcomes, even when their texts match.
+  public let outcomes: [CourseEvidenceOutcome]
+  public let unattributed: [CourseEvidenceExcluded]
+  public let status: CourseEvidenceStatus
+  public let tutorSummary: CourseResultNote?
+  public let taught: [CourseResultNote]
+  public let misunderstandings: [CourseResultNote]
+  public init(
+    session: SessionID, attempt: Int, finishedAt: Double, state: CourseAttemptState,
+    passMark: Double, outcomes: [CourseEvidenceOutcome], unattributed: [CourseEvidenceExcluded],
+    status: CourseEvidenceStatus, tutorSummary: CourseResultNote?,
+    taught: [CourseResultNote] = [], misunderstandings: [CourseResultNote] = []
+  ) {
+    self.session = session
+    self.attempt = attempt
+    self.finishedAt = finishedAt
+    self.state = state
+    self.passMark = passMark
+    self.outcomes = outcomes
+    self.unattributed = unattributed
+    self.status = status
+    self.tutorSummary = tutorSummary
+    self.taught = taught
+    self.misunderstandings = misunderstandings
+  }
+
+  public var finishedDate: Date { Date(timeIntervalSince1970: finishedAt / 1000) }
+  /// Outcomes this result does not show. The backend's status decides; the app never recomputes
+  /// a grade, and an unresolved outcome is not reported as wrong.
+  public var gaps: [CourseEvidenceOutcome] {
+    outcomes.filter { $0.status != .shown }
+  }
 }
 
 public struct CourseSummary: Identifiable, Equatable, Sendable {
@@ -92,9 +202,11 @@ public struct CourseLessonSummary: Identifiable, Equatable, Sendable {
   public let hasLab: Bool
   public let failedCheck: Bool
   public let state: CourseLessonState
+  /// The lesson's latest safe attempt, when the backend reports one.
+  public let session: SessionID?
   public init(
     id: String, number: String, title: String, part: String, milestone: String,
-    hasLab: Bool, failedCheck: Bool, state: CourseLessonState
+    hasLab: Bool, failedCheck: Bool, state: CourseLessonState, session: SessionID? = nil
   ) {
     self.id = id
     self.number = number
@@ -104,6 +216,7 @@ public struct CourseLessonSummary: Identifiable, Equatable, Sendable {
     self.hasLab = hasLab
     self.failedCheck = failedCheck
     self.state = state
+    self.session = session
   }
 }
 
@@ -313,12 +426,22 @@ public struct CourseLessonDetail: Identifiable, Equatable, Sendable {
   public let failedCheck: String?
   public let moved: CourseLessonMoved?
   public let state: CourseLessonState
+  /// The lesson's latest safe attempt, including a sealed one. A terminal state plus a session
+  /// means that attempt is sealed; `in-progress` plus a session means it is still open.
+  public let session: SessionID?
+  /// The live attempt's saved revision. Only an `in-progress` attempt carries one; Finish sends
+  /// it back so a changed attempt is refused rather than sealed on stale evidence.
+  public let revision: Int?
+  /// Every sealed attempt for this course and lesson id, newest first. Older builds may appear;
+  /// each result carries its own outcome texts and is never joined to this lesson by position.
+  public let results: [CourseAttemptSummary]
   public init(
     id: String, number: String, title: CourseAttributed, goal: CourseAttributed,
     milestone: CourseLessonMilestone, part: CoursePart, outcomes: [CourseAttributed],
     goodPerformance: CourseGoodPerformance?, lab: CourseLab, buildsOn: [CourseLessonLink],
     references: [String], failedCheck: String?, moved: CourseLessonMoved?,
-    state: CourseLessonState
+    state: CourseLessonState, session: SessionID? = nil, revision: Int? = nil,
+    results: [CourseAttemptSummary] = []
   ) {
     self.id = id
     self.number = number
@@ -334,5 +457,8 @@ public struct CourseLessonDetail: Identifiable, Equatable, Sendable {
     self.failedCheck = failedCheck
     self.moved = moved
     self.state = state
+    self.session = session
+    self.revision = revision
+    self.results = results
   }
 }

@@ -134,9 +134,16 @@ public struct CoursePageView: View {
       }
       .buttonStyle(.plain)
       .help("Open lesson details")
-      CourseStartButton(state: lesson.state, busy: model.isStarting,
-                        failure: failure(for: lesson.id)) { startLesson(lesson.id) }
-        .controlSize(.large)
+      if lesson.state.isFinished {
+        Button("View result", systemImage: "checkmark.seal") { openLesson(lesson.id) }
+          .buttonStyle(.bordered)
+          .controlSize(.large)
+          .help("Open this lesson's finished result and past attempts.")
+      } else {
+        CourseStartButton(state: lesson.state, busy: model.isMutating,
+                          failure: failure(for: lesson.id)) { startLesson(lesson.id) }
+          .controlSize(.large)
+      }
     }
   }
 
@@ -357,6 +364,15 @@ struct CourseLessonRow: View {
           .labelStyle(.titleAndIcon)
           .foregroundStyle(.tint)
       }
+      if lesson.state == .done {
+        Label("Done", systemImage: "checkmark.circle")
+          .labelStyle(.titleAndIcon)
+          .foregroundStyle(.tint)
+      }
+      if lesson.state == .finishedWithGaps {
+        Label("Finished with gaps", systemImage: "checkmark.circle")
+          .labelStyle(.titleAndIcon)
+      }
       if lesson.hasLab {
         Image(systemName: "testtube.2")
           .help("Has a lab")
@@ -382,6 +398,8 @@ struct CourseLessonRow: View {
   static func label(_ lesson: CourseLessonSummary, part: String, moved: Bool) -> String {
     var parts = ["\(lesson.number) \(lesson.title)", part]
     if lesson.state == .inProgress { parts.append("in progress") }
+    if lesson.state == .done { parts.append("done") }
+    if lesson.state == .finishedWithGaps { parts.append("finished with gaps") }
     if lesson.hasLab { parts.append("has a lab") }
     if lesson.failedCheck { parts.append("failed the check") }
     if moved { parts.append("moved out of the source order") }

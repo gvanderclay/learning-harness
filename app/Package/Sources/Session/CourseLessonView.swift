@@ -9,8 +9,11 @@ public struct CourseLessonView: View {
   private let lessonID: String
   private let openLesson: (String) -> Void
   private let startLesson: (String) -> Void
+  private let takeAgain: (String, SessionID) -> Void
   private let back: () -> Void
   @State private var action: Task<Void, Never>?
+  @State private var confirmFinish = false
+  @State private var confirmTakeAgain = false
   @State private var loadingShown = false
   /// Which outcomes' counted answers are open. Closed on arrival; the page stays quiet.
   @State private var expandedOutcomes: Set<Int>
@@ -20,15 +23,17 @@ public struct CourseLessonView: View {
   public init(model: CoursesModel, courseID: CourseID, lessonID: String,
               openLesson: @escaping (String) -> Void,
               startLesson: @escaping (String) -> Void = { _ in },
+              takeAgain: @escaping (String, SessionID) -> Void = { _, _ in },
               back: @escaping () -> Void) {
     self.init(model: model, courseID: courseID, lessonID: lessonID, openLesson: openLesson,
-              startLesson: startLesson, back: back,
+              startLesson: startLesson, takeAgain: takeAgain, back: back,
               delayLoading: { try await Task.sleep(for: $0) })
   }
 
   init(model: CoursesModel, courseID: CourseID, lessonID: String,
        openLesson: @escaping (String) -> Void,
        startLesson: @escaping (String) -> Void = { _ in },
+       takeAgain: @escaping (String, SessionID) -> Void = { _, _ in },
        back: @escaping () -> Void,
        initiallyExpandedOutcomes: Set<Int> = [],
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
@@ -37,6 +42,7 @@ public struct CourseLessonView: View {
     self.lessonID = lessonID
     self.openLesson = openLesson
     self.startLesson = startLesson
+    self.takeAgain = takeAgain
     self.back = back
     _expandedOutcomes = State(initialValue: initiallyExpandedOutcomes)
     self.delayLoading = delayLoading
@@ -65,10 +71,29 @@ public struct CourseLessonView: View {
           .help("Back to the course")
       }
     }
-    .task(id: lessonID) { await model.loadLesson(course: courseID, lesson: lessonID) }
-    // The lesson's details and its evidence are separate reads with separate failures. Coming
-    // back from the conversation recreates this page, so both are current again.
-    .task(id: lessonID) { await model.loadEvidence(course: courseID, lesson: lessonID) }
+    // A live attempt reads formative evidence; a sealed one reads its immutable result. Coming
+    // back from the conversation recreates this page, so the read is current again.
+    .task(id: lessonID) {
+      await model.loadLesson(course: courseID, lesson: lessonID)
+      guard !Task.isCancelled, let detail = model.detail, detail.id == lessonID else { return }
+      if detail.state.isFinished {
+        if let session = detail.session {
+          await model.loadResult(course: courseID, lesson: lessonID, session: session)
+        }
+      } else {
+        await model.loadEvidence(course: courseID, lesson: lessonID)
+      }
+    }
+    // A finish conflict or a manual reload can turn a live page terminal without changing
+    // `lessonID`. Key the result read on that terminal state so the page never sits on a
+    // spinner waiting for an earlier task that will not run again.
+    .task(id: resultLoadKey) {
+      guard let detail = model.detail, detail.id == lessonID,
+            detail.state.isFinished, let session = detail.session,
+            model.result(for: session) == nil,
+            !model.isLoadingResult(session) else { return }
+      await model.loadResult(course: courseID, lesson: lessonID, session: session)
+    }
     .task(id: model.detailLoading) {
       loadingShown = false
       guard model.detailLoading else { return }
@@ -76,6 +101,12 @@ public struct CourseLessonView: View {
       if !Task.isCancelled { loadingShown = true }
     }
     .onDisappear { action?.cancel() }
+  }
+
+  private var resultLoadKey: String? {
+    guard let detail = model.detail, detail.id == lessonID,
+          detail.state.isFinished, let session = detail.session else { return nil }
+    return "\(lessonID)|\(session.value)|\(detail.state.rawValue)"
   }
 
   private var progress: some View {
@@ -128,11 +159,18 @@ public struct CourseLessonView: View {
       }
       .font(.system(size: 15))
       .foregroundStyle(.secondary)
-      CourseStartButton(state: detail.state, busy: model.isStarting,
-                        failure: model.startFailure.flatMap {
-                          $0.lesson == detail.id ? $0 : nil
-                        }) { startLesson(detail.id) }
-      outcomes(detail)
+      actions(detail)
+      if let result = model.result(for: detail.session) {
+        resultSection(detail, result)
+      } else if detail.state.isFinished {
+        resultReadSection(detail)
+        outcomes(detail)
+      } else {
+        outcomes(detail)
+      }
+      // Older sealed results stay readable even when this build has no current result: a
+      // rebuilt lesson can show not-started while its dated history is still there.
+      pastAttempts(detail)
       goodPerformance(detail)
       lab(detail)
       buildsOn(detail)
@@ -144,7 +182,8 @@ public struct CourseLessonView: View {
   private func outcomes(_ detail: CourseLessonDetail) -> some View {
     let builder = !detail.outcomes.isEmpty
       && detail.outcomes.allSatisfy { $0.origin == .builder }
-    let read = model.evidenceLesson == detail.id ? model.evidence : nil
+    let read = detail.state.isFinished
+      ? nil : (model.evidenceLesson == detail.id ? model.evidence : nil)
     let evidence = joinedEvidence(read, detail)
     return section("Outcomes", builder: builder) {
       if detail.outcomes.isEmpty {
@@ -266,6 +305,215 @@ public struct CourseLessonView: View {
       .accessibilityHidden(true)
     }
     .accessibilityLabel(label)
+  }
+
+  private func actions(_ detail: CourseLessonDetail) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if detail.state.isFinished {
+        terminalActions(detail)
+      } else if model.result(for: detail.session) != nil {
+        VStack(alignment: .leading, spacing: 8) {
+          Button(CourseAttemptText.reloadLesson) {
+            action = Task { await model.loadLesson(course: courseID, lesson: lessonID) }
+          }
+          .buttonStyle(.bordered)
+          .help("Read the lesson's current finished state.")
+          Text("This attempt is finished, but the lesson page has not caught up yet.")
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
+        }
+      } else if detail.state == .inProgress {
+        liveActions(detail)
+      } else {
+        CourseStartButton(state: detail.state, busy: model.isMutating,
+                          failure: model.startFailure.flatMap {
+                            $0.lesson == detail.id ? $0 : nil
+                          }) { startLesson(detail.id) }
+      }
+      // A conflict can reload the page into another state. Keep its plain message beside the
+      // lesson whatever the reload found, rather than letting the failure become a silent no-op.
+      if let failure = model.finishFailure {
+        finishFailureView(failure, detail)
+      }
+      if let failure = model.retakeFailure {
+        retakeFailureView(failure, detail)
+      }
+    }
+  }
+
+  private func liveActions(_ detail: CourseLessonDetail) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        CourseStartButton(state: detail.state, busy: model.isMutating,
+                          failure: model.startFailure.flatMap {
+                            $0.lesson == detail.id ? $0 : nil
+                          }) { startLesson(detail.id) }
+        if detail.session != nil, detail.revision != nil {
+          finishButton(detail)
+        }
+      }
+    }
+  }
+
+  private func finishButton(_ detail: CourseLessonDetail) -> some View {
+    Button { confirmFinish = true } label: {
+      HStack(spacing: 6) {
+        if model.isFinishing { ProgressView().controlSize(.small) }
+        Text(CourseAttemptText.finishButton(busy: model.isFinishing))
+      }
+    }
+    .buttonStyle(.bordered)
+    .disabled(model.isMutating)
+    .help("Finish this attempt and save its result. You can take it again later.")
+    .alert(CourseAttemptText.finishTitle, isPresented: $confirmFinish) {
+      Button("Cancel", role: .cancel) {}
+      Button("Finish Lesson") {
+        guard let session = detail.session, let revision = detail.revision else { return }
+        action = Task {
+          await model.finish(
+            detail.id, course: courseID, session: session, expectedRevision: revision
+          )
+        }
+      }
+    } message: {
+      Text(CourseAttemptText.finishConfirmation)
+    }
+  }
+
+  private func terminalActions(_ detail: CourseLessonDetail) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if let session = detail.session {
+        Button { confirmTakeAgain = true } label: {
+          HStack(spacing: 6) {
+            if model.isRetaking { ProgressView().controlSize(.small) }
+            Text(CourseAttemptText.takeAgainButton(busy: model.isRetaking))
+          }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .disabled(model.isMutating)
+        .help("Start a new attempt. This finished result stays saved.")
+        .alert(CourseAttemptText.takeAgainTitle, isPresented: $confirmTakeAgain) {
+          Button("Cancel", role: .cancel) {}
+          Button("Take Again") { takeAgain(detail.id, session) }
+        } message: {
+          Text(CourseAttemptText.takeAgainConfirmation)
+        }
+      } else {
+        Text("This lesson is finished. Its saved attempt is not available from this backend.")
+          .font(.system(size: 14))
+          .foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func finishFailureView(
+    _ failure: CourseFinishFailure, _ detail: CourseLessonDetail
+  ) -> some View {
+    if failure.lesson == detail.id {
+      VStack(alignment: .leading, spacing: 8) {
+        Label(failure.message, systemImage: "exclamationmark.triangle")
+          .foregroundStyle(.red)
+          .fixedSize(horizontal: false, vertical: true)
+          .textSelection(.enabled)
+        switch failure.recovery {
+        case .retry:
+          Button("Retry") { action = Task { await model.retryFinish() } }
+        case .reloadLesson:
+          Button(CourseAttemptText.reloadLesson) {
+            action = Task { await model.loadLesson(course: courseID, lesson: lessonID) }
+          }
+        case .dismiss:
+          Button("Dismiss") { model.dismissFinishFailure() }
+        }
+      }
+      .font(.system(size: 14))
+    }
+  }
+
+  @ViewBuilder
+  private func retakeFailureView(
+    _ failure: CourseRetakeFailure, _ detail: CourseLessonDetail
+  ) -> some View {
+    if failure.lesson == detail.id {
+      VStack(alignment: .leading, spacing: 8) {
+        Label(failure.message, systemImage: "exclamationmark.triangle")
+          .foregroundStyle(.red)
+          .fixedSize(horizontal: false, vertical: true)
+          .textSelection(.enabled)
+        switch failure.recovery {
+        case .retry:
+          if let session = detail.session {
+            Button("Retry") { takeAgain(detail.id, session) }
+          }
+        case .reloadLesson:
+          Button(CourseAttemptText.reloadLesson) {
+            action = Task { await model.loadLesson(course: courseID, lesson: lessonID) }
+          }
+        case .dismiss:
+          Button("Dismiss") { model.dismissRetakeFailure() }
+        }
+      }
+      .font(.system(size: 14))
+    }
+  }
+
+  private func resultSection(
+    _ detail: CourseLessonDetail, _ result: CourseAttemptResult
+  ) -> some View {
+    section(CourseAttemptText.resultTitle) {
+      CourseAttemptResultView(result: result)
+    }
+  }
+
+  private func resultReadSection(_ detail: CourseLessonDetail) -> some View {
+    section(CourseAttemptText.resultTitle) {
+      VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 8) {
+          if let session = detail.session {
+            if let error = model.resultError(session) {
+              Label(error, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+              Button(CourseAttemptText.retryResult) {
+                action = Task {
+                  await model.loadResult(course: courseID, lesson: lessonID, session: session)
+                }
+              }
+            } else {
+              ProgressView()
+                .controlSize(.small)
+            }
+          } else {
+            Text(
+              "This lesson is finished, but its saved attempt is not available from this backend."
+            )
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+          }
+        }
+        .font(.system(size: 14))
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func pastAttempts(_ detail: CourseLessonDetail) -> some View {
+    let rows = detail.results.filter { $0.session != detail.session }
+    if !rows.isEmpty {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(CourseAttemptText.pastAttemptsLabel(rows.count))
+          .font(.system(size: 15, weight: .semibold))
+        ForEach(rows) { summary in
+          CoursePastAttemptView(
+            model: model, courseID: courseID, lessonID: lessonID, summary: summary
+          )
+        }
+      }
+    }
   }
 
   private func goodPerformance(_ detail: CourseLessonDetail) -> some View {
@@ -405,5 +653,62 @@ struct CourseLessonLinkButton: View {
     }
     .buttonStyle(.plain)
     .help("Open lesson details")
+  }
+}
+
+/// One older sealed attempt, opened on demand. It uses its own saved outcome texts and result,
+/// never the current lesson's outcomes, and a past row never offers Take Again: only the exact
+/// top-level terminal attempt can start a successor.
+private struct CoursePastAttemptView: View {
+  @Bindable var model: CoursesModel
+  let courseID: CourseID
+  let lessonID: String
+  let summary: CourseAttemptSummary
+  @State private var expanded = false
+
+  var body: some View {
+    DisclosureGroup(isExpanded: $expanded) {
+      Group {
+        if let result = model.result(for: summary.session) {
+          CourseAttemptResultView(result: result, showsHeading: false, showsNote: false)
+        } else if let error = model.resultError(summary.session) {
+          VStack(alignment: .leading, spacing: 8) {
+            Label(error, systemImage: "exclamationmark.triangle")
+              .foregroundStyle(.red)
+              .fixedSize(horizontal: false, vertical: true)
+              .textSelection(.enabled)
+            Button(CourseAttemptText.retryResult) {
+              Task {
+                await model.loadResult(
+                  course: courseID, lesson: lessonID, session: summary.session
+                )
+              }
+            }
+          }
+          .font(.system(size: 14))
+        } else {
+          ProgressView().controlSize(.small)
+        }
+      }
+      .padding(.top, 8)
+    } label: {
+      Button { expanded.toggle() } label: {
+        Text(CourseAttemptText.summaryLabel(summary))
+          .font(.system(size: 14))
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(.rect)
+      }
+      .buttonStyle(DisclosureLabelButtonStyle())
+      .focusable(false)
+      .accessibilityHidden(true)
+    }
+    .accessibilityLabel(CourseAttemptText.summaryLabel(summary))
+    // The read belongs to the expanded row, so collapsing or leaving cancels it.
+    .task(id: expanded) {
+      guard expanded, model.result(for: summary.session) == nil,
+            !model.isLoadingResult(summary.session) else { return }
+      await model.loadResult(course: courseID, lesson: lessonID, session: summary.session)
+    }
   }
 }

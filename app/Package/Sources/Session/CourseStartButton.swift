@@ -33,8 +33,13 @@ struct CourseStartButton: View {
   private var help: String {
     if refused { return "This lesson cannot be started as it stands." }
     if retrying { return "Try the same request again." }
-    return state == .inProgress
-      ? "Carry on with this lesson in the same conversation."
-      : "Start this lesson and its first question."
+    switch state {
+    case .inProgress:
+      return "Carry on with this lesson in the same conversation."
+    case .done, .finishedWithGaps:
+      return "Open this lesson's finished result."
+    case .notStarted:
+      return "Start this lesson and its first question."
+    }
   }
 }

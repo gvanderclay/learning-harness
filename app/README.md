@@ -292,6 +292,30 @@ saved stage rather than restarting the questions; reusing `LH_FAUX_LABS` keeps
 that attempt across launches. This is a fixed transport/storage fixture, not an
 adaptive lesson or a teaching-quality check.
 
+A live lesson shows **Finish Lesson…** beside Carry On on its details page, and
+**Finish Lesson** in the conversation toolbar; both ask first and send the exact
+saved session and revision. Finishing seals the attempt and shows a dated
+**Result** with its own saved outcomes, quiet gap statuses and counted/excluded
+disclosures. The faux script leaves the opening question unanswered, so a finish
+without further answers is a **Finished with gaps** result, not a failure and not
+a claim that the learner was wrong. **Take Again…** is offered only on the
+finished result, asks for confirmation, and starts one successor; opening the
+details never starts it for you. Older results remain under **Past attempts**, each
+read by its own sealed session, and the course page marks **Done** or **Finished
+with gaps** and opens the result instead of offering Start. A rebuilt lesson that
+is not started still lists its older dated results, so a rebuild never hides
+history. Past rows show their finished state and date, not a bare attempt number,
+because numbering restarts in a rebuilt chain; the session selects the saved
+result, and the summary has no build marker to claim. The conversation
+toolbar's **Course** back button never finishes. A busy finish can be retried with
+the same saved intent; a stale or already-finished attempt returns to the lesson
+page to read the authoritative result. A 409 from Start or Take Again leaves the
+lesson on screen and shows the backend's plain message beside its controls, even
+when the reload lands on not-started or in-progress; it is never a silent no-op.
+This is still a fixed fixture: the
+dates, outcomes and gaps exercise transport and presentation, not teaching
+quality.
+
 Use learning entry and **Send** to try a goal-first faux session. The faux response is scripted around cache misses regardless of the
 opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, choose **More (… menu) → Development controls** in the toolbar, choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. It creates a goal-first learning session. The window title uses the saved goal rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. The learning session then continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so composer **Stop** (or ⌘.) can be exercised. It does not evaluate the teaching method.
 
@@ -310,8 +334,10 @@ each read differently; a failed read offers Retry and leaves the lesson and its
 Start/Carry On button intact. Evidence is never joined across lessons or course
 builds. It shows nothing private: no answer key, grading explanation, private
 rationale, pending question or lesson-completion state. The read is formative
-and can change as the attempt gains evidence. The faux course's lesson shows
-this section after **Start** saves an attempt, but the scripted faux flow is a
+and can change as the attempt gains evidence. It is read only for a live attempt;
+a finished lesson reads its immutable result instead, so the page never joins a
+sealed result to the current formative view. The faux course's lesson shows this
+section after **Start** saves an attempt, but the scripted faux flow is a
 transport/storage fixture, not a scoring or calibration check.
 
 ### Native menus and windows
@@ -722,7 +748,7 @@ bottom, suspending follow unless the held position is still at bottom.
 ## Checks
 
 - `just app-test` prepares local web assets and runs Swift Testing.
-- `just app-integration` starts the actual v1 server with Pi's faux provider and runs generated-client choice and recall journeys through HTTP and SSE. The faux launcher explicitly grants one synthetic reference note under its throwaway labs folder; the scripted new-policy journey discovers and reads it, saves a diagnostic brief, checks the exact question/private answer through a separate no-tools request, publishes receipt-bearing diagnostics, concludes and reaches the teacher plan. It never auto-grants a real folder, downloads semantic PDF weights or calls a live provider.
+- `just app-integration` starts the actual v1 server with Pi's faux provider and runs generated-client choice and recall journeys through HTTP and SSE. The faux launcher explicitly grants one synthetic reference note under its throwaway labs folder; the scripted new-policy journey discovers and reads it, saves a diagnostic brief, checks the exact question/private answer through a separate no-tools request, publishes receipt-bearing diagnostics, concludes and reaches the teacher plan. The same run finishes a disposable course attempt, replays the exact finish, reads the dated result after reopening, retakes it once and checks that the old result stays readable; it uses only the scratch learning folder. It never auto-grants a real folder, downloads semantic PDF weights or calls a live provider.
 - `just app-build` prepares assets, generates the Xcode project, and builds the macOS app.
 - `just check` runs all existing backend and spike gates, plus these checks and strict authored Swift formatting.
 
@@ -741,8 +767,15 @@ real-window acceptance limits.
 subject-neutral evidence at 1036 and 480 pt in both appearances: closed and
 opened evidence, no attempt, an earlier unscored attempt, a failed read, 300
 exclusions and an unbroken answer token. It also hosts the production course
-page and asserts it makes no evidence request. These are offscreen captures, not
-a running-window or real-attempt check.
+page and asserts it makes no evidence request. `CourseAttemptCaptureTests` renders
+the production live finish control, dated Done and Finished with gaps results,
+an opened gap disclosure, past attempts and the finished course page at the same
+widths and appearances. `CourseAttemptModelTests` covers double-click and retry
+intents, stale and busy conflicts, result scoping and a failed open; the
+generated-client tests cover paths, bodies, conflict codes and DTO mapping; and
+`LiveBackendTests` runs the scratch-only finish → reopen → retake journey against
+the real faux server when `LH_SWIFT_INTEGRATION=1`. These are offscreen captures
+and disposable-data checks, not a running-window or owner acceptance check.
 
 ## Target ownership
 

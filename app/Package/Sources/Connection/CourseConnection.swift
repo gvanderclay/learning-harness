@@ -83,6 +83,96 @@ extension BackendConnection {
     }
   }
 
+  /// Seals the live attempt at the exact revision the learner confirmed. Repeating the same
+  /// session and revision replays the prior result; a changed revision is refused as a typed
+  /// conflict, so this app never finishes on evidence the learner did not see.
+  public func finishCourseLesson(
+    course: CourseID, lesson: String, session: SessionID, expectedRevision: Int
+  ) async throws -> CourseAttemptResult {
+    guard course.isValid else { throw ConnectionFailure.invalid("Invalid course identifier.") }
+    guard lesson.wholeMatch(of: /c[0-9]+-l[0-9]+/) != nil else {
+      throw ConnectionFailure.invalid("Invalid course lesson identifier.")
+    }
+    guard session.isValid else { throw ConnectionFailure.invalid("Invalid attempt identifier.") }
+    guard expectedRevision > 0 else {
+      throw ConnectionFailure.invalid("Invalid attempt revision.")
+    }
+    switch try await client.finishCourseLesson(.init(
+      path: .init(course: course.value, lesson: lesson),
+      body: .json(.init(expectedRevision: expectedRevision, session: session.value))
+    )) {
+    case .ok(let response): return try Self.courseAttemptResult(response.body.json)
+    case .conflict(let r): throw Self.attemptConflict(try r.body.json)
+    case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .unprocessableContent(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .internalServerError(let r):
+      throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .serviceUnavailable(let r):
+      throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  /// Starts the one immediate successor of a sealed attempt. The sealed predecessor is the
+  /// whole key, so repeating the request after a lost response replays the same successor.
+  public func retakeCourseLesson(
+    course: CourseID, lesson: String, session: SessionID
+  ) async throws -> SessionID {
+    guard course.isValid else { throw ConnectionFailure.invalid("Invalid course identifier.") }
+    guard lesson.wholeMatch(of: /c[0-9]+-l[0-9]+/) != nil else {
+      throw ConnectionFailure.invalid("Invalid course lesson identifier.")
+    }
+    guard session.isValid else { throw ConnectionFailure.invalid("Invalid attempt identifier.") }
+    switch try await client.retakeCourseLesson(.init(
+      path: .init(course: course.value, lesson: lesson),
+      body: .json(.init(session: session.value))
+    )) {
+    case .ok(let response):
+      let next = SessionID(try response.body.json.id)
+      guard next.isValid else { throw ConnectionFailure.invalidResponse }
+      return next
+    case .conflict(let r): throw Self.attemptConflict(try r.body.json)
+    case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .unprocessableContent(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .internalServerError(let r):
+      throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .serviceUnavailable(let r):
+      throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  /// Reads one sealed attempt's immutable result, including an older attempt after a retake.
+  /// A result that does not exist or is not sealed is `missing`.
+  public func courseAttemptResult(
+    course: CourseID, lesson: String, session: SessionID
+  ) async throws -> CourseAttemptResult {
+    guard course.isValid else { throw ConnectionFailure.invalid("Invalid course identifier.") }
+    guard lesson.wholeMatch(of: /c[0-9]+-l[0-9]+/) != nil else {
+      throw ConnectionFailure.invalid("Invalid course lesson identifier.")
+    }
+    guard session.isValid else { throw ConnectionFailure.invalid("Invalid attempt identifier.") }
+    switch try await client.readCourseAttemptResult(.init(
+      path: .init(course: course.value, lesson: lesson, session: session.value)
+    )) {
+    case .ok(let response): return try Self.courseAttemptResult(response.body.json)
+    case .conflict(let r): throw Self.attemptConflict(try r.body.json)
+    case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .unprocessableContent(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .internalServerError(let r):
+      throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .serviceUnavailable(let r):
+      throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   /// Reads one lesson attempt's current formative evidence. An absent attempt is `missing`
   /// (404); the read never opens a turn, repairs a record, writes a score or needs the current
   /// course build. A rebuilt course has its own attempt, so two builds are never merged.
@@ -113,11 +203,62 @@ extension BackendConnection {
     _ wire: Components.Schemas.CourseEvidence
   ) throws -> CourseEvidence {
     .init(
-      status: try evidenceStatus(wire.status),
+      status: try evidenceStatus(wire.status.value1, wire.status.value2),
       passMark: wire.passMark,
       outcomes: try wire.outcomes.map(evidenceOutcome),
-      unattributed: try wire.unattributed.map(excluded)
+      unattributed: try wire.unattributed.map(excluded),
+      session: SessionID(wire.session),
+      revision: wire.revision
     )
+  }
+
+  private static func courseAttemptResult(
+    _ wire: Components.Schemas.CourseAttemptResult
+  ) throws -> CourseAttemptResult {
+    guard wire.kind == .result else { throw ConnectionFailure.invalidResponse }
+    return .init(
+      session: SessionID(wire.session),
+      attempt: wire.attempt,
+      finishedAt: wire.finishedAt,
+      state: try attemptState(wire.state.value1, wire.state.value2),
+      passMark: wire.passMark,
+      outcomes: try wire.outcomes.map(evidenceOutcome),
+      unattributed: try wire.unattributed.map(excluded),
+      status: try evidenceStatus(wire.status.value1, wire.status.value2),
+      tutorSummary: wire.tutorSummary.map(resultNote),
+      taught: wire.taught.map(resultNote),
+      misunderstandings: wire.misunderstandings.map(resultNote)
+    )
+  }
+
+  private static func resultNote(
+    _ wire: Components.Schemas.CourseResultNote
+  ) -> CourseResultNote {
+    .init(text: wire.text, entryRef: wire.entryRef)
+  }
+
+  private static func resultNote(
+    _ wire: Components.Schemas.CourseResultNoteOrNull
+  ) -> CourseResultNote {
+    .init(text: wire.text, entryRef: wire.entryRef)
+  }
+
+  /// The generated union carries exactly one non-nil conflict code. Only the codes this app
+  /// acts on are named; every other code is still shown with the backend's own message.
+  private static func attemptConflict(
+    _ wire: Components.Schemas.Problem
+  ) -> CourseAttemptConflict {
+    let code: CourseAttemptConflictCode
+    if wire.code.value3 != nil {
+      code = .busy
+    } else if wire.code.value4 != nil {
+      code = .staleAttempt
+    } else if wire.code.value5 != nil {
+      code = .finishedAttempt
+    } else {
+      code = .unknown
+    }
+    return .init(code: code, message: wire.message)
   }
 
   private static func evidenceOutcome(
@@ -146,7 +287,8 @@ extension BackendConnection {
       phase: try evidencePhase(wire.phase),
       question: wire.question,
       questionDetails: wire.questionDetails,
-      response: wire.response
+      response: wire.response,
+      session: wire.session.map(SessionID.init)
     )
   }
 
@@ -157,16 +299,26 @@ extension BackendConnection {
       answerRef: wire.answerRef,
       questionId: wire.questionId,
       answeredAt: wire.answeredAt,
-      reason: try exclusion(wire.reason)
+      reason: try exclusion(wire.reason),
+      session: wire.session.map(SessionID.init)
     )
   }
 
-  private static func evidenceStatus(
-    _ wire: Components.Schemas.CourseEvidence.statusPayload
+  private static func evidenceStatus<T, U>(
+    _ value1: T?, _ value2: U?
   ) throws -> CourseEvidenceStatus {
     try exactlyOne([
-      (wire.value1 != nil, .observed),
-      (wire.value2 != nil, .unscoredLegacy),
+      (value1 != nil, .observed),
+      (value2 != nil, .unscoredLegacy),
+    ])
+  }
+
+  private static func attemptState<T, U>(
+    _ value1: T?, _ value2: U?
+  ) throws -> CourseAttemptState {
+    try exactlyOne([
+      (value1 != nil, .done),
+      (value2 != nil, .finishedWithGaps),
     ])
   }
 
@@ -285,7 +437,9 @@ extension BackendConnection {
     .init(
       id: wire.id, number: wire.number, title: wire.title, part: wire.part,
       milestone: wire.milestone, hasLab: wire.hasLab, failedCheck: wire.failedCheck,
-      state: try state(wire.state.value1, wire.state.value2)
+      state: try state(wire.state.value1, wire.state.value2, wire.state.value3,
+                       wire.state.value4),
+      session: wire.session.map(SessionID.init)
     )
   }
 
@@ -313,7 +467,20 @@ extension BackendConnection {
       references: wire.references,
       failedCheck: wire.failedCheck,
       moved: wire.moved.map { .init(after: $0.after, reason: $0.reason) },
-      state: try state(wire.state.value1, wire.state.value2)
+      state: try state(wire.state.value1, wire.state.value2, wire.state.value3,
+                       wire.state.value4),
+      session: wire.session.map(SessionID.init),
+      revision: wire.revision,
+      results: try (wire.results ?? []).map(courseAttemptSummary)
+    )
+  }
+
+  private static func courseAttemptSummary(
+    _ wire: Components.Schemas.CourseAttemptSummary
+  ) throws -> CourseAttemptSummary {
+    .init(
+      session: SessionID(wire.session), attempt: wire.attempt, finishedAt: wire.finishedAt,
+      state: try attemptState(wire.state.value1, wire.state.value2)
     )
   }
 
@@ -353,11 +520,14 @@ extension BackendConnection {
     }
   }
 
-  private static func state<T, U>(_ value1: T?, _ value2: U?) throws -> CourseLessonState {
-    switch (value1, value2) {
-    case (.some, nil): return .notStarted
-    case (nil, .some): return .inProgress
-    default: throw ConnectionFailure.invalidResponse
-    }
+  private static func state<T, U, V, W>(
+    _ value1: T?, _ value2: U?, _ value3: V?, _ value4: W?
+  ) throws -> CourseLessonState {
+    try exactlyOne([
+      (value1 != nil, .notStarted),
+      (value2 != nil, .inProgress),
+      (value3 != nil, .done),
+      (value4 != nil, .finishedWithGaps),
+    ])
   }
 }

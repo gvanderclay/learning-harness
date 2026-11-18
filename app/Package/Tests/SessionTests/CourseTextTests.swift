@@ -76,6 +76,8 @@ struct CourseTextTests {
   @Test func theStartButtonIsCarryOnForAnInProgressLesson() {
     #expect(CourseText.startLabel(.notStarted) == "Start")
     #expect(CourseText.startLabel(.inProgress) == "Carry On")
+    #expect(CourseText.startLabel(.done) == "View result")
+    #expect(CourseText.startLabel(.finishedWithGaps) == "View result")
   }
 
   @Test func aRetryableFailureBecomesRetryAndARefusalDoesNot() {

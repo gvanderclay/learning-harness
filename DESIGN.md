@@ -752,6 +752,14 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   material cannot be resolved) shows its message with the state's label and a
   disabled button, since no retry can succeed. Checked offscreen at 1036 and 480 pt
   in both appearances (`course-page-start-*`, `course-page-failed-*`).
+- **Finished lessons** never offer Start or Carry On. The next-lesson block shows
+  **View result** as a large bordered button with a seal mark; it opens the lesson
+  details and never calls the attempt endpoint. Each finished row carries a
+  secondary **Done** (tinted) or **Finished with gaps** checkmark label, included
+  in its accessible name. There is no course dashboard, completion count,
+  certificate or retake control on the page; those acts belong to the lesson and
+  its result. Checked offscreen as `course-page-finished-*` and
+  `course-page-result-link-*`.
 - **Build report** is the page's last section, after the milestones and **Not
   built**, and starts closed on each visit (owner, 2026-11-17): a native
   disclosure whose whole 14 pt semibold **Build report** label opens it, not only
@@ -802,7 +810,62 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 - The milestone and part are one 15 pt secondary line, **Milestone · Part**; a
   builder's-own milestone carries the mark beside its name.
 - The lesson's **Start / Carry On** button follows that line, before **Outcomes**,
-  with the same label, gate, failure message and Retry rule as the course page.
+  with the same label, gate, failure message and Retry rule as the course page. A
+  live attempt with a saved session and revision also shows a secondary bordered
+  **Finish Lesson…** beside it. Either button asks for confirmation first: the
+  alert says the attempt ends, an open question is left unanswered and a result is
+  saved. Confirming sends the exact session and revision the learner saw, disables
+  both buttons while in flight, and shows a small spinner in the finish button.
+  A busy conflict keeps the same saved intent and offers **Retry**; a stale,
+  already-finished or unknown conflict reloads the lesson and requires a fresh
+  confirmation, so it is never retried automatically with a newer revision. A
+  network failure offers **Retry** with the same intent. **Course** and ordinary
+  back never finish. A conflict's plain message stays beside the controls even if
+  the reload lands on a different lesson state, so a 409 never becomes a silent
+  no-op; the lesson stays on screen. On success the page reads and shows the saved
+  result; it does not invent completion from the response alone.
+- A finished lesson replaces that live control with **Take Again…**, a bordered
+  confirmation that is disabled while a request or open is unfinished. No path
+  starts a retake automatically; only the learner's explicit confirmation creates
+  the one immediate successor, and a failed open retries that successor rather
+  than creating another. A 409 on Take Again is shown as the backend's plain
+  message after the lesson reloads, even when that reload lands on not-started or
+  in-progress; the page stays put. A finished lesson whose backend gives no attempt
+  id says so quietly instead of offering a broken retake.
+- **Result** follows the controls for a finished attempt, as a dated heading such
+  as **Done · 18 Nov 2026 at 5:06 PM** or **Finished with gaps · …**. It renders
+  the result's own saved outcome texts and statuses, never the current lesson's
+  outcomes joined by position; a matching label from another build stays a
+  separate result. Gap outcomes keep **No counted answers · Unresolved** or
+  **Score … · Pass mark … · Not shown** and their counted/excluded disclosures,
+  and the page says **N of M outcomes not shown** without calling them wrong. The
+  saved result note names it as an immutable saved snapshot, and a legacy unscored
+  result says it was saved before scoring rather than showing invented numbers.
+  An optional tutor summary sits behind a closed **Opening assessment** disclosure
+  because it comes from saved opening diagnostic feedback, not a fresh
+  end-of-lesson judgement; a missing summary is simply absent, not a claim that
+  nothing remains to learn. **Past attempts · N** lists every older sealed summary
+  newest first; opening one reads that session's own immutable result, shows no
+  Take Again on the row, and leaves the top-level result and its date in place.
+  The section also appears on a not-started or in-progress rebuilt lesson when
+  the detail carries older sealed summaries, so a rebuild never hides its dated
+  history; starting the rebuilt lesson leaves those rows in place. A row never
+  leads with a bare attempt number: it shows its finished state and date, and its
+  result on open. Attempt numbers restart in a rebuilt chain, so two rows can both
+  be attempt 1; the session selects each saved result. The summary carries no build
+  marker, so the app does not claim which chain a row came from.
+  A result read failure keeps the page usable with the message and **Retry**; a
+  sealed lesson with no attempt id says its result is unavailable rather than
+  showing a spinner forever.
+- Finished-attempt evidence is the immutable result, not the changing formative
+  evidence read. The page reads formative evidence only for a live attempt; a
+  sealed attempt reads its result, so the two projections cannot disagree. The
+  offscreen checks are `lesson-finish-live-*`, `lesson-finish-conflict-*`,
+  `lesson-result-done-*`, `lesson-result-gaps-*`, `result-gap-open-*`,
+  `lesson-result-past-*`, `lesson-past-after-rebuild-*`,
+  `lesson-past-two-chains-*` and `course-page-finished-*` at 1036 and 480 pt in
+  both appearances where the state supports it. They use synthetic, subject-neutral fixtures; they are not a
+  running-window or real-attempt acceptance check.
 - **Outcomes** is a `.headline` with a bulleted list. When every outcome is the
   builder's own, the mark sits once beside the heading; otherwise each builder
   outcome carries it.
@@ -869,6 +932,16 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   returns to the course page, which loads again so its state is current. Leaving
   does not stop a running turn, as for a saved session. The reading column,
   open question and composer are the unchanged session ones.
+- The conversation toolbar adds **Finish Lesson** for a course lesson whose
+  snapshot has a saved revision. It is disabled while the tutor runs, while a
+  course mutation is in flight, or before a revision exists; its confirmation
+  repeats the lesson-page warning that an open question is left unanswered. A
+  successful finish closes the conversation and opens the lesson details, whose
+  **Result** section reads the immutable result. A busy failure offers **Retry**
+  with the same saved session and revision; a stale or already-finished conflict
+  returns to the details page to read the authoritative state rather than
+  resuming the sealed conversation. The ordinary **Course** back button never
+  calls finish.
 - Inspected in the running app at the tiled window size (1776 × 1114 pt, dark
   appearance) with the fixture course: Start opened the lesson and its first
   question, Course returned to the page showing the lesson in progress and Carry

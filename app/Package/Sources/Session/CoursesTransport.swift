@@ -8,6 +8,12 @@ struct CoursesTransport: Sendable {
   /// details page asks, so a 200-lesson course makes no per-lesson reads.
   var evidence: @Sendable (CourseID, String) async throws -> CourseEvidence
   var attempt: @Sendable (CourseID, String) async throws -> CourseLessonAttempt
+  /// Seals the live attempt with the exact revision the learner confirmed.
+  var finish: @Sendable (CourseID, String, SessionID, Int) async throws -> CourseAttemptResult
+  /// Returns the one immediate successor of a sealed attempt; repeating it replays that id.
+  var retake: @Sendable (CourseID, String, SessionID) async throws -> SessionID
+  /// Reads one sealed attempt's immutable result, including an older one.
+  var result: @Sendable (CourseID, String, SessionID) async throws -> CourseAttemptResult
 
   init(connection: BackendConnection) {
     list = { try await connection.courseList() }
@@ -15,6 +21,11 @@ struct CoursesTransport: Sendable {
     lesson = { try await connection.courseLesson(course: $0, lesson: $1) }
     evidence = { try await connection.courseEvidence(course: $0, lesson: $1) }
     attempt = { try await connection.attemptCourseLesson(course: $0, lesson: $1) }
+    finish = { try await connection.finishCourseLesson(
+      course: $0, lesson: $1, session: $2, expectedRevision: $3
+    ) }
+    retake = { try await connection.retakeCourseLesson(course: $0, lesson: $1, session: $2) }
+    result = { try await connection.courseAttemptResult(course: $0, lesson: $1, session: $2) }
   }
 
   init(
@@ -22,12 +33,22 @@ struct CoursesTransport: Sendable {
     page: @escaping @Sendable (CourseID) async throws -> CoursePage,
     lesson: @escaping @Sendable (CourseID, String) async throws -> CourseLessonDetail,
     evidence: @escaping @Sendable (CourseID, String) async throws -> CourseEvidence,
-    attempt: @escaping @Sendable (CourseID, String) async throws -> CourseLessonAttempt
+    attempt: @escaping @Sendable (CourseID, String) async throws -> CourseLessonAttempt,
+    finish: @escaping @Sendable (CourseID, String, SessionID, Int) async throws
+      -> CourseAttemptResult = { _, _, _, _ in throw ConnectionFailure.invalidResponse },
+    retake: @escaping @Sendable (CourseID, String, SessionID) async throws -> SessionID = {
+      _, _, _ in throw ConnectionFailure.invalidResponse
+    },
+    result: @escaping @Sendable (CourseID, String, SessionID) async throws
+      -> CourseAttemptResult = { _, _, _ in throw ConnectionFailure.invalidResponse }
   ) {
     self.list = list
     self.page = page
     self.lesson = lesson
     self.evidence = evidence
     self.attempt = attempt
+    self.finish = finish
+    self.retake = retake
+    self.result = result
   }
 }

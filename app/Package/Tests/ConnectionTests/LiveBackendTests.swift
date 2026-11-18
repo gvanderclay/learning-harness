@@ -96,6 +96,82 @@ struct LiveBackendTests {
     await #expect(throws: ConnectionFailure.self) { _ = try await unauthorized.open(id) }
   }
 
+  /// A real faux-server course journey: the initial scripted turn settles, the learner
+  /// explicitly finishes, the immutable result is read after reopening, and a deliberate
+  /// retake creates one successor while the old result stays readable. Scratch folder only.
+  @Test(
+    .enabled(if: ProcessInfo.processInfo.environment["LH_SWIFT_INTEGRATION"] == "1"),
+    .timeLimit(.minutes(2))
+  )
+  func courseAttemptFinishesReadsItsDatedResultAndRetakes() async throws {
+    let env = ProcessInfo.processInfo.environment
+    let address = try #require(env["LH_BASE_URL"])
+    let url = try #require(URL(string: address))
+    let token = try #require(env["LH_TOKEN"])
+    let backend = BackendConnection(address: .init(url: url, bearer: token))
+    try await backend.awaitReadiness()
+
+    let list = try await backend.courseList()
+    let course = try #require(list.courses.first).id
+    let page = try await backend.coursePage(course)
+    let lesson = try #require(page.recommended ?? page.lessons.first?.id)
+    let attempt = try await backend.attemptCourseLesson(course: course, lesson: lesson)
+    let session: SessionID
+    switch attempt {
+    case .opened(let id): session = id
+    case .refused(let message):
+      Issue.record("The faux lesson was refused: \(message)")
+      return
+    }
+    _ = try await settled(backend, session)
+
+    let live = try await backend.courseLesson(course: course, lesson: lesson)
+    #expect(live.state == .inProgress)
+    #expect(live.session == session)
+    let revision = try #require(live.revision)
+    #expect(revision > 0, "Any saved mutation gives the live attempt a revision to confirm")
+
+    let result = try await backend.finishCourseLesson(
+      course: course, lesson: lesson, session: session, expectedRevision: revision
+    )
+    #expect(result.session == session)
+    #expect(result.state == .finishedWithGaps,
+            "The scripted opening leaves no answered outcome, so this is a gaps result")
+    #expect(result.outcomes.map(\.text) == live.outcomes.map(\.text))
+    #expect(result.gaps.count > 0)
+    #expect(result.finishedDate.timeIntervalSince1970 > 0)
+
+    #expect(try await backend.finishCourseLesson(
+      course: course, lesson: lesson, session: session, expectedRevision: revision
+    ) == result, "The exact session and revision replay the same saved result")
+    #expect(try await backend.courseAttemptResult(
+      course: course, lesson: lesson, session: session
+    ) == result)
+
+    let sealed = try await backend.courseLesson(course: course, lesson: lesson)
+    #expect(sealed.state.rawValue == result.state.rawValue)
+    #expect(sealed.session == session)
+    #expect(sealed.revision == nil)
+    #expect(sealed.results.first?.session == session)
+    #expect(sealed.results.first?.state == result.state)
+    #expect(sealed.results.first?.finishedAt == result.finishedAt)
+
+    let successor = try await backend.retakeCourseLesson(
+      course: course, lesson: lesson, session: session
+    )
+    #expect(successor != session)
+    #expect(try await backend.retakeCourseLesson(
+      course: course, lesson: lesson, session: session
+    ) == successor, "The sealed predecessor replays its one successor")
+    let retaken = try await backend.courseLesson(course: course, lesson: lesson)
+    #expect(retaken.state == .inProgress)
+    #expect(retaken.session == successor)
+    #expect(retaken.results.contains { $0.session == session })
+    #expect(try await backend.courseAttemptResult(
+      course: course, lesson: lesson, session: session
+    ) == result, "The old immutable result stays readable after the retake")
+  }
+
   private func settled(_ backend: BackendConnection, _ id: SessionID) async throws
     -> SessionSnapshot
   {

@@ -15,6 +15,7 @@ struct SessionWindow: View {
   @State private var session = ""
   @State private var recall = false
   @State private var showingDevelopmentControls = false
+  @State private var confirmingFinish = false
   @State private var error: String?
   @State private var busy = false
   @State private var createID = UUID()
@@ -102,7 +103,7 @@ struct SessionWindow: View {
         } else if let lesson = selection.lesson {
           CourseLessonView(model: courses, courseID: course, lessonID: lesson,
                            openLesson: openLesson, startLesson: startLesson,
-                           back: backToCourse)
+                           takeAgain: retakeLesson, back: backToCourse)
         } else {
           CoursePageView(model: courses, courseID: course, openLesson: openLesson,
                          startLesson: startLesson)
@@ -148,6 +149,11 @@ struct SessionWindow: View {
           }
         }
       }
+      if courseLessonOpen, let model, model.courseLesson != nil {
+        ToolbarItem(placement: .primaryAction) {
+          finishLessonButton(model)
+        }
+      }
       if showingReview || !showingSession {
         ToolbarItem(placement: .automatic) {
           Menu("More", systemImage: "ellipsis") {
@@ -166,6 +172,19 @@ struct SessionWindow: View {
           .popover(isPresented: $showingDevelopmentControls) { developmentControls }
         }
       }
+    }
+    .alert(CourseFinishCopy.failureTitle, isPresented: finishFailurePresented,
+           presenting: courses?.finishFailure) { failure in
+      switch failure.recovery {
+      case .retry:
+        Button(CourseFinishCopy.retry, action: retryFinishCourseLesson)
+        Button("Cancel", role: .cancel) { courses?.dismissFinishFailure() }
+      case .reloadLesson, .dismiss:
+        Button(CourseFinishCopy.backToLesson, action: returnToLessonAfterFinishFailure)
+        Button("Cancel", role: .cancel) { courses?.dismissFinishFailure() }
+      }
+    } message: { failure in
+      Text(failure.message)
     }
   }
 
@@ -251,6 +270,17 @@ struct SessionWindow: View {
 
   private var courseLessonOpen: Bool { selection.courseLesson != nil }
 
+  /// The conversation shows finish failures as an alert; the lesson page shows the same model
+  /// failure inline under its Finish button. Dismissing either clears the saved retry intent.
+  private var finishFailurePresented: Binding<Bool> {
+    Binding(
+      get: { courseLessonOpen && courses?.finishFailure != nil },
+      set: { presented in
+        if !presented { courses?.dismissFinishFailure() }
+      }
+    )
+  }
+
   private var showingSession: Bool {
     showingDevelopmentSession || entry?.showingSession == true
   }
@@ -280,6 +310,89 @@ struct SessionWindow: View {
     }
     if showsSession { return model?.windowTitle ?? "Learning" }
     return "Learning Harness"
+  }
+
+  private func finishLessonButton(_ model: SessionModel) -> some View {
+    Button { confirmingFinish = true } label: {
+      HStack(spacing: 6) {
+        if courses?.isFinishing == true { ProgressView().controlSize(.small) }
+        Text(courses?.isFinishing == true ? CourseFinishCopy.finishing : CourseFinishCopy.button)
+      }
+    }
+    .labelStyle(.titleAndIcon)
+    .disabled(model.isRunning || model.revision < 1 || courses?.isMutating == true)
+    .help(model.isRunning
+      ? "Wait for the tutor to finish, then finish the lesson."
+      : model.revision < 1
+      ? "Wait for this attempt to save a revision, then finish the lesson."
+      : "Finish this attempt and save its result.")
+    .alert(CourseFinishCopy.title, isPresented: $confirmingFinish) {
+      Button("Cancel", role: .cancel) {}
+      Button("Finish Lesson", action: finishCourseLesson)
+    } message: {
+      Text(CourseFinishCopy.confirmation)
+    }
+  }
+
+  /// One explicit Finish from an open lesson conversation. It goes back to the lesson details,
+  /// which reads the immutable result; ordinary Course/back never calls this.
+  private func finishCourseLesson() {
+    guard let courses, let model, let session = model.sessionID,
+          let lesson = model.courseLesson, model.revision > 0 else { return }
+    let revision = model.revision
+    actionTask = Task {
+      await courses.finish(
+        lesson.lesson, course: lesson.course, session: session,
+        expectedRevision: revision
+      )
+      guard finishSucceeded(session) else { return }
+      await courses.load()
+    }
+  }
+
+  private func retryFinishCourseLesson() {
+    guard let courses, let session = model?.sessionID else { return }
+    actionTask = Task {
+      await courses.retryFinish()
+      _ = finishSucceeded(session)
+      await courses.load()
+    }
+  }
+
+  /// Closing the conversation after a committed finish shows the page that reads the result.
+  private func finishSucceeded(_ session: SessionID) -> Bool {
+    guard let courses, courses.finishFailure == nil,
+          courses.result(for: session) != nil,
+          let lesson = model?.courseLesson?.lesson else { return false }
+    selection.closeCourseLesson()
+    leaveCourseLesson()
+    selection.openLesson(lesson)
+    return true
+  }
+
+  /// An already-finished or changed attempt goes back to the lesson page, which reads its
+  /// authoritative state; the conversation is never resumed as if it were still live.
+  private func returnToLessonAfterFinishFailure() {
+    guard let lesson = model?.courseLesson?.lesson else { return }
+    courses?.dismissFinishFailure()
+    selection.closeCourseLesson()
+    leaveCourseLesson()
+    selection.openLesson(lesson)
+  }
+
+  private func retakeLesson(_ lesson: String, predecessor: SessionID) {
+    guard let courses, let course = selection.course, let entry else { return }
+    actionTask = Task {
+      await courses.retake(lesson, course: course, predecessor: predecessor) { id in
+        await entry.openCourseLesson(id)
+        guard entry.showingSession, !Task.isCancelled else { return false }
+        showingDevelopmentSession = false
+        selection.openCourseLesson(id)
+        return true
+      }
+      guard courses.retakeFailure == nil, !Task.isCancelled else { return }
+      await courses.load()
+    }
   }
 
   private func session(_ model: SessionModel) -> some View {

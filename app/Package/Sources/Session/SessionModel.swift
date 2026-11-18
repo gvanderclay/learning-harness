@@ -63,6 +63,9 @@ public final class SessionModel {
   /// The lab explicitly chosen within a learning session.
   public var associatedLab: String? { state.lab }
   public var isRunning: Bool { state.isRunning }
+  /// The saved attempt revision of the open session. Finish sends this exact revision so a
+  /// changed attempt is refused instead of sealed on evidence the learner did not see.
+  public var revision: Int { state.revision }
   public var continuation: TurnID? { state.continuation }
   public var phase: SessionSnapshot.Phase { state.phase }
   public var recovery: SessionRecovery { state.recovery }

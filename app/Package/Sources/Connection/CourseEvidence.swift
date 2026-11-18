@@ -68,10 +68,12 @@ public struct CourseEvidenceAnswer: Identifiable, Equatable, Sendable {
   public let questionDetails: String?
   /// The selected option labels, or the learner's own-words text.
   public let response: [String]
+  /// The attempt that saved this answer, when the read carries cross-attempt provenance.
+  public let session: SessionID?
   public init(
     answerRef: String, questionId: String, answeredAt: Double, correct: Bool,
     format: CourseEvidenceFormat, phase: CourseEvidencePhase, question: String,
-    questionDetails: String?, response: [String]
+    questionDetails: String?, response: [String], session: SessionID? = nil
   ) {
     self.answerRef = answerRef
     self.questionId = questionId
@@ -82,6 +84,7 @@ public struct CourseEvidenceAnswer: Identifiable, Equatable, Sendable {
     self.question = question
     self.questionDetails = questionDetails
     self.response = response
+    self.session = session
   }
 
   public var answeredDate: Date { Date(timeIntervalSince1970: answeredAt / 1000) }
@@ -96,12 +99,15 @@ public struct CourseEvidenceExcluded: Identifiable, Equatable, Sendable {
   /// Epoch milliseconds, as saved in the attempt record.
   public let answeredAt: Double
   public let reason: CourseEvidenceExclusion
+  /// The attempt that saved this answer, when the read carries cross-attempt provenance.
+  public let session: SessionID?
   public init(answerRef: String, questionId: String, answeredAt: Double,
-              reason: CourseEvidenceExclusion) {
+              reason: CourseEvidenceExclusion, session: SessionID? = nil) {
     self.answerRef = answerRef
     self.questionId = questionId
     self.answeredAt = answeredAt
     self.reason = reason
+    self.session = session
   }
 
   public var answeredDate: Date { Date(timeIntervalSince1970: answeredAt / 1000) }
@@ -144,13 +150,19 @@ public struct CourseEvidence: Equatable, Sendable {
   public let outcomes: [CourseEvidenceOutcome]
   /// Answers that belong to no outcome, such as a prediction, with their high-level reasons.
   public let unattributed: [CourseEvidenceExcluded]
+  /// The attempt this current view was derived from, when the read identifies it.
+  public let session: SessionID?
+  /// The saved attempt revision this view was derived from, when the read identifies it.
+  public let revision: Int?
   public init(
     status: CourseEvidenceStatus, passMark: Double, outcomes: [CourseEvidenceOutcome],
-    unattributed: [CourseEvidenceExcluded]
+    unattributed: [CourseEvidenceExcluded], session: SessionID? = nil, revision: Int? = nil
   ) {
     self.status = status
     self.passMark = passMark
     self.outcomes = outcomes
     self.unattributed = unattributed
+    self.session = session
+    self.revision = revision
   }
 }
