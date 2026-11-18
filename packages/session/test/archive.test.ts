@@ -228,7 +228,13 @@ test("course archive tools resolve only the owning inventory, number ranges, enf
     promptsDirectory,
   });
   t.after(() => sessions.close());
-  const lesson = await sessions.attemptCourseLesson(courseFixtureId, "c1-l1");
+  const presentation = await sessions.courseLesson(courseFixtureId, "c1-l1");
+  assert.ok(presentation);
+  const lesson = await sessions.attemptCourseLesson(
+    courseFixtureId,
+    "c1-l1",
+    presentation.courseVersion
+  );
   assert.ok(lesson);
   await settled(lesson);
   const results = lesson
@@ -360,7 +366,13 @@ test("a course lesson through Sessions archives fetched pages with its identity 
   t.after(() => sessions.close());
   const before = (await readdir(join(root, "archive/web"))).sort();
   const startedAt = Date.now();
-  const lesson = await sessions.attemptCourseLesson(courseFixtureId, "c1-l1");
+  const presentation = await sessions.courseLesson(courseFixtureId, "c1-l1");
+  assert.ok(presentation);
+  const lesson = await sessions.attemptCourseLesson(
+    courseFixtureId,
+    "c1-l1",
+    presentation.courseVersion
+  );
   assert.ok(lesson);
   await settled(lesson);
   const endedAt = Date.now();
@@ -512,7 +524,13 @@ for (const state of ["missing", "invalid"] as const) {
       promptsDirectory,
     });
     t.after(() => sessions.close());
-    let session = await sessions.attemptCourseLesson(courseFixtureId, "c1-l1");
+    const presentation = await sessions.courseLesson(courseFixtureId, "c1-l1");
+    assert.ok(presentation);
+    let session = await sessions.attemptCourseLesson(
+      courseFixtureId,
+      "c1-l1",
+      presentation.courseVersion
+    );
     assert.ok(session);
     await settled(session);
     const original = session.view().record;

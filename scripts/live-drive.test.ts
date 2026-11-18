@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -13,6 +14,10 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 import { defaultAppPaths } from "@learning-harness/storage";
+import {
+  courseFixtureDirectory,
+  courseFixtureId,
+} from "./fixtures/course-fixture.ts";
 
 const execute = promisify(execFile);
 const root = resolve(import.meta.dirname, "..");
@@ -25,6 +30,7 @@ const patterns = {
   ended: /Turn ended/u,
   layoutError: /LH_CONTEXT_LAYOUT.*event-anchored.*legacy/u,
   learner: /learner.*understand cache misses/u,
+  lesson: /Course lesson started/u,
   message: /message accepted.*command=/u,
   noPending: /No pending question/u,
   noSession: /No session.*new/u,
@@ -147,6 +153,35 @@ test("headless live-drive survives command exit and drives the real backend offl
   assert.match(await command("abort"), patterns.abort);
   await assert.rejects(command("answer", answer), patterns.noPending);
   assert.match(await command("new", "recall"), patterns.recall);
+  const courses = join(directory, "learning", "courses");
+  const fixture = join(courses, courseFixtureId);
+  await mkdir(courses);
+  await Promise.all([
+    cp(courseFixtureDirectory, fixture, { recursive: true }),
+    cp(
+      join(courseFixtureDirectory, "../../archive"),
+      join(directory, "learning", "archive"),
+      { recursive: true }
+    ),
+  ]);
+  assert.match(
+    await command("lesson", `${courseFixtureId}/c1-l1`),
+    patterns.lesson
+  );
+  const lessonState = JSON.parse(
+    await readFile(join(directory, "state.json"), "utf8")
+  );
+  const attempt = JSON.parse(
+    await readFile(
+      join(fixture, "lessons", `${lessonState.sessionId}.json`),
+      "utf8"
+    )
+  );
+  assert.equal(attempt.entries[0].origin, "lesson-material");
+  assert.equal(
+    JSON.parse(attempt.entries[0].message.content).course,
+    courseFixtureId
+  );
   assert.match(await command("stop"), patterns.stopped);
   assert.throws(() => process.kill(state.pid, 0), { code: "ESRCH" });
   assert.throws(() => process.kill(child.pid, 0), { code: "ESRCH" });

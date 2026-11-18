@@ -1,0 +1,126 @@
+# Local Reset Course and Delete Course
+
+Only the saved course selected by the learner is eligible. Reset removes its
+`lessons/` records (every attempt and receipt, dated result, score and saved
+evidence) and its `progress.json` claims. It keeps the built course, its level,
+the builder's files and the shared archive. Delete removes the supported
+selected course directory, including the build and that same progress. Neither
+command touches sibling courses, standalone lessons, Practice, the Review
+aggregate, shared archive/source files, settings or debug captures. A single
+course attempt is still not individually deletable. This is local filesystem
+removal, not secure erase, deletion of backups/copies or provider erasure.
+
+## Contract
+
+Both commands are bearer-authenticated. Course page and lesson detail return a
+required opaque `courseVersion` bound to the physical owner, publication and
+reset generation. Clients echo it unchanged. POST on the lesson's `/attempt`
+requires `{courseVersion}`; claim/undo requires it alongside `build` and
+`claimed`. An older client without these fields receives 400 before mutation.
+Finish, Take Again, command replay and result lookup still use exact attempt
+IDs, which are not reissued after a reset or recreated course. Existing legacy
+IDs stay readable in their original, unreset course; newly saved attempts are
+namespaced to their current owner. Start against a genuinely missing manifest
+can only replay the already open stamped attempt with its saved build proof
+and current owner/generation; it cannot create a register entry, issue a new
+version or bypass a malformed manifest.
+
+For either action (the JSON action is `"reset"` or `"delete"`):
+
+1. POST `/v1/courses/{course}/prepare-removal` with `{action,courseVersion}`.
+   Only show the final confirmation for the exact course and action after 200
+   `{confirmation}`. Preparing or cancelling does not remove learner data.
+2. After explicit confirmation, POST `/v1/courses/{course}/remove` with
+   `{action,confirmation}`. Reset replies 200 `{action:"reset",courseVersion}`
+   with the new version; Delete replies 200 `{action:"delete"}`. Existing idle
+   watches on removed sessions get terminal `session_deleted`. Reopen the
+   authoritative page/list; a replacement with the same slug is not the
+   deleted course.
+
+Confirmations are random, single-use, bounded to 64 pending entries and at most
+five minutes of this backend's monotonic time. They do not survive restart.
+They bind the action and exact owner, the page's publication and generation,
+and the authoritative on-disk file roster and identity/change tokens. Under
+the writer fences, commit checks the same proof again, including external
+Practice/Review references. An intervening attempt, result or file replacement
+cannot be covered by an old confirmation. Wrong course/action never runs the
+command; an admitted confirmation is consumed even if revalidation refuses.
+Do not auto-retry a destructive POST or automatically confirm a new snapshot.
+
+| Response | Meaning |
+|---|---|
+| 400 `invalid`, 404 `missing` | Malformed request or no selectable published course. |
+| 409 `stale-course`, `stale-confirmation` | Course/version changed, or confirmation is unknown, expired, already used, for a different action or no longer current. Reopen before deciding again. |
+| 409 `course-busy` | A builder, turn or other admitted course/session request can still write or adopt state. Let work finish (or explicitly stop the tutor) and reopen. The operation does not stop a tutor in order to erase it. |
+| 409 `course-layout` | Ownership or a supported file layout could not be verified. Unrecognized files, moved or duplicate records and ambiguous data fail closed. |
+| 409 `course-referenced` | An attempt is linked from a saved Practice snapshot or Review item. The whole operation refuses; it does not rewrite or drop those records. Removing a standalone Practice session uses its ordinary delete. No new Review item deletion is introduced; suspending a Review item still leaves its reference. |
+| 503 `course-recovery`, connection loss, other uncertain reply | The client cannot assume success or failure. Do not replay. Reconnect/restart if needed and inspect the saved course list/page. A same-slug replacement, changed version or incomplete response alone is not a confirmation of success. |
+
+## Writer and recovery boundary
+
+The disk record and claims files are authoritative; there is no progress index
+to erase separately. The existing exclusive macOS learning-root store lease
+excludes another backend. The manager admits no new open/Start/claim/retake/
+finish while preparing or executing removal, and refuses already-admitted
+work. It reserves the affected idle Sessions before acquiring the builder's
+real root-wide `withBuildLock`; the official build CLI takes that lock before
+loading/resuming any mutable build or writing a builder review. The store lane
+excludes Review, practice creation, repair, and claim/start writes. Selected
+record handles must be idle and are retired before intent publication; cached
+attempt sessions cannot replay old receipts after a committed removal. Normal
+course page/lesson reads use the owner identity and manifest cache, not a
+destructive tree scan.
+
+The canonical lease root, courses directory and selected owner are checked by
+device, inode and birth identity; the generation changes by a persisted fresh
+UUID on Reset. Plan and recheck use only the known builder file types and known
+lesson/claim paths, on the same volume, with singly linked regular files.
+Existing app atomic replacements have fresh inode/change tokens. Deletion
+never uses recursive removal: it verifies the remaining manifest, fans in only
+the permitted subdirectories, and unlinks recorded entries before removing
+their empty parents. A release after a filesystem error never authorizes
+deleting a newly observed member.
+
+The versioned, private `.course-removal.json` journal records named paths and
+ownership metadata, not learner content. Before Reset does any unlink, durable
+journal publication commits the intent. Reset rolls forward the eligible
+progress only, saves the new generation (`.attempt-epoch`), syncs it, and
+clears the journal. While incomplete, the backend fences reads/writes that
+depend on that store and retires cached target handles. Delete's commit is the
+same-parent rename into a journal-specific hidden quarantine; the
+`courses/` directory is synced before destruction. If recovery finds no
+quarantine, it never renames or cleans the live slug. If the quarantine
+survives, cleanup checks its recorded inode and only its named contents,
+independently of a new publication at the old slug. The final success response
+is after cleanup and durable journal retirement. Failures after any uncertain
+write are not reported as successful merely because the first path changed.
+
+Startup recovery runs under the store lease and builder lock before session
+service is ready. The read-only store/report path does not recover; it refuses
+until the backend reconciles. Inconsistent journal or ownership, persistent
+I/O errors, or an unsafe/stale lock that the builder cannot recover require
+investigation rather than a guessed deletion. Missing already-unlinked
+entries are handled during valid replay. Temporary transaction metadata
+without a published intent has no learner content and is not replayed. The
+fences cover the installed CLI and app, not concurrent Finder moves, manual
+root edits, files restored from backup, or custom programs ignoring the
+locks. Arbitrarily relocated bytes outside the supported learning-store
+layout and APFS snapshots are outside the guarantee.
+
+## Offline evidence
+
+The checks copy the checked-in subject-neutral course and archive into newly
+generated learning roots, never accessing real learner data. The core tests
+cover claim/seal/retake erasure, sibling and archive byte hashes, idle stream
+retirement, queued/active operation refusal, attached Review/Practice,
+moved/duplicate owners, malformed paths, a replacement with an identical
+publication, stale version/confirmation/attempt commands, and fault/restart
+cuts around intent, rename, cleanup, new epoch, and a lost final reply. A
+child backend is killed with SIGKILL after Delete's durable rename; a
+separate lock owner uses the builder's real stale-PID recovery to republish
+the slug before the backend restarts. Recovery leaves the replacement's
+bytes untouched. HTTP tests verify actual routing, authentication,
+single-use confirmations and stale refusals; the headless course Start
+driver test exercises the versioned call using the faux model offline.
+No real learner result, macOS visible acceptance, power-loss test or secure
+erase is claimed here.

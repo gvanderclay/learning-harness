@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type {
@@ -95,7 +95,10 @@ function same(
 
 async function signature(path: string): Promise<FileSignature | undefined> {
   try {
-    const info = await stat(path);
+    const info = await lstat(path);
+    if (!info.isFile() || (await realpath(path)) !== path) {
+      throw new Error("A course manifest must be a canonical regular file.");
+    }
     const { ctimeMs, ino, mtimeMs, size } = info;
     return { ctimeMs, ino, mtimeMs, size };
   } catch (error) {
@@ -138,7 +141,7 @@ function pageFor(
   entry: CachedCourse,
   units: ReadonlyMap<string, Unit>,
   progress: CatalogProgress
-): CoursePageWire {
+): Omit<CoursePageWire, "courseVersion"> {
   const { course, lessonNumbers } = entry;
   const { claimsAvailable, progressAvailable, status } = progress;
   const leftOut = new Map<string, string[]>();
@@ -228,6 +231,7 @@ type LessonMaterial = Omit<
   | "action"
   | "build"
   | "claimAvailable"
+  | "courseVersion"
   | "progressAvailable"
   | "standing"
   | "state"
@@ -428,26 +432,29 @@ export class CourseCatalog {
     return { courses, unavailable };
   }
 
-  async page(id: string): Promise<CoursePageWire | undefined> {
+  async page(id: string) {
     if (!isCourseId(id)) {
-      return undefined;
+      return;
     }
     const loaded = await this.#load(id);
     if (loaded.kind !== "course") {
-      return undefined;
+      return;
     }
     const { entry } = loaded;
     const [units, progress] = await Promise.all([
       this.#units(id, entry),
       this.#progress(entry),
     ]);
-    return pageFor(entry, units, progress);
+    return {
+      data: pageFor(entry, units, progress),
+      publication: entry.publication,
+    };
   }
 
   async lesson(
     courseId: string,
     lessonId: string
-  ): Promise<CourseLessonWire | undefined> {
+  ): Promise<Omit<CourseLessonWire, "courseVersion"> | undefined> {
     const target = await this.#loadLesson(courseId, lessonId);
     if (!target) {
       return;
@@ -474,9 +481,36 @@ export class CourseCatalog {
     };
   }
 
-  async publication(course: string): Promise<string | undefined> {
+  async startPublication(
+    course: string
+  ): Promise<string | "missing" | "invalid"> {
     const loaded = isCourseId(course) ? await this.#load(course) : undefined;
-    return loaded?.kind === "course" ? loaded.entry.publication : undefined;
+    return loaded?.kind === "course"
+      ? loaded.entry.publication
+      : (loaded?.kind ?? "invalid");
+  }
+
+  /** Called only after removal preflight verified the admitted course tree and found build.json. */
+  async assertBuildOwner(course: string): Promise<void> {
+    if (!isCourseId(course)) {
+      throw new CourseLessonBoundError("Invalid course owner.");
+    }
+    const raw: unknown = JSON.parse(
+      await readFile(
+        join(this.#directory, "courses", course, "build.json"),
+        "utf8"
+      )
+    );
+    if (!Value.Check(BuildSchema, raw) || raw.course !== course) {
+      throw new CourseLessonBoundError(
+        "The saved build does not match its course owner."
+      );
+    }
+  }
+
+  async publication(course: string): Promise<string | undefined> {
+    const current = await this.startPublication(course);
+    return current === "missing" || current === "invalid" ? undefined : current;
   }
 
   async #progress(
@@ -782,12 +816,19 @@ export class CourseCatalog {
   async #load(id: string): Promise<Loaded> {
     const directory = this.#directory;
     const folder = join(directory, "courses", id);
-    const courseSignature = await signature(join(folder, "course.json"));
+    let courseSignature: FileSignature | undefined;
+    let buildSignature: FileSignature | undefined;
+    try {
+      courseSignature = await signature(join(folder, "course.json"));
+      buildSignature = await signature(join(folder, "build.json"));
+    } catch {
+      this.#cache.delete(id);
+      return { kind: "invalid" };
+    }
     if (!courseSignature) {
       this.#cache.delete(id);
       return { kind: "missing" };
     }
-    const buildSignature = await signature(join(folder, "build.json"));
     const cached = this.#cache.get(id);
     if (
       cached &&

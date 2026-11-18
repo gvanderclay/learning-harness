@@ -22,6 +22,7 @@ import {
 import { serve } from "@learning-harness/server";
 import type {
   CommandWire,
+  CourseLessonWire,
   SnapshotWire,
 } from "../packages/contract/src/index.ts";
 import {
@@ -801,17 +802,13 @@ for (const fault of [
       return (await response.json()) as T;
     };
     const attempt = async () => {
-      const response = await fetch(
-        `http://127.0.0.1:${server.port}/v1/courses/${courseFixtureId}/lessons/c1-l1/attempt`,
-        {
-          headers,
-          method: "POST",
-        }
+      const path = `/v1/courses/${courseFixtureId}/lessons/c1-l1`;
+      const { courseVersion } = await request<CourseLessonWire>(path);
+      return request<{ id: Parameters<typeof sessions.open>[0] }>(
+        `${path}/attempt`,
+        200,
+        { courseVersion }
       );
-      assert.equal(response.status, 200, await response.clone().text());
-      return (await response.json()) as {
-        id: Parameters<typeof sessions.open>[0];
-      };
     };
     const { id } = await attempt();
     await settled(sessions, id);

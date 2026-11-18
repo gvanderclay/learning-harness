@@ -9,9 +9,19 @@ import type { LessonPacket } from "./lesson.ts";
 export function attemptCreateId(
   course: string,
   lesson: string,
-  ordinal: number
+  ordinal: number,
+  namespace?: string
 ): string {
-  return `course:${course}:lesson:${lesson}:attempt:${ordinal}`;
+  const owner =
+    namespace === undefined ? course : `${course}:epoch:${namespace}`;
+  return `course:${owner}:lesson:${lesson}:attempt:${ordinal}`;
+}
+
+const namespacePattern = /^[0-9a-f]{64}$/u;
+
+export function courseAttemptNamespace(createId: string): string | undefined {
+  const [, , , value] = createId.split(":");
+  return value && namespacePattern.test(value) ? value : undefined;
 }
 
 function attemptOrdinal(
@@ -21,7 +31,13 @@ function attemptOrdinal(
   const number = Number(createId.split(":").at(-1));
   return Number.isSafeInteger(number) &&
     number > 0 &&
-    createId === attemptCreateId(packet.course, packet.lesson, number)
+    createId ===
+      attemptCreateId(
+        packet.course,
+        packet.lesson,
+        number,
+        courseAttemptNamespace(createId)
+      )
     ? number
     : undefined;
 }

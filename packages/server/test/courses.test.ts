@@ -59,6 +59,9 @@ import {
 
 type LessonPacket = Parameters<typeof courseBrief>[0];
 type SessionId = Parameters<Sessions["open"]>[0];
+const sessionIdPattern = /^learning_[a-f0-9]{32}$/u;
+const courseCreatePattern =
+  /^course:tides-5f3a9c21:epoch:[a-f0-9]{64}:lesson:c1-l1:attempt:1$/u;
 function preparationOf(view: ReturnType<Session["view"]>["record"]) {
   const entry = view.entries.findLast(
     (item) =>
@@ -100,6 +103,10 @@ async function learningFolder(t: TestContext): Promise<string> {
   await mkdir(rootScratch, { recursive: true });
   const learning = await mkdtemp(join(rootScratch, "courses-"));
   t.after(() => rm(learning, { force: true, recursive: true }));
+  await writeFile(
+    join(learning, ".course-builder-root"),
+    "learning-harness course builder v1\n"
+  );
   await copyCourse(learning, courseFixtureId);
   return learning;
 }
@@ -467,6 +474,118 @@ test("an unchanged course is cached by size and modification time", async (t) =>
 });
 
 const attemptUrl = `/v1/courses/${courseFixtureId}/lessons/c1-l1/attempt`;
+
+async function displayedVersion(app: CourseTestApp, course = courseFixtureId) {
+  const response = await app.inject({ headers, url: `/v1/courses/${course}` });
+  if (response.statusCode === 404) {
+    // Used only in route tests explicitly targeting a nonexistent course.
+    return "0".repeat(64);
+  }
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json<CoursePageWire>().courseVersion;
+}
+
+async function attemptRequest(
+  app: CourseTestApp,
+  url = attemptUrl,
+  previousVersion?: string
+) {
+  const courseVersion =
+    previousVersion ?? (await displayedVersion(app, url.split("/")[3]));
+  return app.inject({
+    headers,
+    method: "POST",
+    payload: { courseVersion },
+    url,
+  });
+}
+test("course removal HTTP requires a current version, exact confirmation and authenticated POST", async (t) => {
+  const f = await fixture(t);
+  const base = `/v1/courses/${courseFixtureId}`;
+  const version = await displayedVersion(f.app);
+  const prepare = (action: "delete" | "reset", courseVersion = version) =>
+    f.app.inject({
+      headers,
+      method: "POST",
+      payload: { action, courseVersion },
+      url: `${base}/prepare-removal`,
+    });
+  const remove = (action: "delete" | "reset", token: string) =>
+    f.app.inject({
+      headers,
+      method: "POST",
+      payload: { action, confirmation: token },
+      url: `${base}/remove`,
+    });
+
+  const unversioned = await f.app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(unversioned.statusCode, 400, unversioned.body);
+  assert.equal(
+    (
+      await f.app.inject({
+        method: "POST",
+        payload: { action: "delete", courseVersion: version },
+        url: `${base}/prepare-removal`,
+      })
+    ).statusCode,
+    401
+  );
+  assert.equal(
+    (await f.app.inject({ headers, method: "DELETE", url: base })).statusCode,
+    404
+  );
+  const stale = await prepare("delete", "0".repeat(64));
+  assert.equal(stale.statusCode, 409, stale.body);
+  assert.equal(stale.json().code, "stale-course");
+
+  const cancelled = await prepare("delete");
+  assert.equal(cancelled.statusCode, 200, cancelled.body);
+  assert.equal(await displayedVersion(f.app), version);
+  const started = await attemptRequest(f.app, attemptUrl, version);
+  assert.equal(started.statusCode, 200, started.body);
+  const { id } = started.json<{ id: SessionId }>();
+  await settled(f.sessions, id);
+  const originalConfirmation = cancelled.json<{ confirmation: string }>()
+    .confirmation;
+  const staleCommit = await remove("delete", originalConfirmation);
+  assert.equal(staleCommit.statusCode, 409, staleCommit.body);
+  assert.equal(staleCommit.json().code, "stale-confirmation");
+
+  const prepared = await prepare("reset");
+  assert.equal(prepared.statusCode, 200, prepared.body);
+  const { confirmation } = prepared.json<{ confirmation: string }>();
+  const wrongAction = await remove("delete", confirmation);
+  assert.equal(wrongAction.statusCode, 409, wrongAction.body);
+  assert.equal(wrongAction.json().code, "stale-confirmation");
+  const reset = await remove("reset", confirmation);
+  assert.equal(reset.statusCode, 200, reset.body);
+  const next = await displayedVersion(f.app);
+  assert.notEqual(next, version);
+  assert.deepEqual(reset.json(), { action: "reset", courseVersion: next });
+  const oldOpen = await f.app.inject({ headers, url: `/v1/sessions/${id}` });
+  assert.equal(oldOpen.statusCode, 404, oldOpen.body);
+  const staleStart = await attemptRequest(f.app, attemptUrl, version);
+  assert.equal(staleStart.statusCode, 409, staleStart.body);
+  assert.equal(staleStart.json().code, "stale-course");
+  assert.equal((await remove("reset", confirmation)).statusCode, 409);
+
+  const deletion = await prepare("delete", next);
+  assert.equal(deletion.statusCode, 200, deletion.body);
+  const result = await remove("delete", deletion.json().confirmation);
+  assert.equal(result.statusCode, 200, result.body);
+  assert.deepEqual(result.json(), { action: "delete" });
+  assert.equal((await f.app.inject({ headers, url: base })).statusCode, 404);
+  assert.deepEqual(
+    (await f.app.inject({ headers, url: "/v1/courses" })).json<CourseListWire>()
+      .courses,
+    []
+  );
+});
+
 const acceptedChecker = () =>
   fauxAssistantMessage(
     JSON.stringify({
@@ -485,30 +604,25 @@ test("HTTP course attempt opens once, freezes its packet, starts a question and 
       return courseAttemptResponse(context) ?? acceptedChecker();
     })
   );
-  const response = await app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const version = await displayedVersion(app);
+  const response = await attemptRequest(app, attemptUrl, version);
   assert.equal(response.statusCode, 200, response.body);
   const { id } = response.json<{ id: SessionId }>();
-  assert.equal(
-    id,
-    `learning_${createHash("sha256")
-      .update(
-        JSON.stringify([
-          "learning",
-          `course:${courseFixtureId}:lesson:c1-l1:attempt:1`,
-        ])
-      )
-      .digest("hex")
-      .slice(0, 32)}`
-  );
+  assert.match(id, sessionIdPattern);
   await settled(sessions, id);
   const directory = join(learning, "courses", courseFixtureId, "lessons");
   assert.deepEqual(await readdir(directory), [`${id}.json`]);
   const path = join(directory, `${id}.json`);
   const saved = await readFile(path, "utf8");
+  const { createId } = JSON.parse(saved);
+  assert.match(createId, courseCreatePattern);
+  assert.equal(
+    id,
+    `learning_${createHash("sha256")
+      .update(JSON.stringify(["learning", createId]))
+      .digest("hex")
+      .slice(0, 32)}`
+  );
   const { record } = (await sessions.open(id)).view();
   const packet = record.lesson;
   assert.ok(packet);
@@ -553,7 +667,7 @@ test("HTTP course attempt opens once, freezes its packet, starts a question and 
   course.lessons[0].checked.lesson.title.text = "Changed after start";
   await writeFile(coursePath, JSON.stringify(course));
   const count = requests;
-  const repeat = await app.inject({ headers, method: "POST", url: attemptUrl });
+  const repeat = await attemptRequest(app);
   assert.deepEqual(repeat.json(), { id });
   assert.equal(requests, count);
   assert.equal(await readFile(path, "utf8"), saved);
@@ -583,11 +697,19 @@ test("HTTP course attempt opens once, freezes its packet, starts a question and 
   });
   assert.equal(deleted.statusCode, 409, deleted.body);
   assert.equal(await readFile(path, "utf8"), saved);
-  // Replay does not even need the course file or archive after creation.
+  // With no manifest, only versioned replay of the exact persisted attempt works.
   await rm(coursePath);
-  assert.deepEqual(
-    (await app.inject({ headers, method: "POST", url: attemptUrl })).json(),
-    { id }
+  assert.deepEqual((await attemptRequest(app, attemptUrl, version)).json(), {
+    id,
+  });
+  assert.equal(
+    (await attemptRequest(app, attemptUrl, "0".repeat(64))).statusCode,
+    409
+  );
+  assert.equal(
+    (await attemptRequest(app, attemptUrl.replace("c1-l1", "c1-l2"), version))
+      .statusCode,
+    404
   );
 });
 
@@ -614,11 +736,7 @@ test("an archived web heading supplies only its subtree and its quote supports a
       return response;
     })
   );
-  const response = await app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const response = await attemptRequest(app);
   assert.equal(response.statusCode, 200, response.body);
   const { id } = response.json<{ id: SessionId }>();
   await settled(sessions, id);
@@ -675,11 +793,7 @@ test("fixture course archive reads support criteria without folders and project 
       return response;
     })
   );
-  const started = await app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const started = await attemptRequest(app);
   assert.equal(started.statusCode, 200, started.body);
   const { id } = started.json<{ id: SessionId }>();
   await settled(sessions, id);
@@ -725,11 +839,7 @@ test("missing archived web pages and headings name the reference and create no a
           reference.heading = "Missing heading";
           await writeFile(coursePath, JSON.stringify(course));
         }
-        const response = await app.inject({
-          headers,
-          method: "POST",
-          url: attemptUrl,
-        });
+        const response = await attemptRequest(app);
         assert.equal(response.statusCode, 422, response.body);
         assert.ok(
           response.json().message.includes(reference.path),
@@ -797,11 +907,7 @@ test("a typed-goal creation cannot preempt a course attempt identity, even when 
           subtest.after(() => app.close());
         }
         const before = await readFile(ordinaryPath, "utf8");
-        const attempt = await app.inject({
-          headers,
-          method: "POST",
-          url: attemptUrl,
-        });
+        const attempt = await attemptRequest(app);
         assert.equal(attempt.statusCode, 409, attempt.body);
         assert.equal(await readFile(ordinaryPath, "utf8"), before);
         await assert.rejects(
@@ -832,7 +938,7 @@ test("attempt creation refuses unknown identities and over-bound outcomes before
     "/v1/courses/missing-1234abcd/lessons/c1-l1/attempt",
   ]) {
     // biome-ignore lint/performance/noAwaitInLoops: each refusal is checked separately.
-    const response = await app.inject({ headers, method: "POST", url });
+    const response = await attemptRequest(app, url);
     assert.equal(response.statusCode, 404, response.body);
   }
   const path = join(learning, "courses", courseFixtureId, "course.json");
@@ -842,11 +948,7 @@ test("attempt creation refuses unknown identities and over-bound outcomes before
     (_, index) => ({ origin: "builder", text: `Outcome ${index + 1}` })
   );
   await writeFile(path, JSON.stringify(course));
-  const response = await app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const response = await attemptRequest(app);
   assert.equal(response.statusCode, 422, response.body);
   assert.ok(response.json().message.includes("c1-l1"));
   assert.ok(response.json().message.includes("8 outcomes"));
@@ -913,11 +1015,7 @@ test("course preparation refuses missing, extra, reordered and reworded outcomes
         courseAttemptResponse(context) ?? acceptedChecker()
     ),
   ]);
-  const response = await app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const response = await attemptRequest(app);
   assert.equal(response.statusCode, 200, response.body);
   const { id } = response.json<{ id: SessionId }>();
   await settled(sessions, id);
@@ -956,15 +1054,7 @@ test("concurrent course starts share one record and one initial turn", async (t)
       return courseAttemptResponse(context) ?? acceptedChecker();
     })
   );
-  const responses = await Promise.all(
-    [0, 1].map(() =>
-      app.inject({
-        headers,
-        method: "POST",
-        url: attemptUrl,
-      })
-    )
-  );
+  const responses = await Promise.all([0, 1].map(() => attemptRequest(app)));
   for (const response of responses) {
     assert.equal(response.statusCode, 200, response.body);
   }
@@ -1006,11 +1096,7 @@ test("course attempt deletion refuses before aborting a running turn", {
       return fauxAssistantMessage("Ready.");
     },
   ]);
-  const response = await app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const response = await attemptRequest(app);
   assert.equal(response.statusCode, 200, response.body);
   const { id } = response.json<{ id: SessionId }>();
   await reached.promise;
@@ -1043,11 +1129,7 @@ test("course attempt deletion refuses an unopened persisted record after restart
       () => (context) => courseAttemptResponse(context) ?? acceptedChecker()
     )
   );
-  const response = await app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const response = await attemptRequest(app);
   assert.equal(response.statusCode, 200, response.body);
   const { id } = response.json<{ id: SessionId }>();
   await settled(sessions, id);
@@ -1175,9 +1257,14 @@ test("faulty course attempts do not break typed-goal routes or course pages", as
         const courses = await app.inject({ headers, url: "/v1/courses" });
         assert.equal(courses.statusCode, 200, courses.body);
         assert.equal(courses.json<CourseListWire>().courses[0]?.inProgress, 0);
+        const courseVersion = await displayedVersion(app);
         for (const request of [
           { method: "GET" as const, url: `/v1/sessions/${id}` },
-          { method: "POST" as const, url: attemptUrl },
+          {
+            method: "POST" as const,
+            payload: { courseVersion },
+            url: attemptUrl,
+          },
         ]) {
           // biome-ignore lint/performance/noAwaitInLoops: each mapped failure is checked separately.
           const failed = await app.inject({ headers, ...request });
@@ -1263,11 +1350,7 @@ test("missing or out-of-range archived text and PDF references name the referenc
             }
           }
           await writeFile(coursePath, JSON.stringify(course));
-          const response = await app.inject({
-            headers,
-            method: "POST",
-            url: attemptUrl,
-          });
+          const response = await attemptRequest(app);
           assert.equal(response.statusCode, 422, response.body);
           assert.ok(
             response.json().message.includes(reference.path),
@@ -1304,11 +1387,7 @@ test("typed-goal deletion preserves reviewed course attempts byte-for-byte while
               courseAttemptResponse(context) ?? acceptedChecker()
           )
         );
-        const started = await app.inject({
-          headers,
-          method: "POST",
-          url: attemptUrl,
-        });
+        const started = await attemptRequest(app);
         assert.equal(started.statusCode, 200, started.body);
         const { id } = started.json<{ id: SessionId }>();
         await settled(sessions, id);
@@ -1621,11 +1700,7 @@ test("opening evidence uses receipt-bound choice and own words, recovers an inte
     acceptedChecker(),
     publishQuestion("probe", choice),
   ]);
-  const started = await f.app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const started = await attemptRequest(f.app);
   assert.equal(started.statusCode, 200, started.body);
   const { id } = started.json<{ id: SessionId }>();
   await settled(f.sessions, id);
@@ -1753,11 +1828,7 @@ test("opening evidence uses receipt-bound choice and own words, recovers an inte
   f = { ...f, ...(await resumeEvidenceFixture(f, t)) };
   const beforeRepair = await f.app.inject({ headers, url: courseEvidenceUrl });
   assert.equal(beforeRepair.statusCode, 422, beforeRepair.body);
-  const reopenedAttempt = await f.app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const reopenedAttempt = await attemptRequest(f.app);
   assert.equal(reopenedAttempt.statusCode, 200, reopenedAttempt.body);
   await assertReposedCard(path, probeCard);
 
@@ -1930,11 +2001,7 @@ test("teacher evidence is limited to attributed checks and recovers a grade with
         courseAttemptResponse(context) ?? acceptedChecker()
     );
   f.core.setResponses(responses());
-  const created = await f.app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const created = await attemptRequest(f.app);
   assert.equal(created.statusCode, 200, created.body);
   const { id } = created.json<{ id: SessionId }>();
   const pending = async (sessions: Sessions) => {
@@ -2257,11 +2324,7 @@ test("historical course attempts stay unscored and keep their original roster af
       () => (context) => courseAttemptResponse(context) ?? acceptedChecker()
     )
   );
-  const created = await f.app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const created = await attemptRequest(f.app);
   assert.equal(created.statusCode, 200, created.body);
   const { id } = created.json<{ id: SessionId }>();
   await settled(f.sessions, id);
@@ -2288,12 +2351,7 @@ test("historical course attempts stay unscored and keep their original roster af
   assert.equal(legacy.status, "unscored-legacy");
   assert.deepEqual(legacy.outcomes, []);
   const answer = await readFile(path, "utf8");
-  assert.deepEqual(
-    (
-      await cold.app.inject({ headers, method: "POST", url: attemptUrl })
-    ).json(),
-    { id }
-  );
+  assert.deepEqual((await attemptRequest(cold.app)).json(), { id });
   assert.equal(
     await readFile(path, "utf8"),
     answer,
@@ -2410,11 +2468,7 @@ async function readResult(
 }
 
 async function startAttempt(f: Awaited<ReturnType<typeof fixture>>) {
-  const response = await f.app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const response = await attemptRequest(f.app);
   assert.equal(response.statusCode, 200, response.body);
   return response.json<{ id: SessionId }>().id;
 }
@@ -2561,11 +2615,7 @@ test("Finish is explicit and immutable; only Take Again starts B, whose eligible
     page.json<CoursePageWire>().lessons[0]?.state,
     "finished-with-gaps"
   );
-  const refusedStart = await f.app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const refusedStart = await attemptRequest(f.app);
   assert.equal(refusedStart.statusCode, 409, refusedStart.body);
   assert.equal(refusedStart.json().code, "finished-attempt");
   for (const action of [
@@ -2866,11 +2916,7 @@ test("an unstamped attempt remains startable after a rebuild that only changes a
       });
       prepareChoice(f);
       const retaken = await retake(f.app, id);
-      const started = await f.app.inject({
-        headers,
-        method: "POST",
-        url: attemptUrl,
-      });
+      const started = await attemptRequest(f.app);
       const projected = state === "open" ? "in-progress" : "not-started";
       assert.deepEqual(
         {
@@ -2942,11 +2988,7 @@ test("Take Again from an unstamped observed result never carries its counted ans
   assert.deepEqual(day.outcomes, before.outcomes);
   assert.equal((await readLessonDetail(f.app)).state, "finished-with-gaps");
   assert.deepEqual((await courseEvidence(f.app)).outcomes, day.outcomes);
-  const blocked = await f.app.inject({
-    headers,
-    method: "POST",
-    url: attemptUrl,
-  });
+  const blocked = await attemptRequest(f.app);
   assert.equal(blocked.statusCode, 409, blocked.body);
   assert.equal(blocked.json().code, "finished-attempt");
 
@@ -3016,7 +3058,7 @@ test("Start agrees with course progress after an in-place rebuild", async (t) =>
         prepareChoice(f);
         // Capture the command before asserting either side of the regression.
         const [started, staleRetake] = await Promise.all([
-          f.app.inject({ headers, method: "POST", url: attemptUrl }),
+          attemptRequest(f.app),
           retake(f.app, old),
         ]);
         const projected = state === "open" ? "in-progress" : "not-started";
@@ -3108,11 +3150,7 @@ test("Start agrees with course progress after an in-place rebuild", async (t) =>
         await f.app.close();
         await rm(oldPath);
         f = { ...f, ...(await resumeEvidenceFixture(f, subtest)) };
-        const hole = await f.app.inject({
-          headers,
-          method: "POST",
-          url: attemptUrl,
-        });
+        const hole = await attemptRequest(f.app);
         assert.equal(hole.statusCode, 422, hole.body);
         assert.equal(hole.json().code, "corrupt-record");
         assert.equal((await readdir(directory)).length, 2);
@@ -3344,7 +3382,7 @@ test("Start racing Take Again cannot create an extra open attempt", async (t) =>
   prepareChoice(f);
   const [retaken, competing] = await Promise.all([
     retake(f.app, id),
-    f.app.inject({ headers, method: "POST", url: attemptUrl }),
+    attemptRequest(f.app),
   ]);
   assert.equal(retaken.statusCode, 200, retaken.body);
   if (competing.statusCode === 200) {
@@ -3417,7 +3455,7 @@ async function readCoursePage(app: CourseTestApp) {
   return response.json<CoursePageWire>();
 }
 
-function requestClaim(
+async function requestClaim(
   app: CourseTestApp,
   build: string,
   claimed: boolean,
@@ -3426,7 +3464,7 @@ function requestClaim(
   return app.inject({
     headers,
     method: "POST",
-    payload: { build, claimed },
+    payload: { build, claimed, courseVersion: await displayedVersion(app) },
     url: `${url}/claim`,
   });
 }
@@ -3488,7 +3526,7 @@ test("Already known is a reversible build-bound skip, not demonstrated credit", 
     requestClaim(f.app, build, true, `${pageUrl}/lessons/c1-l2`),
     f.app.inject({
       method: "POST",
-      payload: { build, claimed: true },
+      payload: { build, claimed: true, courseVersion: baseline.courseVersion },
       url: `${lessonUrl}/claim`,
     }),
   ]);

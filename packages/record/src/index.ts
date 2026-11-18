@@ -24,6 +24,11 @@ import type {
   CourseAnswerEvidence,
   CourseEvidencePolicy,
 } from "./course-evidence.ts";
+import type {
+  CourseRemovalAction,
+  CourseRemovalFault,
+  CourseRemovalPlan,
+} from "./course-removal.ts";
 import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
 import type { NudgeReason } from "./texts.ts";
@@ -49,6 +54,12 @@ export {
   courseEvidenceJudgment,
   evidenceFormat,
 } from "./course-evidence.ts";
+export {
+  type CourseRemovalAction,
+  CourseRemovalError,
+  type CourseRemovalFault,
+  type CourseRemovalPlan,
+} from "./course-removal.ts";
 export { decodeFile } from "./file.ts";
 export { learningSessionIdFor } from "./ids.ts";
 export {
@@ -470,6 +481,8 @@ export interface StoredCourseProgress {
 }
 export interface RecordStore {
   close: () => Promise<void>;
+  courseNamespace: (course: string) => Promise<string | undefined>;
+  readonly courseRemovalPending: boolean;
   createLearning: (input: {
     /** Learning sessions only; a practice session never carries the stamp. */
     readonly contextLayout?: "event-anchored";
@@ -495,6 +508,11 @@ export interface RecordStore {
     readonly record: RecordHandle;
     readonly repair: RepairReport;
   } | null>;
+  /** These operations also require the builder's root-wide writer lock. */
+  prepareCourseRemoval: (
+    course: string,
+    action: CourseRemovalAction
+  ) => Promise<CourseRemovalPlan>;
   /** Read this exact attempt from its canonical owner without repairing or running it. */
   readCourseAttempt: (
     course: string,
@@ -516,6 +534,8 @@ export interface RecordStore {
   readLab: (
     lab: string
   ) => Promise<{ readonly id: string; readonly spec: string }>;
+  recoverCourseRemoval: () => Promise<void>;
+  removeCourse: (plan: CourseRemovalPlan) => Promise<void>;
   review: (command: ReviewCommand, now?: number) => Promise<ReviewOutcome>;
   /** Explicitly reopen the aggregate from disk; required after an uncertain review write. */
   reviewInbox: () => Promise<ReturnType<typeof reviewInbox>>;
@@ -524,6 +544,7 @@ export interface RecordStore {
     readonly claimed: boolean;
     readonly course: string;
     readonly lesson: string;
+    readonly namespace: string;
     /** Revalidate the builder publication in the serialized write lane. */
     readonly assertCurrent: () => Promise<void>;
   }) => Promise<void>;
@@ -531,7 +552,8 @@ export interface RecordStore {
 /** Exclusive app-store lease; validates contained paths, refuses a second backend. */
 export function openStore(
   labsDirectory: string,
-  learningDirectory: string
+  learningDirectory: string,
+  courseRemovalFault?: CourseRemovalFault
 ): Promise<RecordStore> {
-  return openLeasedStore(labsDirectory, learningDirectory);
+  return openLeasedStore(labsDirectory, learningDirectory, courseRemovalFault);
 }

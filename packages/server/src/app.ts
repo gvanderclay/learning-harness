@@ -17,7 +17,10 @@ import {
   CourseListSchema,
   CoursePageSchema,
   CourseParamsSchema,
+  CourseRemovalConfirmationSchema,
+  CourseRemovalResultSchema,
   CourseRetakeSchema,
+  CourseStartSchema,
   CreatedSchema,
   CreateLearningSchema,
   HealthSchema,
@@ -30,8 +33,10 @@ import {
   PdfModelCancelSchema,
   PdfModelSchema,
   PdfModelStartSchema,
+  PrepareCourseRemovalSchema,
   ProblemSchema,
   ReceiptSchema,
+  RemoveCourseSchema,
   ReviewCommandSchema,
   ReviewInboxSchema,
   ReviewOutcomeSchema,
@@ -47,6 +52,7 @@ import {
 import { ReviewError } from "@learning-harness/review";
 import {
   CourseLessonBoundError,
+  CourseRemovalError,
   LessonMaterialError,
   SessionAccessError,
   SessionNotFoundError,
@@ -131,6 +137,11 @@ const accessProblems = {
     message: "This course was rebuilt. Reload before changing Already known.",
     status: 409,
   },
+  "stale-course": {
+    code: "stale-course",
+    message: "The course changed. Reopen the course before trying again.",
+    status: 409,
+  },
   "store-unavailable": {
     code: "store-unavailable",
     message: "The session store is unavailable. Reopen before retrying.",
@@ -142,6 +153,20 @@ const accessProblems = {
     status: 422,
   },
 } as const;
+
+const courseRemovalProblems = {
+  "course-busy":
+    "Course work is active. Let the tutor, build or other course request finish, then reopen the course.",
+  "course-layout":
+    "The course or one of its record owners could not be verified. No unverified files were removed.",
+  "course-recovery":
+    "The result could not be confirmed. Reopen the backend and check the saved course before trying again.",
+  "course-referenced":
+    "Saved Practice or Review still refers to this course. Removal would break those links, so the course was not changed.",
+  "stale-confirmation":
+    "The confirmation expired, was already used, or no longer matches saved course data. Reopen the course and confirm again.",
+  "stale-course": accessProblems["stale-course"].message,
+} as const satisfies Record<CourseRemovalError["code"], string>;
 
 function allowedFolders(settings: FolderSettings): AllowedFoldersWire {
   return {
@@ -244,6 +269,12 @@ export async function createServer(input: {
       return reply
         .code(404)
         .send({ code: "missing", message: "The session does not exist." });
+    }
+    if (error instanceof CourseRemovalError) {
+      return reply.code(error.code === "course-recovery" ? 503 : 409).send({
+        code: error.code,
+        message: courseRemovalProblems[error.code],
+      });
     }
     if (error instanceof SessionAccessError) {
       const { status, ...problem } = accessProblems[error.reason];
@@ -399,6 +430,51 @@ function registerRoutes(
       return page;
     }
   );
+  routes.post(
+    "/v1/courses/:course/prepare-removal",
+    {
+      schema: {
+        body: ref(PrepareCourseRemovalSchema),
+        operationId: "prepareCourseRemoval",
+        params: ref(CourseParamsSchema),
+        response: {
+          ...failureResponses,
+          200: ref(CourseRemovalConfirmationSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      const prepared = await readySessions().prepareCourseRemoval(
+        request.params.course,
+        request.body.action,
+        request.body.courseVersion
+      );
+      return (
+        prepared ??
+        reply.code(404).send({
+          code: "missing",
+          message: "The course does not exist.",
+        })
+      );
+    }
+  );
+  routes.post(
+    "/v1/courses/:course/remove",
+    {
+      schema: {
+        body: ref(RemoveCourseSchema),
+        operationId: "removeCourse",
+        params: ref(CourseParamsSchema),
+        response: { ...failureResponses, 200: ref(CourseRemovalResultSchema) },
+      },
+    },
+    (request) =>
+      readySessions().removeCourse(
+        request.params.course,
+        request.body.action,
+        request.body.confirmation
+      )
+  );
   routes.get(
     "/v1/courses/:course/lessons/:lesson",
     {
@@ -449,6 +525,7 @@ function registerRoutes(
     "/v1/courses/:course/lessons/:lesson/attempt",
     {
       schema: {
+        body: ref(CourseStartSchema),
         operationId: "attemptCourseLesson",
         params: ref(CourseLessonParamsSchema),
         response: { ...failureResponses, 200: ref(CreatedSchema) },
@@ -459,7 +536,8 @@ function registerRoutes(
       try {
         session = await readySessions().attemptCourseLesson(
           request.params.course,
-          request.params.lesson
+          request.params.lesson,
+          request.body.courseVersion
         );
       } catch (error) {
         if (

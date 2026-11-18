@@ -607,6 +607,12 @@ export const ProblemSchema = named(
         Type.Literal("busy"),
         Type.Literal("stale-attempt"),
         Type.Literal("stale-build"),
+        Type.Literal("stale-course"),
+        Type.Literal("stale-confirmation"),
+        Type.Literal("course-busy"),
+        Type.Literal("course-layout"),
+        Type.Literal("course-referenced"),
+        Type.Literal("course-recovery"),
         Type.Literal("claim-not-available"),
         Type.Literal("finished-attempt"),
         Type.Literal("pending-question"),
@@ -988,6 +994,11 @@ const CourseBuildToken = Type.String({
     "Opaque identity of the published course. Echo it unchanged for claim mutations.",
   pattern: "^[0-9a-f]{64}$",
 });
+const CourseVersion = Type.String({
+  description:
+    "Opaque identity of this course owner, publication and reset generation. Echo it unchanged for course commands.",
+  pattern: "^[0-9a-f]{64}$",
+});
 const CourseAttemptSummarySchema = named(
   Type.Object(
     {
@@ -1149,6 +1160,7 @@ export const CoursePageSchema = named(
     {
       builtAt: Type.String(),
       claimsAvailable: Type.Boolean(),
+      courseVersion: CourseVersion,
       goal: Type.String(),
       id: CourseId,
       lessons: Type.Array(ref(CourseLessonSummarySchema)),
@@ -1245,6 +1257,7 @@ export const CourseLessonDetailSchema = named(
       build: CourseBuildToken,
       buildsOn: Type.Array(ref(CourseLessonLinkSchema)),
       claimAvailable: Type.Boolean(),
+      courseVersion: CourseVersion,
       failedCheck: Type.Unsafe<string | null>({ type: ["null", "string"] }),
       goal: ref(CourseAttributedSchema),
       goodPerformance: ref(CourseGoodPerformanceSchema),
@@ -1309,9 +1322,64 @@ export const CourseFinishSchema = named(
 );
 export const CourseClaimSchema = named(
   Type.Object(
-    { build: CourseBuildToken, claimed: Type.Boolean() },
+    {
+      build: CourseBuildToken,
+      claimed: Type.Boolean(),
+      courseVersion: CourseVersion,
+    },
     { $id: "CourseClaim", additionalProperties: false }
   )
+);
+export const CourseStartSchema = named(
+  Type.Object(
+    { courseVersion: CourseVersion },
+    { $id: "CourseStart", additionalProperties: false }
+  )
+);
+const CourseRemovalAction = named(
+  Type.Union([Type.Literal("reset"), Type.Literal("delete")], {
+    $id: "CourseRemovalAction",
+  })
+);
+const Confirmation = Type.String({
+  description:
+    "Short-lived, single-use confirmation issued by this backend for this action and course snapshot.",
+  pattern: "^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$",
+});
+export const PrepareCourseRemovalSchema = named(
+  Type.Object(
+    { action: ref(CourseRemovalAction), courseVersion: CourseVersion },
+    { $id: "PrepareCourseRemoval", additionalProperties: false }
+  )
+);
+export const CourseRemovalConfirmationSchema = named(
+  Type.Object(
+    { confirmation: Confirmation },
+    { $id: "CourseRemovalConfirmation", additionalProperties: false }
+  )
+);
+export const RemoveCourseSchema = named(
+  Type.Object(
+    { action: ref(CourseRemovalAction), confirmation: Confirmation },
+    { $id: "RemoveCourse", additionalProperties: false }
+  )
+);
+const CourseResetResultSchema = named(
+  Type.Object(
+    { action: Type.Literal("reset"), courseVersion: CourseVersion },
+    { $id: "CourseResetResult", additionalProperties: false }
+  )
+);
+const CourseDeleteResultSchema = named(
+  Type.Object(
+    { action: Type.Literal("delete") },
+    { $id: "CourseDeleteResult", additionalProperties: false }
+  )
+);
+export const CourseRemovalResultSchema = named(
+  Type.Union([ref(CourseResetResultSchema), ref(CourseDeleteResultSchema)], {
+    $id: "CourseRemovalResult",
+  })
 );
 export const CourseRetakeSchema = named(
   Type.Object(

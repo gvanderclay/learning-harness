@@ -24,7 +24,10 @@ import type {
   SnapshotWire,
   StreamEvent,
 } from "../packages/contract/src/index.ts";
-import { AnswerInputSchema } from "../packages/contract/src/index.ts";
+import {
+  AnswerInputSchema,
+  CourseStartSchema,
+} from "../packages/contract/src/index.ts";
 import { decodeFile } from "../packages/record/src/index.ts";
 import { completion, terminate } from "./live-backend-launch.ts";
 import { LaunchError, liveOptions } from "./live-config.ts";
@@ -555,12 +558,18 @@ async function startLesson(
   if (!(course && lesson) || extra !== undefined) {
     throw new LaunchError(usage);
   }
+  const path = `/v1/courses/${encodeURIComponent(course)}/lessons/${encodeURIComponent(lesson)}`;
+  const lessonDetail = (await (await request(state, "GET", path)).json()) as {
+    courseVersion?: unknown;
+  };
+  const body = { courseVersion: lessonDetail.courseVersion };
+  if (!Value.Check(CourseStartSchema, body)) {
+    throw new LaunchError(
+      "The backend did not return a current course version."
+    );
+  }
   const created = (await (
-    await request(
-      state,
-      "POST",
-      `/v1/courses/${encodeURIComponent(course)}/lessons/${encodeURIComponent(lesson)}/attempt`
-    )
+    await request(state, "POST", `${path}/attempt`, body)
   ).json()) as { id: string };
   await saveState(directory, { ...state, sessionId: created.id });
   console.log(

@@ -1978,6 +1978,42 @@
               {
                 "type": "string",
                 "enum": [
+                  "stale-course"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "stale-confirmation"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "course-busy"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "course-layout"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "course-referenced"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "course-recovery"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "claim-not-available"
                 ]
               },
@@ -3386,6 +3422,7 @@
         "required": [
           "builtAt",
           "claimsAvailable",
+          "courseVersion",
           "goal",
           "id",
           "lessons",
@@ -3402,6 +3439,11 @@
           },
           "claimsAvailable": {
             "type": "boolean"
+          },
+          "courseVersion": {
+            "type": "string",
+            "description": "Opaque identity of this course owner, publication and reset generation. Echo it unchanged for course commands.",
+            "pattern": "^[0-9a-f]{64}$"
           },
           "goal": {
             "type": "string"
@@ -3693,6 +3735,7 @@
           "build",
           "buildsOn",
           "claimAvailable",
+          "courseVersion",
           "failedCheck",
           "goal",
           "goodPerformance",
@@ -3745,6 +3788,11 @@
           },
           "claimAvailable": {
             "type": "boolean"
+          },
+          "courseVersion": {
+            "type": "string",
+            "description": "Opaque identity of this course owner, publication and reset generation. Echo it unchanged for course commands.",
+            "pattern": "^[0-9a-f]{64}$"
           },
           "failedCheck": {
             "type": [
@@ -3944,7 +3992,8 @@
         "type": "object",
         "required": [
           "build",
-          "claimed"
+          "claimed",
+          "courseVersion"
         ],
         "properties": {
           "build": {
@@ -3954,9 +4003,140 @@
           },
           "claimed": {
             "type": "boolean"
+          },
+          "courseVersion": {
+            "type": "string",
+            "description": "Opaque identity of this course owner, publication and reset generation. Echo it unchanged for course commands.",
+            "pattern": "^[0-9a-f]{64}$"
           }
         },
         "additionalProperties": false
+      },
+      "CourseStart": {
+        "type": "object",
+        "required": [
+          "courseVersion"
+        ],
+        "properties": {
+          "courseVersion": {
+            "type": "string",
+            "description": "Opaque identity of this course owner, publication and reset generation. Echo it unchanged for course commands.",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseRemovalAction": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "reset"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "delete"
+            ]
+          }
+        ]
+      },
+      "PrepareCourseRemoval": {
+        "type": "object",
+        "required": [
+          "action",
+          "courseVersion"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CourseRemovalAction"
+          },
+          "courseVersion": {
+            "type": "string",
+            "description": "Opaque identity of this course owner, publication and reset generation. Echo it unchanged for course commands.",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseRemovalConfirmation": {
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "description": "Short-lived, single-use confirmation issued by this backend for this action and course snapshot.",
+            "pattern": "^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoveCourse": {
+        "type": "object",
+        "required": [
+          "action",
+          "confirmation"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CourseRemovalAction"
+          },
+          "confirmation": {
+            "type": "string",
+            "description": "Short-lived, single-use confirmation issued by this backend for this action and course snapshot.",
+            "pattern": "^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseResetResult": {
+        "type": "object",
+        "required": [
+          "action",
+          "courseVersion"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "reset"
+            ]
+          },
+          "courseVersion": {
+            "type": "string",
+            "description": "Opaque identity of this course owner, publication and reset generation. Echo it unchanged for course commands.",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseDeleteResult": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "delete"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseRemovalResult": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CourseResetResult"
+          },
+          {
+            "$ref": "#/components/schemas/CourseDeleteResult"
+          }
+        ]
       },
       "CourseRetake": {
         "type": "object",
@@ -4994,6 +5174,222 @@
         }
       }
     },
+    "/v1/courses/{course}/prepare-removal": {
+      "post": {
+        "operationId": "prepareCourseRemoval",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareCourseRemoval"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "course",
+            "required": true,
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseRemovalConfirmation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/courses/{course}/remove": {
+      "post": {
+        "operationId": "removeCourse",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveCourse"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "course",
+            "required": true,
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseRemovalResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/courses/{course}/lessons/{lesson}": {
       "get": {
         "operationId": "openCourseLesson",
@@ -5211,6 +5607,16 @@
     "/v1/courses/{course}/lessons/{lesson}/attempt": {
       "post": {
         "operationId": "attemptCourseLesson",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseStart"
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "schema": {

@@ -58,6 +58,8 @@ test("OpenAPI generation is deterministic, discriminated, and includes exactly t
     "/v1/courses/{course}/lessons/{lesson}/evidence",
     "/v1/courses/{course}/lessons/{lesson}/finish",
     "/v1/courses/{course}/lessons/{lesson}/retake",
+    "/v1/courses/{course}/prepare-removal",
+    "/v1/courses/{course}/remove",
     "/v1/labs",
     "/v1/learning-sessions",
     "/v1/review",

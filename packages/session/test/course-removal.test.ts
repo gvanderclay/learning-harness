@@ -1,0 +1,735 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  cp,
+  link,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { type TestContext, test } from "node:test";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import { withBuildLock } from "@learning-harness/course-builder";
+import { faux } from "@learning-harness/models";
+import { type CourseRemovalFault, openStore } from "@learning-harness/record";
+import { learningRoot } from "@learning-harness/storage";
+import { courseAttemptResponse } from "../../../scripts/fixtures/course-attempt.ts";
+import {
+  courseFixtureDirectory,
+  courseFixtureId,
+} from "../../../scripts/fixtures/course-fixture.ts";
+import {
+  type Session,
+  SessionNotFoundError,
+  type Sessions,
+} from "../src/index.ts";
+import {
+  answer,
+  id,
+  labsDirectory,
+  promptsDirectory,
+  record,
+  send,
+  settled,
+  startSessions,
+} from "./support.ts";
+
+const siblingId = "tides-ffff0001";
+
+async function fixture(t: TestContext) {
+  const labs = await labsDirectory(t);
+  const root = join(dirname(labs), "learning");
+  const courses = join(root, "courses");
+  const course = join(courses, courseFixtureId);
+  const sibling = join(courses, siblingId);
+  await learningRoot(root);
+  await mkdir(courses);
+  await Promise.all([
+    cp(courseFixtureDirectory, course, { recursive: true }),
+    cp(courseFixtureDirectory, sibling, { recursive: true }),
+    cp(join(courseFixtureDirectory, "../../archive"), join(root, "archive"), {
+      recursive: true,
+    }),
+  ]);
+  // Publish a distinct sibling while preserving the checked-in bytes for the target.
+  for (const name of ["course.json", "build.json"]) {
+    // biome-ignore lint/performance/noAwaitInLoops: Only the fixture's two sibling manifests are retargeted.
+    const original = await readFile(join(sibling, name), "utf8");
+    await writeFile(
+      join(sibling, name),
+      original.replaceAll(courseFixtureId, siblingId)
+    );
+  }
+  async function launch(fault?: CourseRemovalFault, hold?: Promise<void>) {
+    const script = faux(
+      Array.from({ length: 16 }, () => async (context) => {
+        await hold;
+        return (
+          courseAttemptResponse(context) ??
+          fauxAssistantMessage(
+            JSON.stringify({
+              reason: "Supported by the supplied material.",
+              support: [1],
+              verdict: "accept",
+            })
+          )
+        );
+      })
+    );
+    const sessions = await startSessions({
+      ...(fault === undefined ? {} : { courseRemovalFault: fault }),
+      labsDirectory: labs,
+      learningDirectory: root,
+      models: script.runtime,
+      pdf: { modelDirectory: join(root, "../pdf-models") },
+      promptsDirectory,
+      web: null,
+    });
+    t.after(() => sessions.close());
+    return sessions;
+  }
+  return { course, courses, labs, launch, root, sibling };
+}
+
+async function crashAfterQuarantine(root: string) {
+  const worker = spawn(
+    process.execPath,
+    [
+      join(
+        import.meta.dirname,
+        "../../../scripts/fixtures/course-removal-worker.ts"
+      ),
+      root,
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] }
+  );
+  let stderr = "";
+  worker.stderr.setEncoding("utf8").on("data", (text: string) => {
+    stderr += text;
+  });
+  const result = await new Promise<NodeJS.Signals | null>((resolve, reject) => {
+    worker.once("error", reject);
+    worker.once("close", (_code, signal) => resolve(signal));
+  });
+  assert.equal(result, "SIGKILL", stderr);
+}
+
+async function treeHash(path: string): Promise<string> {
+  if ((await stat(path)).isFile()) {
+    return createHash("sha256")
+      .update(await readFile(path))
+      .digest("hex");
+  }
+  const entries = await Promise.all(
+    (await readdir(path))
+      .sort()
+      .map(async (name) => [name, await treeHash(join(path, name))])
+  );
+  return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
+}
+
+async function version(sessions: Sessions) {
+  const page = await sessions.coursePage(courseFixtureId);
+  assert.ok(page, "Expected a built disposable course");
+  return page.courseVersion;
+}
+
+async function startAttempt(sessions: Sessions, lesson = "c1-l1") {
+  const session = await sessions.attemptCourseLesson(
+    courseFixtureId,
+    lesson,
+    await version(sessions)
+  );
+  assert.ok(session);
+  await settled(session);
+  return session;
+}
+
+async function prepare(sessions: Sessions, action: "reset" | "delete") {
+  const result = await sessions.prepareCourseRemoval(
+    courseFixtureId,
+    action,
+    await version(sessions)
+  );
+  assert.ok(result);
+  return result.confirmation;
+}
+
+async function claim(sessions: Sessions) {
+  const detail = await sessions.courseLesson(courseFixtureId, "c1-l2");
+  assert.ok(detail);
+  const { build, courseVersion } = detail;
+  assert.equal(
+    (
+      await sessions.setCourseLessonClaim(courseFixtureId, "c1-l2", {
+        build,
+        claimed: true,
+        courseVersion,
+      })
+    )?.state,
+    "claimed"
+  );
+  return { build, claimed: true, courseVersion } as const;
+}
+
+function recordPath(course: string, attempt: Session) {
+  return join(course, "lessons", `${attempt.id}.json`);
+}
+
+test("reset erases the whole progress lineage, retires streams and rejects old Start, claim and attempt commands", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const before = await version(sessions);
+  const attempt = await startAttempt(sessions);
+  const seal = await sessions.finishCourseLesson(
+    courseFixtureId,
+    "c1-l1",
+    attempt.id,
+    attempt.view().record.revision
+  );
+  assert.ok(seal);
+  const retake = await sessions.retakeCourseLesson(
+    courseFixtureId,
+    "c1-l1",
+    attempt.id
+  );
+  assert.ok(retake);
+  const open = await sessions.open(retake);
+  await settled(open);
+  const claimInput = await claim(sessions);
+  const ordinary = await sessions.createLearning({
+    createId: "unrelated",
+    mechanics: "choice",
+  });
+  const retained = [
+    join(f.root, "archive"),
+    f.sibling,
+    join(f.root, "lessons", `${ordinary.id}.json`),
+    join(f.course, "build.json"),
+    join(f.course, "course.json"),
+  ];
+  const hashes = await Promise.all(retained.map(treeHash));
+  const watch = await open.watch();
+  const events = record(watch);
+  const token = await prepare(sessions, "reset");
+  assert.deepEqual(await Promise.all(retained.map(treeHash)), hashes);
+  assert.ok(
+    await sessions.courseAttemptResult(courseFixtureId, "c1-l1", attempt.id)
+  );
+
+  const done = await sessions.removeCourse(courseFixtureId, "reset", token);
+  assert.equal(done.action, "reset");
+  assert.notEqual(done.action === "reset" && done.courseVersion, before);
+  assert.equal(
+    done.action === "reset" && done.courseVersion,
+    await version(sessions)
+  );
+  assert.equal((await events).at(-1)?.type, "session_deleted");
+  await assert.rejects(
+    open.submit({
+      action: { kind: "continue" },
+      id: id("course-attempt-start"),
+    }),
+    SessionNotFoundError
+  );
+  await assert.rejects(
+    open.commandStatus({
+      action: { kind: "continue" },
+      id: id("course-attempt-start"),
+    }),
+    SessionNotFoundError
+  );
+  await assert.rejects(sessions.open(retake), SessionNotFoundError);
+  await assert.rejects(stat(join(f.course, "lessons")), { code: "ENOENT" });
+  await assert.rejects(stat(join(f.course, "progress.json")), {
+    code: "ENOENT",
+  });
+  assert.deepEqual(await Promise.all(retained.map(treeHash)), hashes);
+  await assert.rejects(
+    sessions.attemptCourseLesson(courseFixtureId, "c1-l1", before),
+    { reason: "stale-course" }
+  );
+  await assert.rejects(
+    sessions.setCourseLessonClaim(courseFixtureId, "c1-l2", claimInput),
+    { reason: "stale-course" }
+  );
+
+  await sessions.close();
+  const restarted = await f.launch();
+  const next = await startAttempt(restarted);
+  assert.notEqual(next.id, attempt.id);
+  assert.notEqual(next.id, retake);
+  assert.equal(next.view().record.courseAttempt?.number, 1);
+  assert.equal(
+    await restarted.courseAttemptResult(courseFixtureId, "c1-l1", attempt.id),
+    undefined
+  );
+  assert.equal(
+    await restarted.finishCourseLesson(
+      courseFixtureId,
+      "c1-l1",
+      attempt.id,
+      seal.attempt
+    ),
+    undefined
+  );
+  assert.equal(
+    await restarted.retakeCourseLesson(courseFixtureId, "c1-l1", attempt.id),
+    undefined
+  );
+  await assert.rejects(
+    restarted.removeCourse(courseFixtureId, "reset", token),
+    { code: "stale-confirmation" }
+  );
+});
+
+test("old confirmation refuses new attempts, later saved commands and action swaps", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const empty = await prepare(sessions, "delete");
+  await assert.rejects(sessions.removeCourse(courseFixtureId, "reset", empty), {
+    code: "stale-confirmation",
+  });
+  const attempt = await startAttempt(sessions);
+  await assert.rejects(
+    sessions.removeCourse(courseFixtureId, "delete", empty),
+    { code: "stale-confirmation" }
+  );
+  const token = await prepare(sessions, "reset");
+  await sessions.finishCourseLesson(
+    courseFixtureId,
+    "c1-l1",
+    attempt.id,
+    attempt.view().record.revision
+  );
+  const saved = await treeHash(f.course);
+  await assert.rejects(sessions.removeCourse(courseFixtureId, "reset", token), {
+    code: "stale-confirmation",
+  });
+  assert.equal(await treeHash(f.course), saved);
+});
+
+test("delete removes only the selected course; an identical replacement refuses page and confirmation replays", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const prior = await startAttempt(sessions);
+  const seen = await version(sessions);
+  const token = await prepare(sessions, "delete");
+  const stale = await prepare(sessions, "reset");
+  const keep = [f.sibling, join(f.root, "archive")];
+  const before = await Promise.all(keep.map(treeHash));
+  assert.deepEqual(
+    await sessions.removeCourse(courseFixtureId, "delete", token),
+    { action: "delete" }
+  );
+  await assert.rejects(stat(f.course), { code: "ENOENT" });
+  assert.equal(await sessions.coursePage(courseFixtureId), undefined);
+  assert.deepEqual(await Promise.all(keep.map(treeHash)), before);
+
+  await withBuildLock(f.root, () =>
+    cp(courseFixtureDirectory, f.course, { recursive: true })
+  );
+  assert.notEqual(await version(sessions), seen);
+  await assert.rejects(
+    sessions.prepareCourseRemoval(courseFixtureId, "delete", seen),
+    { reason: "stale-course" }
+  );
+  await assert.rejects(sessions.removeCourse(courseFixtureId, "reset", stale), {
+    code: "stale-confirmation",
+  });
+  await assert.rejects(
+    sessions.attemptCourseLesson(courseFixtureId, "c1-l1", seen),
+    { reason: "stale-course" }
+  );
+  assert.notEqual((await startAttempt(sessions)).id, prior.id);
+});
+
+test("an admitted Start and the official external builder lock both refuse concurrent removal", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const seen = await version(sessions);
+  const token = await prepare(sessions, "delete");
+  const starting = sessions.attemptCourseLesson(courseFixtureId, "c1-l1", seen);
+  await assert.rejects(
+    sessions.removeCourse(courseFixtureId, "delete", token),
+    { code: "course-busy" }
+  );
+  assert.ok(await starting);
+  await settled((await starting) as Session);
+  await withBuildLock(f.root, async () => {
+    await assert.rejects(
+      sessions.prepareCourseRemoval(courseFixtureId, "delete", seen),
+      { code: "course-busy" }
+    );
+    await assert.rejects(
+      sessions.removeCourse(courseFixtureId, "delete", token),
+      { code: "course-busy" }
+    );
+  });
+  assert.ok(await sessions.coursePage(courseFixtureId));
+});
+
+test("an active tutor turn cannot be interrupted by either destruction command", async (t) => {
+  const f = await fixture(t);
+  const hold = Promise.withResolvers<void>();
+  const sessions = await f.launch(undefined, hold.promise);
+  const seen = await version(sessions);
+  const token = await prepare(sessions, "delete");
+  const attempt = await sessions.attemptCourseLesson(
+    courseFixtureId,
+    "c1-l1",
+    seen
+  );
+  assert.ok(attempt);
+  try {
+    await assert.rejects(
+      sessions.prepareCourseRemoval(courseFixtureId, "reset", seen),
+      { code: "course-busy" }
+    );
+    await assert.rejects(
+      sessions.removeCourse(courseFixtureId, "delete", token),
+      { code: "course-busy" }
+    );
+  } finally {
+    hold.resolve();
+  }
+  await settled(attempt);
+  assert.ok(await sessions.open(attempt.id));
+});
+
+test("an expired or cross-course confirmation cannot run", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const target = await treeHash(f.course);
+  const sibling = await treeHash(f.sibling);
+  const token = await prepare(sessions, "delete");
+  await assert.rejects(sessions.removeCourse(siblingId, "delete", token), {
+    code: "stale-confirmation",
+  });
+  const expired = performance.now() + 5 * 60_000 + 1;
+  t.mock.method(performance, "now", () => expired);
+  await assert.rejects(
+    sessions.removeCourse(courseFixtureId, "delete", token),
+    { code: "stale-confirmation" }
+  );
+  assert.equal(await treeHash(f.course), target);
+  assert.equal(await treeHash(f.sibling), sibling);
+});
+
+test("a missing manifest cannot authorize creation or cross-generation replay", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const old = await version(sessions);
+  const original = await startAttempt(sessions);
+  const manifest = join(f.course, "course.json");
+  const bytes = await readFile(manifest);
+  await rename(manifest, join(f.root, "held-manifest"));
+  assert.equal(
+    (await sessions.attemptCourseLesson(courseFixtureId, "c1-l1", old))?.id,
+    original.id
+  );
+  await writeFile(manifest, bytes);
+  await sessions.removeCourse(
+    courseFixtureId,
+    "reset",
+    await prepare(sessions, "reset")
+  );
+  const current = await version(sessions);
+  const fresh = await startAttempt(sessions);
+  await writeFile(manifest, "not JSON");
+  assert.equal(
+    await sessions.attemptCourseLesson(courseFixtureId, "c1-l1", current),
+    undefined
+  );
+  await rename(manifest, join(f.root, "bad-manifest"));
+  await assert.rejects(
+    sessions.attemptCourseLesson(courseFixtureId, "c1-l1", old),
+    { reason: "stale-course" }
+  );
+  assert.equal(
+    (await sessions.attemptCourseLesson(courseFixtureId, "c1-l1", current))?.id,
+    fresh.id
+  );
+  assert.equal(
+    await sessions.attemptCourseLesson(courseFixtureId, "c1-l2", current),
+    undefined
+  );
+});
+
+test("unknown, linked, moved or duplicate entries fail closed before any commit", async (t) => {
+  for (const mutation of [
+    "nested",
+    "symlink",
+    "hardlink",
+    "moved",
+    "duplicate",
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: Each damage case has a new disposable course and lease.
+    await t.test(mutation, async (child) => {
+      const f = await fixture(child);
+      const sessions = await f.launch();
+      const attempt = await startAttempt(sessions);
+      const path = recordPath(f.course, attempt);
+      const standalone = join(f.root, "lessons");
+      await mkdir(standalone);
+      switch (mutation) {
+        case "nested":
+          await mkdir(join(f.course, "chapters", "unrecognised"), {
+            recursive: true,
+          });
+          break;
+        case "symlink":
+          await symlink(join(f.root, "archive"), join(f.course, "chapters"));
+          break;
+        case "hardlink":
+          await link(
+            join(f.sibling, "build.json"),
+            join(f.course, "course.md")
+          );
+          break;
+        case "moved":
+          await rename(path, join(standalone, `${attempt.id}.json`));
+          break;
+        case "duplicate":
+          await cp(path, join(standalone, `${attempt.id}.json`));
+          break;
+        default:
+          assert.fail(mutation);
+      }
+      const before = await Promise.all([
+        treeHash(f.sibling),
+        treeHash(join(f.root, "archive")),
+      ]);
+      for (const action of ["delete", "reset"] as const) {
+        // biome-ignore lint/performance/noAwaitInLoops: Both commands must refuse the same damage.
+        await assert.rejects(
+          sessions.prepareCourseRemoval(
+            courseFixtureId,
+            action,
+            await version(sessions)
+          ),
+          { code: "course-layout" }
+        );
+      }
+      assert.deepEqual(
+        await Promise.all([
+          treeHash(f.sibling),
+          treeHash(join(f.root, "archive")),
+        ]),
+        before
+      );
+      await assert.rejects(stat(join(f.root, ".course-removal.json")), {
+        code: "ENOENT",
+      });
+    });
+  }
+});
+
+test("an enrolled course Review item refuses both commands without modifying Review", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const attempt = await startAttempt(sessions);
+  const q = attempt
+    .view()
+    .record.questions.find((state) => state.kind === "pending");
+  assert.ok(q, "Fixture must actually publish a choice question.");
+  await send(attempt, "answer-for-review", answer(q.entry.id, ["gravity"]));
+  const confirmation = await prepare(sessions, "reset");
+  const outcome = await sessions.review({
+    id: "save-course-review",
+    kind: "enroll",
+    questionId: q.entry.id,
+    sessionId: attempt.id,
+  });
+  assert.equal(outcome.kind, "item");
+  const review = join(f.root, "review", "progress.json");
+  const saved = await treeHash(review);
+  await assert.rejects(
+    sessions.removeCourse(courseFixtureId, "reset", confirmation),
+    { code: "course-referenced" }
+  );
+  await assert.rejects(prepare(sessions, "reset"), {
+    code: "course-referenced",
+  });
+  await assert.rejects(prepare(sessions, "delete"), {
+    code: "course-referenced",
+  });
+  assert.equal(await treeHash(review), saved);
+});
+
+test("a saved practice snapshot referencing the course refuses both commands and remains readable", async (t) => {
+  const f = await fixture(t);
+  let sessions = await f.launch();
+  const attempt = await startAttempt(sessions);
+  // Seed the existing version-2 practice snapshot shape. It is a separate record,
+  // not evidence that the synthetic tutor completed a teaching plan.
+  const other = await sessions.createLearning({
+    createId: "practice-from-target",
+    mechanics: "choice",
+  });
+  await sessions.close();
+  const path = join(f.root, "lessons", `${other.id}.json`);
+  const seed = JSON.parse(await readFile(path, "utf8"));
+  seed.kind = "practice";
+  seed.probePolicy = undefined;
+  seed.probeConclusionPolicy = undefined;
+  seed.probeSessionPolicy = undefined;
+  seed.practice = {
+    assessment: "{}",
+    edges: [],
+    nodes: [{ id: "one", title: "One concept" }],
+    source: attempt.id,
+    taught: "",
+    title: "Fixture",
+  };
+  await writeFile(path, JSON.stringify(seed));
+  sessions = await f.launch();
+  assert.equal(
+    (await sessions.open(other.id)).view().record.practice?.source,
+    attempt.id
+  );
+  const saved = await treeHash(path);
+  await assert.rejects(prepare(sessions, "reset"), {
+    code: "course-referenced",
+  });
+  await assert.rejects(prepare(sessions, "delete"), {
+    code: "course-referenced",
+  });
+  assert.equal(await treeHash(path), saved);
+});
+
+test("a killed backend releases its lease; an independent builder may republish the slug before recovery", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const original = await startAttempt(sessions);
+  const seen = await version(sessions);
+  await sessions.close();
+  const retained = [f.sibling, join(f.root, "archive")];
+  const hashes = await Promise.all(retained.map(treeHash));
+  await crashAfterQuarantine(f.root);
+  assert.ok(
+    await stat(join(f.root, "build.lock")),
+    "The child never executed lock cleanup"
+  );
+  await assert.rejects(stat(f.course), { code: "ENOENT" });
+  // Uses the real stale-PID lock recovery, not a fixture unlinked lock.
+  await withBuildLock(f.root, () =>
+    cp(courseFixtureDirectory, f.course, { recursive: true })
+  );
+  const restarted = await f.launch();
+  assert.notEqual(await version(restarted), seen);
+  await assert.rejects(restarted.open(original.id), SessionNotFoundError);
+  assert.equal(
+    await treeHash(f.course),
+    await treeHash(courseFixtureDirectory)
+  );
+  assert.deepEqual(await Promise.all(retained.map(treeHash)), hashes);
+  assert.ok(
+    !(await readdir(f.courses)).some((name) => name.startsWith(".removed-"))
+  );
+  await assert.rejects(stat(join(f.root, ".course-removal.json")), {
+    code: "ENOENT",
+  });
+});
+
+test("restart reconciles intent, quarantine, halfway cleanup and lost replies without touching replacements or neighbours", async (t) => {
+  const cuts = [
+    ["reset", "intent"],
+    ["reset", "cleanup"],
+    ["reset", "epoch"],
+    ["reset", "complete"],
+    ["delete", "intent"],
+    ["delete", "quarantined"],
+    ["delete", "cleanup"],
+    ["delete", "complete"],
+  ] as const;
+  for (const [action, cut] of cuts) {
+    // biome-ignore lint/performance/noAwaitInLoops: Each injected fault has a separate disk, lock and restart.
+    await t.test(`${action} at ${cut}`, async (child) => {
+      const f = await fixture(child);
+      let injected = false;
+      const sessions = await f.launch((step) => {
+        if (step === cut && !injected) {
+          injected = true;
+          throw new Error("interrupted before reply");
+        }
+      });
+      const attempt = await startAttempt(sessions);
+      await claim(sessions);
+      const keep = [f.sibling, join(f.root, "archive")];
+      const hashes = await Promise.all(keep.map(treeHash));
+      const prior = await treeHash(f.course);
+      const old = await version(sessions);
+      const confirmation = await prepare(sessions, action);
+      await assert.rejects(
+        sessions.removeCourse(courseFixtureId, action, confirmation),
+        { code: "course-recovery" }
+      );
+      assert.ok(injected);
+      await assert.rejects(sessions.coursePage(courseFixtureId), {
+        code: "course-recovery",
+      });
+      await sessions.close();
+      if (cut !== "complete") {
+        const store = await openStore(f.labs, f.root);
+        try {
+          assert.equal(store.courseRemovalPending, true);
+          await assert.rejects(
+            store.readCourseHistory(courseFixtureId, "c1-l1"),
+            { code: "course-recovery" }
+          );
+        } finally {
+          await store.close();
+        }
+      }
+      const replaced = action === "delete" && cut !== "intent";
+      if (replaced) {
+        await withBuildLock(f.root, () =>
+          cp(courseFixtureDirectory, f.course, { recursive: true })
+        );
+      }
+      const next = await f.launch();
+      const alive = await next.coursePage(courseFixtureId);
+      assert.ok(alive);
+      if (action === "delete" && cut === "intent") {
+        assert.equal(alive.courseVersion, old, "Delete did not reach rename");
+        assert.equal(await treeHash(f.course), prior);
+        assert.equal((await next.open(attempt.id)).id, attempt.id);
+      } else {
+        assert.notEqual(alive.courseVersion, old);
+        assert.equal(
+          alive.lessons.find((lesson) => lesson.id === "c1-l1")?.state,
+          "not-started"
+        );
+        assert.equal(
+          alive.lessons.find((lesson) => lesson.id === "c1-l2")?.state,
+          "not-started"
+        );
+        await assert.rejects(next.open(attempt.id), SessionNotFoundError);
+        if (replaced) {
+          assert.equal(
+            await treeHash(f.course),
+            await treeHash(courseFixtureDirectory)
+          );
+        }
+      }
+      assert.deepEqual(await Promise.all(keep.map(treeHash)), hashes);
+      await assert.rejects(stat(join(f.root, ".course-removal.json")), {
+        code: "ENOENT",
+      });
+      assert.ok(
+        !(await readdir(f.courses)).some((name) => name.startsWith(".removed-"))
+      );
+      await assert.rejects(
+        next.removeCourse(courseFixtureId, action, confirmation),
+        { code: "stale-confirmation" }
+      );
+    });
+  }
+});
