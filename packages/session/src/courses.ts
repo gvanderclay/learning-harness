@@ -33,6 +33,13 @@ import {
   type RecordView,
 } from "@learning-harness/record";
 import { Value } from "typebox/value";
+import { verifiedProgressSeals } from "./course-outcome-evidence.ts";
+import {
+  type CourseProgressLesson,
+  type CourseProgressMilestone,
+  type CourseProgressResult,
+  courseProgress,
+} from "./course-progress.ts";
 
 export class CourseLessonBoundError extends Error {}
 
@@ -50,8 +57,24 @@ interface CachedCourse {
   readonly buildSignature: FileSignature | undefined;
   readonly course: Course;
   readonly courseSignature: FileSignature;
+  readonly lessonNumbers: ReadonlyMap<string, string>;
+  readonly milestones: readonly CourseProgressMilestone[];
+  readonly publication: string;
   units?: ReadonlyMap<string, Unit>;
 }
+
+interface CatalogProgress {
+  readonly claimsAvailable: boolean;
+  readonly histories: ReadonlyMap<string, readonly CourseAttemptListing[]>;
+  readonly progressAvailable: boolean;
+  readonly status: CourseProgressResult;
+}
+
+const initialLesson = {
+  action: "start",
+  standing: null,
+  state: "not-started",
+} as const;
 
 type Loaded =
   | { readonly kind: "missing" }
@@ -85,22 +108,39 @@ async function signature(path: string): Promise<FileSignature | undefined> {
 
 /** The builder's own number for a lesson: the part's 1-based position, then the
  * lesson's 1-based position among that part's lessons in path order. */
-function lessonNumber(
-  course: Course,
-  lesson: Course["lessons"][number]
-): string {
-  const part = course.parts.findIndex((item) => item.id === lesson.part) + 1;
-  const position =
-    course.lessons
-      .filter((item) => item.part === lesson.part)
-      .findIndex((item) => item.id === lesson.id) + 1;
-  return `${part}.${position}`;
+function courseLessonNumbers(course: Course): ReadonlyMap<string, string> {
+  const parts = new Map(course.parts.map(({ id }, index) => [id, index + 1]));
+  const positions = new Map<string, number>();
+  return new Map(
+    course.lessons.map(({ id, part }) => {
+      const position = (positions.get(part) ?? 0) + 1;
+      positions.set(part, position);
+      return [id, `${parts.get(part) ?? 0}.${position}`];
+    })
+  );
+}
+
+function courseMilestones(course: Course): readonly CourseProgressMilestone[] {
+  const byMilestone = new Map<string, string[]>();
+  for (const lesson of course.lessons) {
+    const { milestone } = lesson.checked.lesson;
+    const lessons = byMilestone.get(milestone.id) ?? [];
+    lessons.push(lesson.id);
+    byMilestone.set(milestone.id, lessons);
+  }
+  return course.level.milestones.map(({ id }) => ({
+    id,
+    lessons: byMilestone.get(id) ?? [],
+  }));
 }
 
 function pageFor(
-  course: Course,
-  units: ReadonlyMap<string, Unit>
+  entry: CachedCourse,
+  units: ReadonlyMap<string, Unit>,
+  progress: CatalogProgress
 ): CoursePageWire {
+  const { course, lessonNumbers } = entry;
+  const { claimsAvailable, progressAvailable, status } = progress;
   const leftOut = new Map<string, string[]>();
   for (const item of course.leftOut) {
     leftOut.set(item.reason, [
@@ -114,6 +154,7 @@ function pageFor(
   );
   return {
     builtAt: course.at,
+    claimsAvailable,
     goal: course.goal,
     id: course.course,
     lessons: course.lessons.map((lesson) => ({
@@ -121,21 +162,34 @@ function pageFor(
       hasLab: lesson.checked.lesson.lab.type === "lab",
       id: lesson.id,
       milestone: lesson.checked.lesson.milestone.id,
-      number: lessonNumber(course, lesson),
+      number: lessonNumbers.get(lesson.id) ?? "",
       part: lesson.part,
-      state: "not-started",
+      ...(status.lessons.get(lesson.id) ?? initialLesson),
       title: lesson.checked.lesson.title.text,
     })),
-    milestones: course.level.milestones.map((milestone) => ({
-      id: milestone.id,
-      lessons: course.lessons
-        .filter((lesson) => lesson.checked.lesson.milestone.id === milestone.id)
-        .map((lesson) => lesson.id),
-      name: milestone.name,
-      sentences: milestone.sentences.map((sentence) => sentence.text),
-    })),
+    milestones: course.level.milestones.map((milestone, index) => {
+      const current = status.milestones.get(milestone.id);
+      if (!current) {
+        throw new Error("Missing milestone projection.");
+      }
+      return {
+        ...current,
+        id: milestone.id,
+        lessons: [...(entry.milestones[index]?.lessons ?? [])],
+        name: milestone.name,
+        sentences: milestone.sentences.map((sentence) => sentence.text),
+      };
+    }),
+    needsLook: [...status.needsLook],
     parts: course.parts.map(({ id, name }) => ({ id, name })),
-    recommended: course.lessons[0]?.id ?? null,
+    progressAvailable,
+    recommended:
+      progressAvailable &&
+      (claimsAvailable ||
+        (status.recommended &&
+          status.lessons.get(status.recommended)?.action === "carry-on"))
+        ? status.recommended
+        : null,
     report: {
       checks: course.failures.map(({ check, lesson, reason }) => ({
         check,
@@ -169,17 +223,28 @@ function pageFor(
   };
 }
 
+type LessonMaterial = Omit<
+  CourseLessonWire,
+  | "action"
+  | "build"
+  | "claimAvailable"
+  | "progressAvailable"
+  | "standing"
+  | "state"
+>;
+
 function detailFor(
-  course: Course,
+  entry: CachedCourse,
   lesson: Course["lessons"][number]
-): CourseLessonWire {
+): LessonMaterial {
+  const { course, lessonNumbers } = entry;
   const byId = new Map(course.lessons.map((item) => [item.id, item]));
   const link = (id: string) => {
     const target = byId.get(id);
     return target
       ? {
           lesson: id,
-          number: lessonNumber(course, target),
+          number: lessonNumbers.get(target.id) ?? "",
           title: target.checked.lesson.title.text,
         }
       : undefined;
@@ -227,31 +292,57 @@ function detailFor(
       origin: checked.milestone.origin,
     },
     moved: move ? { after: move.after, reason: move.reason } : null,
-    number: lessonNumber(course, lesson),
+    number: lessonNumbers.get(lesson.id) ?? "",
     outcomes: checked.outcomes,
     part: { id: lesson.part, name: part?.name ?? lesson.part },
     references: checked.references.map((reference) =>
       referenceLabel(reference)
     ),
-    state: "not-started",
     title: checked.title,
   };
 }
 
-function newestAttempt(
-  attempts: readonly CourseAttemptListing[],
-  lesson: string
-): CourseAttemptListing | undefined {
-  const ordered = attempts
-    .filter((attempt) => attempt.lesson.lesson === lesson)
-    .toSorted((a, b) => a.ordinal - b.ordinal);
-  return ordered.every(
-    (attempt, index) =>
-      followsCourseAttempt(attempt, ordered[index - 1]) &&
-      (attempt.result || index === ordered.length - 1)
-  )
-    ? ordered.at(-1)
-    : undefined;
+function attemptHistories(attempts: readonly CourseAttemptListing[] | null) {
+  if (!attempts) {
+    return;
+  }
+  const histories = new Map<string, CourseAttemptListing[]>();
+  for (const attempt of attempts) {
+    const id = attempt.lesson.lesson;
+    const history = histories.get(id) ?? [];
+    history.push(attempt);
+    histories.set(id, history);
+  }
+  for (const history of histories.values()) {
+    history.sort((a, b) => a.ordinal - b.ordinal);
+    if (
+      !history.every(
+        (attempt, index) =>
+          followsCourseAttempt(attempt, history[index - 1]) &&
+          (attempt.result || index === history.length - 1)
+      )
+    ) {
+      return;
+    }
+  }
+  return histories;
+}
+
+function validCourseGraph(course: Course): boolean {
+  const parts = new Set(course.parts.map(({ id }) => id));
+  const milestones = new Set(course.level.milestones.map(({ id }) => id));
+  return (
+    parts.size === course.parts.length &&
+    milestones.size === course.level.milestones.length &&
+    new Set(course.lessons.map(({ id }) => id)).size ===
+      course.lessons.length &&
+    course.lessons.every(
+      (lesson) =>
+        LESSON_ID.test(lesson.id) &&
+        parts.has(lesson.part) &&
+        milestones.has(lesson.checked.lesson.milestone.id)
+    )
+  );
 }
 
 /** Stamps identify a publication without reading its archive. Unstamped
@@ -279,14 +370,16 @@ function matchesPublication(
 export class CourseCatalog {
   readonly #cache = new Map<string, CachedCourse>();
   readonly #directory: string;
-  readonly #attempts: RecordStore["courseAttempts"];
+  readonly #readProgress: RecordStore["readCourseProgress"];
 
   constructor(
     learningDirectory: string,
-    attempts: RecordStore["courseAttempts"] = async () => []
+    readProgress: RecordStore["readCourseProgress"] = async () => ({
+      attempts: [],
+    })
   ) {
     this.#directory = resolve(learningDirectory);
-    this.#attempts = attempts;
+    this.#readProgress = readProgress;
   }
 
   async list(): Promise<CourseListWire> {
@@ -316,12 +409,17 @@ export class CourseCatalog {
         continue;
       }
       const { course } = loaded.entry;
-      const attempts = await this.#attempts(id);
+      const snapshot = await this.#readProgress(
+        id,
+        course.lessons.map((lesson) => lesson.id),
+        "list"
+      );
+      const histories = attemptHistories(snapshot.attempts);
       courses.push({
         goal: course.goal,
         id,
         inProgress: course.lessons.filter((lesson) => {
-          const attempt = newestAttempt(attempts, lesson.id);
+          const attempt = histories?.get(lesson.id)?.at(-1);
           return attempt && !attempt.result;
         }).length,
         lessons: course.lessons.length,
@@ -338,99 +436,143 @@ export class CourseCatalog {
     if (loaded.kind !== "course") {
       return undefined;
     }
-    const page = pageFor(
-      loaded.entry.course,
-      await this.#units(id, loaded.entry)
-    );
-    const { course } = loaded.entry;
-    const attempts = await this.#attempts(id);
-    const current = await Promise.all(
-      course.lessons.map((lesson) =>
-        this.#currentAttempt(loaded.entry, lesson, attempts)
-      )
-    );
-    const lessons = page.lessons.map(
-      (lesson, index): CoursePageWire["lessons"][number] => {
-        const attempt = current[index];
-        return attempt
-          ? {
-              ...lesson,
-              session: attempt.session,
-              state: attempt.result?.state ?? "in-progress",
-            }
-          : lesson;
-      }
-    );
-    const active = current
-      .filter(
-        (attempt): attempt is CourseAttemptListing =>
-          attempt !== undefined && !attempt.result
-      )
-      .sort(
-        (a, b) =>
-          b.updatedAt - a.updatedAt ||
-          a.lesson.lesson.localeCompare(b.lesson.lesson)
-      );
-    return {
-      ...page,
-      lessons,
-      recommended:
-        active[0]?.lesson.lesson ??
-        lessons.find(({ state }) => state === "not-started")?.id ??
-        null,
-    };
+    const { entry } = loaded;
+    const [units, progress] = await Promise.all([
+      this.#units(id, entry),
+      this.#progress(entry),
+    ]);
+    return pageFor(entry, units, progress);
   }
 
   async lesson(
     courseId: string,
     lessonId: string
   ): Promise<CourseLessonWire | undefined> {
-    if (!(isCourseId(courseId) && LESSON_ID.test(lessonId))) {
-      return undefined;
-    }
-    const loaded = await this.#load(courseId);
-    if (loaded.kind !== "course") {
-      return undefined;
-    }
-    const lesson = loaded.entry.course.lessons.find(
-      (item) => item.id === lessonId
-    );
-    if (!lesson) {
+    const target = await this.#loadLesson(courseId, lessonId);
+    if (!target) {
       return;
     }
-    const { course } = loaded.entry;
-    const detail = detailFor(course, lesson);
-    const attempts = await this.#attempts(courseId);
-    const attempt = await this.#currentAttempt(loaded.entry, lesson, attempts);
-    const results = attempts
-      .filter((item) => item.lesson.lesson === lessonId)
-      .toSorted((a, b) => b.ordinal - a.ordinal)
-      .flatMap((item) => (item.result ? [item.result] : []));
+    const { entry, lesson } = target;
+    const progress = await this.#progress(entry, lesson);
+    const history = progress.histories.get(lesson.id) ?? [];
+    const attempt = history.at(-1);
+    const results = history
+      .toReversed()
+      .flatMap(({ result }) => (result ? [result] : []));
+    const state = progress.status.lessons.get(lesson.id) ?? initialLesson;
     return {
-      ...detail,
+      ...detailFor(entry, lesson),
+      ...state,
+      build: entry.publication,
+      claimAvailable:
+        progress.progressAvailable &&
+        progress.claimsAvailable &&
+        state.action === "start",
+      progressAvailable: progress.progressAvailable,
       ...(results.length ? { results } : {}),
-      ...(attempt
-        ? {
-            session: attempt.session,
-            state: attempt.result?.state ?? "in-progress",
-          }
-        : {}),
       ...(attempt && !attempt.result ? { revision: attempt.revision } : {}),
     };
   }
 
-  async #currentAttempt(
+  async publication(course: string): Promise<string | undefined> {
+    const loaded = isCourseId(course) ? await this.#load(course) : undefined;
+    return loaded?.kind === "course" ? loaded.entry.publication : undefined;
+  }
+
+  async #progress(
+    entry: CachedCourse,
+    only?: Course["lessons"][number]
+  ): Promise<CatalogProgress> {
+    const { course } = entry;
+    const snapshot = await this.#readProgress(
+      course.course,
+      course.lessons.map(({ id }) => id),
+      "page"
+    );
+    const histories = attemptHistories(snapshot.attempts);
+    const claimsAvailable = snapshot.claims !== null;
+    const claimed = new Set(
+      snapshot.claims?.build === entry.publication
+        ? snapshot.claims.lessons
+        : []
+    );
+    const projected = await Promise.all(
+      (only ? [only] : course.lessons).map(async (lesson) => {
+        const { id } = lesson;
+        const history = histories?.get(id) ?? [];
+        const latest = history.at(-1);
+        const sealed = await this.#sealedProgress(entry, lesson, history);
+        return {
+          claimed: claimed.has(id),
+          id,
+          open:
+            latest && !latest.result
+              ? { session: latest.session, updatedAt: latest.updatedAt }
+              : undefined,
+          outcomeCount: lesson.checked.lesson.outcomes.length,
+          sealed,
+        };
+      })
+    );
+    const progressAvailable =
+      histories !== undefined &&
+      projected.every(({ sealed }) => sealed !== undefined);
+    return {
+      claimsAvailable,
+      histories: histories ?? new Map(),
+      progressAvailable,
+      status: courseProgress({
+        lessons: projected.map(({ open, sealed, ...lesson }) => ({
+          ...lesson,
+          ...(open && { open }),
+          claimed: progressAvailable && lesson.claimed,
+          sealed: progressAvailable ? (sealed ?? []) : [],
+        })),
+        milestones: only ? [] : entry.milestones,
+      }),
+    };
+  }
+
+  async #sealedProgress(
     entry: CachedCourse,
     lesson: Course["lessons"][number],
-    attempts: readonly CourseAttemptListing[]
-  ): Promise<CourseAttemptListing | undefined> {
-    const latest = newestAttempt(attempts, lesson.id);
-    // An open attempt always owns Carry On, even after a manifest rewrite.
-    return latest &&
-      (!latest.result ||
-        (await this.#matchesBuild(entry, lesson, latest.lesson, latest.build)))
-      ? latest
-      : undefined;
+    history: readonly CourseAttemptListing[]
+  ): Promise<CourseProgressLesson["sealed"] | undefined> {
+    const latest = history.at(-1);
+    if (
+      !latest ||
+      (latest.build !== undefined && latest.build !== entry.buildIdentity)
+    ) {
+      return [];
+    }
+    const chain = history.slice(latest.chainStart - 1);
+    const [unstamped] = chain;
+    const sealed = chain.filter(
+      ({ result, build }) => result && build === entry.buildIdentity
+    );
+    if (
+      unstamped?.result &&
+      unstamped.build === undefined &&
+      (await this.#matchesBuild(entry, lesson, unstamped.lesson, undefined))
+    ) {
+      sealed.unshift(unstamped);
+    }
+    // A stamp proves publication, not arbitrary outcome text or a changed
+    // packet within a stamped retake chain. A bad row is not a missing answer.
+    const packet = sealed[0]?.lesson;
+    const outcomes = lesson.checked.lesson.outcomes.map(({ text }) => text);
+    if (
+      sealed.some(
+        (attempt) =>
+          !(
+            isDeepStrictEqual(attempt.lesson.outcomes, outcomes) &&
+            isDeepStrictEqual(attempt.lesson, packet)
+          )
+      )
+    ) {
+      return undefined;
+    }
+    return verifiedProgressSeals(sealed);
   }
 
   async #matchesBuild(
@@ -580,7 +722,7 @@ export class CourseCatalog {
     lesson: Course["lessons"][number]
   ): Promise<{ build: string; packet: LessonPacket }> {
     const { course } = entry;
-    const detail = detailFor(course, lesson);
+    const detail = detailFor(entry, lesson);
     const outcomes = detail.outcomes.map((item) => item.text);
     let bound: string | undefined;
     if (outcomes.length > PROBE_BOUNDS.criteria) {
@@ -658,15 +800,25 @@ export class CourseCatalog {
       const raw: unknown = JSON.parse(
         await readFile(join(folder, "course.json"), "utf8")
       );
-      if (!Value.Check(CourseSchema, raw) || raw.course !== id) {
+      if (
+        !Value.Check(CourseSchema, raw) ||
+        raw.course !== id ||
+        !validCourseGraph(raw)
+      ) {
         this.#cache.delete(id);
         return { kind: "invalid" };
       }
+      const publication = createHash("sha256")
+        .update(JSON.stringify(raw))
+        .digest("hex");
       const entry: CachedCourse = {
-        buildIdentity: `${raw.at}:${createHash("sha256").update(JSON.stringify(raw)).digest("hex")}`,
+        buildIdentity: `${raw.at}:${publication}`,
         buildSignature,
         course: raw,
         courseSignature,
+        lessonNumbers: courseLessonNumbers(raw),
+        milestones: courseMilestones(raw),
+        publication,
       };
       this.#cache.set(id, entry);
       return { entry, kind: "course" };

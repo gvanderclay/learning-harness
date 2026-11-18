@@ -5,11 +5,17 @@ import type {
 } from "@learning-harness/contract";
 import {
   type CourseAnswerEvidence,
+  type CourseAttemptListing,
   courseAnswerEvidence,
   evidenceFormat,
   type RecordView,
 } from "@learning-harness/record";
-import { scoreCourseOutcome } from "./course-outcome-score.ts";
+import {
+  COURSE_SCORE_WINDOW_SIZE,
+  type CourseOutcomeAnswer,
+  scoreCourseOutcome,
+} from "./course-outcome-score.ts";
+import type { CourseProgressLesson } from "./course-progress.ts";
 
 type Outcome = CourseEvidenceWire["outcomes"][number];
 type Included = Outcome["window"][number];
@@ -145,6 +151,130 @@ function classifiedAnswers(view: RecordView) {
     row,
     session: view.id,
   }));
+}
+
+type CountedAnswer = CourseOutcomeAnswer & Position;
+
+function countedAnswer(
+  row: CourseAnswerEvidence,
+  counted: Extract<Disposition, { correct: boolean }>,
+  session: RecordView["id"]
+): CountedAnswer {
+  return {
+    ...position(row, session),
+    ...counted,
+    id: `${session}:${row.answerRef}`,
+  };
+}
+
+function windowMatches(
+  window: Outcome["window"],
+  counted: readonly CountedAnswer[]
+): boolean {
+  const expected = counted.slice(-COURSE_SCORE_WINDOW_SIZE);
+  return (
+    window.length === expected.length &&
+    window.every((saved, index) => {
+      const row = expected[index];
+      return (
+        row &&
+        saved.answerRef === row.answerRef &&
+        saved.session === row.session &&
+        saved.questionId === row.questionId &&
+        saved.answeredAt === row.answeredAt &&
+        saved.correct === row.correct &&
+        (saved.format === "own-words") === row.ownWords
+      );
+    })
+  );
+}
+
+function freshOutcomeInputs(
+  answers: readonly CourseAnswerEvidence[],
+  session: RecordView["id"]
+) {
+  const fresh = new Map<number, Map<string, CountedAnswer>>();
+  const unsettled = new Set<number | null>();
+  for (const row of answers) {
+    const answer = disposition(row);
+    if ("reason" in answer) {
+      if (answer.unresolved) {
+        unsettled.add(row.outcome);
+      }
+    } else if (row.outcome !== null) {
+      const counted = countedAnswer(row, answer, session);
+      const bucket = fresh.get(row.outcome) ?? new Map<string, CountedAnswer>();
+      bucket.set(counted.id, counted);
+      fresh.set(row.outcome, bucket);
+    }
+  }
+  return { fresh, unsettled };
+}
+
+function retainedAnswers(counted: readonly CountedAnswer[]) {
+  // Keep the exact five-answer window and the only older fact the scorer
+  // consults: whether a correct own-words answer aged out.
+  const start = Math.max(0, counted.length - COURSE_SCORE_WINDOW_SIZE);
+  const olderOwnWords = counted
+    .slice(0, start)
+    .find((answer) => answer.correct && answer.ownWords);
+  return olderOwnWords
+    ? [olderOwnWords, ...counted.slice(start)]
+    : counted.slice(start);
+}
+
+function verifiedSeal(
+  attempt: CourseAttemptListing,
+  prior: Map<number, readonly CountedAnswer[]>
+): CourseProgressLesson["sealed"][number] | undefined {
+  const { build, result, scoring, session } = attempt;
+  if (!(result && scoring)) {
+    return;
+  }
+  const { fresh, unsettled } = freshOutcomeInputs(scoring.answers, session);
+  const outcomes: (Outcome["status"] | null)[] = [];
+  const carry = build !== undefined && scoring.observed;
+  for (const saved of scoring.outcomes) {
+    const newAnswers = fresh.get(saved.outcome);
+    const inherited = carry ? (prior.get(saved.outcome) ?? []) : [];
+    const counted = [...inherited, ...(newAnswers?.values() ?? [])];
+    const score = scoreCourseOutcome(counted);
+    const { reason, status } = outcomeStatus(
+      score,
+      unsettled.has(null) || unsettled.has(saved.outcome)
+    );
+    if (
+      saved.score !== (score.windowIds.length ? score.score : null) ||
+      saved.status !== status ||
+      saved.reason !== reason ||
+      !windowMatches(saved.window, counted)
+    ) {
+      return;
+    }
+    outcomes.push(newAnswers?.size ? status : null);
+    if (carry) {
+      prior.set(saved.outcome, retainedAnswers(counted));
+    }
+  }
+  return { outcomes, session, state: result.state };
+}
+
+/** Verify the seal's credit against attributed eligible facts. An inherited
+ * score or duplicate reference is not fresh evidence. The catalog already
+ * checked that these attempts are a current build chain with exact packets. */
+export function verifiedProgressSeals(
+  attempts: readonly CourseAttemptListing[]
+): CourseProgressLesson["sealed"] | undefined {
+  const accepted: CourseProgressLesson["sealed"][number][] = [];
+  const prior = new Map<number, readonly CountedAnswer[]>();
+  for (const attempt of attempts) {
+    const verified = verifiedSeal(attempt, prior);
+    if (!verified) {
+      return;
+    }
+    accepted.push(verified);
+  }
+  return accepted;
 }
 
 /** The score follows the exact saved packet and its build, never a display label or index across builds. */

@@ -30,11 +30,14 @@ import {
   courseAttempt,
   followsCourseAttempt,
 } from "./course-attempt.ts";
+import { checkedCourseClaims, decodeCourseClaims } from "./course-claims.ts";
+import { courseAnswerEvidence } from "./course-evidence.ts";
 import { decodeFile, decodeForRecovery, type SessionFile } from "./file.ts";
 import { isSessionId, learningSessionIdFor } from "./ids.ts";
 import {
   type CommandId,
   type CommitResult,
+  type CourseAttemptListing,
   type DurableInput,
   RecordAccessError,
   type RecordChange,
@@ -714,67 +717,224 @@ class Store implements RecordStore {
     });
   }
 
-  courseAttempts(course: string): ReturnType<RecordStore["courseAttempts"]> {
+  readCourseProgress(
+    course: string,
+    lessons: readonly string[],
+    mode: "page" | "list"
+  ): ReturnType<RecordStore["readCourseProgress"]> {
     return this.#serial(async () => {
-      try {
-        return await this.#courseAttempts(course);
-      } catch (error) {
-        // Progress is optional: a faulty owner or record must not hide the built course.
+      const attempts = await this.#courseAttempts(
+        course,
+        lessons,
+        mode === "page"
+      ).catch((error: unknown) => {
         if (unavailableRecord(error)) {
-          return [];
+          return null;
         }
         throw error;
+      });
+      if (mode === "list") {
+        return { attempts };
       }
+      const claims = await this.#readCourseClaims(course).catch(
+        (error: unknown) => {
+          if (unavailableRecord(error)) {
+            return null;
+          }
+          throw error;
+        }
+      );
+      return claims === undefined ? { attempts } : { attempts, claims };
     });
   }
 
-  async #courseAttempts(course: string) {
+  async #courseAttempts(
+    course: string,
+    lessons: readonly string[],
+    includeEvidence: boolean
+  ): Promise<readonly CourseAttemptListing[]> {
     const directory = await this.#courseDirectory(course, false);
+    const { files, local } = await this.#learningOwnerIndex(directory);
+    this.#assertCourseOwners(course, lessons, directory, files);
     if (!directory) {
       return [];
     }
-    const attempts = await Promise.all(
-      (await readdir(directory))
-        .filter((name) => name.endsWith(".json"))
-        .map(async (name) => {
-          const id = name.slice(0, -5);
-          if (!isSessionId(id)) {
-            return;
-          }
-          const found = await this.#findLearning(id);
-          if (!found) {
-            return;
-          }
-          const lesson = courseLesson(found.file.entries);
-          const attempt = lesson && courseAttempt(found.file, lesson);
-          if (!attempt || lesson?.course !== course) {
-            return;
-          }
-          const { build, chainStart, ordinal, seal } = attempt;
-          const { revision, updatedAt } = found.file;
-          const result = seal?.result;
-          return {
-            chainStart,
-            ordinal,
-            ...(build === undefined ? {} : { build }),
-            lesson,
-            ...(result
-              ? {
-                  result: {
-                    attempt: result.attempt,
-                    finishedAt: result.finishedAt,
-                    session: result.session,
-                    state: result.state,
-                  },
-                }
-              : {}),
-            revision,
-            session: id,
-            updatedAt,
-          };
-        })
+    return Promise.all(
+      local.map((id) => {
+        if (files.get(id) !== directory) {
+          throw new RecordFileError(
+            "The course attempt has more than one owner."
+          );
+        }
+        return Store.#readCourseListing(course, directory, id, includeEvidence);
+      })
     );
-    return attempts.filter((item) => item !== undefined);
+  }
+
+  async #learningOwnerIndex(currentDirectory: string | undefined) {
+    const { directories } = await this.#sessionDirectories(false);
+    // Index names, not contents, once per canonical owner. A duplicate id
+    // must be refused even if only one of its records is readable.
+    const owners = await Promise.all(
+      directories.map(async (path) => ({ names: await readdir(path), path }))
+    );
+    const files = new Map<SessionId, string | null>();
+    const local: SessionId[] = [];
+    for (const { names, path } of owners) {
+      for (const name of names) {
+        const id = name.slice(0, -5);
+        if (name.endsWith(".json") && isSessionId(id)) {
+          files.set(id, files.has(id) ? null : path);
+          if (path === currentDirectory) {
+            local.push(id);
+          }
+        }
+      }
+    }
+    return { files, local };
+  }
+
+  #assertCourseOwners(
+    course: string,
+    lessons: readonly string[],
+    directory: string | undefined,
+    files: ReadonlyMap<SessionId, string | null>
+  ) {
+    for (const lesson of lessons) {
+      for (let ordinal = 1; ; ordinal += 1) {
+        const id = learningSessionIdFor(
+          attemptCreateId(course, lesson, ordinal)
+        );
+        const owner = files.get(id);
+        if (owner === undefined && !this.#handles.has(id)) {
+          break;
+        }
+        if (!owner || owner !== directory) {
+          throw new RecordFileError(
+            "The course attempt lost its canonical owner."
+          );
+        }
+      }
+    }
+  }
+
+  static async #readCourseListing(
+    course: string,
+    directory: string,
+    id: SessionId,
+    includeEvidence: boolean
+  ): Promise<CourseAttemptListing> {
+    const path = await Store.#learningPath(directory, id);
+    const file = await readRecord(path, false);
+    if (!file) {
+      throw new RecordFileError("The course attempt lost its owner.");
+    }
+    Store.#learningIdentity(file, id);
+    const lesson = courseLesson(file.entries);
+    const attempt = lesson && courseAttempt(file, lesson);
+    if (!attempt || lesson?.course !== course) {
+      throw new RecordFileError("The course attempt has the wrong owner.");
+    }
+    const { build, chainStart, ordinal, seal } = attempt;
+    const { revision, updatedAt } = file;
+    const result = seal?.result;
+    const scoring =
+      result && includeEvidence
+        ? {
+            answers: file.courseEvidencePolicy
+              ? courseAnswerEvidence(file.entries)
+              : [],
+            observed: result.status === "observed",
+            outcomes: result.outcomes,
+          }
+        : undefined;
+    return {
+      chainStart,
+      ordinal,
+      ...(build === undefined ? {} : { build }),
+      lesson,
+      ...(result
+        ? {
+            result: {
+              attempt: result.attempt,
+              finishedAt: result.finishedAt,
+              session: result.session,
+              state: result.state,
+            },
+          }
+        : {}),
+      ...(scoring ? { scoring } : {}),
+      revision,
+      session: id,
+      updatedAt,
+    };
+  }
+
+  async #claimPath(course: string): Promise<string | undefined> {
+    const owner = await this.#courseOwner(course);
+    if (!owner) {
+      return;
+    }
+    const path = join(owner, "progress.json");
+    const entry = await lstat(path).catch((error: unknown) => {
+      if (!isErrno(error, "ENOENT")) {
+        throw error;
+      }
+    });
+    if (entry && (!entry.isFile() || (await realpath(path)) !== path)) {
+      throw new RecordFileError(
+        "The course claims file must be a canonical regular file."
+      );
+    }
+    return path;
+  }
+
+  async #readCourseClaims(course: string, path?: string) {
+    const file = path ?? (await this.#claimPath(course));
+    if (file) {
+      try {
+        return decodeCourseClaims(course, await readFile(file, "utf8"));
+      } catch (error) {
+        if (!isErrno(error, "ENOENT")) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  setCourseClaim(
+    input: Parameters<RecordStore["setCourseClaim"]>[0]
+  ): Promise<void> {
+    const { assertCurrent, build, claimed, course, lesson } = input;
+    return this.#serial(async () => {
+      const path = await this.#claimPath(course);
+      if (!path) {
+        throw new RecordFileError("The course claims owner is missing.");
+      }
+      const saved = await this.#readCourseClaims(course, path);
+      const isCurrent = saved?.build === build;
+      const lessons = new Set(isCurrent ? saved.lessons : []);
+      await assertCurrent();
+      if (lessons.has(lesson) === claimed) {
+        // A retry after an uncertain directory sync must ensure durability too.
+        if (saved) {
+          await syncDirectory(dirname(path));
+        }
+        return;
+      }
+      if (claimed) {
+        lessons.add(lesson);
+      } else {
+        lessons.delete(lesson);
+      }
+      const next = checkedCourseClaims(course, {
+        build,
+        course,
+        lessons: [...lessons].sort(),
+        version: 1,
+      });
+      await atomicReplace(path, `${JSON.stringify(next)}\n`);
+    });
   }
 
   listLearning(): Promise<StoredLearningSessions> {
@@ -980,16 +1140,19 @@ class Store implements RecordStore {
       : this.#learningChild(this.#root, "lessons", true);
   }
 
-  async #courseDirectory(
-    courseId: string,
-    create: boolean
-  ): Promise<string | undefined> {
+  async #courseOwner(courseId: string): Promise<string | undefined> {
     if (!courseNamePattern.test(courseId)) {
       throw new Error("Invalid course identity.");
     }
     const courses = await this.#learningChild(this.#root, "courses", false);
-    const course =
-      courses && (await this.#learningChild(courses, courseId, false));
+    return courses && this.#learningChild(courses, courseId, false);
+  }
+
+  async #courseDirectory(
+    courseId: string,
+    create: boolean
+  ): Promise<string | undefined> {
+    const course = await this.#courseOwner(courseId);
     return course ? this.#learningChild(course, "lessons", create) : undefined;
   }
 

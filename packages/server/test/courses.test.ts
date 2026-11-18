@@ -224,12 +224,14 @@ test("the course page follows the recommended path and reports every build resul
   );
   assert.equal(page.recommended, "c1-l1");
   assert.deepEqual(page.lessons[0], {
+    action: "start",
     failedCheck: false,
     hasLab: true,
     id: "c1-l1",
     milestone: "m1",
     number: "1.1",
     part: "part-1",
+    standing: null,
     state: "not-started",
     title: "The Moon and the ocean",
   });
@@ -1152,17 +1154,24 @@ test("faulty course attempts do not break typed-goal routes or course pages", as
           url: `/v1/courses/${courseFixtureId}`,
         });
         assert.equal(page.statusCode, 200, page.body);
+        const projection = page.json<CoursePageWire>();
+        assert.equal(projection.progressAvailable, false);
+        assert.equal(projection.recommended, null);
+        assert.ok(projection.milestones.every(({ reached }) => !reached));
         assert.ok(
-          page
-            .json<CoursePageWire>()
-            .lessons.every((lesson) => lesson.state === "not-started")
+          projection.lessons.every((lesson) => lesson.state === "not-started")
         );
         const detail = await app.inject({
           headers,
           url: `/v1/courses/${courseFixtureId}/lessons/c1-l1`,
         });
         assert.equal(detail.statusCode, 200, detail.body);
-        assert.equal(detail.json<CourseLessonWire>().state, "not-started");
+        const material = detail.json<CourseLessonWire>();
+        assert.equal(material.state, "not-started");
+        assert.equal(material.progressAvailable, false);
+        assert.equal(material.claimAvailable, false);
+        const claim = await requestClaim(app, material.build, true);
+        assert.equal(claim.statusCode, 422, claim.body);
         const courses = await app.inject({ headers, url: "/v1/courses" });
         assert.equal(courses.statusCode, 200, courses.body);
         assert.equal(courses.json<CourseListWire>().courses[0]?.inProgress, 0);
@@ -3382,4 +3391,732 @@ test("a damaged saved result refuses at the read boundary without leaking added 
   assert.equal(refused.statusCode, 422, refused.body);
   assert.ok(!refused.body.includes(privateCommitment));
   assert.equal(await readFile(path, "utf8"), damaged);
+});
+
+const pageUrl = `/v1/courses/${courseFixtureId}`;
+const courseFolder = (learning: string) =>
+  join(learning, "courses", courseFixtureId);
+
+async function readCoursePage(app: CourseTestApp) {
+  const response = await app.inject({ headers, url: pageUrl });
+  assert.equal(response.statusCode, 200, response.body);
+  for (const hidden of [
+    privateChoice,
+    privateCommitment,
+    privateJudgment,
+    "correctAnswer",
+    "courseSeal",
+    "supportReceipt",
+    "lesson-material",
+  ]) {
+    assert.ok(
+      !response.body.includes(hidden),
+      `Course page disclosed ${hidden}`
+    );
+  }
+  return response.json<CoursePageWire>();
+}
+
+function requestClaim(
+  app: CourseTestApp,
+  build: string,
+  claimed: boolean,
+  url = lessonUrl
+) {
+  return app.inject({
+    headers,
+    method: "POST",
+    payload: { build, claimed },
+    url: `${url}/claim`,
+  });
+}
+
+interface ManifestFixture {
+  at: string;
+  lessons: {
+    id: string;
+    checked: {
+      lesson: {
+        goal: { text: string };
+        milestone: { id: string };
+        title: { text: string };
+      };
+    };
+  }[];
+}
+
+async function editCourse(
+  learning: string,
+  edit: (manifest: ManifestFixture) => void
+) {
+  const path = join(courseFolder(learning), "course.json");
+  const manifest: ManifestFixture = JSON.parse(await readFile(path, "utf8"));
+  edit(manifest);
+  await writeFile(path, JSON.stringify(manifest));
+}
+
+async function singleLessonFirstMilestone(learning: string) {
+  await editCourse(learning, ({ lessons }) => {
+    const other = lessons.find(({ id }) => id === "c1-l2");
+    assert.ok(other);
+    other.checked.lesson.milestone.id = "m2";
+  });
+}
+
+async function openWithOtherCourseOrder(learning: string) {
+  await editCourse(learning, ({ lessons }) => {
+    const index = lessons.findIndex(({ id }) => id === "c2-l2");
+    assert.ok(index >= 0);
+    const [earlier] = lessons.splice(index, 1);
+    assert.ok(earlier);
+    lessons.unshift(earlier);
+  });
+}
+
+test("Already known is a reversible build-bound skip, not demonstrated credit", async (t) => {
+  let f = await fixture(t);
+  await openWithOtherCourseOrder(f.learning);
+  const claimsPath = join(courseFolder(f.learning), "progress.json");
+  const baseline = await readCoursePage(f.app);
+  assert.equal(baseline.lessons[0]?.id, "c2-l2");
+  assert.equal(baseline.recommended, "c1-l1");
+  assert.equal(baseline.claimsAvailable, true);
+  const { build, claimAvailable } = await readLessonDetail(f.app);
+  assert.equal(claimAvailable, true);
+  const [a, b, unauthorized] = await Promise.all([
+    requestClaim(f.app, build, true),
+    requestClaim(f.app, build, true, `${pageUrl}/lessons/c1-l2`),
+    f.app.inject({
+      method: "POST",
+      payload: { build, claimed: true },
+      url: `${lessonUrl}/claim`,
+    }),
+  ]);
+  assert.equal(a.statusCode, 200, a.body);
+  assert.equal(b.statusCode, 200, b.body);
+  assert.equal(unauthorized.statusCode, 401, unauthorized.body);
+  assert.deepEqual(
+    [a.json<CourseLessonWire>().state, b.json<CourseLessonWire>().state],
+    ["claimed", "claimed"]
+  );
+  assert.deepEqual(JSON.parse(await readFile(claimsPath, "utf8")), {
+    build,
+    course: courseFixtureId,
+    lessons: ["c1-l1", "c1-l2"],
+    version: 1,
+  });
+
+  await f.app.close();
+  f = { ...f, ...(await resumeEvidenceFixture(f, t)) };
+  const skipped = await readCoursePage(f.app);
+  assert.deepEqual(skipped.milestones[0]?.counts, {
+    claimed: 2,
+    done: 0,
+    finishedWithGaps: 0,
+    inProgress: 0,
+    needsReview: 0,
+    total: 2,
+  });
+  assert.equal(skipped.milestones[0]?.reached, false);
+  assert.equal(skipped.recommended, "c2-l2");
+  assert.deepEqual(skipped.needsLook, []);
+  const already = await readLessonDetail(f.app);
+  assert.equal(already.state, "claimed");
+  assert.equal(already.action, "start");
+  assert.equal(already.claimAvailable, true);
+  assert.equal(already.session, undefined);
+  assert.equal(already.results, undefined);
+  const bytes = await readFile(claimsPath, "utf8");
+  assert.equal((await requestClaim(f.app, build, true)).statusCode, 200);
+  assert.equal(await readFile(claimsPath, "utf8"), bytes);
+  const removed = await requestClaim(f.app, build, false);
+  assert.equal(removed.statusCode, 200, removed.body);
+  assert.equal(removed.json<CourseLessonWire>().state, "not-started");
+  assert.equal((await readCoursePage(f.app)).recommended, "c1-l1");
+  const undoneBytes = await readFile(claimsPath, "utf8");
+  assert.equal((await requestClaim(f.app, build, false)).statusCode, 200);
+  assert.equal(await readFile(claimsPath, "utf8"), undoneBytes);
+
+  await republishCourse(f.learning);
+  const rebuilt = await readLessonDetail(f.app);
+  assert.notEqual(rebuilt.build, build);
+  const fresh = await readCoursePage(f.app);
+  assert.equal(fresh.milestones[0]?.counts.claimed, 0);
+  assert.equal(
+    (await requestClaim(f.app, rebuilt.build, true)).statusCode,
+    200
+  );
+  const rebuiltBytes = await readFile(claimsPath, "utf8");
+  for (const claimed of [false, true]) {
+    // biome-ignore lint/performance/noAwaitInLoops: Assert that neither stale intent mutates the newer publication.
+    const stale = await requestClaim(f.app, build, claimed);
+    assert.equal(stale.statusCode, 409, stale.body);
+    assert.equal(stale.json().code, "stale-build");
+  }
+  assert.equal(await readFile(claimsPath, "utf8"), rebuiltBytes);
+
+  prepareChoice(f);
+  const id = await startAttempt(f);
+  await settled(f.sessions, id);
+  const open = await readLessonDetail(f.app);
+  assert.equal(open.action, "carry-on");
+  assert.equal(open.claimAvailable, false);
+  const superseded = await requestClaim(f.app, rebuilt.build, false);
+  assert.equal(superseded.statusCode, 409, superseded.body);
+  assert.equal(superseded.json().code, "claim-not-available");
+  const day = await finish(f.app, id, open.revision);
+  assert.equal(day.statusCode, 200, day.body);
+  assert.equal((await readLessonDetail(f.app)).claimAvailable, false);
+  const gaps = await readCoursePage(f.app);
+  assert.deepEqual(gaps.needsLook, ["c1-l1"]);
+  assert.equal(gaps.milestones[0]?.counts.claimed, 0);
+  assert.equal(gaps.milestones[0]?.counts.finishedWithGaps, 1);
+  await republishCourse(f.learning);
+  const next = await readLessonDetail(f.app);
+  assert.equal(next.state, "not-started");
+  assert.equal(next.claimAvailable, true);
+  assert.equal(next.results?.[0]?.session, id);
+  assert.equal(
+    (await requestClaim(f.app, next.build, true)).json<CourseLessonWire>()
+      .state,
+    "claimed"
+  );
+  assert.equal(
+    (await requestClaim(f.app, next.build, false)).json<CourseLessonWire>()
+      .state,
+    "not-started"
+  );
+});
+
+type ProgressFixture = Awaited<ReturnType<typeof fixture>>;
+type ProgressAnswer = readonly [
+  outcome: 1 | 2,
+  verdict: "correct" | "incorrect" | "missing",
+];
+
+const fullCredit: readonly ProgressAnswer[] = [
+  [1, "correct"],
+  [1, "correct"],
+  [1, "correct"],
+  [2, "correct"],
+  [2, "correct"],
+  [2, "correct"],
+];
+
+function nextProgressQuestion(step: ProgressAnswer | undefined, index: number) {
+  if (!step) {
+    return [askAnother()];
+  }
+  const [outcome] = step;
+  const question = {
+    ...sealOwnWords,
+    question:
+      outcome === 1
+        ? `Practice ${index + 1}: describe where the Moon's two tidal bulges occur.`
+        : `Practice ${index + 1}: explain the force responsible for the Moon's tidal bulges.`,
+  };
+  return [
+    checkedQuestion("recall", question, `o${outcome}`),
+    acceptedChecker(),
+    publishQuestion("recall", question),
+  ];
+}
+
+async function openProgressAttempt(
+  f: ProgressFixture,
+  steps: readonly ProgressAnswer[],
+  predecessor?: SessionId
+) {
+  f.core.setResponses([
+    (context) => {
+      const response = courseAttemptResponse(context);
+      assert.ok(response);
+      return response;
+    },
+    ...nextProgressQuestion(steps[0], 0),
+  ]);
+  if (!predecessor) {
+    const session = await startAttempt(f);
+    await settled(f.sessions, session);
+    return session;
+  }
+  const response = await retake(f.app, predecessor);
+  assert.equal(response.statusCode, 200, response.body);
+  const { id } = response.json<{ id: SessionId }>();
+  await settled(f.sessions, id);
+  return id;
+}
+
+async function sealProgressAttempt(
+  f: ProgressFixture,
+  id: SessionId,
+  steps: readonly ProgressAnswer[]
+) {
+  for (const [index, [outcome, verdict]] of steps.entries()) {
+    const commandId = `progress-${index}`;
+    f.core.setResponses([
+      ...(verdict === "missing"
+        ? []
+        : [
+            fauxAssistantMessage(
+              evidenceGrade(`answer:${commandId}`, verdict),
+              resultToolUse
+            ),
+          ]),
+      ...nextProgressQuestion(steps[index + 1], index + 1),
+    ]);
+    const correct =
+      outcome === 1
+        ? "They are on opposite sides."
+        : "The Moon's gravity pulls differentially.";
+    // biome-ignore lint/performance/noAwaitInLoops: Each actual submitted card precedes the next model reply.
+    await submitPending(f, id, commandId, {
+      text: verdict === "incorrect" ? "No force produces the tides." : correct,
+    });
+  }
+  const response = await finish(
+    f.app,
+    id,
+    (await readLessonDetail(f.app)).revision
+  );
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json<CourseAttemptResultWire>();
+}
+
+async function withoutBuildStamp(
+  f: ProgressFixture,
+  t: TestContext,
+  id: SessionId
+) {
+  await f.app.close();
+  const path = join(courseFolder(f.learning), "lessons", `${id}.json`);
+  const saved = JSON.parse(await readFile(path, "utf8"));
+  assert.equal(typeof saved.courseBuild, "string");
+  saved.courseBuild = undefined;
+  await writeFile(path, JSON.stringify(saved));
+  return { ...f, ...(await resumeEvidenceFixture(f, t)) };
+}
+
+async function expectMilestone(
+  app: CourseTestApp,
+  expected: {
+    action: CourseLessonWire["action"];
+    standing: CourseLessonWire["standing"];
+    reached: boolean;
+  }
+) {
+  const [page, detail] = await Promise.all([
+    readCoursePage(app),
+    readLessonDetail(app),
+  ]);
+  assert.equal(page.progressAvailable, true, JSON.stringify(page));
+  assert.equal(detail.progressAvailable, true);
+  assert.equal(detail.standing, expected.standing);
+  assert.equal(detail.action, expected.action);
+  const summary = page.lessons.find(({ id }) => id === detail.id);
+  assert.equal(summary?.state, detail.state);
+  assert.equal(summary?.standing, detail.standing);
+  assert.equal(summary?.action, detail.action);
+  assert.equal(summary?.session, detail.session);
+  const [milestone] = page.milestones;
+  assert.equal(milestone?.reached, expected.reached);
+  assert.equal(milestone?.counts.total, 1);
+  assert.equal(milestone.counts.done, expected.standing === "done" ? 1 : 0);
+  assert.equal(
+    milestone.counts.inProgress,
+    expected.action === "carry-on" ? 1 : 0
+  );
+  assert.equal(
+    milestone.counts.needsReview,
+    expected.standing === "needs-review" ? 1 : 0
+  );
+  assert.equal(
+    page.needsLook.includes(detail.id),
+    expected.standing === "needs-review" ||
+      expected.standing === "finished-with-gaps"
+  );
+  return { detail, page };
+}
+
+test("opened and unanswered historical retakes keep a reached milestone even if the latest dated result has gaps", async (t) => {
+  let f = await fixture(t);
+  await singleLessonFirstMilestone(f.learning);
+  const a = await openProgressAttempt(f, fullCredit);
+  const aDay = await sealProgressAttempt(f, a, fullCredit);
+  assert.equal(aDay.state, "done");
+  f = await withoutBuildStamp(f, t, a);
+  await expectMilestone(f.app, {
+    action: "take-again",
+    reached: true,
+    standing: "done",
+  });
+
+  prepareChoice(f); // The checked card remains pending, not a miss.
+  const started = await retake(f.app, a);
+  assert.equal(started.statusCode, 200, started.body);
+  const b = started.json<{ id: SessionId }>().id;
+  await settled(f.sessions, b);
+  const open = await expectMilestone(f.app, {
+    action: "carry-on",
+    reached: true,
+    standing: "done",
+  });
+  assert.equal(open.page.recommended, "c1-l1");
+  assert.equal(open.detail.state, "in-progress");
+  assert.equal(
+    (await f.app.inject({ headers, url: resultUrl(b) })).statusCode,
+    404
+  );
+  const bDay = await sealProgressAttempt(f, b, []);
+  assert.equal(bDay.state, "finished-with-gaps");
+  assert.ok(
+    bDay.outcomes.every(
+      ({ score, excluded, window }) =>
+        score === null && excluded.length === 0 && window.length === 0
+    )
+  );
+  const current = await expectMilestone(f.app, {
+    action: "take-again",
+    reached: true,
+    standing: "done",
+  });
+  assert.equal(current.detail.session, b);
+  assert.deepEqual(
+    current.detail.results?.map(({ state }) => state),
+    ["finished-with-gaps", "done"]
+  );
+  assert.deepEqual(await readResult(f.app, a), aDay);
+  assert.deepEqual(await readResult(f.app, b), bDay);
+
+  const wrong: readonly ProgressAnswer[] = [[1, "incorrect"]];
+  const c = await openProgressAttempt(f, wrong, b);
+  const cDay = await sealProgressAttempt(f, c, wrong);
+  assert.equal(cDay.outcomes[0]?.score, 0);
+  assert.equal(cDay.outcomes[1]?.score, null);
+  await expectMilestone(f.app, {
+    action: "take-again",
+    reached: false,
+    standing: "needs-review",
+  });
+  assert.deepEqual(await readResult(f.app, a), aDay);
+});
+
+test("independent historical partial results do not create Done, but a later compatible complete seal can", async (t) => {
+  let f = await fixture(t);
+  await singleLessonFirstMilestone(f.learning);
+  const first = fullCredit.slice(0, 3);
+  const a = await openProgressAttempt(f, first);
+  const aDay = await sealProgressAttempt(f, a, first);
+  assert.deepEqual(
+    aDay.outcomes.map(({ status }) => status),
+    ["shown", "not-shown"]
+  );
+  f = await withoutBuildStamp(f, t, a);
+
+  const second = fullCredit.slice(3);
+  const b = await openProgressAttempt(f, second, a);
+  const bDay = await sealProgressAttempt(f, b, second);
+  assert.deepEqual(
+    bDay.outcomes.map(({ status }) => status),
+    ["not-shown", "shown"]
+  );
+  await expectMilestone(f.app, {
+    action: "take-again",
+    reached: false,
+    standing: "finished-with-gaps",
+  });
+
+  const c = await openProgressAttempt(f, first, b);
+  const cDay = await sealProgressAttempt(f, c, first);
+  assert.equal(cDay.state, "done");
+  assert.ok(cDay.outcomes[1]?.window.every(({ session }) => session === b));
+  await expectMilestone(f.app, {
+    action: "take-again",
+    reached: true,
+    standing: "done",
+  });
+  assert.deepEqual(await readResult(f.app, a), aDay);
+});
+
+test("an empty dated Done cannot restore unresolved standing; a fresh shown result can", async (t) => {
+  const f = await fixture(t);
+  await singleLessonFirstMilestone(f.learning);
+  const a = await openProgressAttempt(f, fullCredit);
+  const aDay = await sealProgressAttempt(f, a, fullCredit);
+  assert.equal(aDay.state, "done");
+  await expectMilestone(f.app, {
+    action: "take-again",
+    reached: true,
+    standing: "done",
+  });
+
+  const uncertain: readonly ProgressAnswer[] = [
+    [1, "correct"],
+    [1, "missing"],
+  ];
+  const b = await openProgressAttempt(f, uncertain, a);
+  const bDay = await sealProgressAttempt(f, b, uncertain);
+  assert.equal(bDay.outcomes[0]?.score, 1);
+  assert.equal(bDay.outcomes[0]?.status, "unresolved");
+  assert.ok(bDay.outcomes[0]?.window.every(({ correct }) => correct));
+  await expectMilestone(f.app, {
+    action: "take-again",
+    reached: false,
+    standing: "needs-review",
+  });
+
+  const c = await openProgressAttempt(f, [], b);
+  await expectMilestone(f.app, {
+    action: "carry-on",
+    reached: false,
+    standing: "needs-review",
+  });
+  const cDay = await sealProgressAttempt(f, c, []);
+  assert.equal(cDay.state, "done");
+  const review = await expectMilestone(f.app, {
+    action: "take-again",
+    reached: false,
+    standing: "needs-review",
+  });
+  assert.equal(review.detail.results?.[0]?.state, "done");
+
+  const fresh: readonly ProgressAnswer[] = [[1, "correct"]];
+  const d = await openProgressAttempt(f, fresh, c);
+  const dDay = await sealProgressAttempt(f, d, fresh);
+  assert.equal(dDay.state, "done");
+  await expectMilestone(f.app, {
+    action: "take-again",
+    reached: true,
+    standing: "done",
+  });
+  assert.deepEqual(await readResult(f.app, a), aDay);
+  assert.deepEqual(await readResult(f.app, b), bDay);
+  assert.deepEqual(await readResult(f.app, c), cDay);
+});
+
+test("claim damage cannot invent credit or confidently recommend a skipped lesson; attempt damage cannot hide a regression", async (t) => {
+  let f = await fixture(t);
+  await singleLessonFirstMilestone(f.learning);
+  const a = await openProgressAttempt(f, fullCredit);
+  const day = await sealProgressAttempt(f, a, fullCredit);
+  assert.equal(day.state, "done");
+  const c2 = `${pageUrl}/lessons/c2-l2`;
+  const { build } = await readLessonDetail(f.app);
+  assert.equal((await requestClaim(f.app, build, true, c2)).statusCode, 200);
+  const base = courseFolder(f.learning);
+  const claims = join(base, "progress.json");
+  const valid = await readFile(claims, "utf8");
+
+  for (const damaged of [
+    "{",
+    valid.replace(courseFixtureId, "other-01234567"),
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: Each damaged aggregate is read independently.
+    await writeFile(claims, damaged);
+    const page = await readCoursePage(f.app);
+    assert.equal(page.progressAvailable, true);
+    assert.equal(page.claimsAvailable, false);
+    assert.equal(page.milestones[0]?.reached, true);
+    assert.equal(page.recommended, null);
+    const refused = await requestClaim(f.app, build, false, c2);
+    assert.equal(refused.statusCode, 422, refused.body);
+    assert.equal(await readFile(claims, "utf8"), damaged);
+  }
+  await writeFile(claims, valid);
+
+  const wrong: readonly ProgressAnswer[] = [[1, "incorrect"]];
+  const b = await openProgressAttempt(f, wrong, a);
+  await sealProgressAttempt(f, b, wrong);
+  await expectMilestone(f.app, {
+    action: "take-again",
+    reached: false,
+    standing: "needs-review",
+  });
+  const owner = join(base, "lessons", `${b}.json`);
+  const original = await readFile(owner, "utf8");
+  const forged = JSON.parse(original);
+  const { window } = forged.courseSeal.result.outcomes[0];
+  assert.ok(window.length > 1);
+  window[0] = window[1]; // Schema-valid but not an independently attributed answer.
+  await writeFile(owner, JSON.stringify(forged));
+  const unverified = await readCoursePage(f.app);
+  assert.equal(unverified.progressAvailable, false);
+  assert.equal(unverified.recommended, null);
+  assert.equal(unverified.milestones[0]?.reached, false);
+  assert.deepEqual(await readResult(f.app, a), day);
+  await writeFile(owner, original);
+
+  await f.app.close();
+  const standalone = join(f.learning, "lessons");
+  await mkdir(standalone, { recursive: true });
+  const moved = join(standalone, `${b}.json`);
+  await rename(owner, moved);
+  f = { ...f, ...(await resumeEvidenceFixture(f, t)) };
+  const unavailable = await readCoursePage(f.app);
+  assert.equal(unavailable.progressAvailable, false);
+  assert.equal(unavailable.recommended, null);
+  assert.equal(unavailable.milestones[0]?.reached, false);
+  assert.equal((await requestClaim(f.app, build, true, c2)).statusCode, 422);
+  assert.equal(await readFile(moved, "utf8"), original);
+});
+
+test("a failed claim replace preserves the saved aggregate and a validated retry succeeds", async (t) => {
+  const f = await fixture(t);
+  const { build } = await readLessonDetail(f.app);
+  const initial = await requestClaim(f.app, build, true);
+  assert.equal(initial.statusCode, 200, initial.body);
+  const path = join(courseFolder(f.learning), "progress.json");
+  const temp = `${path}.${process.pid}.tmp`;
+  const target = join(f.learning, "elsewhere");
+  const bytes = await readFile(path, "utf8");
+  await writeFile(target, "must not be replaced");
+  await symlink(target, temp);
+  const refused = await requestClaim(f.app, build, false);
+  assert.equal(refused.statusCode, 503, refused.body);
+  assert.equal(refused.json().code, "store-unavailable");
+  assert.equal(await readFile(path, "utf8"), bytes);
+  assert.equal(await readFile(target, "utf8"), "must not be replaced");
+  assert.equal((await readLessonDetail(f.app)).state, "claimed");
+
+  await rm(temp);
+  const retry = await requestClaim(f.app, build, false);
+  assert.equal(retry.statusCode, 200, retry.body);
+  assert.equal(retry.json<CourseLessonWire>().state, "not-started");
+});
+
+function fixtureAttemptId(createId: string) {
+  return `learning_${createHash("sha256")
+    .update(JSON.stringify(["learning", createId]))
+    .digest("hex")
+    .slice(0, 32)}`;
+}
+
+async function seedLargeCourse(f: ProgressFixture) {
+  const a = await openProgressAttempt(f, fullCredit);
+  const done = await sealProgressAttempt(f, a, fullCredit);
+  assert.equal(done.state, "done");
+  const b = await openProgressAttempt(f, [], a);
+  await f.app.close();
+
+  const directory = courseFolder(f.learning);
+  const manifestPath = join(directory, "course.json");
+  const records = join(directory, "lessons");
+  const manifest = JSON.parse(
+    await readFile(manifestPath, "utf8")
+  ) as ManifestFixture;
+  const template = manifest.lessons.find(({ id }) => id === "c1-l1");
+  assert.ok(template);
+  const extras = Array.from({ length: 212 }, (_, index) => {
+    const copy = structuredClone(template);
+    copy.id = `c1-l${index + 100}`;
+    copy.checked.lesson.title.text = `Tidal practice ${index + 1}`;
+    return copy;
+  });
+  manifest.lessons.push(...extras);
+  const text = JSON.stringify(manifest);
+  const build = createHash("sha256").update(text).digest("hex");
+  const original = await Promise.all(
+    [a, b].map(async (session) => ({
+      raw: await readFile(join(records, `${session}.json`), "utf8"),
+      session,
+    }))
+  );
+  const copies = await Promise.all(
+    extras.slice(0, 104).flatMap((lesson, index) =>
+      original.slice(0, index < 32 ? 2 : 1).map(async ({ raw, session }, j) => {
+        const createId = `course:${courseFixtureId}:lesson:${lesson.id}:attempt:${j + 1}`;
+        const id = fixtureAttemptId(createId);
+        const clone = JSON.parse(raw.replaceAll(session, id));
+        clone.createId = createId;
+        clone.courseBuild = `${manifest.at}:${build}`;
+        // The receipt-checked outcomes and archived text are unchanged. Only the
+        // synthetic published lesson identity/context and matching owner differ.
+        const [entry] = clone.entries;
+        assert.equal(entry.origin, "lesson-material");
+        const packet: LessonPacket = JSON.parse(entry.message.content);
+        entry.message.content = JSON.stringify({
+          ...packet,
+          lesson: lesson.id,
+          number: `1.${index + 3}`,
+          otherLessons: manifest.lessons
+            .filter((other) => other.id !== lesson.id)
+            .map(({ checked }) => ({
+              goal: checked.lesson.goal.text,
+              title: checked.lesson.title.text,
+            })),
+          title: lesson.checked.lesson.title.text,
+        });
+        const serialized = JSON.stringify(clone);
+        await writeFile(join(records, `${id}.json`), serialized);
+        return Buffer.byteLength(serialized);
+      })
+    )
+  );
+  await writeFile(manifestPath, text);
+  await writeFile(
+    join(directory, "progress.json"),
+    JSON.stringify({
+      build,
+      course: courseFixtureId,
+      lessons: ["c1-l2"],
+      version: 1,
+    })
+  );
+  return {
+    attemptBytes: copies.reduce((sum, value) => sum + value, 0),
+    attemptCount: copies.length + original.length,
+  };
+}
+
+test("measurement: one 220-lesson course page decodes its saved attempts once and reads no scored packets from the archive", async (t) => {
+  const f = await fixture(t);
+  const { attemptBytes, attemptCount } = await seedLargeCourse(f);
+  const { app } = await resumeEvidenceFixture(f, t);
+  const original = fsp.readFile as unknown as (
+    path: string,
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  const reads = new Map<string, number>();
+  const mock = t.mock.method(
+    fsp,
+    "readFile",
+    (file: string, ...args: unknown[]) => {
+      reads.set(file, (reads.get(file) ?? 0) + 1);
+      return original(file, ...args);
+    }
+  );
+  syncBuiltinESMExports();
+  t.after(() => {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  });
+  for (const label of ["cold catalog", "warm catalog"]) {
+    reads.clear();
+    const started = performance.now();
+    // biome-ignore lint/performance/noAwaitInLoops: The second request measures the same warm catalog.
+    const page = await readCoursePage(app);
+    const elapsed = performance.now() - started;
+    assert.equal(page.lessons.length, 220);
+    assert.equal(page.progressAvailable, true);
+    assert.equal(page.milestones[0]?.counts.done, 104);
+    assert.equal(page.milestones[0]?.counts.inProgress, 33);
+    assert.equal(page.milestones[0]?.counts.claimed, 1);
+    const attempts = [...reads].filter(
+      ([path]) => path.includes("/courses/") && path.includes("/lessons/")
+    );
+    assert.equal(attempts.length, attemptCount);
+    assert.ok(attempts.every(([, count]) => count === 1));
+    assert.equal(
+      [...reads.keys()].filter((path) => path.includes("/archive/")).length,
+      0
+    );
+    assert.equal(reads.get(join(courseFolder(f.learning), "progress.json")), 1);
+    assert.equal(
+      reads.get(join(courseFolder(f.learning), "course.json")) ?? 0,
+      label === "cold catalog" ? 1 : 0
+    );
+    t.diagnostic(
+      `${label}: ${elapsed.toFixed(1)} ms, ${attemptCount} attempt reads (${attemptBytes} bytes copied plus two donor records)`
+    );
+  }
 });

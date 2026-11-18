@@ -1972,6 +1972,18 @@
               {
                 "type": "string",
                 "enum": [
+                  "stale-build"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "claim-not-available"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "finished-attempt"
                 ]
               },
@@ -2987,15 +2999,59 @@
         },
         "additionalProperties": false
       },
+      "CourseMilestoneCounts": {
+        "type": "object",
+        "required": [
+          "claimed",
+          "done",
+          "finishedWithGaps",
+          "inProgress",
+          "needsReview",
+          "total"
+        ],
+        "properties": {
+          "claimed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "finishedWithGaps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "inProgress": {
+            "type": "integer",
+            "description": "Open attempts, including retakes also counted in a standing bucket.",
+            "minimum": 0
+          },
+          "needsReview": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "CourseMilestone": {
         "type": "object",
         "required": [
+          "counts",
           "id",
           "lessons",
           "name",
+          "reached",
           "sentences"
         ],
         "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/CourseMilestoneCounts"
+          },
           "id": {
             "type": "string",
             "maxLength": 2048,
@@ -3013,6 +3069,9 @@
           "name": {
             "type": "string"
           },
+          "reached": {
+            "type": "boolean"
+          },
           "sentences": {
             "type": "array",
             "items": {
@@ -3025,16 +3084,40 @@
       "CourseLessonSummary": {
         "type": "object",
         "required": [
+          "action",
           "failedCheck",
           "hasLab",
           "id",
           "milestone",
           "number",
           "part",
+          "standing",
           "state",
           "title"
         ],
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "carry-on"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "take-again"
+                ]
+              }
+            ]
+          },
           "failedCheck": {
             "type": "boolean"
           },
@@ -3065,6 +3148,19 @@
             "maxLength": 2048,
             "minLength": 1
           },
+          "standing": {
+            "description": "Current demonstrated standing, independent of an open attempt.",
+            "enum": [
+              "done",
+              "finished-with-gaps",
+              "needs-review",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "state": {
             "anyOf": [
               {
@@ -3089,6 +3185,18 @@
                 "type": "string",
                 "enum": [
                   "finished-with-gaps"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "claimed"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "needs-review"
                 ]
               }
             ]
@@ -3277,17 +3385,23 @@
         "type": "object",
         "required": [
           "builtAt",
+          "claimsAvailable",
           "goal",
           "id",
           "lessons",
           "milestones",
+          "needsLook",
           "parts",
+          "progressAvailable",
           "recommended",
           "report"
         ],
         "properties": {
           "builtAt": {
             "type": "string"
+          },
+          "claimsAvailable": {
+            "type": "boolean"
           },
           "goal": {
             "type": "string"
@@ -3310,11 +3424,23 @@
               "$ref": "#/components/schemas/CourseMilestone"
             }
           },
+          "needsLook": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A course lesson id: c<chapter>-l<number>.",
+              "maxLength": 200,
+              "minLength": 1
+            }
+          },
           "parts": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CoursePart"
             }
+          },
+          "progressAvailable": {
+            "type": "boolean"
           },
           "recommended": {
             "type": [
@@ -3563,7 +3689,10 @@
       "CourseLessonDetail": {
         "type": "object",
         "required": [
+          "action",
+          "build",
           "buildsOn",
+          "claimAvailable",
           "failedCheck",
           "goal",
           "goodPerformance",
@@ -3574,16 +3703,48 @@
           "number",
           "outcomes",
           "part",
+          "progressAvailable",
           "references",
+          "standing",
           "state",
           "title"
         ],
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "carry-on"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "take-again"
+                ]
+              }
+            ]
+          },
+          "build": {
+            "type": "string",
+            "description": "Opaque identity of the published course. Echo it unchanged for claim mutations.",
+            "pattern": "^[0-9a-f]{64}$"
+          },
           "buildsOn": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CourseLessonLink"
             }
+          },
+          "claimAvailable": {
+            "type": "boolean"
           },
           "failedCheck": {
             "type": [
@@ -3624,6 +3785,9 @@
           "part": {
             "$ref": "#/components/schemas/CoursePart"
           },
+          "progressAvailable": {
+            "type": "boolean"
+          },
           "references": {
             "type": "array",
             "items": {
@@ -3644,6 +3808,19 @@
             "type": "string",
             "maxLength": 2048,
             "minLength": 1
+          },
+          "standing": {
+            "description": "Current demonstrated standing, independent of an open attempt.",
+            "enum": [
+              "done",
+              "finished-with-gaps",
+              "needs-review",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "state": {
             "anyOf": [
@@ -3669,6 +3846,18 @@
                 "type": "string",
                 "enum": [
                   "finished-with-gaps"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "claimed"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "needs-review"
                 ]
               }
             ]
@@ -3747,6 +3936,24 @@
           "session": {
             "type": "string",
             "pattern": "^learning_[0-9a-f]{32}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseClaim": {
+        "type": "object",
+        "required": [
+          "build",
+          "claimed"
+        ],
+        "properties": {
+          "build": {
+            "type": "string",
+            "description": "Opaque identity of the published course. Echo it unchanged for claim mutations.",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "claimed": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -5031,6 +5238,123 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreatedSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/courses/{course}/lessons/{lesson}/claim": {
+      "post": {
+        "operationId": "setCourseLessonClaim",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseClaim"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "course",
+            "required": true,
+            "description": "The builder's course folder id: lowercase words, a dash, then eight hex characters."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "lesson",
+            "required": true,
+            "description": "A course lesson id: c<chapter>-l<number>."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseLessonDetail"
                 }
               }
             }

@@ -9,6 +9,7 @@ import {
   CommandSchema,
   CourseAttemptParamsSchema,
   CourseAttemptResultSchema,
+  CourseClaimSchema,
   CourseEvidenceSchema,
   CourseFinishSchema,
   CourseLessonDetailSchema,
@@ -83,6 +84,11 @@ const accessProblems = {
       "A tutor turn is still active. Wait for it to finish or stop it before finishing the lesson.",
     status: 409,
   },
+  "claim-not-available": {
+    code: "claim-not-available",
+    message: "A current attempt already owns this lesson's progress.",
+    status: 409,
+  },
   "corrupt-record": {
     code: "corrupt-record",
     message: "The session record is corrupt.",
@@ -118,6 +124,11 @@ const accessProblems = {
     code: "stale-attempt",
     message:
       "This lesson attempt or course build changed. Reload before trying again.",
+    status: 409,
+  },
+  "stale-build": {
+    code: "stale-build",
+    message: "This course was rebuilt. Reload before changing Already known.",
     status: 409,
   },
   "store-unavailable": {
@@ -468,6 +479,32 @@ function registerRoutes(
         });
       }
       return { id: session.id };
+    }
+  );
+  routes.post(
+    "/v1/courses/:course/lessons/:lesson/claim",
+    {
+      schema: {
+        body: ref(CourseClaimSchema),
+        operationId: "setCourseLessonClaim",
+        params: ref(CourseLessonParamsSchema),
+        response: { ...failureResponses, 200: ref(CourseLessonDetailSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { course, lesson } = request.params;
+      const detail = await readySessions().setCourseLessonClaim(
+        course,
+        lesson,
+        request.body
+      );
+      if (!detail) {
+        return reply.code(404).send({
+          code: "missing",
+          message: "The course or lesson does not exist.",
+        });
+      }
+      return detail;
     }
   );
   routes.post(

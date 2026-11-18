@@ -48,7 +48,7 @@ export interface CourseOutcomeScore {
 /** Pinned weights 0.5, 0.7, 0.85, 0.95 and 1.0 in hundredths, oldest to newest. */
 const RECENCY_WEIGHTS = [50, 70, 85, 95, 100] as const;
 
-const WINDOW_SIZE = RECENCY_WEIGHTS.length;
+export const COURSE_SCORE_WINDOW_SIZE = RECENCY_WEIGHTS.length;
 
 const PASS_NUMERATOR = 9;
 const PASS_DENOMINATOR = 10;
@@ -77,7 +77,7 @@ const CAPS = [
 export function scoreCourseOutcome(
   evidence: readonly CourseOutcomeAnswer[]
 ): CourseOutcomeScore {
-  const windowStart = Math.max(0, evidence.length - WINDOW_SIZE);
+  const windowStart = Math.max(0, evidence.length - COURSE_SCORE_WINDOW_SIZE);
   const window = evidence.slice(windowStart);
 
   if (window.length === 0) {
@@ -90,7 +90,9 @@ export function scoreCourseOutcome(
     };
   }
 
-  const weights = RECENCY_WEIGHTS.slice(WINDOW_SIZE - window.length);
+  const weights = RECENCY_WEIGHTS.slice(
+    COURSE_SCORE_WINDOW_SIZE - window.length
+  );
   let correctWeight = 0;
   let weightSum = 0;
   for (const [index, answer] of window.entries()) {
