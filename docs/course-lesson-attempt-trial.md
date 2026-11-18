@@ -103,3 +103,10 @@ Its accepted check (`probe-receipt:turn:course-attempt-start:5:0`) cites criteri
 ## Scope of verification
 
 Both first-question receipts have only copied lesson material in their evidence manifests, and every saved material hash recomputed correctly. All accepted outcomes match the immutable packets. The records and private captures remain under `.scratch/live-drive`; the machine-readable audit is `.scratch/live-drive/attempt-audit.json`. No answers were submitted in this trial, and later teaching, full-bracket probing, practice and Review were not live-driven. Those remain covered only by applicable offline sibling tests, not this trial.
+
+## First-five measurements
+
+The read-only runbook for the owner's later first-five time and question check
+is [Course trial measurements](course-trial-measurements.md), with a private
+[worksheet](course-trial-worksheet.md). That report is not part of this trial
+and no five-lesson result is claimed here.

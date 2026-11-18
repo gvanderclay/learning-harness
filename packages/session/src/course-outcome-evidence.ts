@@ -37,15 +37,19 @@ function position(
   };
 }
 
-type Disposition =
+export type CourseAnswerDisposition =
   | { readonly correct: boolean; readonly ownWords: boolean }
-  | { readonly reason: Excluded["reason"]; readonly unresolved: boolean };
+  | {
+      readonly reason: CourseEvidenceWire["outcomes"][number]["excluded"][number]["reason"];
+      readonly unresolved: boolean;
+    };
+type Disposition = CourseAnswerDisposition;
 
 function exclude(reason: Excluded["reason"], unresolved = false): Disposition {
   return { reason, unresolved };
 }
 
-function disposition(row: CourseAnswerEvidence): Disposition {
+function disposition(row: CourseAnswerEvidence): CourseAnswerDisposition {
   const { answer, judgment, outcome, question, source } = row;
   if (question.face.type === "predict") {
     return exclude("prediction");
@@ -98,6 +102,17 @@ function disposition(row: CourseAnswerEvidence): Disposition {
     default:
       return exclude("grade-uncertain", true);
   }
+}
+
+/**
+ * The scorer's eligibility decision for one saved course answer. Exposed for
+ * read-only measurement so it cannot drift into a second copy of the rules.
+ * Correctness, own words and exclusions are the same values the evidence read uses.
+ */
+export function courseAnswerDisposition(
+  row: CourseAnswerEvidence
+): CourseAnswerDisposition {
+  return disposition(row);
 }
 
 function include(
