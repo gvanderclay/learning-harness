@@ -281,11 +281,11 @@ extension BackendConnection {
     _ wire: Components.Schemas.Problem
   ) -> CourseAttemptConflict {
     let code: CourseAttemptConflictCode
-    if wire.code.value3 != nil {
+    if wire.code.value3 == .busy {
       code = .busy
-    } else if wire.code.value4 != nil {
+    } else if wire.code.value4 == .stale_hyphen_attempt {
       code = .staleAttempt
-    } else if wire.code.value5 != nil {
+    } else if wire.code.value7 == .finished_hyphen_attempt {
       code = .finishedAttempt
     } else {
       code = .unknown
