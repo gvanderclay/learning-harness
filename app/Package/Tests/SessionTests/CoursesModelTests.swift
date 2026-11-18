@@ -55,6 +55,7 @@ struct CoursesModelTests {
       list: { .init() },
       page: { try await gate.page($0) },
       lesson: { _, _ in throw ConnectionFailure.invalidResponse },
+      evidence: { _, _ in throw ConnectionFailure.missing },
       attempt: { _, _ in throw ConnectionFailure.invalidResponse }
     ))
     let first = Task { await model.loadPage(CourseID("a-00000000")) }
@@ -75,6 +76,7 @@ struct CoursesModelTests {
       list: { .init() },
       page: { _ in coursePage() },
       lesson: { _, _ in courseDetail() },
+      evidence: { _, _ in throw ConnectionFailure.missing },
       attempt: { _, _ in try await gate.attempt() }
     ))
     let opened = OpenLog()
@@ -254,14 +256,18 @@ private actor CoursesBackend {
     .success(courseDetail())
   private var attemptResult: Result<CourseLessonAttempt, ConnectionFailure> =
     .success(.opened(SessionID("learning_" + String(repeating: "a", count: 32))))
+  private var evidenceResult: Result<CourseEvidence, ConnectionFailure> = .failure(.missing)
   /// Every attempt request, in order, so a double click's one request is observable.
   private(set) var attempts: [String] = []
+  /// Every evidence request, in order, with the lesson it asked about.
+  private(set) var evidenceLessons: [String] = []
 
   nonisolated var transport: CoursesTransport {
     CoursesTransport(
       list: { try await self.listResult.get() },
       page: { _ in try await self.pageResult.get() },
       lesson: { _, _ in try await self.lessonResult.get() },
+      evidence: { course, lesson in try await self.evidence(course, lesson) },
       attempt: { _, lesson in try await self.attempt(lesson) }
     )
   }
@@ -274,10 +280,17 @@ private actor CoursesBackend {
   func failLesson(_ failure: ConnectionFailure) { lessonResult = .failure(failure) }
   func setAttempt(_ attempt: CourseLessonAttempt) { attemptResult = .success(attempt) }
   func failAttempt(_ failure: ConnectionFailure) { attemptResult = .failure(failure) }
+  func setEvidence(_ evidence: CourseEvidence) { evidenceResult = .success(evidence) }
+  func failEvidence(_ failure: ConnectionFailure) { evidenceResult = .failure(failure) }
 
   private func attempt(_ lesson: String) throws -> CourseLessonAttempt {
     attempts.append(lesson)
     return try attemptResult.get()
+  }
+
+  private func evidence(_ course: CourseID, _ lesson: String) throws -> CourseEvidence {
+    evidenceLessons.append("\(course.value)/\(lesson)")
+    return try evidenceResult.get()
   }
 }
 

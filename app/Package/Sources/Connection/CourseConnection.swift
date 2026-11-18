@@ -83,6 +83,164 @@ extension BackendConnection {
     }
   }
 
+  /// Reads one lesson attempt's current formative evidence. An absent attempt is `missing`
+  /// (404); the read never opens a turn, repairs a record, writes a score or needs the current
+  /// course build. A rebuilt course has its own attempt, so two builds are never merged.
+  public func courseEvidence(
+    course: CourseID, lesson: String
+  ) async throws -> CourseEvidence {
+    guard course.isValid else { throw ConnectionFailure.invalid("Invalid course identifier.") }
+    guard lesson.wholeMatch(of: /c[0-9]+-l[0-9]+/) != nil else {
+      throw ConnectionFailure.invalid("Invalid course lesson identifier.")
+    }
+    switch try await client.readCourseOutcomeEvidence(
+      .init(path: .init(course: course.value, lesson: lesson))
+    ) {
+    case .ok(let response):
+      return try Self.courseEvidence(response.body.json)
+    case .badRequest(let r): throw ConnectionFailure.invalid(try r.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let r): throw ConnectionFailure.conflict(try r.body.json.message)
+    case .unprocessableContent(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .internalServerError(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .serviceUnavailable(let r): throw ConnectionFailure.unavailable(try r.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
+  private static func courseEvidence(
+    _ wire: Components.Schemas.CourseEvidence
+  ) throws -> CourseEvidence {
+    .init(
+      status: try evidenceStatus(wire.status),
+      passMark: wire.passMark,
+      outcomes: try wire.outcomes.map(evidenceOutcome),
+      unattributed: try wire.unattributed.map(excluded)
+    )
+  }
+
+  private static func evidenceOutcome(
+    _ wire: Components.Schemas.CourseEvidenceOutcome
+  ) throws -> CourseEvidenceOutcome {
+    .init(
+      outcome: wire.outcome,
+      text: wire.text,
+      status: try outcomeStatus(wire.status),
+      reason: try outcomeReason(wire.reason),
+      score: wire.score,
+      window: try wire.window.map(evidenceAnswer),
+      excluded: try wire.excluded.map(excluded)
+    )
+  }
+
+  private static func evidenceAnswer(
+    _ wire: Components.Schemas.CourseEvidenceAnswer
+  ) throws -> CourseEvidenceAnswer {
+    .init(
+      answerRef: wire.answerRef,
+      questionId: wire.questionId,
+      answeredAt: wire.answeredAt,
+      correct: wire.correct,
+      format: try evidenceFormat(wire.format),
+      phase: try evidencePhase(wire.phase),
+      question: wire.question,
+      questionDetails: wire.questionDetails,
+      response: wire.response
+    )
+  }
+
+  private static func excluded(
+    _ wire: Components.Schemas.CourseEvidenceExcluded
+  ) throws -> CourseEvidenceExcluded {
+    .init(
+      answerRef: wire.answerRef,
+      questionId: wire.questionId,
+      answeredAt: wire.answeredAt,
+      reason: try exclusion(wire.reason)
+    )
+  }
+
+  private static func evidenceStatus(
+    _ wire: Components.Schemas.CourseEvidence.statusPayload
+  ) throws -> CourseEvidenceStatus {
+    try exactlyOne([
+      (wire.value1 != nil, .observed),
+      (wire.value2 != nil, .unscoredLegacy),
+    ])
+  }
+
+  private static func outcomeStatus(
+    _ wire: Components.Schemas.CourseEvidenceOutcome.statusPayload
+  ) throws -> CourseOutcomeStatus {
+    try exactlyOne([
+      (wire.value1 != nil, .shown),
+      (wire.value2 != nil, .notShown),
+      (wire.value3 != nil, .unresolved),
+    ])
+  }
+
+  private static func outcomeReason(
+    _ wire: Components.Schemas.CourseEvidenceOutcome.reasonPayload
+  ) throws -> CourseOutcomeReason {
+    try exactlyOne([
+      (wire.value1 != nil, .shown),
+      (wire.value2 != nil, .noEligibleEvidence),
+      (wire.value3 != nil, .belowPassMark),
+      (wire.value4 != nil, .needsOwnWords),
+      (wire.value5 != nil, .ownWordsWindowPolicy),
+      (wire.value6 != nil, .unresolvedEvidence),
+    ])
+  }
+
+  private static func evidenceFormat(
+    _ wire: Components.Schemas.CourseEvidenceAnswer.formatPayload
+  ) throws -> CourseEvidenceFormat {
+    try exactlyOne([
+      (wire.value1 != nil, .choice),
+      (wire.value2 != nil, .ownWords),
+    ])
+  }
+
+  private static func evidencePhase(
+    _ wire: Components.Schemas.CourseEvidenceAnswer.phasePayload
+  ) throws -> CourseEvidencePhase {
+    try exactlyOne([
+      (wire.value1 != nil, .probe),
+      (wire.value2 != nil, .teach),
+    ])
+  }
+
+  private static func exclusion(
+    _ wire: Components.Schemas.CourseEvidenceExcluded.reasonPayload
+  ) throws -> CourseEvidenceExclusion {
+    try exactlyOne([
+      (wire.value1 != nil, .skipped),
+      (wire.value2 != nil, .dontKnowPolicy),
+      (wire.value3 != nil, .unsupportedResponse),
+      (wire.value4 != nil, .prediction),
+      (wire.value5 != nil, .notAnOutcomeCheck),
+      (wire.value6 != nil, .unboundDiagnostic),
+      (wire.value7 != nil, .supersededBrief),
+      (wire.value8 != nil, .unsourcedDiagnostic),
+      (wire.value9 != nil, .judgmentMissing),
+      (wire.value10 != nil, .belowStandard),
+      (wire.value11 != nil, .hinted),
+      (wire.value12 != nil, .eligibilityUncertain),
+      (wire.value13 != nil, .partialCreditPolicy),
+      (wire.value14 != nil, .gradeUncertain),
+    ])
+  }
+
+  /// A generated union carries exactly one non-nil case; anything else is a malformed response.
+  private static func exactlyOne<T>(_ candidates: [(Bool, T)]) throws -> T {
+    let present = candidates.filter { $0.0 }
+    guard present.count == 1, let found = present.first else {
+      throw ConnectionFailure.invalidResponse
+    }
+    return found.1
+  }
+
   private static func courseSummary(
     _ wire: Components.Schemas.CourseSummary
   ) -> CourseSummary {

@@ -50,6 +50,7 @@ struct CoursePageScrollTests {
     let model = CoursesModel(transport: .init(
       list: { .init() }, page: { _ in page },
       lesson: { _, _ in throw ConnectionFailure.invalidResponse },
+      evidence: { _, _ in throw ConnectionFailure.missing },
       attempt: { _, _ in throw ConnectionFailure.invalidResponse }
     ))
     var realized: Set<String> = []

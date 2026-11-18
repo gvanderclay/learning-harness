@@ -130,6 +130,7 @@ struct CoursePageCaptureTests {
       list: { .init() },
       page: { _ in page },
       lesson: { _, _ in Self.detail() },
+      evidence: { _, _ in throw ConnectionFailure.missing },
       attempt: { _, _ in
         throw ConnectionFailure.conflict("This creation id already names a different session.")
       }
@@ -151,8 +152,25 @@ struct CoursePageCaptureTests {
       list: { .init() },
       page: { _ in page },
       lesson: { _, _ in detail },
+      evidence: { _, _ in Self.evidence(for: detail) },
       attempt: { _, _ in .opened(SessionID("learning_" + String(repeating: "a", count: 32))) }
     ))
+  }
+
+  /// A saved attempt whose outcomes match the lesson, so the Carry On capture is a state the
+  /// app can actually reach. The evidence's own states are captured in
+  /// `CourseEvidenceCaptureTests`.
+  nonisolated private static func evidence(
+    for detail: CourseLessonDetail
+  ) -> CourseEvidence {
+    CourseEvidence(
+      status: .observed, passMark: 0.9,
+      outcomes: detail.outcomes.enumerated().map { index, outcome in
+        .init(outcome: index + 1, text: outcome.text, status: .notShown,
+              reason: .noEligibleEvidence, score: nil, window: [], excluded: [])
+      },
+      unattributed: []
+    )
   }
 
   /// `action` runs once the page is ready, so a state the page produces itself (a failed

@@ -806,6 +806,46 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
 - **Outcomes** is a `.headline` with a bulleted list. When every outcome is the
   builder's own, the mark sits once beside the heading; otherwise each builder
   outcome carries it.
+- **Outcome evidence** sits under each outcome, read once each time the lesson
+  details page appears (and on its own Retry) from the protected attempt read
+  (`GET /v1/courses/{course}/lessons/{lesson}/evidence`). The course page never
+  reads it, so listing 200 lessons adds no per-lesson requests. A quiet 14 pt secondary line under the heading says the view is
+  formative and can change, not a final result or lesson completion. A lesson
+  with no attempt, an attempt saved before outcome scoring, an evidence read that
+  does not match the lesson's saved outcome texts and numbers, and a failed read
+  each say so in their own line; a failed read adds **Retry**, and the lesson,
+  its Start/Carry On button and its other sections stay usable. Below each
+  outcome, at 14 pt secondary: **0.80 of 0.90 from counted answers · Not shown**
+  (the score against the pass mark, named as built only from counted answers, then
+  Shown / Not shown / Unresolved), or **No counted answers · Not shown** when no
+  saved answer counts, never “0.00” and never a wrong answer. The copy never
+  promises that one more answer clears an unresolved outcome; unresolved can
+  persist after further correct answers.
+  A status that is not simply below the mark adds one 14 pt secondary sentence,
+  from the backend's reason: no counted answers, needs an own-words answer,
+  own-words only before the counted window, or some answers could not be settled.
+  Evidence is joined only to the attempt of the lesson on screen, and only when
+  the attempt's saved outcomes are exactly that lesson's texts and numbers; a
+  rebuilt course has its own course id and its own attempt, so two builds are
+  never merged by display index or text.
+- **Inspecting evidence** is a native disclosure per outcome, closed by default
+  and labelled **N counted answers · M excluded answers**, with the whole label
+  clickable as for the build report. Open, **Counted answers** lists each answer's
+  correctness, format (Choice / Own words), phase (Opening questions / Teaching)
+  and date at 13 pt secondary, then the exact saved question at 15 pt and the
+  learner's selected labels or own-words text at 15 pt, all as inert wrapped
+  text (no Markdown, links or evaluation); **Excluded answers** lists the
+  backend's high-level reason and date only. Both lists are lazy, so hundreds of
+  rows realize only what is on screen. Answers the read cannot tie to an outcome
+  sit under one more closed disclosure, **Not tied to an outcome · N**. No answer
+  keys, explanations used as grading keys, private grading reasons, pending
+  questions, checker packets or a lesson-completion state are shown. The
+  wording for statuses, reasons and counts lives in `CourseEvidenceText` and is
+  covered by `CourseEvidenceTextTests`; the page states are captured offscreen
+  at 1036 and 480 pt in both appearances as `lesson-evidence-*`, including 300
+  exclusions and an unbroken answer token, and the course page is checked to
+  make no evidence request. Those captures use synthetic fixtures; they are not
+  a running-window, real-attempt or owner acceptance check.
 - **What good looks like** shows the lesson's line, then **Applies: “<milestone
   sentence>”** at 14 pt secondary. When the builder wrote none, one quiet sentence
   says so.

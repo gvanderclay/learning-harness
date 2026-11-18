@@ -12,6 +12,9 @@ public struct CourseLessonView: View {
   private let back: () -> Void
   @State private var action: Task<Void, Never>?
   @State private var loadingShown = false
+  /// Which outcomes' counted answers are open. Closed on arrival; the page stays quiet.
+  @State private var expandedOutcomes: Set<Int>
+  @State private var showsUnattributed = false
   private let delayLoading: @MainActor (Duration) async throws -> Void
 
   public init(model: CoursesModel, courseID: CourseID, lessonID: String,
@@ -27,6 +30,7 @@ public struct CourseLessonView: View {
        openLesson: @escaping (String) -> Void,
        startLesson: @escaping (String) -> Void = { _ in },
        back: @escaping () -> Void,
+       initiallyExpandedOutcomes: Set<Int> = [],
        delayLoading: @escaping @MainActor (Duration) async throws -> Void) {
     self.model = model
     self.courseID = courseID
@@ -34,6 +38,7 @@ public struct CourseLessonView: View {
     self.openLesson = openLesson
     self.startLesson = startLesson
     self.back = back
+    _expandedOutcomes = State(initialValue: initiallyExpandedOutcomes)
     self.delayLoading = delayLoading
   }
 
@@ -61,6 +66,9 @@ public struct CourseLessonView: View {
       }
     }
     .task(id: lessonID) { await model.loadLesson(course: courseID, lesson: lessonID) }
+    // The lesson's details and its evidence are separate reads with separate failures. Coming
+    // back from the conversation recreates this page, so both are current again.
+    .task(id: lessonID) { await model.loadEvidence(course: courseID, lesson: lessonID) }
     .task(id: model.detailLoading) {
       loadingShown = false
       guard model.detailLoading else { return }
@@ -136,20 +144,128 @@ public struct CourseLessonView: View {
   private func outcomes(_ detail: CourseLessonDetail) -> some View {
     let builder = !detail.outcomes.isEmpty
       && detail.outcomes.allSatisfy { $0.origin == .builder }
+    let read = model.evidenceLesson == detail.id ? model.evidence : nil
+    let evidence = joinedEvidence(read, detail)
     return section("Outcomes", builder: builder) {
       if detail.outcomes.isEmpty {
         Text("No outcomes.").foregroundStyle(.secondary)
       } else {
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(Array(detail.outcomes.enumerated()), id: \.offset) { _, outcome in
+        VStack(alignment: .leading, spacing: 16) {
+          evidenceStatus(read, detail)
+          ForEach(Array(detail.outcomes.enumerated()), id: \.offset) { index, outcome in
             HStack(alignment: .firstTextBaseline, spacing: 8) {
               Text("•").foregroundStyle(.secondary)
-              CourseAttributedText(value: outcome, marksOrigin: !builder)
+              VStack(alignment: .leading, spacing: 6) {
+                CourseAttributedText(value: outcome, marksOrigin: !builder)
+                if let evidence,
+                   let row = evidence.outcomes.first(where: { $0.outcome == index + 1 }) {
+                  CourseOutcomeEvidenceRow(
+                    outcome: row, passMark: evidence.passMark,
+                    isExpanded: expansion(index + 1)
+                  )
+                }
+              }
             }
+          }
+          if let evidence, !evidence.unattributed.isEmpty {
+            unattributedEvidence(evidence.unattributed)
           }
         }
       }
     }
+  }
+
+  /// The evidence that belongs beside the lesson on screen. A protected read is only joined when
+  /// its saved outcomes are exactly this lesson's outcome texts and numbers; nothing is joined
+  /// by display position or guessed text.
+  private func joinedEvidence(
+    _ read: CourseEvidenceRead?, _ detail: CourseLessonDetail
+  ) -> CourseEvidence? {
+    guard case .loaded(let evidence) = read,
+          CourseEvidenceText.joins(evidence, detail) else { return nil }
+    return evidence
+  }
+
+  @ViewBuilder
+  private func evidenceStatus(
+    _ read: CourseEvidenceRead?, _ detail: CourseLessonDetail
+  ) -> some View {
+    if let read {
+      switch read {
+      case .absent:
+        evidenceNote(CourseEvidenceText.absent)
+      case .failed(let message):
+        VStack(alignment: .leading, spacing: 8) {
+          Label(message, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+          Button("Retry") {
+            action = Task { await model.loadEvidence(course: courseID, lesson: lessonID) }
+          }
+        }
+        .font(.system(size: 14))
+      case .loaded(let evidence):
+        if evidence.status == .unscoredLegacy {
+          evidenceNote(CourseEvidenceText.legacy)
+        } else if !CourseEvidenceText.joins(evidence, detail) {
+          evidenceNote(CourseEvidenceText.mismatch)
+        } else {
+          evidenceNote(CourseEvidenceText.formative)
+        }
+      }
+    }
+  }
+
+  private func evidenceNote(_ text: String) -> some View {
+    Text(text)
+      .font(.system(size: 14))
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
+      .textSelection(.enabled)
+  }
+
+  private func expansion(_ outcome: Int) -> Binding<Bool> {
+    Binding(
+      get: { expandedOutcomes.contains(outcome) },
+      set: { expanded in
+        if expanded {
+          expandedOutcomes.insert(outcome)
+        } else {
+          expandedOutcomes.remove(outcome)
+        }
+      }
+    )
+  }
+
+  /// Answers the protected read could not tie to one of this lesson's outcomes, with their
+  /// high-level reasons only.
+  private func unattributedEvidence(_ rows: [CourseEvidenceExcluded]) -> some View {
+    let label = CourseEvidenceText.unattributedLabel(rows.count)
+    return DisclosureGroup(isExpanded: $showsUnattributed) {
+      LazyVStack(alignment: .leading, spacing: 6) {
+        ForEach(rows) { row in
+          Text(CourseEvidenceText.excludedLine(row))
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+        }
+      }
+      .padding(.top, 8)
+    } label: {
+      Button { showsUnattributed.toggle() } label: {
+        Text(label)
+          .font(.system(size: 14))
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(.rect)
+      }
+      .buttonStyle(DisclosureLabelButtonStyle())
+      .focusable(false)
+      .accessibilityHidden(true)
+    }
+    .accessibilityLabel(label)
   }
 
   private func goodPerformance(_ detail: CourseLessonDetail) -> some View {

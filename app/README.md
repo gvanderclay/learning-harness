@@ -295,6 +295,24 @@ adaptive lesson or a teaching-quality check.
 Use learning entry and **Send** to try a goal-first faux session. The faux response is scripted around cache misses regardless of the
 opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. For the retained debugging path, choose **More (… menu) → Development controls** in the toolbar, choose **Create session**, dismiss the popover, enter a message, and select **Send**. Creation and opening do not start a turn. The same popover holds open-by-ID and the copyable current session ID. It creates a goal-first learning session. The window title uses the saved goal rather than the editable creation field. **Free recall** selects the recall mechanic at creation. The faux script asks one graded question and a preference question, then saves the assessment. The learning session then continues to a map, waits for an approval message, then exercises one prediction/teaching/check cycle. `LAB_BRIDGE_FIXTURE` is an explicit offline test message for curated lab reads and native lab choice. `MEASURED_RUN_FIXTURE` in the opening goal extends that path through an ungraded forecast, external-run instructions, missing logs, learner gap explanation and a tagged transfer check. Generated-client tests exercise both mechanics and reopen saved evidence/answers; presentation tests keep the typed forecast literal and the pending transfer collapsed. The script is intentionally fixed, not goal-adaptive. Interactive responses wait 1.5 seconds so composer **Stop** (or ⌘.) can be exercised. It does not evaluate the teaching method.
 
+A lesson's details page also reads the lesson attempt's outcome evidence
+(`GET /v1/courses/{course}/lessons/{lesson}/evidence`) once, separately from the
+lesson details and only there; the course page makes no per-lesson evidence
+request. Each outcome shows its score against the pass mark, named as built only
+from counted answers, and one status (Shown, Not shown, Unresolved). No
+counted answers reads as absent evidence, not 0.00 or a fail, and an unresolved
+outcome may stay unresolved after further correct answers. Counted answers and high-level exclusions sit
+behind a disclosure that starts closed, and answer and question text is drawn as
+inert text. A lesson with no attempt, an earlier unscored attempt, a read that
+does not repeat the lesson's saved outcome texts and numbers, and a failed read
+each read differently; a failed read offers Retry and leaves the lesson and its
+Start/Carry On button intact. Evidence is never joined across lessons or course
+builds. It shows nothing private: no answer key, grading explanation, private
+rationale, pending question or lesson-completion state. The read is formative
+and can change as the attempt gains evidence. The faux course's lesson shows
+this section after **Start** saves an attempt, but the scripted faux flow is a
+transport/storage fixture, not a scoring or calibration check.
+
 ### Native menus and windows
 
 **File → New Learning** (⌘N) opens a fresh learning window with an empty goal,
@@ -717,6 +735,13 @@ in one small scroll update using per-instance row-body counts, not wall-clock
 thresholds. [Course scroll measurements](../docs/course-page-scroll-performance.md)
 record the Debug/Release before-and-after evidence and the remaining fast-jump and
 real-window acceptance limits.
+
+`CourseEvidenceCaptureTests` renders the production lesson page with synthetic
+subject-neutral evidence at 1036 and 480 pt in both appearances: closed and
+opened evidence, no attempt, an earlier unscored attempt, a failed read, 300
+exclusions and an unbroken answer token. It also hosts the production course
+page and asserts it makes no evidence request. These are offscreen captures, not
+a running-window or real-attempt check.
 
 ## Target ownership
 

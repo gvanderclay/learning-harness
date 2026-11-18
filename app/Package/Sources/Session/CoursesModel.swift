@@ -15,8 +15,19 @@ public struct CourseLessonStartFailure: Equatable, Sendable {
   }
 }
 
-/// The course list, one course page and one lesson's details. Each load has its own error and
-/// progress state, and an older response never replaces a newer one.
+/// One lesson's protected evidence read. An attempt that does not exist yet (404) is `absent`,
+/// which is different from an outcome with no answered evidence.
+public enum CourseEvidenceRead: Equatable, Sendable {
+  /// The lesson has no saved attempt (404): it was not started, or this course build's attempt
+  /// is new. This is not an outcome with no answered evidence.
+  case absent
+  case loaded(CourseEvidence)
+  case failed(String)
+}
+
+/// The course list, one course page and one lesson's details, each with its own evidence read.
+/// Every load has its own error and progress state, and an older response never replaces a newer
+/// one, whichever lesson or course it was for.
 @MainActor @Observable
 public final class CoursesModel {
   public private(set) var list: CourseList?
@@ -28,6 +39,11 @@ public final class CoursesModel {
   public private(set) var listError: String?
   public private(set) var pageError: String?
   public private(set) var detailError: String?
+  /// The lesson whose evidence was last requested, and that lesson's read. A late response for
+  /// an earlier lesson can never be shown beside the lesson on screen.
+  public private(set) var evidenceLesson: String?
+  public private(set) var evidence: CourseEvidenceRead?
+  public private(set) var evidenceLoading = false
   /// The build report is dismissed for this course and build date; the page's menu shows it again.
   public private(set) var reportHidden = false
   /// The lesson whose start request, or the open after it, is still unfinished.
@@ -39,6 +55,7 @@ public final class CoursesModel {
   private var listGeneration = 0
   private var pageGeneration = 0
   private var detailGeneration = 0
+  private var evidenceGeneration = 0
 
   public convenience init(connection: BackendConnection, defaults: UserDefaults = .standard) {
     self.init(transport: .init(connection: connection), dismissal: .init(defaults: defaults))
@@ -108,6 +125,38 @@ public final class CoursesModel {
     }
   }
 
+  /// Reads one lesson's evidence. The details page asks for the lesson it shows; the course
+  /// page never does. An absent attempt (404) is `absent`, not an error: the lesson has not
+  /// been started, or this rebuilt course has its own attempt without evidence.
+  public func loadEvidence(course: CourseID, lesson: String) async {
+    evidenceGeneration += 1
+    let generation = evidenceGeneration
+    if evidenceLesson != lesson {
+      evidenceLesson = lesson
+      evidence = nil
+    }
+    evidenceLoading = true
+    defer { if generation == evidenceGeneration { evidenceLoading = false } }
+    do {
+      let loaded = try await transport.evidence(course, lesson)
+      try Task.checkCancellation()
+      guard generation == evidenceGeneration else { return }
+      evidence = .loaded(loaded)
+    } catch is CancellationError {
+      return
+    } catch let failure as ConnectionFailure {
+      guard generation == evidenceGeneration, !Task.isCancelled else { return }
+      if case .missing = failure {
+        evidence = .absent
+      } else {
+        evidence = .failed(Self.evidenceMessage(failure))
+      }
+    } catch {
+      guard generation == evidenceGeneration, !Task.isCancelled else { return }
+      evidence = .failed("This attempt's evidence could not be loaded. Retry to reconnect.")
+    }
+  }
+
   /// The one Start/Carry On request. Repeating it is safe, so a second click while the request
   /// or the open after it is unfinished does nothing and never opens a second lesson.
   /// `open` returns false when the returned session could not be shown.
@@ -158,6 +207,15 @@ public final class CoursesModel {
     case ConnectionFailure.unauthorized: "Courses are not authorized. Relaunch the app."
     case ConnectionFailure.missing: "The course or lesson is unavailable."
     default: "The lesson could not be started. Retry to reconnect."
+    }
+  }
+
+  private static func evidenceMessage(_ error: any Error) -> String {
+    switch error {
+    case ConnectionFailure.invalid(let text), ConnectionFailure.conflict(let text),
+         ConnectionFailure.unavailable(let text): text
+    case ConnectionFailure.unauthorized: "Courses are not authorized. Relaunch the app."
+    default: "This attempt's evidence could not be loaded. Retry to reconnect."
     }
   }
 
