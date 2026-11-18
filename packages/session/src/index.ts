@@ -3,7 +3,6 @@ import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as backoff } from "node:timers/promises";
-import { isDeepStrictEqual } from "node:util";
 import {
   Agent,
   type AgentEvent,
@@ -1689,7 +1688,10 @@ export class Sessions {
     this.#assertOpen();
     const history = await this.#courseHistory(course, lesson);
     const view = history.at(-1);
-    return view && (await this.#courses.matchesBuild(view))
+    // Carry On owns the open attempt even after a rebuild. Its evidence is
+    // projected against the saved packet and chain, never the new build.
+    return view &&
+      (!view.courseAttempt?.seal || (await this.#courses.matchesBuild(view)))
       ? courseOutcomeEvidence(view, history.slice(0, -1))
       : undefined;
   }
@@ -1766,7 +1768,7 @@ export class Sessions {
         return successor.id;
       }
       const material = await this.#courses
-        .packet(course, lesson)
+        .retakePacket(course, lesson, prior)
         .catch((error: unknown) => {
           if (
             error instanceof LessonMaterialError ||
@@ -1776,11 +1778,7 @@ export class Sessions {
           }
           throw error;
         });
-      if (
-        !material ||
-        (position.build !== undefined && position.build !== material.build) ||
-        !isDeepStrictEqual(prior.lesson, material.packet)
-      ) {
+      if (!material) {
         throw new SessionAccessError("stale-attempt");
       }
       const session = await this.#createCourseAttempt(
@@ -1882,7 +1880,7 @@ export class Sessions {
   }
 
   async #createCourseAttempt(
-    material: NonNullable<Awaited<ReturnType<CourseCatalog["packet"]>>>,
+    material: NonNullable<Awaited<ReturnType<CourseCatalog["retakePacket"]>>>,
     ordinal: number,
     chainStart: number
   ): Promise<Session> {

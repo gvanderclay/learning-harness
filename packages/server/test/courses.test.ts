@@ -2342,13 +2342,6 @@ test("historical course attempts stay unscored and keep their original roster af
   const evidence = await courseEvidence(cold.app);
   assert.equal(evidence.session, next);
   assert.equal(evidence.status, "observed");
-  assert.deepEqual(
-    evidence.outcomes.map(({ score, window }) => [score, window]),
-    [
-      [null, []],
-      [null, []],
-    ]
-  );
   const sealedAgain = await finish(cold.app, next, evidence.revision);
   assert.equal(sealedAgain.statusCode, 200, sealedAgain.body);
   assert.equal(sealedAgain.json<CourseAttemptResultWire>().attempt, 2);
@@ -2788,10 +2781,46 @@ test("Finish refuses an active turn and recovers a cut before sealing without ch
   assert.deepEqual(await readResult(f.app, id), retried.json());
 });
 
-async function republishCourse(learning: string) {
+async function unstampedObservedAttempt(t: TestContext) {
+  const f = await fixture(t);
+  prepareChoice(f);
+  const id = await startAttempt(f);
+  await settled(f.sessions, id);
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:pre-build-stamp", "use-choice-result"),
+      resultToolUse
+    ),
+    askAnother(),
+  ]);
+  await submitPending(f, id, "pre-build-stamp", { values: ["opposite"] });
+  const path = join(
+    f.learning,
+    "courses",
+    courseFixtureId,
+    "lessons",
+    `${id}.json`
+  );
+  await f.app.close();
+  // Reproduce the observed-evidence record shape shipped before build stamps.
+  const saved = JSON.parse(await readFile(path, "utf8"));
+  assert.equal(saved.courseEvidencePolicy?.version, 1);
+  assert.equal(typeof saved.courseBuild, "string");
+  saved.courseBuild = undefined;
+  await writeFile(path, JSON.stringify(saved));
+  return { ...f, ...(await resumeEvidenceFixture(f, t)), id, path };
+}
+
+async function republishCourse(learning: string, renameOtherLesson = false) {
   const manifest = join(learning, "courses", courseFixtureId, "course.json");
   const built = JSON.parse(await readFile(manifest, "utf8"));
-  // Exact same labels and packet: a changed stamp alone is enough to separate scores.
+  if (renameOtherLesson) {
+    const other = built.lessons.find(
+      ({ id }: { id: string }) => id === "c1-l2"
+    );
+    assert.ok(other);
+    other.checked.lesson.title.text += " (revised)";
+  }
   await writeFile(
     manifest,
     JSON.stringify({
@@ -2800,6 +2829,140 @@ async function republishCourse(learning: string) {
     })
   );
 }
+
+test("an unstamped attempt remains startable after a rebuild that only changes another lesson's title", async (t) => {
+  for (const state of ["finished", "open"]) {
+    // biome-ignore lint/performance/noAwaitInLoops: Run the isolated lifecycle cases in order.
+    await t.test(state, async (subtest) => {
+      const f = await unstampedObservedAttempt(subtest);
+      const { id } = f;
+      const before = await courseEvidence(f.app);
+      assert.equal(before.outcomes[0]?.score, 0.5);
+      if (state === "finished") {
+        const result = await finish(f.app, id, before.revision);
+        assert.equal(result.statusCode, 200, result.body);
+      }
+      const bytes = await readFile(f.path, "utf8");
+      await republishCourse(f.learning, true);
+      const detail = await readLessonDetail(f.app);
+      const page = await f.app.inject({
+        headers,
+        url: `/v1/courses/${courseFixtureId}`,
+      });
+      assert.equal(page.statusCode, 200, page.body);
+      const projection = page.json<CoursePageWire>();
+      const currentEvidence = await f.app.inject({
+        headers,
+        url: courseEvidenceUrl,
+      });
+      prepareChoice(f);
+      const retaken = await retake(f.app, id);
+      const started = await f.app.inject({
+        headers,
+        method: "POST",
+        url: attemptUrl,
+      });
+      const projected = state === "open" ? "in-progress" : "not-started";
+      assert.deepEqual(
+        {
+          detail: detail.state,
+          page: projection.lessons[0]?.state,
+          recommended: projection.recommended,
+          retake: retaken.statusCode,
+          retakeCode: retaken.json().code,
+          start: started.statusCode,
+          startCode: started.json().code,
+        },
+        {
+          detail: projected,
+          page: projected,
+          recommended: "c1-l1",
+          retake: 409,
+          retakeCode: "stale-attempt",
+          start: 200,
+          startCode: undefined,
+        }
+      );
+      const latest = started.json<{ id: SessionId }>().id;
+      if (state === "open") {
+        assert.equal(latest, id);
+        assert.equal(detail.session, id);
+        assert.equal(detail.revision, before.revision);
+        assert.equal(currentEvidence.statusCode, 200, currentEvidence.body);
+        assert.deepEqual(currentEvidence.json(), before);
+        const sealed = await finish(f.app, id, before.revision);
+        assert.equal(sealed.statusCode, 200, sealed.body);
+        assert.deepEqual(
+          sealed.json<CourseAttemptResultWire>().outcomes,
+          before.outcomes
+        );
+        assert.equal((await readLessonDetail(f.app)).state, "not-started");
+        return;
+      }
+      assert.notEqual(latest, id);
+      assert.equal(detail.session, undefined);
+      assert.equal(detail.results?.[0]?.session, id);
+      assert.equal(currentEvidence.statusCode, 404, currentEvidence.body);
+      await settled(f.sessions, latest);
+      const evidence = await courseEvidence(f.app);
+      assert.equal(evidence.session, latest);
+      assert.deepEqual(evidence.outcomes[0]?.window, []);
+      const sealed = await finish(f.app, latest, evidence.revision);
+      assert.equal(sealed.statusCode, 200, sealed.body);
+      assert.equal(sealed.json<CourseAttemptResultWire>().attempt, 1);
+      assert.equal(await readFile(f.path, "utf8"), bytes);
+    });
+  }
+});
+
+test("Take Again from an unstamped observed result never carries its counted answer forward", async (t) => {
+  const f = await unstampedObservedAttempt(t);
+  const before = await courseEvidence(f.app);
+  assert.equal(before.status, "observed");
+  assert.equal(before.outcomes[0]?.score, 0.5);
+  assert.deepEqual(
+    before.outcomes[0]?.window.map(({ session, correct }) => [
+      session,
+      correct,
+    ]),
+    [[f.id, true]]
+  );
+  const sealed = await finish(f.app, f.id, before.revision);
+  assert.equal(sealed.statusCode, 200, sealed.body);
+  const day = sealed.json<CourseAttemptResultWire>();
+  assert.deepEqual(day.outcomes, before.outcomes);
+  assert.equal((await readLessonDetail(f.app)).state, "finished-with-gaps");
+  assert.deepEqual((await courseEvidence(f.app)).outcomes, day.outcomes);
+  const blocked = await f.app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(blocked.statusCode, 409, blocked.body);
+  assert.equal(blocked.json().code, "finished-attempt");
+
+  prepareChoice(f);
+  const retaken = await retake(f.app, f.id);
+  assert.equal(retaken.statusCode, 200, retaken.body);
+  const next = retaken.json<{ id: SessionId }>().id;
+  assert.notEqual(next, f.id);
+  await settled(f.sessions, next);
+  const evidence = await courseEvidence(f.app);
+  assert.equal(evidence.session, next);
+  assert.equal(evidence.status, "observed");
+  assert.deepEqual(
+    evidence.outcomes.map(({ score, window }) => [score, window]),
+    [
+      [null, []],
+      [null, []],
+    ]
+  );
+  const successor = await finish(f.app, next, evidence.revision);
+  assert.equal(successor.statusCode, 200, successor.body);
+  assert.equal(successor.json<CourseAttemptResultWire>().attempt, 2);
+  assert.deepEqual((await retake(f.app, f.id)).json(), { id: next });
+  assert.deepEqual(await readResult(f.app, f.id), day);
+});
 
 test("Start agrees with course progress after an in-place rebuild", async (t) => {
   await Promise.all(
@@ -2817,6 +2980,7 @@ test("Start agrees with course progress after an in-place rebuild", async (t) =>
           askAnother(),
         ]);
         await submitPending(f, old, "old-grade", { values: ["opposite"] });
+        const oldEvidence = await courseEvidence(f.app);
         const oldRevision = (await readLessonDetail(f.app)).revision;
         if (state === "finished") {
           const sealed = await finish(f.app, old, oldRevision);
@@ -2870,13 +3034,16 @@ test("Start agrees with course progress after an in-place rebuild", async (t) =>
           assert.equal(detail.session, old);
           assert.equal(detail.revision, oldRevision);
           assert.deepEqual(await readdir(directory), [`${old}.json`]);
-          assert.equal(
-            (await f.app.inject({ headers, url: courseEvidenceUrl }))
-              .statusCode,
-            404
-          );
+          const formative = await courseEvidence(f.app);
+          assert.equal(formative.session, old);
+          assert.deepEqual(formative, oldEvidence);
+          assert.equal(formative.outcomes[0]?.window[0]?.session, old);
           const sealed = await finish(f.app, old, oldRevision);
           assert.equal(sealed.statusCode, 200, sealed.body);
+          assert.deepEqual(
+            sealed.json<CourseAttemptResultWire>().outcomes,
+            formative.outcomes
+          );
           const afterFinish = await readLessonDetail(f.app);
           assert.equal(afterFinish.state, "not-started");
           assert.equal(afterFinish.session, undefined);
@@ -3033,37 +3200,125 @@ test("Finish uses the saved revision's time when the clock steps backward", asyn
   assert.equal(after.revision, before.revision + 1);
 });
 
-test("Take Again racing Finish can only create the successor of a sealed attempt", async (t) => {
-  const f = await fixture(t);
-  prepareChoice(f);
-  const id = await startAttempt(f);
-  await settled(f.sessions, id);
-  const { revision } = await readLessonDetail(f.app);
-  prepareChoice(f);
-  const [competing, sealed] = await Promise.all([
-    retake(f.app, id),
-    finish(f.app, id, revision),
-  ]);
-  assert.equal(sealed.statusCode, 200, sealed.body);
-  if (competing.statusCode !== 200) {
-    assert.equal(competing.statusCode, 409, competing.body);
-    assert.equal(competing.json().code, "stale-attempt");
+test("Take Again racing Finish can only create the successor of a sealed attempt", {
+  timeout: 15_000,
+}, async (t) => {
+  for (const retakeFirst of [true, false]) {
+    // biome-ignore lint/performance/noAwaitInLoops: Each order temporarily intercepts the same filesystem API.
+    await t.test(
+      retakeFirst ? "Take Again first" : "Finish first",
+      async (subtest) => {
+        const f = await fixture(subtest);
+        prepareChoice(f);
+        const id = await startAttempt(f);
+        await settled(f.sessions, id);
+        const { revision } = await readLessonDetail(f.app);
+        prepareChoice(f);
+
+        const directory = join(
+          f.learning,
+          "courses",
+          courseFixtureId,
+          "lessons"
+        );
+        const path = join(directory, `${id}.json`);
+        const reading = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const queued = Promise.withResolvers<void>();
+        const original = fsp.readFile as (
+          file: string,
+          encoding: "utf8"
+        ) => Promise<string>;
+        let firstRead = true;
+        const readingMock = subtest.mock.method(fsp, "readFile", (async (
+          file: string,
+          encoding: "utf8"
+        ) => {
+          if (file === path && firstRead) {
+            firstRead = false;
+            reading.resolve();
+            await release.promise;
+          }
+          return original(file, encoding);
+        }) as typeof fsp.readFile);
+        syncBuiltinESMExports();
+
+        // Both real HTTP handlers must have called their Sessions method before
+        // the first owner is released. Inject order alone does not imply lane order.
+        function observeQueue<Args extends unknown[], Result>(
+          enqueue: (...args: Args) => Promise<Result>
+        ) {
+          return (...args: Args) => {
+            const result = enqueue(...args);
+            queued.resolve();
+            return result;
+          };
+        }
+        if (retakeFirst) {
+          subtest.mock.method(
+            f.sessions,
+            "finishCourseLesson",
+            observeQueue(f.sessions.finishCourseLesson.bind(f.sessions))
+          );
+        } else {
+          subtest.mock.method(
+            f.sessions,
+            "retakeCourseLesson",
+            observeQueue(f.sessions.retakeCourseLesson.bind(f.sessions))
+          );
+        }
+
+        try {
+          const postFinish = () => finish(f.app, id, revision);
+          const postRetake = () => retake(f.app, id);
+          const first = retakeFirst ? postRetake() : postFinish();
+          await Promise.race([
+            reading.promise,
+            first.then((reply) =>
+              assert.fail(`First action did not read the record: ${reply.body}`)
+            ),
+          ]);
+          const second = retakeFirst ? postFinish() : postRetake();
+          await Promise.race([
+            queued.promise,
+            second.then((reply) =>
+              assert.fail(`Second action did not enqueue: ${reply.body}`)
+            ),
+          ]);
+          release.resolve();
+          const [competing, sealed] = retakeFirst
+            ? await Promise.all([first, second])
+            : await Promise.all([second, first]);
+          assert.equal(sealed.statusCode, 200, sealed.body);
+          assert.equal(
+            competing.statusCode,
+            retakeFirst ? 409 : 200,
+            competing.body
+          );
+          const retry = await retake(f.app, id);
+          assert.equal(retry.statusCode, 200, retry.body);
+          if (retakeFirst) {
+            assert.equal(competing.json().code, "stale-attempt");
+          } else {
+            assert.deepEqual(retry.json(), competing.json());
+          }
+          const successor = retry.json<{ id: SessionId }>().id;
+          assert.notEqual(successor, id);
+          await settled(f.sessions, successor);
+          assert.deepEqual(await readResult(f.app, id), sealed.json());
+          assert.equal((await readLessonDetail(f.app)).session, successor);
+          assert.deepEqual(
+            (await readdir(directory)).sort(),
+            [`${id}.json`, `${successor}.json`].sort()
+          );
+        } finally {
+          release.resolve();
+          readingMock.mock.restore();
+          syncBuiltinESMExports();
+        }
+      }
+    );
   }
-  const retry = await retake(f.app, id);
-  assert.equal(retry.statusCode, 200, retry.body);
-  if (competing.statusCode === 200) {
-    assert.deepEqual(retry.json(), competing.json());
-  }
-  const successor = retry.json<{ id: SessionId }>().id;
-  assert.notEqual(successor, id);
-  await settled(f.sessions, successor);
-  assert.deepEqual(await readResult(f.app, id), sealed.json());
-  assert.equal((await readLessonDetail(f.app)).session, successor);
-  assert.equal(
-    (await readdir(join(f.learning, "courses", courseFixtureId, "lessons")))
-      .length,
-    2
-  );
 });
 
 test("Start racing Take Again cannot create an extra open attempt", async (t) => {

@@ -16,6 +16,7 @@ import {
   callPrice,
   type FoundDuringLesson,
   isCourseId,
+  LessonMaterialError,
   leftOutUnitLabel,
   lessonMaterial,
   loadArchivePdf,
@@ -237,26 +238,6 @@ function detailFor(
   };
 }
 
-function matchesOutline(
-  packet: LessonPacket,
-  detail: CourseLessonWire
-): boolean {
-  return (
-    packet.title === detail.title.text &&
-    packet.goal === detail.goal.text &&
-    packet.milestone.name === detail.milestone.name &&
-    isDeepStrictEqual(packet.goodPerformance, detail.goodPerformance) &&
-    isDeepStrictEqual(
-      packet.outcomes,
-      detail.outcomes.map(({ text }) => text)
-    ) &&
-    isDeepStrictEqual(
-      packet.material.map(({ label }) => label),
-      detail.references
-    )
-  );
-}
-
 function newestAttempt(
   attempts: readonly CourseAttemptListing[],
   lesson: string
@@ -273,28 +254,21 @@ function newestAttempt(
     : undefined;
 }
 
-function matchesBuild(
-  entry: CachedCourse,
-  lesson: Course["lessons"][number],
+/** Stamps identify a publication without reading its archive. Unstamped
+ * attempts require an exact packet; when creating a retake, also verify the
+ * reconstructed packet for a stamped predecessor. */
+function matchesPublication(
+  publishedBuild: string,
+  build: string | undefined,
   packet: LessonPacket,
-  build: string | undefined
+  publishedPacket?: LessonPacket
 ): boolean {
-  return build === undefined
-    ? matchesOutline(packet, detailFor(entry.course, lesson))
-    : build === entry.buildIdentity;
-}
-
-function currentAttempt(
-  entry: CachedCourse,
-  lesson: Course["lessons"][number],
-  attempts: readonly CourseAttemptListing[]
-): CourseAttemptListing | undefined {
-  const latest = newestAttempt(attempts, lesson.id);
-  // An open attempt always owns Carry On, even after a manifest rewrite.
-  return latest &&
-    (!latest.result || matchesBuild(entry, lesson, latest.lesson, latest.build))
-    ? latest
-    : undefined;
+  if (build !== undefined && build !== publishedBuild) {
+    return false;
+  }
+  return publishedPacket
+    ? isDeepStrictEqual(packet, publishedPacket)
+    : build !== undefined;
 }
 
 /** Reads the built courses in one learning folder. A course is
@@ -347,7 +321,7 @@ export class CourseCatalog {
         goal: course.goal,
         id,
         inProgress: course.lessons.filter((lesson) => {
-          const attempt = currentAttempt(loaded.entry, lesson, attempts);
+          const attempt = newestAttempt(attempts, lesson.id);
           return attempt && !attempt.result;
         }).length,
         lessons: course.lessons.length,
@@ -370,8 +344,10 @@ export class CourseCatalog {
     );
     const { course } = loaded.entry;
     const attempts = await this.#attempts(id);
-    const current = course.lessons.map((lesson) =>
-      currentAttempt(loaded.entry, lesson, attempts)
+    const current = await Promise.all(
+      course.lessons.map((lesson) =>
+        this.#currentAttempt(loaded.entry, lesson, attempts)
+      )
     );
     const lessons = page.lessons.map(
       (lesson, index): CoursePageWire["lessons"][number] => {
@@ -425,7 +401,7 @@ export class CourseCatalog {
     const { course } = loaded.entry;
     const detail = detailFor(course, lesson);
     const attempts = await this.#attempts(courseId);
-    const attempt = currentAttempt(loaded.entry, lesson, attempts);
+    const attempt = await this.#currentAttempt(loaded.entry, lesson, attempts);
     const results = attempts
       .filter((item) => item.lesson.lesson === lessonId)
       .toSorted((a, b) => b.ordinal - a.ordinal)
@@ -443,6 +419,45 @@ export class CourseCatalog {
     };
   }
 
+  async #currentAttempt(
+    entry: CachedCourse,
+    lesson: Course["lessons"][number],
+    attempts: readonly CourseAttemptListing[]
+  ): Promise<CourseAttemptListing | undefined> {
+    const latest = newestAttempt(attempts, lesson.id);
+    // An open attempt always owns Carry On, even after a manifest rewrite.
+    return latest &&
+      (!latest.result ||
+        (await this.#matchesBuild(entry, lesson, latest.lesson, latest.build)))
+      ? latest
+      : undefined;
+  }
+
+  async #matchesBuild(
+    entry: CachedCourse,
+    lesson: Course["lessons"][number],
+    packet: LessonPacket,
+    build: string | undefined
+  ): Promise<boolean> {
+    if (build !== undefined) {
+      return matchesPublication(entry.buildIdentity, build, packet);
+    }
+    try {
+      const current = await this.#makePacket(entry, lesson);
+      return matchesPublication(current.build, build, packet, current.packet);
+    } catch (error) {
+      if (
+        error instanceof LessonMaterialError ||
+        error instanceof CourseLessonBoundError
+      ) {
+        // An outline alone cannot establish compatibility. Leave dated history
+        // readable; Start still reports any actual failure to load the material.
+        return false;
+      }
+      throw error;
+    }
+  }
+
   async matchesBuild(view: RecordView): Promise<boolean> {
     const packet = view.lesson;
     if (!packet) {
@@ -458,7 +473,7 @@ export class CourseCatalog {
     if (!lesson) {
       return false;
     }
-    return matchesBuild(
+    return this.#matchesBuild(
       loaded.entry,
       lesson,
       packet,
@@ -512,9 +527,21 @@ export class CourseCatalog {
     );
   }
 
-  async packet(courseId: string, lessonId: string) {
+  async retakePacket(courseId: string, lessonId: string, prior: RecordView) {
     const target = await this.#loadLesson(courseId, lessonId);
-    return target && this.#makePacket(target.entry, target.lesson);
+    if (!(target && prior.lesson)) {
+      return;
+    }
+    const { entry, lesson } = target;
+    const material = await this.#makePacket(entry, lesson);
+    return matchesPublication(
+      material.build,
+      prior.courseAttempt?.build,
+      prior.lesson,
+      material.packet
+    )
+      ? material
+      : undefined;
   }
 
   async startPacket(courseId: string, lessonId: string, sealed?: RecordView) {
@@ -523,13 +550,16 @@ export class CourseCatalog {
       return;
     }
     const { entry, lesson } = target;
-    if (
-      sealed?.lesson &&
-      matchesBuild(entry, lesson, sealed.lesson, sealed.courseAttempt?.build)
-    ) {
+    const build = sealed?.courseAttempt?.build;
+    const packet = sealed?.lesson;
+    if (packet && matchesPublication(entry.buildIdentity, build, packet)) {
       return "finished" as const;
     }
-    return this.#makePacket(entry, lesson);
+    const material = await this.#makePacket(entry, lesson);
+    return packet &&
+      matchesPublication(material.build, build, packet, material.packet)
+      ? ("finished" as const)
+      : material;
   }
 
   async #loadLesson(courseId: string, lessonId: string) {
