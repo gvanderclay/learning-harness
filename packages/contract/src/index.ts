@@ -606,6 +606,8 @@ export const ProblemSchema = named(
         Type.Literal("missing"),
         Type.Literal("busy"),
         Type.Literal("stale-attempt"),
+        Type.Literal("stale-build"),
+        Type.Literal("claim-not-available"),
         Type.Literal("finished-attempt"),
         Type.Literal("pending-question"),
         Type.Literal("already-answered"),
@@ -966,7 +968,26 @@ const CourseState = Type.Union([
   Type.Literal("not-started"),
   Type.Literal("in-progress"),
   ...CourseTerminalState.anyOf,
+  Type.Literal("claimed"),
+  Type.Literal("needs-review"),
 ]);
+const CourseLessonAction = Type.Union([
+  Type.Literal("start"),
+  Type.Literal("carry-on"),
+  Type.Literal("take-again"),
+]);
+const CourseLessonStanding = Type.Unsafe<
+  "done" | "finished-with-gaps" | "needs-review" | null
+>({
+  description: "Current demonstrated standing, independent of an open attempt.",
+  enum: ["done", "finished-with-gaps", "needs-review", null],
+  type: ["null", "string"],
+});
+const CourseBuildToken = Type.String({
+  description:
+    "Opaque identity of the published course. Echo it unchanged for claim mutations.",
+  pattern: "^[0-9a-f]{64}$",
+});
 const CourseAttemptSummarySchema = named(
   Type.Object(
     {
@@ -1013,12 +1034,32 @@ const CoursePartSchema = named(
     { $id: "CoursePart", additionalProperties: false }
   )
 );
+const LessonCount = Type.Integer({ minimum: 0 });
+const CourseMilestoneCountsSchema = named(
+  Type.Object(
+    {
+      claimed: LessonCount,
+      done: LessonCount,
+      finishedWithGaps: LessonCount,
+      inProgress: Type.Integer({
+        description:
+          "Open attempts, including retakes also counted in a standing bucket.",
+        minimum: 0,
+      }),
+      needsReview: LessonCount,
+      total: LessonCount,
+    },
+    { $id: "CourseMilestoneCounts", additionalProperties: false }
+  )
+);
 const CourseMilestoneSchema = named(
   Type.Object(
     {
+      counts: ref(CourseMilestoneCountsSchema),
       id: Id,
       lessons: Type.Array(CourseLessonId),
       name: Type.String(),
+      reached: Type.Boolean(),
       sentences: Type.Array(Type.String()),
     },
     { $id: "CourseMilestone", additionalProperties: false }
@@ -1027,6 +1068,7 @@ const CourseMilestoneSchema = named(
 const CourseLessonSummarySchema = named(
   Type.Object(
     {
+      action: CourseLessonAction,
       failedCheck: Type.Boolean(),
       hasLab: Type.Boolean(),
       id: CourseLessonId,
@@ -1034,6 +1076,7 @@ const CourseLessonSummarySchema = named(
       number: Type.String(),
       part: Id,
       session: Type.Optional(Id),
+      standing: CourseLessonStanding,
       state: CourseState,
       title: Type.String(),
     },
@@ -1105,11 +1148,14 @@ export const CoursePageSchema = named(
   Type.Object(
     {
       builtAt: Type.String(),
+      claimsAvailable: Type.Boolean(),
       goal: Type.String(),
       id: CourseId,
       lessons: Type.Array(ref(CourseLessonSummarySchema)),
       milestones: Type.Array(ref(CourseMilestoneSchema)),
+      needsLook: Type.Array(CourseLessonId),
       parts: Type.Array(ref(CoursePartSchema)),
+      progressAvailable: Type.Boolean(),
       recommended: Type.Unsafe<string | null>({
         ...CourseLessonId,
         type: ["null", "string"],
@@ -1195,7 +1241,10 @@ const CourseLessonMovedOrNullSchema = named(
 export const CourseLessonDetailSchema = named(
   Type.Object(
     {
+      action: CourseLessonAction,
+      build: CourseBuildToken,
       buildsOn: Type.Array(ref(CourseLessonLinkSchema)),
+      claimAvailable: Type.Boolean(),
       failedCheck: Type.Unsafe<string | null>({ type: ["null", "string"] }),
       goal: ref(CourseAttributedSchema),
       goodPerformance: ref(CourseGoodPerformanceSchema),
@@ -1206,10 +1255,12 @@ export const CourseLessonDetailSchema = named(
       number: Type.String(),
       outcomes: Type.Array(ref(CourseAttributedSchema)),
       part: ref(CoursePartSchema),
+      progressAvailable: Type.Boolean(),
       references: Type.Array(Type.String()),
       results: Type.Optional(Type.Array(ref(CourseAttemptSummarySchema))),
       revision: Type.Optional(Type.Integer({ minimum: 1 })),
       session: Type.Optional(Id),
+      standing: CourseLessonStanding,
       state: CourseState,
       title: ref(CourseAttributedSchema),
     },
@@ -1254,6 +1305,12 @@ export const CourseFinishSchema = named(
       session: CourseAttemptSession,
     },
     { $id: "CourseFinish", additionalProperties: false }
+  )
+);
+export const CourseClaimSchema = named(
+  Type.Object(
+    { build: CourseBuildToken, claimed: Type.Boolean() },
+    { $id: "CourseClaim", additionalProperties: false }
   )
 );
 export const CourseRetakeSchema = named(

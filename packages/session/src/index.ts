@@ -134,6 +134,8 @@ export class SessionAccessError extends Error {
     | "attempt-busy"
     | "finished-attempt"
     | "stale-attempt"
+    | "stale-build"
+    | "claim-not-available"
     | "invalid-lab"
     | "id-reused"
     | "unsupported-record"
@@ -1617,8 +1619,8 @@ export class Sessions {
       ...(options.contextLayout
         ? { contextLayout: options.contextLayout }
         : {}),
-      courses: new CourseCatalog(learning, (course) =>
-        store.courseAttempts(course)
+      courses: new CourseCatalog(learning, (course, lessons, mode) =>
+        store.readCourseProgress(course, lessons, mode)
       ),
       ...(captureDirectory ? { debugCaptureDirectory: captureDirectory } : {}),
       learningPrompt,
@@ -1682,6 +1684,60 @@ export class Sessions {
   ): Promise<CourseLessonWire | undefined> {
     this.#assertOpen();
     return this.#courses.lesson(course, lesson);
+  }
+
+  setCourseLessonClaim(
+    course: string,
+    lesson: string,
+    { build, claimed }: { readonly build: string; readonly claimed: boolean }
+  ): Promise<CourseLessonWire | undefined> {
+    return this.#own(Sessions.#initialCourseId(course, lesson), async () => {
+      this.#assertOpen();
+      const assertCurrent = async () => {
+        if ((await this.#courses.publication(course)) !== build) {
+          throw new SessionAccessError("stale-build");
+        }
+      };
+      const publication = await this.#courses.publication(course);
+      if (publication === undefined) {
+        return;
+      }
+      if (publication !== build) {
+        throw new SessionAccessError("stale-build");
+      }
+      const prior = await this.#courses.lesson(course, lesson);
+      if (!prior) {
+        await assertCurrent();
+        return;
+      }
+      if (prior.build !== build) {
+        throw new SessionAccessError("stale-build");
+      }
+      if (!prior.progressAvailable) {
+        throw new SessionAccessError("corrupt-record");
+      }
+      if (prior.action !== "start") {
+        throw new SessionAccessError("claim-not-available");
+      }
+      if (!prior.claimAvailable) {
+        throw new SessionAccessError("corrupt-record");
+      }
+      await this.#store
+        .setCourseClaim({ assertCurrent, build, claimed, course, lesson })
+        .catch((error: unknown) => {
+          throw sessionAccessError(error);
+        });
+      const next = await this.#courses.lesson(course, lesson);
+      // The out-of-process builder has its own lock. A publication racing a
+      // write cannot see the claim, which remains bound to the requested build.
+      if (next?.build !== build) {
+        throw new SessionAccessError("stale-build");
+      }
+      if (!next.claimAvailable || (next.state === "claimed") !== claimed) {
+        throw new SessionAccessError("corrupt-record");
+      }
+      return next;
+    });
   }
 
   async courseEvidence(course: string, lesson: string) {

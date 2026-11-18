@@ -19,7 +19,11 @@ import type {
 } from "@learning-harness/review";
 import type { Compaction } from "./compaction.ts";
 import type { CourseAttempt } from "./course-attempt.ts";
-import type { CourseEvidencePolicy } from "./course-evidence.ts";
+import type { CourseClaims } from "./course-claims.ts";
+import type {
+  CourseAnswerEvidence,
+  CourseEvidencePolicy,
+} from "./course-evidence.ts";
 import type { SavedPlan } from "./plan.ts";
 import { openLeasedStore } from "./store.ts";
 import type { NudgeReason } from "./texts.ts";
@@ -450,12 +454,22 @@ export interface CourseAttemptListing
   readonly lesson: import("./lesson.ts").LessonPacket;
   readonly result?: import("@learning-harness/contract").CourseAttemptSummaryWire;
   readonly revision: number;
+  readonly scoring?: {
+    readonly answers: readonly CourseAnswerEvidence[];
+    readonly outcomes: import("@learning-harness/contract").CourseAttemptResultWire["outcomes"];
+    readonly observed: boolean;
+  };
   readonly session: SessionId;
   readonly updatedAt: number;
 }
+export interface StoredCourseProgress {
+  /** null means the attempt roster could not be authenticated to its owners. */
+  readonly attempts: readonly CourseAttemptListing[] | null;
+  /** undefined means no file, null means it could not be read safely. */
+  readonly claims?: CourseClaims | null;
+}
 export interface RecordStore {
   close: () => Promise<void>;
-  courseAttempts: (course: string) => Promise<readonly CourseAttemptListing[]>;
   createLearning: (input: {
     /** Learning sessions only; a practice session never carries the stamp. */
     readonly contextLayout?: "event-anchored";
@@ -493,6 +507,11 @@ export interface RecordStore {
     lesson: string,
     allowMissingFinalCards?: boolean
   ) => Promise<readonly RecordView[]>;
+  readCourseProgress: (
+    course: string,
+    lessons: readonly string[],
+    mode: "page" | "list"
+  ) => Promise<StoredCourseProgress>;
   /** Narrow contained spec read; does not associate a lab or modify any record. */
   readLab: (
     lab: string
@@ -500,6 +519,14 @@ export interface RecordStore {
   review: (command: ReviewCommand, now?: number) => Promise<ReviewOutcome>;
   /** Explicitly reopen the aggregate from disk; required after an uncertain review write. */
   reviewInbox: () => Promise<ReturnType<typeof reviewInbox>>;
+  setCourseClaim: (input: {
+    readonly build: string;
+    readonly claimed: boolean;
+    readonly course: string;
+    readonly lesson: string;
+    /** Revalidate the builder publication in the serialized write lane. */
+    readonly assertCurrent: () => Promise<void>;
+  }) => Promise<void>;
 }
 /** Exclusive app-store lease; validates contained paths, refuses a second backend. */
 export function openStore(
