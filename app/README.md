@@ -298,8 +298,9 @@ opening goal; it proves transport/mechanics, not goal-adaptive tutor quality. Fo
 A lesson's details page also reads the lesson attempt's outcome evidence
 (`GET /v1/courses/{course}/lessons/{lesson}/evidence`) once, separately from the
 lesson details and only there; the course page makes no per-lesson evidence
-request. Each outcome shows its score against the pass mark, named as built only
-from counted answers, and one status (Shown, Not shown, Unresolved). No
+request. Each outcome shows its score and the pass mark as labelled figures,
+named as built only from counted answers, and one status (Shown, Not shown,
+Unresolved). No
 counted answers reads as absent evidence, not 0.00 or a fail, and an unresolved
 outcome may stay unresolved after further correct answers. Counted answers and high-level exclusions sit
 behind a disclosure that starts closed, and answer and question text is drawn as

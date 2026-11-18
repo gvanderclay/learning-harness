@@ -815,8 +815,9 @@ This is a bounded implementation of the owner-assigned copied card behavior (dec
   does not match the lesson's saved outcome texts and numbers, and a failed read
   each say so in their own line; a failed read adds **Retry**, and the lesson,
   its Start/Carry On button and its other sections stay usable. Below each
-  outcome, at 14 pt secondary: **0.80 of 0.90 from counted answers · Not shown**
-  (the score against the pass mark, named as built only from counted answers, then
+  outcome, at 14 pt secondary: **Score 0.80 · Pass mark 0.90 · Not shown**
+  (score and pass mark labelled so the pair never reads as a fraction, and the
+  score named as built only from counted answers by the formative line, then
   Shown / Not shown / Unresolved), or **No counted answers · Not shown** when no
   saved answer counts, never “0.00” and never a wrong answer. The copy never
   promises that one more answer clears an unresolved outcome; unresolved can

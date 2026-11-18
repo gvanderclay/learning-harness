@@ -9,18 +9,18 @@ struct CourseEvidenceTextTests {
   /// Foundation separates the time from AM/PM with a narrow no-break space.
   private let narrow = "\u{202F}"
 
-  @Test func scoreLinesReadTheMarkAndStatus() {
+  @Test func scoreLinesNameTheScoreThePassMarkAndStatus() {
     #expect(CourseEvidenceText.scoreLine(
       outcome(score: 0.8, status: .notShown, reason: .belowPassMark),
       passMark: 0.9, locale: locale
-    ) == "0.80 of 0.90 from counted answers · Not shown")
+    ) == "Score 0.80 · Pass mark 0.90 · Not shown")
     #expect(CourseEvidenceText.scoreLine(
       outcome(score: 0.95, status: .shown, reason: .shown), passMark: 0.9, locale: locale
-    ) == "0.95 of 0.90 from counted answers · Shown")
+    ) == "Score 0.95 · Pass mark 0.90 · Shown")
     #expect(CourseEvidenceText.scoreLine(
       outcome(score: 0.9, status: .unresolved, reason: .ownWordsWindowPolicy),
       passMark: 0.9, locale: locale
-    ) == "0.90 of 0.90 from counted answers · Unresolved")
+    ) == "Score 0.90 · Pass mark 0.90 · Unresolved")
   }
 
   @Test func anOutcomeWithoutAnEligibleAnswerHasNoScore() {

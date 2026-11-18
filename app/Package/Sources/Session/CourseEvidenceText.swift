@@ -32,8 +32,10 @@ enum CourseEvidenceText {
     }
   }
 
-  /// The score against the pass mark, then the status. An outcome with no eligible answer has
-  /// no score; that is absent evidence, not a wrong or zero answer.
+  /// The score and the pass mark, each labelled so the pair cannot read as a fraction, then the
+  /// status. The formative note above already says the score is built only from counted answers.
+  /// An outcome with no eligible answer has no score; that is absent evidence, not a wrong or
+  /// zero answer.
   static func scoreLine(
     _ outcome: CourseEvidenceOutcome, passMark: Double,
     locale: Locale = .autoupdatingCurrent
@@ -41,7 +43,7 @@ enum CourseEvidenceText {
     guard let score = outcome.score else {
       return "No counted answers · \(status(outcome.status))"
     }
-    return "\(number(score, locale: locale)) of \(number(passMark, locale: locale)) from counted answers · \(status(outcome.status))"
+    return "Score \(number(score, locale: locale)) · Pass mark \(number(passMark, locale: locale)) · \(status(outcome.status))"
   }
 
   /// A short, high-level explanation of a status that is not simply below the mark. It never
