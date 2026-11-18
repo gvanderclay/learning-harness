@@ -592,20 +592,37 @@ class Store implements RecordStore {
     input: Parameters<RecordStore["createCourseAttempt"]>[0]
   ): Promise<RecordHandle> {
     return this.#serial(async () => {
-      const { build, chainStart, contextLayout, incarnation, lesson, ordinal } =
-        input;
-      const owner = await this.#courseStorage(lesson.course);
-      if (!owner || owner.incarnation !== incarnation) {
-        throw new CourseRemovalError("stale-course");
-      }
+      const {
+        assertCurrent,
+        build,
+        chainStart,
+        contextLayout,
+        incarnation,
+        lesson,
+        ordinal,
+      } = input;
+      const assertOwner = async () => {
+        const owner = await this.#courseStorage(lesson.course);
+        if (!owner || owner.incarnation !== incarnation) {
+          throw new CourseRemovalError("stale-course");
+        }
+        return owner;
+      };
+      const owner = await assertOwner();
       let { generation } = owner;
       if (!generation) {
+        // Only this leased store writes attempt metadata or history. The
+        // builder creates course directories and publishes in place; it
+        // neither moves an owner nor writes anything the bootstrap scans.
+        await assertCurrent();
         const anchor = await this.#ensureAttemptRoot(
           owner.device,
           lesson.course
         );
+        await assertCurrent();
+        await assertOwner();
         await initializeCourseGeneration(owner.path, anchor, lesson.course);
-        generation = (await this.#courseStorage(lesson.course))?.generation;
+        ({ generation } = await assertOwner());
         if (!generation) {
           throw new CourseRemovalError("course-layout");
         }
@@ -613,6 +630,14 @@ class Store implements RecordStore {
       // Even an observed marker from an earlier failed request must be
       // durable before saving an attempt that depends on it.
       await syncDirectory(owner.path);
+      // A later in-place rebuild can change the page, not this immutable
+      // packet or the physical owner of the new record.
+      await assertCurrent();
+      if (
+        (await assertOwner()).generation?.namespace !== generation.namespace
+      ) {
+        throw new CourseRemovalError("stale-course");
+      }
       return this.#createLearning({
         courseBuild: build,
         ...(chainStart === 1 ? {} : { courseChainStart: chainStart }),

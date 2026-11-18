@@ -486,8 +486,10 @@ export interface RecordStore {
     mode?: "display"
   ) => Promise<string | undefined>;
   readonly courseRemovalPending: boolean;
-  /** Requires the builder's root-wide writer lock in addition to the store lease. */
+  /** Requires an admitted learning root and session admission excluding removal.
+   * The leased store lane revalidates the selected publication and owner. */
   createCourseAttempt: (input: {
+    readonly assertCurrent: () => Promise<void>;
     readonly build: string;
     readonly chainStart: number;
     readonly contextLayout?: "event-anchored";

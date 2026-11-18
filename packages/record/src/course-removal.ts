@@ -278,8 +278,9 @@ export function hasCourseGeneration(owner: string): Promise<boolean> {
   return entryAt(join(owner, epochName)).then(Boolean);
 }
 
-/** Call only under the store lane/lease and builder lock, after checking for
- * existing history or generation markers before initializing an absent anchor. */
+/** Initialize an absent anchor only under the store lane/lease and after
+ * checking for existing history and generation markers. If part of removal,
+ * the caller must also hold the builder lock. */
 export async function initializeAttemptRoot(root: string): Promise<string> {
   const anchor = randomUUID();
   await replace(join(root, attemptRootName), `${anchor}\n`);
@@ -299,8 +300,8 @@ async function saveGeneration(
   );
 }
 
-/** The same fences exclude competing writers; creation must sync the owner
- * before storing a record, including on retry after an uncertain marker sync. */
+/** The store lane/lease exclude competing app writers. This only bootstraps
+ * an absent marker; Reset's rotation uses the removal journal and builder lock. */
 export async function initializeCourseGeneration(
   owner: string,
   anchor: string,

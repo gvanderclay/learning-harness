@@ -19,7 +19,12 @@ import { type TestContext, test } from "node:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { withBuildLock } from "@learning-harness/course-builder";
 import { faux } from "@learning-harness/models";
-import { type CourseRemovalFault, openStore } from "@learning-harness/record";
+import {
+  attemptCreateId,
+  type CourseRemovalFault,
+  learningSessionIdFor,
+  openStore,
+} from "@learning-harness/record";
 import { LEARNING_MARKER, learningRoot } from "@learning-harness/storage";
 import { courseAttemptResponse } from "../../../scripts/fixtures/course-attempt.ts";
 import {
@@ -356,6 +361,34 @@ test("starting a course cannot adopt a populated learning root without the build
   assert.equal(await treeHash(f.root), before);
 });
 
+test("unreadable history cannot authorize initialization, even for a different course", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const ordinary = await sessions.createLearning({
+    createId: "unreadable-history",
+    mechanics: "choice",
+  });
+  const path = join(f.root, "lessons", `${ordinary.id}.json`);
+  await writeFile(path, "{");
+  const before = await treeHash(f.root);
+
+  await assert.rejects(
+    sessions.attemptCourseLesson(
+      courseFixtureId,
+      "c1-l1",
+      await version(sessions)
+    ),
+    { reason: "corrupt-record" }
+  );
+  assert.equal(await treeHash(f.root), before);
+  await assert.rejects(stat(join(f.root, ".course-attempt-root")), {
+    code: "ENOENT",
+  });
+  await assert.rejects(stat(join(f.course, ".attempt-epoch")), {
+    code: "ENOENT",
+  });
+});
+
 async function crashAfterQuarantine(root: string) {
   const worker = spawn(
     process.execPath,
@@ -548,6 +581,115 @@ test("reset erases the whole progress lineage, retires streams and rejects old S
   );
 });
 
+test("Reset without attempt markers keeps the publication and starts a fresh history", async (t) => {
+  const cases = [
+    { name: "empty course" },
+    { name: "legacy history" },
+    { cut: "intent", name: "legacy history, recovery from intent" },
+    { cut: "cleanup", name: "legacy history, recovery during cleanup" },
+    { cut: "epoch", name: "legacy history, recovery after rotation" },
+  ] as const;
+  for (const trial of cases) {
+    // biome-ignore lint/performance/noAwaitInLoops: Each case owns a disposable root and its own restart.
+    await t.test(trial.name, async (child) => {
+      const f = await fixture(child);
+      const anchorPath = join(f.root, ".course-attempt-root");
+      const epochPath = join(f.course, ".attempt-epoch");
+      const cut = "cut" in trial ? trial.cut : undefined;
+      let legacy: ReturnType<typeof learningSessionIdFor> | undefined;
+      if (trial.name !== "empty course") {
+        // Synthesize the old path-based, unstamped record in a closed fixture.
+        const seed = await f.launch();
+        const attempt = await startAttempt(seed);
+        await seed.close();
+        const createId = attemptCreateId(courseFixtureId, "c1-l1", 1);
+        legacy = learningSessionIdFor(createId);
+        const latest = recordPath(f.course, attempt);
+        const saved = JSON.parse(
+          (await readFile(latest, "utf8")).replaceAll(attempt.id, legacy)
+        );
+        saved.createId = createId;
+        saved.courseBuild = undefined;
+        saved.courseEvidencePolicy = undefined;
+        await writeFile(
+          join(dirname(latest), `${legacy}.json`),
+          JSON.stringify(saved)
+        );
+        await Promise.all(
+          [latest, anchorPath, epochPath].map((path) => rm(path))
+        );
+      }
+
+      let injected = false;
+      const sessions = await f.launch((step) => {
+        if (step === cut) {
+          injected = true;
+          throw new Error("interrupted reset");
+        }
+      });
+      const before = await version(sessions);
+      if (legacy) {
+        const open = await sessions.open(legacy);
+        assert.equal(open.view().record.courseAttempt?.build, undefined);
+        assert.equal(open.view().record.courseAttempt?.number, 1);
+      }
+      await assert.rejects(stat(anchorPath), { code: "ENOENT" });
+      await assert.rejects(stat(epochPath), { code: "ENOENT" });
+      const retained = [
+        join(f.root, "archive"),
+        f.sibling,
+        join(f.course, "build.json"),
+        join(f.course, "course.json"),
+      ];
+      const hashes = await Promise.all(retained.map(treeHash));
+      const confirmation = await prepare(sessions, "reset");
+      const resetting = sessions.removeCourse(
+        courseFixtureId,
+        "reset",
+        confirmation
+      );
+      let resetVersion: string | undefined;
+      if (cut) {
+        await assert.rejects(resetting, { code: "course-recovery" });
+        assert.ok(injected);
+      } else {
+        const result = await resetting;
+        assert.equal(result.action, "reset");
+        resetVersion =
+          result.action === "reset" ? result.courseVersion : undefined;
+      }
+      await sessions.close();
+
+      const next = await f.launch();
+      const after = await version(next);
+      assert.notEqual(after, before);
+      if (resetVersion) {
+        assert.equal(after, resetVersion);
+      }
+      const anchor = (await readFile(anchorPath, "utf8")).trim();
+      const [phase, scope, slug] = (await readFile(epochPath, "utf8"))
+        .trim()
+        .split(" ");
+      assert.deepEqual(
+        [phase, scope, slug],
+        ["reset", anchor, courseFixtureId]
+      );
+      assert.deepEqual(await Promise.all(retained.map(treeHash)), hashes);
+      await assert.rejects(stat(join(f.course, "lessons")), { code: "ENOENT" });
+      await assert.rejects(
+        next.attemptCourseLesson(courseFixtureId, "c1-l1", before),
+        { reason: "stale-course" }
+      );
+      if (legacy) {
+        await assert.rejects(next.open(legacy), SessionNotFoundError);
+      }
+      const fresh = await startAttempt(next);
+      assert.notEqual(fresh.id, legacy);
+      assert.equal(fresh.view().record.courseAttempt?.number, 1);
+    });
+  }
+});
+
 test("old confirmation refuses new attempts, later saved commands and action swaps", async (t) => {
   const f = await fixture(t);
   const sessions = await f.launch();
@@ -607,6 +749,194 @@ test("delete removes only the selected course; an identical replacement refuses 
     { reason: "stale-course" }
   );
   assert.notEqual((await startAttempt(sessions)).id, prior.id);
+});
+
+test("first Start, later Start, Carry On and Take Again work while an unrelated build holds the real lock", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const seen = await version(sessions);
+  await assert.rejects(stat(join(f.root, ".course-attempt-root")), {
+    code: "ENOENT",
+  });
+
+  // Own the same lock as a long-running build, without running its model.
+  await withBuildLock(f.root, async () => {
+    const before = await treeHash(f.sibling);
+    const first = await startAttempt(sessions);
+    assert.equal(await version(sessions), seen);
+    assert.equal(
+      (await sessions.attemptCourseLesson(courseFixtureId, "c1-l1", seen))?.id,
+      first.id
+    );
+    const other = await startAttempt(sessions, "c1-l2");
+    assert.notEqual(other.id, first.id);
+    const sealed = await sessions.finishCourseLesson(
+      courseFixtureId,
+      "c1-l1",
+      first.id,
+      first.view().record.revision
+    );
+    assert.ok(sealed);
+    const retake = await sessions.retakeCourseLesson(
+      courseFixtureId,
+      "c1-l1",
+      first.id
+    );
+    assert.ok(retake);
+    const successor = await sessions.open(retake);
+    await settled(successor);
+    assert.equal(successor.view().record.courseAttempt?.number, 2);
+    assert.deepEqual(
+      successor.view().record.lesson,
+      first.view().record.lesson
+    );
+    assert.equal(await treeHash(f.sibling), before);
+  });
+});
+
+test("first Start revalidates the selected publication and physical owner after the bootstrap scan", async (t) => {
+  for (const change of [
+    "in-place publication",
+    "identical replacement",
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: Each race uses its own test-scoped fs mock and root.
+    await t.test(change, { timeout: 10_000 }, async (child) => {
+      const f = await fixture(child);
+      const sessions = await f.launch();
+      const other = await sessions.createLearning({
+        createId: "pause-at-bootstrap",
+        mechanics: "choice",
+      });
+      const path = join(f.root, "lessons", `${other.id}.json`);
+      const seen = await version(sessions);
+      const scanning = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      const originalRead = fsp.readFile;
+      const read = child.mock.method(
+        fsp,
+        "readFile",
+        async (...args: Parameters<typeof originalRead>) => {
+          if (args[0] === path) {
+            scanning.resolve();
+            await resume.promise;
+          }
+          return originalRead(...args);
+        }
+      );
+      syncBuiltinESMExports();
+      const starting = sessions.attemptCourseLesson(
+        courseFixtureId,
+        "c1-l1",
+        seen
+      );
+      const refused = assert.rejects(
+        starting,
+        change === "in-place publication"
+          ? { reason: "stale-course" }
+          : { code: "stale-course" }
+      );
+      try {
+        await Promise.race([
+          scanning.promise,
+          starting.then(() =>
+            assert.fail("Start did not reach the bootstrap scan")
+          ),
+        ]);
+        await withBuildLock(f.root, async () => {
+          if (change === "in-place publication") {
+            const manifest = join(f.course, "course.json");
+            const amended = JSON.parse(await readFile(manifest, "utf8"));
+            amended.at = "2000-01-01T00:00:00.000Z";
+            const temp = `${manifest}.temp`;
+            await writeFile(temp, JSON.stringify(amended));
+            await rename(temp, manifest);
+          } else {
+            await rename(f.course, join(f.root, "old-owner"));
+            await cp(courseFixtureDirectory, f.course, { recursive: true });
+          }
+        });
+      } finally {
+        resume.resolve();
+        read.mock.restore();
+        syncBuiltinESMExports();
+        await refused;
+      }
+      await assert.rejects(stat(join(f.course, ".attempt-epoch")), {
+        code: "ENOENT",
+      });
+      await assert.rejects(stat(join(f.course, "lessons")), { code: "ENOENT" });
+      assert.notEqual(await version(sessions), seen);
+      await assert.rejects(
+        sessions.attemptCourseLesson(courseFixtureId, "c1-l1", seen),
+        { reason: "stale-course" }
+      );
+      assert.equal(
+        (await startAttempt(sessions)).view().record.courseAttempt?.number,
+        1
+      );
+    });
+  }
+});
+
+test("an in-place publication after the final check does not restamp the saved packet", async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const detail = await sessions.courseLesson(courseFixtureId, "c1-l1");
+  assert.ok(detail);
+  const originalRename = fsp.rename;
+  let published = false;
+  const replace = t.mock.method(
+    fsp,
+    "rename",
+    async (...args: Parameters<typeof originalRename>) => {
+      if (
+        !published &&
+        typeof args[1] === "string" &&
+        dirname(args[1]) === join(f.course, "lessons")
+      ) {
+        await withBuildLock(f.root, async () => {
+          const path = join(f.course, "course.json");
+          const amended = JSON.parse(await readFile(path, "utf8"));
+          amended.at = "2000-01-02T00:00:00.000Z";
+          amended.lessons[0].checked.lesson.title.text =
+            "New publication title";
+          const temp = `${path}.temp`;
+          await writeFile(temp, JSON.stringify(amended));
+          await originalRename(temp, path);
+          published = true;
+        });
+      }
+      return originalRename(...args);
+    }
+  );
+  syncBuiltinESMExports();
+  try {
+    const first = await sessions.attemptCourseLesson(
+      courseFixtureId,
+      "c1-l1",
+      detail.courseVersion
+    );
+    assert.ok(first);
+    await settled(first);
+    assert.ok(published);
+    const { record: saved } = first.view();
+    assert.ok(saved.courseAttempt?.build?.endsWith(`:${detail.build}`));
+    assert.equal(saved.lesson?.title, detail.title.text);
+    const current = await sessions.courseLesson(courseFixtureId, "c1-l1");
+    assert.ok(current);
+    assert.equal(current.title.text, "New publication title");
+    assert.notEqual(current.courseVersion, detail.courseVersion);
+    const carry = await sessions.attemptCourseLesson(
+      courseFixtureId,
+      "c1-l1",
+      current.courseVersion
+    );
+    assert.equal(carry?.id, first.id);
+    assert.deepEqual(carry?.view().record.lesson, saved.lesson);
+  } finally {
+    replace.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test("an admitted Start and the official external builder lock both refuse concurrent removal", async (t) => {

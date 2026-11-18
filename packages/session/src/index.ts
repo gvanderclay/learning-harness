@@ -88,6 +88,7 @@ import {
   type SourceAccess,
   sourceTools,
 } from "@learning-harness/sources";
+import { learningRoot } from "@learning-harness/storage";
 import type { WebClient } from "@learning-harness/web";
 import { type ArchiveReader, archiveTools } from "./archive.ts";
 import { ensureCompacted } from "./compaction.ts";
@@ -1604,7 +1605,6 @@ export class Sessions {
     }
   >();
   #courseWork = 0;
-  readonly #courseCreation = new Lane();
   #removing: string | undefined;
   readonly #store: RecordStore;
   readonly #courses: CourseCatalog;
@@ -2276,10 +2276,7 @@ export class Sessions {
       if (!material) {
         return;
       }
-      if (
-        !material.build.endsWith(`:${publication}`) ||
-        (await this.#identity(course))?.version !== courseVersion
-      ) {
+      if (!material.build.endsWith(`:${publication}`)) {
         throw new SessionAccessError("stale-course");
       }
       const ordinal = (position?.ordinal ?? 0) + 1;
@@ -2301,32 +2298,29 @@ export class Sessions {
     incarnation: string
   ): Promise<Session> {
     const { build, packet } = material;
-    // Serialize our own short writer-lock acquisitions. The builder's lock
-    // still refuses an independent active publisher rather than waiting.
-    const record = await this.#courseCreation
-      .run(() =>
-        withCourseWriterLock(this.#learning, async () => {
-          this.#assertOpen();
+    try {
+      // Keep the shared root admission rule without acquiring the publisher's
+      // root-wide lock. This operation is already fenced against app removal.
+      await learningRoot(this.#learning);
+      this.#assertOpen();
+      const record = await this.#store.createCourseAttempt({
+        assertCurrent: async () => {
           const publication = await this.#courses.publication(packet.course);
           if (!(publication && build.endsWith(`:${publication}`))) {
             throw new SessionAccessError("stale-course");
           }
-          return this.#store.createCourseAttempt({
-            build,
-            chainStart,
-            incarnation,
-            lesson: packet,
-            ordinal,
-            ...(this.#contextLayout
-              ? { contextLayout: this.#contextLayout }
-              : {}),
-          });
-        })
-      )
-      .catch((error: unknown) => {
-        throw sessionAccessError(error);
+        },
+        build,
+        chainStart,
+        incarnation,
+        lesson: packet,
+        ordinal,
+        ...(this.#contextLayout ? { contextLayout: this.#contextLayout } : {}),
       });
-    return this.#adopt(record);
+      return this.#adopt(record);
+    } catch (error) {
+      throw sessionAccessError(error);
+    }
   }
 
   static async #startCourseAttempt(session: Session): Promise<void> {

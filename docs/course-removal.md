@@ -52,7 +52,7 @@ Do not auto-retry a destructive POST or automatically confirm a new snapshot.
 |---|---|
 | 400 `invalid`, 404 `missing` | Malformed request or no selectable published course. |
 | 409 `stale-course`, `stale-confirmation` | Course/version changed, or confirmation is unknown, expired, already used, for a different action or no longer current. Reopen before deciding again. |
-| 409 `course-busy` | A builder, turn or other admitted course/session request can still write or adopt state. Let work finish (or explicitly stop the tutor) and reopen. The operation does not stop a tutor in order to erase it. |
+| 409 `course-busy` | Removal is reserved, or removal cannot proceed while a builder, turn or other admitted course/session request can still write or adopt state. Let work finish (or explicitly stop the tutor) and reopen. The operation does not stop a tutor in order to erase it. |
 | 409 `course-layout` | Ownership or a supported file layout could not be verified. Unrecognized files, moved or duplicate records and ambiguous data fail closed. |
 | 409 `course-referenced` | An attempt is linked from a saved Practice snapshot or Review item. The whole operation refuses; it does not rewrite or drop those records. Removing a standalone Practice session uses its ordinary delete. No new Review item deletion is introduced; suspending a Review item still leaves its reference. |
 | 503 `course-recovery`, connection loss, other uncertain reply | The client cannot assume success or failure. Do not replay. Reconnect/restart if needed and inspect the saved course list/page. A same-slug replacement, changed version or incomplete response alone is not a confirmation of success. |
@@ -71,6 +71,28 @@ record handles must be idle and are retired before intent publication; cached
 attempt sessions cannot replay old receipts after a committed removal. Normal
 course page/lesson reads use the owner identity and manifest cache, not a
 destructive tree scan.
+
+Ordinary Start and Take Again (including first Start) do not acquire the
+builder lock. The official builder publishes the manifest by atomic file
+replacement inside its existing course directory. It does not retire a live
+owner or write attempt history or markers. The backend's lease and course
+admission exclude app removal/recovery while creating an attempt; the store
+lane serializes writes and initial marker creation. New attempts still use
+the shared learning-folder admission rule: a populated root without the
+builder's mark is refused without adoption or changes.
+
+The store checks the requested target's publication and physical incarnation
+before placing its attempt record; on first Start it also checks them after
+the history scan, before writing the target's initial marker. A detected
+change refuses as `stale-course`; reload the target. A root anchor may already
+have been initialized when a change is detected during bootstrap. A manifest
+rename *after* the final publication observation, even before the record
+rename, is an overlapping in-place rebuild: the attempt may still commit
+with the selected build stamp and its immutable packet. It is never
+restamped onto the new publication. Carry On can continue that open
+snapshot under the ordinary rebuild rules. This does not authorize starting
+against an already detected stale version, or attaching an attempt to a
+different physical owner.
 
 The canonical lease root, courses directory and selected owner are checked by
 device, inode and birth identity for transient versions, confirmations and
@@ -123,7 +145,9 @@ New attempt creation uses a private random root anchor
 (`.course-attempt-root`) and a random per-course generation (`.attempt-epoch`).
 The latter names the root anchor and course slug. On first creation in an
 uninitialized course the app publishes and syncs the metadata before saving an
-attempt, under the store lease, serialized store lane and builder lock. An
+attempt, under the store lease and serialized store lane. Reset can also
+initialize the root anchor before committing its intent; Reset's anchor
+initialization, marker rotation and recovery still hold the builder lock. An
 interrupted initialization may leave a committed marker and no attempt; a
 retry syncs and uses that marker instead of replacing it. The first published
 marker does not change the pre-Start page version: the same physical course
@@ -132,9 +156,20 @@ do not initialize metadata. Reset switches to a new generation, forbids
 path-based attempt IDs there, and changes the page version.
 
 Copying an individual record or course from a different root or slug is not
-a restore. A wrong or missing marker with namespaced data fails closed. An
-invalid generation disables that course's progress and mutations without
-blocking healthy courses in the catalog. Manual partial rollback is
+a restore. A wrong or missing marker with namespaced data fails closed. To
+bootstrap with a missing root anchor, the store checks all canonical course
+owners for existing markers, then reads and decodes session records in root
+`lessons/` and all canonical course `lessons/` directories. If only a course
+marker is missing, it still reads those records: an opaque session filename
+does not identify the course and moved history must not be mistaken for
+absence. With a valid root anchor, only decoded namespaced history claiming
+the target course blocks its initialization, but a missing, unreadable or
+invalid candidate record can block bootstrap even if it actually belongs
+to another course, standalone learning or Practice. This costs a directory
+walk and full record reads/decodes proportional to the store's saved history
+on that bootstrap, not on each Start, Take Again or read of an initialized
+course. An invalid generation disables that course's progress and mutations
+without blocking healthy courses in the catalog. Manual partial rollback is
 unsupported: in particular, replacing every file of one course together
 with its own authentic marker at the same slug in the same root cannot be
 distinguished by the saved history identity. Live backups, copies with an
@@ -158,6 +193,12 @@ the slug before the backend restarts. Recovery leaves the replacement's
 bytes untouched. HTTP tests verify actual routing, authentication,
 single-use confirmations, stale refusals, a damaged generation alongside a
 healthy sibling, and first-Start races and interrupted marker publication.
+The session tests hold the official lock while first Start, later Start,
+idle Carry On and Take Again work in the already-published target, and
+interrupt bootstrap with an in-place publication or an identical manifest
+in a different physical owner. Reset works on an unstarted root and on a
+root with only legacy unstamped history, including journal recovery at
+intent, cleanup and rotation; stale Start and old IDs are refused.
 The whole-root copy regression checks dated results, standing/history, Carry
 On, Take Again replay, and Reset and Delete on the copy with the archive,
 sibling, and untouched source verified byte-for-byte. A closed legacy-root
