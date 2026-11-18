@@ -1,8 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
-import { getSupportedThinkingLevels, type Models } from "@earendil-works/pi-ai";
+import {
+  type Api,
+  getSupportedThinkingLevels,
+  type Model,
+  type Models,
+} from "@earendil-works/pi-ai";
 import type { ClaudeCodeStatus } from "./claude-code/contract.ts";
 import {
   type InstallationOptions,
@@ -17,6 +20,12 @@ import {
   type ModelRuntime,
   runtimeFor,
 } from "./index.ts";
+import {
+  type CatalogOptions,
+  type CatalogRefreshResult,
+  ModelCatalog,
+} from "./model-catalog.ts";
+import { replaceSettingsFile } from "./settings-file.ts";
 
 export interface ModelSelection {
   readonly id: string;
@@ -69,6 +78,8 @@ const RECOMMENDED = new Set([
   "claude-code/sonnet",
   "claude-code/haiku",
   "openai/gpt-6.1-sol",
+  "openai/gpt-6.2-sol",
+  "openai/gpt-6.2-astra",
   "openai/gpt-6-luna",
   "mistral/deepseek-v4-1-flash-1017",
   "mistral/mistral-large-4",
@@ -79,6 +90,7 @@ const RECOMMENDED = new Set([
 /** App-wide non-secret choices. Each run resolves once; no silent provider fallback. */
 export class ModelSettings {
   readonly #models: Models;
+  readonly #catalog: ModelCatalog | undefined;
   readonly #credentials: CredentialFileStore;
   readonly #path: string;
   #writing: Promise<unknown> = Promise.resolve();
@@ -91,6 +103,7 @@ export class ModelSettings {
     path: string,
     credentials: CredentialFileStore,
     options: {
+      readonly catalog?: CatalogOptions;
       readonly inspectClaude?: (
         options?: InstallationOptions
       ) => Promise<ClaudeCodeStatus>;
@@ -102,7 +115,10 @@ export class ModelSettings {
         inspectClaudeInstallation(undefined, undefined, inspection));
     this.#path = path;
     this.#credentials = credentials;
-    this.#models = appModels(credentials);
+    const models = appModels(credentials);
+    this.#models = models;
+    this.#catalog =
+      options.catalog && new ModelCatalog(path, models, options.catalog);
   }
 
   defaults(): ModelChoices {
@@ -197,7 +213,7 @@ export class ModelSettings {
   }
 
   async describe(fresh = true): Promise<ModelsSettingsState> {
-    const saved = await this.#read();
+    await this.#catalog?.ready;
     const providers = await Promise.all(
       PROVIDERS.map(async ({ billing, id, name }) => {
         if (id === "claude-code") {
@@ -238,7 +254,7 @@ export class ModelSettings {
       })
     );
     return {
-      ...saved,
+      ...(await this.#read()),
       defaults: this.defaults(),
       models: this.#models.getModels().map((model) => ({
         defaultThinking: defaultThinking(model),
@@ -258,26 +274,48 @@ export class ModelSettings {
     };
   }
 
+  #serialize<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.#writing.then(operation);
+    this.#writing = next.catch(() => undefined);
+    return next;
+  }
+
   async save(raw: unknown): Promise<ModelsSettingsState> {
-    const choices = this.validate(raw);
-    const next = this.#writing.then(async () => {
-      await mkdir(dirname(this.#path), { recursive: true });
-      const temp = `${this.#path}.${randomUUID()}.tmp`;
-      const handle = await open(temp, "wx", 0o600);
-      try {
-        try {
-          await handle.writeFile(`${JSON.stringify(choices, null, 2)}\n`);
-        } finally {
-          await handle.close();
-        }
-        await rename(temp, this.#path);
-      } finally {
-        await rm(temp, { force: true });
-      }
+    await this.#catalog?.ready;
+    return this.#serialize(async () => {
+      const choices = this.validate(raw);
+      await replaceSettingsFile(
+        this.#path,
+        `${JSON.stringify(choices, null, 2)}\n`
+      );
       return this.describe(false);
     });
-    this.#writing = next.catch(() => undefined);
-    return await next;
+  }
+
+  refreshCatalog(force: boolean): Promise<CatalogRefreshResult> {
+    if (!this.#catalog) {
+      throw new ModelSettingsError(
+        "Model catalog refresh is unavailable in this backend."
+      );
+    }
+    return this.#catalog.refresh(force, (commit) =>
+      this.#serialize(async () => {
+        const { choices, problem } = await this.#read();
+        return commit(
+          problem
+            ? []
+            : [
+                { ...choices.tutor, image: false },
+                ...(choices.checker
+                  ? [{ ...choices.checker, image: false }]
+                  : []),
+                ...(choices.reading
+                  ? [{ ...choices.reading, image: true }]
+                  : []),
+              ]
+        );
+      })
+    );
   }
 
   async setMistralKey(raw: string): Promise<ModelsSettingsState> {
@@ -297,13 +335,14 @@ export class ModelSettings {
   }
 
   /** Headless override is run-local, never a write to app-wide choices. */
-  resolveOverride(override?: {
+  async resolveOverride(override?: {
     readonly provider: string;
     readonly id: string;
   }): Promise<TaskRuntimes> {
     if (!override) {
       return this.resolve();
     }
+    await this.#catalog?.ready;
     const model = this.#models.getModel(override.provider, override.id);
     if (!model) {
       return Promise.reject(
@@ -316,6 +355,7 @@ export class ModelSettings {
   }
 
   async resolve(override?: ModelChoices): Promise<TaskRuntimes> {
+    await this.#catalog?.ready;
     const saved = override
       ? { choices: this.validate(override) }
       : await this.#read();
@@ -323,8 +363,15 @@ export class ModelSettings {
       throw new ModelSettingsError(saved.problem);
     }
     const { tutor, checker, reading } = saved.choices;
+    const lookup = (selection: ModelSelection) =>
+      this.#models.getModel(selection.provider, selection.id);
+    // Capture all task metadata before any credential or installation work.
+    const tutorModel = lookup(tutor);
+    const checkerModel = checker && lookup(checker);
+    const readingModel = reading && lookup(reading);
     const resolve = async (
-      selection: ModelSelection
+      selection: ModelSelection,
+      model: Model<Api> | undefined
     ): Promise<ModelRuntime> => {
       const name =
         PROVIDERS.find((p) => p.id === selection.provider)?.name ??
@@ -338,7 +385,6 @@ export class ModelSettings {
         if (status.state !== "meets-minimum") {
           throw new ModelSettingsError(installationRunError(status));
         }
-        const model = this.#models.getModel(selection.provider, selection.id);
         if (!model) {
           throw new ModelSettingsError(
             "Unknown Claude Code model in Settings."
@@ -355,7 +401,6 @@ export class ModelSettings {
         ) {
           throw unavailable();
         }
-        const model = this.#models.getModel(selection.provider, selection.id);
         if (!(model && (await this.#models.getAuth(model)))) {
           throw unavailable();
         }
@@ -364,10 +409,10 @@ export class ModelSettings {
         throw new ModelSettingsError(unavailable().message, { cause: error });
       }
     };
-    const tutorRuntime = await resolve(tutor);
+    const tutorRuntime = await resolve(tutor, tutorModel);
     return {
-      checker: checker ? await resolve(checker) : tutorRuntime,
-      reading: reading ? await resolve(reading) : tutorRuntime,
+      checker: checker ? await resolve(checker, checkerModel) : tutorRuntime,
+      reading: reading ? await resolve(reading, readingModel) : tutorRuntime,
       tutor: tutorRuntime,
     };
   }

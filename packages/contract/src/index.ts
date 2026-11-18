@@ -852,6 +852,31 @@ export const ModelsSettingsSchema = named(
     { $id: "ModelsSettings" }
   )
 );
+export const ModelCatalogRefreshRequestSchema = named(
+  Type.Object(
+    { force: Type.Boolean() },
+    {
+      $id: "ModelCatalogRefreshRequest",
+      additionalProperties: false,
+    }
+  )
+);
+export const ModelCatalogRefreshResultSchema = named(
+  Type.Object(
+    {
+      providers: Type.Array(
+        Type.Object({
+          added: Type.Integer({ minimum: 0 }),
+          provider: Type.String({ enum: ["openai", "mistral"] }),
+          status: Type.String({
+            enum: ["fresh", "unchanged", "updated", "failed"],
+          }),
+        })
+      ),
+    },
+    { $id: "ModelCatalogRefreshResult" }
+  )
+);
 export const MistralKeySchema = named(
   Type.Object(
     {

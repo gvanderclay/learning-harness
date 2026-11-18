@@ -39,15 +39,33 @@ public struct ModelsSettingsView: View {
         Section {
           Toggle(ModelsSettingsCopy.showAll, isOn: $showAll)
             .accessibilityLabel(ModelsSettingsCopy.showAll)
+          HStack {
+            Button(ModelsSettingsCopy.refreshModels) {
+              Task { await model.refreshCatalog(force: true) }
+            }
+            .disabled(model.refreshing)
+            if model.refreshing {
+              ProgressView(ModelsSettingsCopy.refreshingModels).controlSize(.small)
+            }
+          }
         } footer: {
-          Text(ModelsSettingsCopy.showAllDetail)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(ModelsSettingsCopy.showAllDetail)
+            if let status = model.refreshStatus, !model.refreshing {
+              if status.warning {
+                Label(status.message, systemImage: "exclamationmark.triangle")
+              } else {
+                Text(status.message)
+              }
+            }
+          }
         }
         ModelsProvidersSection(model: model, delayLoading: delayLoading)
       }
       if let error = model.loadError {
         Section {
           Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-          Button(ModelsSettingsCopy.tryAgain) { Task { await model.load() } }
+          Button(ModelsSettingsCopy.tryAgain) { Task { await model.open() } }
             .disabled(model.loading)
         }
       }
@@ -58,7 +76,7 @@ public struct ModelsSettingsView: View {
     .formStyle(.grouped)
     .frame(minWidth: 420, idealWidth: 520, maxWidth: 520)
     .frame(height: 620)
-    .task { await model.load() }
+    .task { await model.open() }
     .task(id: loading) {
       loadingShown = false
       guard loading else { return }

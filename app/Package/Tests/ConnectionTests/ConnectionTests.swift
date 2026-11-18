@@ -97,6 +97,27 @@ struct ConnectionTests {
     }
   }
 
+  @Test(arguments: [false, true])
+  func generatedModelCatalogRefreshSendsOnlyForceAndDecodesPartialFailure(force: Bool) async throws {
+    let transport = StubTransport(response: """
+    {"providers":[{"provider":"openai","status":"updated","added":2},{"provider":"mistral","status":"failed","added":0}]}
+    """)
+    let client = Client(serverURL: URL(string: "http://127.0.0.1:1234")!,
+                        transport: transport, middlewares: [BearerAuth(token: "private-bearer")])
+    let result = try await BackendConnection(client: client).refreshModelCatalog(force: force)
+    #expect(result.providers == [
+      .init(id: "openai", status: .updated, added: 2),
+      .init(id: "mistral", status: .failed, added: 0)
+    ])
+    let request = try #require(await transport.requests.first)
+    #expect(request.headerFields[.authorization] == "Bearer private-bearer")
+    #expect(request.path == "/v1/settings/models/refresh")
+    #expect(request.method == .post)
+    let body = try #require(await transport.bodies.first)
+    let payload = try JSONDecoder().decode([String: Bool].self, from: Data(body.utf8))
+    #expect(payload == ["force": force])
+  }
+
   @Test func generatedCatalogMapsGoalMechanicsSavedMetadataAndBearer() async throws {
     let scope = String(repeating: "c", count: 64)
     let transport = StubTransport(response: """

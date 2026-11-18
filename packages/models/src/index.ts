@@ -5,17 +5,18 @@ import {
   getSupportedThinkingLevels,
   type Model,
   type Models,
+  type MutableModels,
 } from "@earendil-works/pi-ai";
 import {
   type FauxResponseStep,
   fauxProvider,
 } from "@earendil-works/pi-ai/providers/faux";
 import { mistralProvider } from "@earendil-works/pi-ai/providers/mistral";
-import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 import { createClaudeCodeProvider } from "./claude-code/provider.ts";
 import { streamClaudeCode } from "./claude-code/stream.ts";
 import { CredentialFileStore } from "./credentials.ts";
+import { appOpenAIProvider } from "./openai-provider.ts";
 
 // biome-ignore lint/performance/noBarrelFile: public models boundary; callers must not import private modules.
 export {
@@ -110,7 +111,7 @@ export async function opencodeGo(input: {
   return runtimeFor(models, model);
 }
 
-export function appModels(credentials: CredentialFileStore): Models {
+export function appModels(credentials: CredentialFileStore): MutableModels {
   const models = createModels({
     authContext: {
       env: () => Promise.resolve(undefined),
@@ -118,7 +119,7 @@ export function appModels(credentials: CredentialFileStore): Models {
     },
     credentials,
   });
-  models.setProvider(openaiProvider());
+  models.setProvider(appOpenAIProvider());
   models.setProvider(mistralProvider());
   models.setProvider(createClaudeCodeProvider(streamClaudeCode));
   return models;

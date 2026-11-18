@@ -16,10 +16,37 @@ test("authenticated model settings API validates whole choices and never returns
   t.after(() => rm(directory, { force: true, recursive: true }));
   const labs = join(directory, "labs");
   await mkdir(labs);
+  const catalogRequests: string[] = [];
   const modelSettings = new ModelSettings(
     join(directory, "models.json"),
     new CredentialFileStore(join(directory, "credentials.json")),
     {
+      catalog: {
+        fetch: (input) => {
+          const provider = new URL(String(input)).pathname.split("/").at(-1);
+          if (!provider) {
+            throw new Error("Missing catalog provider");
+          }
+          catalogRequests.push(provider);
+          return Promise.resolve(
+            provider === "mistral"
+              ? Response.json([
+                  {
+                    api: "mistral-conversations",
+                    contextWindow: 8192,
+                    cost: { cacheRead: 0, cacheWrite: 0, input: 1, output: 2 },
+                    id: "synthetic-new-id",
+                    input: ["text"],
+                    maxTokens: 1024,
+                    name: "Synthetic chat model",
+                    provider,
+                    reasoning: false,
+                  },
+                ])
+              : new Response(null, { status: 503 })
+          );
+        },
+      },
       inspectClaude: () =>
         Promise.resolve({
           minimumVersion: "2.1.259",
@@ -42,6 +69,48 @@ test("authenticated model settings API validates whole choices and never returns
   const initial = await app.inject({ headers, url });
   assert.equal(initial.statusCode, 200, initial.body);
   assert.equal(initial.json().choices.tutor.id, "gpt-6-luna");
+  const refresh = (payload: object, authenticated = true) =>
+    app.inject({
+      ...(authenticated ? { headers } : {}),
+      method: "POST",
+      payload,
+      url: `${url}/refresh`,
+    });
+  assert.equal((await refresh({ force: true }, false)).statusCode, 401);
+  assert.equal((await refresh({})).statusCode, 400);
+  assert.deepEqual(catalogRequests, []);
+  const checked = await refresh({ force: false });
+  assert.equal(checked.statusCode, 200, checked.body);
+  assert.deepEqual(checked.json().providers, [
+    { added: 0, provider: "openai", status: "failed" },
+    { added: 1, provider: "mistral", status: "updated" },
+  ]);
+  const reread = (await app.inject({ headers, url })).json();
+  assert.deepEqual(reread.choices, initial.json().choices);
+  assert.deepEqual(
+    reread.models.find(
+      (model: { id: string }) => model.id === "synthetic-new-id"
+    ),
+    {
+      defaultThinking: "off",
+      id: "synthetic-new-id",
+      image: false,
+      name: "Synthetic chat model",
+      price: { input: 1, output: 2 },
+      provider: "mistral",
+      recommended: false,
+      thinking: ["off"],
+    }
+  );
+  assert.deepEqual(catalogRequests, ["openai", "mistral"]);
+  assert.equal(
+    (await refresh({ force: false })).json().providers[1].status,
+    "fresh"
+  );
+  assert.equal(
+    (await refresh({ force: true })).json().providers[1].status,
+    "unchanged"
+  );
   const secret = "synthetic-API-private-key";
   const keyResult = await app.inject({
     headers,

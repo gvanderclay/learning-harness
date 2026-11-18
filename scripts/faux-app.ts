@@ -784,6 +784,33 @@ async function runFauxCommand(): Promise<void> {
       join(pdfRoot, "models.json"),
       new CredentialFileStore(join(pdfRoot, "credentials.json")),
       {
+        catalog: {
+          fetch: (url) => {
+            const provider = new URL(String(url)).pathname.split("/").at(-1);
+            if (provider !== "openai" && provider !== "mistral") {
+              throw new Error("Unexpected faux catalog provider");
+            }
+            const api =
+              provider === "openai"
+                ? "openai-responses"
+                : "mistral-conversations";
+            return Promise.resolve(
+              Response.json([
+                {
+                  api,
+                  contextWindow: 16_000,
+                  cost: { cacheRead: 0, cacheWrite: 0, input: 0, output: 0 },
+                  id: `example-${provider}-chat`,
+                  input: ["text", "image"],
+                  maxTokens: 4000,
+                  name: "Example chat model",
+                  provider,
+                  reasoning: false,
+                },
+              ])
+            );
+          },
+        },
         inspectClaude: () =>
           Promise.resolve({
             minimumVersion: "2.1.259",

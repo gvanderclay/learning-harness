@@ -22,6 +22,8 @@ import {
   HealthSchema,
   LabsSchema,
   MistralKeySchema,
+  ModelCatalogRefreshRequestSchema,
+  ModelCatalogRefreshResultSchema,
   ModelChoicesSchema,
   ModelsSettingsSchema,
   PdfModelCancelSchema,
@@ -619,6 +621,20 @@ function registerRoutes(
       },
     },
     (request) => modelSettings().save(request.body)
+  );
+  routes.post(
+    "/v1/settings/models/refresh",
+    {
+      schema: {
+        body: ref(ModelCatalogRefreshRequestSchema),
+        operationId: "refreshModelCatalog",
+        response: {
+          ...failureResponses,
+          200: ref(ModelCatalogRefreshResultSchema),
+        },
+      },
+    },
+    (request) => modelSettings().refreshCatalog(request.body.force)
   );
   routes.put(
     "/v1/settings/models/mistral-key",

@@ -1,3 +1,4 @@
+import Connection
 import Foundation
 
 /// Models surface wording lives here so the approved brief can evolve without layout edits.
@@ -8,7 +9,12 @@ public enum ModelsSettingsCopy {
   static let thinking = "Thinking"
   static let sameAsTutor = "Same as tutor"
   static let showAll = "Show all models"
-  static let showAllDetail = "Lists every model each provider offers, including ones not suited to tutoring."
+  static let showAllDetail = "Lists all compatible models in the app’s catalog, not just the recommended ones."
+  static let refreshModels = "Refresh models"
+  static let refreshingModels = "Checking for models…"
+  static let refreshUnchanged = "No catalog changes."
+  static let refreshUpdated = "Model details updated."
+  static let refreshFailure = "Couldn’t refresh models. Try again."
   static let providers = "Providers"
   static let chatGPT = "ChatGPT"
   static let mistral = "Mistral"
@@ -34,6 +40,36 @@ public enum ModelsSettingsCopy {
   static let planBilling = "Uses your ChatGPT plan."
   static let unknownFailure = "Models could not be loaded or saved. Try again."
   static let authorizationFailure = "The app is not authorized with the backend. Relaunch it."
+
+  struct RefreshStatus: Equatable {
+    let message: String
+    let warning: Bool
+  }
+
+  static func catalogStatus(_ result: ModelCatalogRefresh) -> RefreshStatus? {
+    let failed = result.providers.filter { $0.status == .failed }
+      .map { $0.id == "mistral" ? mistral : chatGPT }
+    let added = result.providers.reduce(0) { $0 + $1.added }
+    let update: String? = if added == 1 {
+      "1 new model. See Show all models."
+    } else if added > 1 {
+      "\(added) new models. See Show all models."
+    } else if result.providers.contains(where: { $0.status == .updated }) {
+      refreshUpdated
+    } else {
+      nil
+    }
+    if !failed.isEmpty {
+      let failure = "Couldn’t refresh \(failed.joined(separator: " and ")). Kept the previous models."
+      return .init(
+        message: [update, failure].compactMap { $0 }.joined(separator: " "),
+        warning: true
+      )
+    }
+    if let update { return .init(message: update, warning: false) }
+    guard result.providers.contains(where: { $0.status == .unchanged }) else { return nil }
+    return .init(message: refreshUnchanged, warning: false)
+  }
 
   static func title(_ task: ModelsSettingsModel.TaskKind) -> String {
     switch task {

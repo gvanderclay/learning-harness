@@ -59,6 +59,8 @@ test("model settings default, strict validation, atomic replacement and repair",
       "mistral/mistral-small-latest",
       "openai/gpt-6-luna",
       "openai/gpt-6.1-sol",
+      "openai/gpt-6.2-sol",
+      "openai/gpt-6.2-astra",
     ].sort()
   );
   assert.equal(

@@ -7,6 +7,8 @@ public final class ModelsSettingsModel {
   public private(set) var settings: ModelsSettings?
   public private(set) var loading = false
   public private(set) var loadError: String?
+  private(set) var refreshing = false
+  private(set) var refreshStatus: ModelsSettingsCopy.RefreshStatus?
   public private(set) var saving: Set<TaskKind> = []
   public private(set) var errors: [TaskKind: String] = [:]
   public private(set) var keyBusy = false
@@ -59,6 +61,39 @@ public final class ModelsSettingsModel {
       settings = loaded
     } catch {
       if !Task.isCancelled { loadError = Self.message(error) }
+    }
+  }
+
+  func open() async {
+    await load()
+    guard settings != nil, loadError == nil, !Task.isCancelled else { return }
+    await refreshCatalog(force: false)
+  }
+
+  func refreshCatalog(force: Bool) async {
+    guard settings != nil, !refreshing, !Task.isCancelled else { return }
+    refreshing = true
+    refreshStatus = nil
+    defer { refreshing = false }
+    do {
+      // Leave pickers and key mutations usable while the backend checks public metadata.
+      let result = try await transport.refresh(force)
+      try Task.checkCancellation()
+      if result.providers.contains(where: { $0.status != .fresh }) {
+        // Re-read confirmed state in the same lane as saves. A refresh response must
+        // never write earlier choices or key state over an in-flight settings change.
+        await acquire()
+        defer { release() }
+        try Task.checkCancellation()
+        let confirmed = try await transport.load()
+        try Task.checkCancellation()
+        settings = confirmed
+      }
+      if let status = ModelsSettingsCopy.catalogStatus(result) { refreshStatus = status }
+    } catch {
+      if !Task.isCancelled {
+        refreshStatus = .init(message: ModelsSettingsCopy.refreshFailure, warning: true)
+      }
     }
   }
 

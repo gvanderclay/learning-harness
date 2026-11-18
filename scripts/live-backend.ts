@@ -58,22 +58,13 @@ async function admittedLearning(path: string): Promise<string> {
     );
   }
 }
-function realRuntime(
-  config: BackendConfig
-): Promise<() => Promise<TaskRuntimes>> {
-  const settings = new ModelSettings(
-    config.modelsFile,
-    new CredentialFileStore(config.credentialsFile)
-  );
-  return Promise.resolve(() => settings.resolveOverride(config.modelOverride));
-}
 /** IPC supplies explicit configuration; the process itself has only allowedEnvironment.
  * The injected runtime and web client are offline test seams, never CLI/provider settings:
  * omitting `web` resolves the installed Ketch binary, `null` declares no web tools. */
 export function runBackend(
-  makeRuntime: (
+  makeRuntime?: (
     config: BackendConfig
-  ) => Promise<ModelRuntime | (() => Promise<TaskRuntimes>)> = realRuntime,
+  ) => Promise<ModelRuntime | (() => Promise<TaskRuntimes>)>,
   seams: { readonly web?: Parameters<typeof Sessions.start>[0]["web"] } = {}
 ): void {
   let server: Server | undefined;
@@ -116,7 +107,14 @@ export function runBackend(
         if (stopped) {
           return;
         }
-        const models = await makeRuntime(config);
+        const modelSettings = new ModelSettings(
+          config.modelsFile,
+          new CredentialFileStore(config.credentialsFile),
+          makeRuntime ? {} : { catalog: {} }
+        );
+        const models = makeRuntime
+          ? await makeRuntime(config)
+          : () => modelSettings.resolveOverride(config.modelOverride);
         if (stopped) {
           return;
         }
@@ -129,10 +127,7 @@ export function runBackend(
             : {}),
           labsDirectory,
           learningDirectory,
-          modelSettings: new ModelSettings(
-            config.modelsFile,
-            new CredentialFileStore(config.credentialsFile)
-          ),
+          modelSettings,
           models,
           ...(seams.web === undefined ? {} : { web: seams.web }),
           pdf: {

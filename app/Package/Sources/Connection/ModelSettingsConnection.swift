@@ -2,6 +2,32 @@ import API
 import Foundation
 
 extension BackendConnection {
+  public func refreshModelCatalog(force: Bool) async throws -> ModelCatalogRefresh {
+    switch try await client.refreshModelCatalog(.init(body: .json(.init(force: force)))) {
+    case .ok(let response):
+      return .init(providers: try response.body.json.providers.map { provider in
+        let status: ModelCatalogRefresh.Status = switch provider.status {
+        case .fresh: .fresh
+        case .unchanged: .unchanged
+        case .updated: .updated
+        case .failed: .failed
+        }
+        return .init(id: provider.provider.rawValue, status: status, added: provider.added)
+      })
+    case .badRequest(let response): throw ConnectionFailure.invalid(try response.body.json.message)
+    case .unauthorized: throw ConnectionFailure.unauthorized
+    case .notFound: throw ConnectionFailure.missing
+    case .conflict(let response): throw ConnectionFailure.conflict(try response.body.json.message)
+    case .unprocessableContent(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .internalServerError(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .serviceUnavailable(let response): throw ConnectionFailure
+      .unavailable(try response.body.json.message)
+    case .undocumented: throw ConnectionFailure.invalidResponse
+    }
+  }
+
   public func modelsSettings() async throws -> ModelsSettings {
     switch try await client.getModelsSettings(.init()) {
     case .ok(let response): return Self.modelsSettings(try response.body.json)

@@ -4,6 +4,13 @@ import SwiftUI
 import Testing
 @testable import Session
 
+private actor CatalogViewState {
+  private(set) var value: ModelsSettings
+
+  init(_ value: ModelsSettings) { self.value = value }
+  func update(_ value: ModelsSettings) { self.value = value }
+}
+
 @Suite(.serialized)
 @MainActor
 struct ModelsSettingsViewTests {
@@ -118,6 +125,71 @@ struct ModelsSettingsViewTests {
     #expect(containsStaticText(ModelsSettingsCopy.claudeCode, in: fixture.host) == false)
     #expect(containsStaticText(ModelsSettingsCopy.claudeCodeHelp, in: fixture.host) == false)
     #expect(containsStaticText(ModelsSettingsCopy.claudeCodeUnchecked, in: fixture.host) == false)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func modelRefreshLoadsLocalChoicesFirstAndTheNativeButtonForcesARecheck() async throws {
+    OffscreenReadingHost.requestAccessibilityTree()
+    let fixture = OffscreenReadingHost()
+    defer { fixture.close() }
+    let initial = state()
+    let backend = CatalogViewState(initial)
+    let (requests, requestSink) = AsyncStream<Bool>.makeStream()
+    let (replies, replySink) = AsyncStream<ModelCatalogRefresh>.makeStream()
+    defer {
+      requestSink.finish()
+      replySink.finish()
+    }
+    let model = ModelsSettingsModel(transport: .init(
+      load: { await backend.value }, save: { _ in initial },
+      saveKey: { _ in initial }, removeKey: { initial },
+      refresh: { force in
+        requestSink.yield(force)
+        for await reply in replies { return reply }
+        throw CancellationError()
+      }
+    ))
+    fixture.host.rootView = AnyView(ModelsSettingsView(model: model))
+    try await fixture.wait("Local choices and refresh progress are both visible") {
+      model.refreshing && (try? fixture.accessibilityElement("Tutor model")) != nil
+        && containsStaticText("Checking for models…", in: fixture.host)
+    }
+    #expect(model.settings == initial)
+    #expect((try fixture.accessibilityElement("Tutor model"))
+      .value(forKey: "accessibilityEnabled") as? Bool == true)
+    #expect((try fixture.accessibilityElement("Refresh models"))
+      .value(forKey: "accessibilityEnabled") as? Bool == false)
+    var iterator = requests.makeAsyncIterator()
+    #expect(await iterator.next() == false)
+    replySink.yield(.init(providers: [
+      .init(id: "openai", status: .fresh, added: 0),
+      .init(id: "mistral", status: .fresh, added: 0)
+    ]))
+    try await fixture.wait("Fresh cached models need no status or disabled button") {
+      (try? fixture.accessibilityElement("Refresh models")
+        .value(forKey: "accessibilityEnabled") as? Bool) == true
+    }
+    #expect(model.refreshStatus == nil)
+    _ = try fixture.accessibilityElement("Refresh models")
+      .perform(NSSelectorFromString("accessibilityPerformPress"))
+    try await fixture.wait("Refresh button started a new check") { model.refreshing }
+    #expect(await iterator.next() == true)
+    let addition = ModelsSettings.CatalogModel(
+      provider: "openai", id: "new", name: "New model", image: false, thinking: ["off"]
+    )
+    await backend.update(.init(
+      choices: initial.choices, providers: initial.providers, models: initial.models + [addition]
+    ))
+    replySink.yield(.init(providers: [
+      .init(id: "openai", status: .updated, added: 1),
+      .init(id: "mistral", status: .failed, added: 0)
+    ]))
+    try await fixture.wait("Partial catalog feedback is visible in the native form") {
+      containsStaticText("1 new model. See Show all models.", in: fixture.host)
+        && containsStaticText("Couldn’t refresh Mistral.", in: fixture.host)
+    }
+    #expect(model.settings?.choices == initial.choices)
+    #expect(model.settings?.models.contains(addition) == true)
   }
 
   @Test(.timeLimit(.minutes(1)))
