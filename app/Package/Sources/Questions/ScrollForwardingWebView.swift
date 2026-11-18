@@ -12,7 +12,7 @@ final class ScrollForwardingWebView: WKWebView {
        let scroll = enclosingScrollView {
       // WebKit claims the equivalent before the hosting page. Scroll its native parent,
       // including any question below the web content, as a one-shot reader navigation.
-      scroll.scrollPage(to: edge)
+      if !event.isARepeat { scroll.scrollPage(to: edge) }
       return true
     }
     return super.performKeyEquivalent(with: event)

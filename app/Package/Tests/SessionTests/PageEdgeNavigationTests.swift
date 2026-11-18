@@ -33,9 +33,17 @@ extension OffscreenReadingTests {
     // WebKit can claim a selection command itself; it must not navigate the outer page.
     _ = try fixture.window.performKeyEquivalent(with: arrow(modifiers: [.command, .shift]))
     #expect(scroll.contentView.bounds.minY < 100)
+    let start = scroll.contentView.bounds.minY
+    let firstSample = fixture.geometries.count
     try #require(fixture.window.performKeyEquivalent(with: arrow()))
     try await fixture.settle("Reading shortcut reached bottom") {
       fixture.geometries.last.map { $0.visibleRect.maxY >= $0.contentSize.height - 2 } == true
+    }
+    if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      let bottom = scroll.contentView.bounds.minY
+      #expect(fixture.geometries.dropFirst(firstSample).contains {
+        $0.visibleRect.minY > start + 1 && $0.visibleRect.minY < bottom - 1
+      }, "The focused web reader must glide, not jump straight to the end")
     }
     try #require(fixture.window.performKeyEquivalent(with: arrow(up: true)))
     try await fixture.settle("Reading shortcut reached top, including the title-bar inset") {

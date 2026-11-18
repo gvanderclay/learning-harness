@@ -64,7 +64,7 @@ struct SessionReadingView: View {
           .id(card.id)
         }
       }
-      .pageEdgeNavigation { apply(scroll.jumpToLatest()) }
+      .pageEdgeNavigation()
       .frame(maxWidth: 980, alignment: .leading)
       .background(alignment: .topLeading) {
         ReadingScrollBridgeAnchor(bridge: bridge).frame(width: 0, height: 0)

@@ -3,9 +3,9 @@ import WebKit
 
 extension View {
   /// Install on the contents of the page's outer ScrollView, never on a window or text field.
-  public func pageEdgeNavigation(scrollToBottom: @escaping @MainActor () -> Void) -> some View {
+  public func pageEdgeNavigation() -> some View {
     background {
-      PageEdgeAnchor(scrollToBottom: scrollToBottom)
+      PageEdgeAnchor()
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
     }
@@ -25,47 +25,24 @@ extension NSEvent {
   }
 }
 
-extension NSScrollView {
-  /// HostingScrollView doesn't implement the scrollToBeginningOfDocument: responder action.
-  /// Move its actual clip view once; include the inset under the window's title bar.
-  func scrollPage(to edge: VerticalEdge) {
-    guard let documentView else { return }
-    let clip = contentView
-    let inset = edge == .top ? clip.contentInsets.top : clip.contentInsets.bottom
-    var bounds = clip.bounds
-    bounds.origin.y = (edge == .top) == documentView.isFlipped
-      ? documentView.frame.minY - inset : documentView.frame.maxY + inset - bounds.height
-    clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
-    reflectScrolledClipView(clip)
-  }
-}
-
 // On macOS 27, a SwiftUI scroll view with a non-scrolling WebKit document doesn't route
 // Command-Up/Down to its outer clip view. Handle just those equivalents in the owning page;
 // adding a menu shortcut would take it away from active text editors.
 private struct PageEdgeAnchor: NSViewRepresentable {
-  var scrollToBottom: @MainActor () -> Void
   func makeNSView(context _: Context) -> PageEdgeView { PageEdgeView() }
   func updateNSView(_ view: PageEdgeView, context: Context) {
-    if context.environment.isScrollEnabled, context.environment.isEnabled {
-      view.scrollToBottom = scrollToBottom
-    } else {
-      view.scrollToBottom = nil
-    }
+    view.navigationEnabled = context.environment.isScrollEnabled && context.environment.isEnabled
   }
 }
 
 private final class PageEdgeView: NSView {
-  var scrollToBottom: (@MainActor () -> Void)?
+  var navigationEnabled = false
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     guard let window, let edge = event.pageEdge(in: window), !isHiddenOrHasHiddenAncestor,
-          let page = enclosingScrollView, ownsFocus(in: window, page: page), let scrollToBottom
+          navigationEnabled, let page = enclosingScrollView, ownsFocus(in: window, page: page)
     else { return false }
-    switch edge {
-    case .top: page.scrollPage(to: .top)
-    case .bottom: scrollToBottom()
-    }
+    if !event.isARepeat { page.scrollPage(to: edge) }
     return true
   }
 

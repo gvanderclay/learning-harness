@@ -251,9 +251,13 @@ exception above; do not keep their ownership/result cues faint merely for flatne
 
 ## Motion
 
-Motion says only "this just arrived". It never decorates, bounces or
-choreographs, and it never moves what the reader is already reading. Added
-in the premium pass (decisions §14).
+Content motion says only "this just arrived". It never decorates, bounces or
+choreographs, and it never moves what the reader is already reading (decisions §14).
+
+- **Keyboard page navigation:** ⌘↑ and ⌘↓ ease out to the corresponding page
+  edge in 240 ms regardless of distance. A trackpad or wheel scroll interrupts
+  the glide. Reduce Motion jumps immediately. This is an explicit navigation
+  gesture, not an animation for streaming content or a replacement for text editing.
 
 - **Native parts** (`Motion.swift`, `.quietArrival()`): the open question,
   the revealed check, a new composer status ("Writing a question…"), an error

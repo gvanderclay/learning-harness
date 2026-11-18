@@ -5,7 +5,6 @@ import SwiftUI
 /// One lesson's full page: its Start/Carry On button, what it teaches, what good looks like,
 /// its lab, what it builds on and where its material comes from.
 public struct CourseLessonView: View {
-  @State private var pagePosition = ScrollPosition()
   @Bindable private var model: CoursesModel
   private let courseID: CourseID
   private let lessonID: String
@@ -65,9 +64,8 @@ public struct CourseLessonView: View {
       .padding(.horizontal, 28)
       .padding(.vertical, 32)
       .frame(maxWidth: .infinity, alignment: .top)
-      .pageEdgeNavigation { pagePosition.scrollTo(edge: .bottom) }
+      .pageEdgeNavigation()
     }
-    .scrollPosition($pagePosition)
     .background(Color(nsColor: .textBackgroundColor))
     .overlay(alignment: .top) { progress }
     .toolbar {
