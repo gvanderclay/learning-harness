@@ -17,6 +17,7 @@ public struct WindowSelection: Equatable, Sendable {
   /// The open conversation of one of the course's lessons. The course row stays selected and
   /// the course page is replaced until the learner returns to it.
   public private(set) var courseLesson: SessionID?
+  public private(set) var courseLessonVersion: String?
 
   public init() {}
 
@@ -32,12 +33,10 @@ public struct WindowSelection: Equatable, Sendable {
       course = id
       lesson = nil
       session = nil
-      courseLesson = nil
+      closeCourseLesson()
     case .session(let id):
       session = id
-      course = nil
-      lesson = nil
-      courseLesson = nil
+      closeCourse()
     }
   }
 
@@ -49,19 +48,33 @@ public struct WindowSelection: Equatable, Sendable {
   public mutating func closeLesson() { lesson = nil }
 
   /// Shows a lesson's conversation without leaving the course's sidebar selection.
-  public mutating func openCourseLesson(_ session: SessionID) {
+  public mutating func openCourseLesson(_ session: SessionID, courseVersion: String? = nil) {
     guard course != nil else { return }
     courseLesson = session
+    courseLessonVersion = courseVersion
     lesson = nil
     self.session = nil
   }
 
-  public mutating func closeCourseLesson() { courseLesson = nil }
+  public mutating func closeCourseLesson() {
+    courseLesson = nil
+    courseLessonVersion = nil
+  }
   public mutating func closeSession() { session = nil }
+
+  /// Never move an unrelated destination, or select a replacement row.
+  public mutating func applyCourseRemoval(_ change: CourseRemovalResolution) {
+    guard course == change.course else { return }
+    if change.leaveCourse { closeCourse() }
+    else if change.receipt != nil {
+      closeCourseLesson()
+      closeLesson()
+    }
+  }
 
   public mutating func closeCourse() {
     course = nil
     lesson = nil
-    courseLesson = nil
+    closeCourseLesson()
   }
 }

@@ -4,8 +4,11 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   copyFile,
   cp,
+  lstat,
   mkdir,
   mkdtemp,
+  readdir,
+  readFile,
   realpath,
   writeFile,
 } from "node:fs/promises";
@@ -706,6 +709,77 @@ export async function copyCourseFixture(learning: string): Promise<void> {
   );
 }
 
+/** Only the headless integration launch has destructive test targets. Its learning
+ * root is the freshly created child of this run's scratch directory, not an env path. */
+async function seedCourseRemovalFixtures(learning: string, scratch: string) {
+  assert.equal(dirname(learning), scratch);
+  assert.equal(await realpath(learning), learning);
+  assert.ok(learning.startsWith(join(scratch, "faux-learning-")));
+  const suffix = randomBytes(4).toString("hex");
+  const target = `reset-delete-fixture-${suffix}`;
+  const sibling = `removal-sibling-fixture-${suffix}`;
+  await Promise.all(
+    (
+      [
+        [target, "Observe coastal change"],
+        [sibling, "Compare coastal observations"],
+      ] as const
+    ).map(async ([id, goal]) => {
+      const directory = join(learning, "courses", id);
+      await mkdir(directory, { mode: 0o700 });
+      await Promise.all(
+        ["course.json", "build.json"].map(async (name) => {
+          const fixture = JSON.parse(
+            await readFile(join(courseFixtureDirectory, name), "utf8")
+          ) as Record<string, unknown>;
+          assert.equal(fixture.course, courseFixtureId);
+          await writeFile(
+            join(directory, name),
+            JSON.stringify({ ...fixture, course: id, goal }),
+            { flag: "wx", mode: 0o600 }
+          );
+        })
+      );
+    })
+  );
+  // Other suites may add their own cached sources during this run. The original
+  // files (including a shared source both courses point into) must remain intact.
+  const archive = await readdir(join(learning, "archive"), {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const paths = [
+    ...archive
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name)),
+    ...[sibling, courseFixtureId].flatMap((id) =>
+      ["course.json", "build.json"].map((name) =>
+        join(learning, "courses", id, name)
+      )
+    ),
+  ];
+  assert.ok(archive.some((entry) => entry.isFile()));
+  const before = await Promise.all(paths.map((path) => readFile(path)));
+
+  return {
+    sibling,
+    target,
+    verify: async () => {
+      assert.deepEqual(
+        await Promise.all(paths.map((path) => readFile(path))),
+        before,
+        "Reset/Delete changed a shared archive or sibling publication"
+      );
+      await assert.rejects(lstat(join(learning, "courses", target)), {
+        code: "ENOENT",
+      });
+      console.log(
+        "Native course removal fixture: archived sources and sibling publications unchanged."
+      );
+    },
+  };
+}
+
 async function runFauxCommand(): Promise<void> {
   const options = fauxOptions(process.argv.slice(2));
   const { mode } = options;
@@ -715,10 +789,17 @@ async function runFauxCommand(): Promise<void> {
   const root = join(import.meta.dirname, "..");
   await mkdir(join(root, ".scratch/tmp"), { recursive: true });
   const scratch = await realpath(join(root, ".scratch/tmp"));
-  const { labs, learning } = await fauxFolders(process.env, scratch);
+  const testing = mode === "test";
+  const { labs, learning } = await fauxFolders(
+    testing ? {} : process.env,
+    scratch
+  );
   await learningRoot(learning);
   // A saved course makes the course page and its lesson details visible in every faux launch.
   await copyCourseFixture(learning);
+  const removal = testing
+    ? await seedCourseRemovalFixtures(learning, scratch)
+    : undefined;
   await mkdir(join(labs, "cache-stampede"), { recursive: true });
   await writeFile(join(labs, "cache-stampede/spec.md"), measuredLabSpec);
   const reference = join(labs, "reference");
@@ -728,7 +809,6 @@ async function runFauxCommand(): Promise<void> {
   const folders = memoryFolders();
   await folders.write({ folders: [reference] });
 
-  const testing = mode === "test";
   const recoveryFailures = new Set<string>();
   const grounded =
     mode === "scroll"
@@ -896,7 +976,14 @@ async function runFauxCommand(): Promise<void> {
           "--filter",
           "LiveBackendTests",
         ],
-        { env: environment, stdio: "inherit" }
+        {
+          env: {
+            ...environment,
+            LH_COURSE_REMOVAL_SIBLING: removal?.sibling,
+            LH_COURSE_REMOVAL_TARGET: removal?.target,
+          },
+          stdio: "inherit",
+        }
       );
       const stopTest = () => child.kill("SIGTERM");
       cancel.signal.addEventListener("abort", stopTest, { once: true });

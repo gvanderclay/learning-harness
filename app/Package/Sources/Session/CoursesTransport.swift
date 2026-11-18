@@ -15,6 +15,11 @@ struct CoursesTransport: Sendable {
   var retake: @Sendable (CourseID, String, SessionID) async throws -> SessionID
   /// Reads one sealed attempt's immutable result, including an older one.
   var result: @Sendable (CourseID, String, SessionID) async throws -> CourseAttemptResult
+  var prepareRemoval: @Sendable (CourseID, CourseRemovalAction, String) async throws -> String = {
+    _, _, _ in throw ConnectionFailure.invalidResponse
+  }
+  var remove: @Sendable (CourseID, CourseRemovalAction, String) async throws
+    -> CourseRemovalReceipt = { _, _, _ in throw ConnectionFailure.invalidResponse }
 
   init(connection: BackendConnection) {
     list = { try await connection.courseList() }

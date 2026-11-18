@@ -91,11 +91,20 @@ public final class CoursesModel {
   public private(set) var attemptResults: [SessionID: CourseAttemptResult] = [:]
   public private(set) var loadingResultSessions: Set<SessionID> = []
   public private(set) var resultErrors: [SessionID: String] = [:]
+  public private(set) var removalPrompt: CourseRemovalPrompt?
+  public private(set) var removalBusy = false
+  public private(set) var removalNotice: String?
+  public private(set) var removalResolution: CourseRemovalResolution?
+  private var preparingRemoval: UUID?
+  private var authorizedRemoval: CourseRemovalPrompt?
+  private var removalTarget: CourseID?
+  private var removalCheck: CourseRemovalCheck?
 
   private let transport: CoursesTransport
   private let dismissal: CourseReportDismissal
   private var listGeneration = 0
   private var pageGeneration = 0
+  private var pageTarget: CourseID?
   private var detailGeneration = 0
   private var evidenceGeneration = 0
   private var detailScope: CourseLessonRoute?
@@ -136,7 +145,17 @@ public final class CoursesModel {
   public var isFinishing: Bool { finishingLesson != nil }
   public var isRetaking: Bool { retakingLesson != nil }
   /// Serialize actions in this window; Already Known never overlaps with an attempt action.
-  public var isMutating: Bool { isStarting || isFinishing || isRetaking || changingClaim }
+  public var isMutating: Bool {
+    isAttemptMutating || removalBusy || preparingRemoval != nil || removalPrompt != nil
+  }
+
+  private var isAttemptMutating: Bool { isStarting || isFinishing || isRetaking || changingClaim }
+
+  public var removalNeedsReload: Bool { removalCheck != nil && !removalBusy }
+
+  public func courseStateUnconfirmed(_ course: CourseID) -> Bool {
+    removalTarget == course
+  }
 
   func claimRefreshVersion(for course: CourseID) -> Int {
     claimRefreshVersions[course, default: 0]
@@ -168,6 +187,9 @@ public final class CoursesModel {
   }
 
   public func loadPage(_ id: CourseID) async {
+    cancelCourseRemoval()
+    pageTarget = id
+    guard !courseStateUnconfirmed(id) else { return }
     pageGeneration += 1
     let generation = pageGeneration
     if page?.id != id { page = nil }
@@ -192,6 +214,7 @@ public final class CoursesModel {
   }
 
   public func loadLesson(course: CourseID, lesson: String) async {
+    guard !courseStateUnconfirmed(course) else { return }
     detailGeneration += 1
     let generation = detailGeneration
     let route = CourseLessonRoute(course: course, lesson: lesson)
@@ -223,6 +246,7 @@ public final class CoursesModel {
   /// page never does. An absent attempt (404) is `absent`, not an error: the lesson has not
   /// been started, or this rebuilt course has its own attempt without evidence.
   public func loadEvidence(course: CourseID, lesson: String, session: SessionID? = nil) async {
+    guard !courseStateUnconfirmed(course) else { return }
     evidenceGeneration += 1
     let generation = evidenceGeneration
     let route = CourseLessonRoute(course: course, lesson: lesson)
@@ -258,7 +282,8 @@ public final class CoursesModel {
   /// a lost response may mean that the server saved the change. Never apply it locally.
   func setAlreadyKnown(_ claimed: Bool, for shown: CourseLessonDetail, course: CourseID) async {
     let route = CourseLessonRoute(course: course, lesson: shown.id)
-    guard !isMutating, !detailLoading, detailError == nil, detail(for: route) == shown,
+    guard !isMutating, !courseStateUnconfirmed(course),
+          !detailLoading, detailError == nil, detail(for: route) == shown,
           shown.progressAvailable, shown.claimAvailable, shown.action == .start,
           !shown.build.isEmpty, (shown.state == .claimed) != claimed else { return }
     let generation = detailGeneration
@@ -290,7 +315,7 @@ public final class CoursesModel {
     _ lesson: String, course: CourseID,
     open: @MainActor (SessionID) async -> Bool
   ) async {
-    guard !isMutating else { return }
+    guard !isMutating, !courseStateUnconfirmed(course) else { return }
     startingLesson = lesson
     startFailure = nil
     defer { startingLesson = nil }
@@ -319,6 +344,7 @@ public final class CoursesModel {
   /// so opening an older attempt never replaces the latest one, and a response for a lesson no
   /// longer on screen is discarded.
   public func loadResult(course: CourseID, lesson: String, session: SessionID) async {
+    guard !courseStateUnconfirmed(course) else { return }
     useResultScope(course, lesson)
     let epoch = resultEpoch
     guard !loadingResultSessions.contains(session) else { return }
@@ -358,7 +384,7 @@ public final class CoursesModel {
   public func finish(
     _ lesson: String, course: CourseID, session: SessionID, expectedRevision: Int
   ) async {
-    guard !isMutating else { return }
+    guard !isMutating, !courseStateUnconfirmed(course) else { return }
     guard expectedRevision > 0 else {
       finishFailure = .init(
         lesson: lesson, message: "This lesson's attempt has no saved revision to finish.",
@@ -377,7 +403,7 @@ public final class CoursesModel {
   public func retryFinish() async {
     guard !isMutating,
           finishFailure?.recovery == .retry,
-          let intent = finishIntent else { return }
+          let intent = finishIntent, !courseStateUnconfirmed(intent.course) else { return }
     await performFinish(intent)
   }
 
@@ -439,7 +465,7 @@ public final class CoursesModel {
     _ lesson: String, course: CourseID, predecessor: SessionID,
     open: @MainActor (SessionID) async -> Bool
   ) async {
-    guard !isMutating else { return }
+    guard !isMutating, !courseStateUnconfirmed(course) else { return }
     retakingLesson = lesson
     retakeFailure = nil
     defer { retakingLesson = nil }
@@ -519,6 +545,288 @@ public final class CoursesModel {
     attemptResults.removeAll()
     loadingResultSessions.removeAll()
     resultErrors.removeAll()
+  }
+
+  public func observedVersion(of course: CourseID, lesson: String?) -> String? {
+    if let lesson, detailScope == .init(course: course, lesson: lesson), let detail {
+      return detail.courseVersion
+    }
+    return page?.id == course ? page?.courseVersion : nil
+  }
+
+  /// A notification is only authoritative for the root that sent it. Discard matching
+  /// views without reselecting the slug. An unrelated window only refreshes its sidebar.
+  public func receiveCourseRemoval(_ event: CourseRemovalBroadcast, storeID: String?,
+                                   selectedCourse: CourseID?, selectedVersion: String?) -> Bool {
+    guard event.belongs(to: storeID) else { return false }
+    let didInvalidateSelection = event.invalidates(course: selectedCourse, version: selectedVersion)
+    let didInvalidatePage = event.invalidates(course: page?.id, version: page?.courseVersion)
+    let didInvalidateDetail = event.invalidates(course: detailScope?.course,
+                                                version: detail?.courseVersion)
+    if didInvalidateSelection || didInvalidatePage || didInvalidateDetail {
+      let course = event.change.course
+      if removalPrompt?.course == course || pageTarget == course { cancelCourseRemoval() }
+      invalidateProgress(course)
+      if didInvalidatePage { page = nil }
+    }
+    return didInvalidateSelection
+  }
+
+  /// The terminal watch event proves this attempt was removed, not that a same-slug
+  /// course page is still the old course. Leave the stale route and reread the list.
+  public func forgetRemovedCourseSession(in course: CourseID) {
+    if pageTarget == course { cancelCourseRemoval() }
+    invalidateProgress(course)
+    if page?.id == course { page = nil }
+    removalNotice = "This lesson attempt was removed. Choose the current course from the sidebar."
+  }
+
+  public func canPrepareRemoval(for course: CourseID) -> Bool {
+    !isMutating && removalCheck == nil && !pageLoading && pageError == nil
+      && pageTarget == course && page?.id == course && page?.courseVersion.isEmpty == false
+  }
+
+  /// Preflight is read-only. A page load, navigation or cancel invalidates the pending prompt.
+  public func prepareCourseRemoval(_ action: CourseRemovalAction, for course: CourseID) async {
+    guard canPrepareRemoval(for: course), let page, !Task.isCancelled else { return }
+    let generation = pageGeneration
+    let request = UUID()
+    let version = page.courseVersion
+    preparingRemoval = request
+    removalNotice = nil
+    defer { if preparingRemoval == request { preparingRemoval = nil } }
+    do {
+      let proof = try await transport.prepareRemoval(course, action, version)
+      guard !Task.isCancelled, preparingRemoval == request, pageGeneration == generation,
+            self.page?.courseVersion == version else { return }
+      guard !proof.isEmpty else { throw ConnectionFailure.invalidResponse }
+      removalPrompt = .init(course: course, action: action, goal: page.goal, id: request,
+                            courseVersion: version, proof: proof)
+    } catch {
+      guard !Task.isCancelled, preparingRemoval == request, pageGeneration == generation
+      else { return }
+      if let refusal = error as? CourseRemovalRefusal,
+         refusal == .staleCourse || refusal == .missing {
+        preparingRemoval = nil
+        removalBusy = true
+        defer { removalBusy = false }
+        removalTarget = course
+        invalidateProgress(course)
+        await beginCourseRemovalCheck(.init(
+          course: course, courseVersion: version, goal: page.goal, id: request,
+          outcome: .refused(refusal)
+        ))
+      } else {
+        removalNotice = (error as? CourseRemovalRefusal)?.guidance
+          ?? "Couldn’t check this course. Nothing was submitted."
+      }
+    }
+  }
+
+  public func cancelCourseRemoval() {
+    preparingRemoval = nil
+    removalPrompt = nil
+  }
+
+  /// Consume the displayed intent synchronously in its destructive button, before the
+  /// presentation dismisses. It cannot be authorized again, even by the same button's closure.
+  @discardableResult
+  public func authorizeCourseRemoval(_ shown: CourseRemovalPrompt) -> Bool {
+    guard removalPrompt == shown, !isAttemptMutating, !removalBusy, removalCheck == nil,
+          !pageLoading, pageError == nil, pageTarget == shown.course,
+          page?.id == shown.course, page?.courseVersion == shown.courseVersion else {
+      return false
+    }
+    removalPrompt = nil
+    authorizedRemoval = shown
+    removalBusy = true
+    return true
+  }
+
+  public func applyCourseRemoval() async {
+    guard let submitted = authorizedRemoval else { return }
+    authorizedRemoval = nil
+    defer { removalBusy = false }
+    guard !Task.isCancelled else { return }
+    removalTarget = submitted.course
+    invalidateProgress(submitted.course)
+
+    let outcome: CourseRemovalCheck.Outcome
+    do {
+      let receipt = try await transport.remove(submitted.course, submitted.action, submitted.proof)
+      switch (submitted.action, receipt) {
+      case (.reset, .reset(let version))
+        where !version.isEmpty && version != submitted.courseVersion:
+        outcome = .returned(receipt)
+      case (.delete, .deleted):
+        outcome = .returned(receipt)
+      default:
+        outcome = .uncertain
+      }
+    } catch let refusal as CourseRemovalRefusal {
+      outcome = .refused(refusal)
+    } catch {
+      // Losing or cancelling the reply says nothing about whether the write committed.
+      outcome = .uncertain
+    }
+
+    await beginCourseRemovalCheck(.init(
+      course: submitted.course, courseVersion: submitted.courseVersion,
+      goal: submitted.goal, id: submitted.id, outcome: outcome
+    ))
+  }
+
+  private func beginCourseRemovalCheck(_ check: CourseRemovalCheck) async {
+    removalCheck = check
+    await readAfterCourseRemoval(check)
+  }
+
+  /// Recovery never resends a destructive command, including after a lost response.
+  public func reloadAfterCourseRemoval() async {
+    guard let removalCheck, !removalBusy else { return }
+    removalBusy = true
+    defer { removalBusy = false }
+    await readAfterCourseRemoval(removalCheck)
+  }
+
+  public func dismissCourseRemovalNotice() {
+    guard removalCheck == nil, !removalBusy else { return }
+    removalNotice = nil
+  }
+
+  /// Drop only this course's cached session/view identities and defeat any older suspended read.
+  /// Keep page structure in place while the corresponding authoritative read is outstanding.
+  private func invalidateProgress(_ course: CourseID) {
+    listGeneration += 1
+    listLoading = false
+    if pageTarget == course {
+      pageGeneration += 1
+      pageLoading = false
+      pageError = nil
+      startFailure = nil
+    }
+    if detailScope?.course == course {
+      detailGeneration += 1
+      detailScope = nil
+      detailLoading = false
+      detail = nil
+      detailError = nil
+      claimFailure = nil
+    }
+    if evidenceScope?.course == course {
+      evidenceGeneration += 1
+      evidenceScope = nil
+      evidenceSession = nil
+      evidenceLesson = nil
+      evidenceLoading = false
+      evidence = nil
+    }
+    if resultScope?.course == course {
+      resultEpoch += 1
+      resultScope = nil
+      attemptResults.removeAll()
+      resultErrors.removeAll()
+      loadingResultSessions.removeAll()
+    }
+    if finishIntent?.course == course {
+      finishIntent = nil
+      finishFailure = nil
+    }
+    if retakeIntent?.course == course {
+      retakeIntent = nil
+      retakeFailure = nil
+    }
+  }
+
+  private func readAfterCourseRemoval(_ check: CourseRemovalCheck) async {
+    let course = check.course
+    let receipt: CourseRemovalReceipt? = if case .returned(let receipt) = check.outcome {
+      receipt
+    } else { nil }
+
+    if receipt == .deleted {
+      // Confirmed deletion unselects before the new list, even if the slug is reused.
+      if let page, page.id == course, page.courseVersion == check.courseVersion,
+         dismissal.isDismissed(page) {
+        dismissal.show(page)
+      }
+      leaveRemovedCourse(check, receipt: receipt)
+      removeCourseRow(course)
+    }
+
+    removalNotice = recoveryMessage(check, loaded: false)
+    guard !Task.isCancelled else { return }
+    await load()
+    guard !Task.isCancelled else { return }
+
+    if receipt != .deleted {
+      do {
+        let loaded = try await transport.page(course)
+        guard !Task.isCancelled else { return }
+        let expected = if case .reset(let version) = receipt {
+          version
+        } else { check.courseVersion }
+
+        if loaded.courseVersion != expected {
+          leaveRemovedCourse(check, receipt: receipt)
+        } else if loaded.progressAvailable && loaded.claimsAvailable || receipt == nil {
+          if pageTarget == course {
+            page = loaded
+            reportHidden = dismissal.isDismissed(loaded)
+          }
+          removalResolution = .init(course: course, previousVersion: check.courseVersion,
+                                    receipt: receipt, leaveCourse: false, id: check.id)
+        } else {
+          // A retained build with unreadable progress does not prove a clean reset view.
+          return
+        }
+      } catch ConnectionFailure.missing {
+        guard !Task.isCancelled else { return }
+        leaveRemovedCourse(check, receipt: receipt)
+        removeCourseRow(course)
+      } catch { return }
+    }
+
+    guard listError == nil else { return }
+    removalCheck = nil
+    removalTarget = nil
+    removalNotice = recoveryMessage(check, loaded: true)
+  }
+
+  private func leaveRemovedCourse(_ check: CourseRemovalCheck, receipt: CourseRemovalReceipt?) {
+    if page?.id == check.course { page = nil }
+    removalResolution = .init(course: check.course, previousVersion: check.courseVersion,
+                              receipt: receipt, leaveCourse: true, id: check.id)
+  }
+
+  private func removeCourseRow(_ course: CourseID) {
+    if let list {
+      self.list = .init(courses: list.courses.filter { $0.id != course },
+                        unavailable: list.unavailable)
+    }
+  }
+
+  private func recoveryMessage(_ check: CourseRemovalCheck, loaded: Bool) -> String? {
+    switch check.outcome {
+    case .returned(.deleted):
+      loaded
+        ? "“\(check.goal)” was deleted. Its archived sources were kept."
+        : "The course was deleted, but the course list hasn’t refreshed. Reload Courses."
+    case .returned(.reset):
+      loaded
+        ? (removalResolution?.leaveCourse == true
+          ? "The reset was confirmed, but that course is no longer available. Choose a course from the sidebar."
+          : nil)
+        : "The reset was confirmed, but the current course state hasn’t loaded. Reload Courses."
+    case .refused(let refusal):
+      loaded ? refusal.guidance : "\(refusal.guidance) Reload Courses to check the saved state."
+    case .uncertain:
+      loaded
+        ? (removalResolution?.leaveCourse == true
+          ? "The reply was lost and the original course is no longer available. No request was repeated."
+          : "The reply was lost. Showing what’s saved now; no request was repeated.")
+        : "Couldn’t confirm the action. Reload Courses to check what’s saved. Nothing will be resent."
+    }
   }
 
   public func dismissReport() {

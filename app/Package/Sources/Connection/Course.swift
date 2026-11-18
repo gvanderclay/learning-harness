@@ -362,6 +362,8 @@ public struct CourseReport: Equatable, Sendable {
 
 public struct CoursePage: Identifiable, Equatable, Sendable {
   public let id: CourseID
+  /// Opaque server identity of this course publication and progress namespace.
+  public let courseVersion: String
   public let goal: String
   /// The builder's ISO 8601 build time; parsed for display by `builtDate`.
   public let builtAt: String
@@ -378,9 +380,10 @@ public struct CoursePage: Identifiable, Equatable, Sendable {
     id: CourseID, goal: String, builtAt: String, lessons: [CourseLessonSummary],
     milestones: [CourseMilestone], parts: [CoursePart], recommended: String?,
     report: CourseReport, needsLook: [String] = [], progressAvailable: Bool = true,
-    claimsAvailable: Bool = true
+    claimsAvailable: Bool = true, courseVersion: String = ""
   ) {
     self.id = id
+    self.courseVersion = courseVersion
     self.goal = goal
     self.builtAt = builtAt
     self.lessons = lessons
@@ -499,6 +502,7 @@ public struct CourseLessonDetail: Identifiable, Equatable, Sendable {
   public let standing: CourseLessonStanding?
   /// The build the server observed on this read. Echo it to guard a claim mutation.
   public let build: String
+  public let courseVersion: String
   /// Whether Already Known can be marked or undone for this lesson now.
   public let claimAvailable: Bool
   public let progressAvailable: Bool
@@ -518,7 +522,7 @@ public struct CourseLessonDetail: Identifiable, Equatable, Sendable {
     state: CourseLessonState, session: SessionID? = nil, revision: Int? = nil,
     results: [CourseAttemptSummary] = [], action: CourseLessonAction? = nil,
     standing: CourseLessonStanding? = nil, build: String = "", claimAvailable: Bool = false,
-    progressAvailable: Bool = true
+    progressAvailable: Bool = true, courseVersion: String = ""
   ) {
     self.id = id
     self.number = number
@@ -537,6 +541,7 @@ public struct CourseLessonDetail: Identifiable, Equatable, Sendable {
     self.action = action ?? state.defaultAction
     self.standing = action == nil ? standing ?? state.defaultStanding : standing
     self.build = build
+    self.courseVersion = courseVersion
     self.claimAvailable = claimAvailable
     self.progressAvailable = progressAvailable
     self.session = session

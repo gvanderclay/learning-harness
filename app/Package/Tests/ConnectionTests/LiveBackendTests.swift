@@ -112,7 +112,8 @@ struct LiveBackendTests {
     try await backend.awaitReadiness()
 
     let list = try await backend.courseList()
-    let course = try #require(list.courses.first).id
+    let course = CourseID("tides-5f3a9c21")
+    try #require(list.courses.contains { $0.id == course })
     let page = try await backend.coursePage(course)
     #expect(page.progressAvailable && page.claimsAvailable)
     let lesson = try #require(page.recommended)
