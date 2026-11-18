@@ -1,24 +1,26 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
+import fsp, {
   cp,
   link,
   mkdir,
   readdir,
   readFile,
   rename,
+  rm,
   stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { withBuildLock } from "@learning-harness/course-builder";
 import { faux } from "@learning-harness/models";
 import { type CourseRemovalFault, openStore } from "@learning-harness/record";
-import { learningRoot } from "@learning-harness/storage";
+import { LEARNING_MARKER, learningRoot } from "@learning-harness/storage";
 import { courseAttemptResponse } from "../../../scripts/fixtures/course-attempt.ts";
 import {
   courseFixtureDirectory,
@@ -41,6 +43,7 @@ import {
 } from "./support.ts";
 
 const siblingId = "tides-ffff0001";
+const missingBuilderMarker = /non-empty and lacks the builder's mark/u;
 
 async function fixture(t: TestContext) {
   const labs = await labsDirectory(t);
@@ -66,7 +69,11 @@ async function fixture(t: TestContext) {
       original.replaceAll(courseFixtureId, siblingId)
     );
   }
-  async function launch(fault?: CourseRemovalFault, hold?: Promise<void>) {
+  async function launch(
+    fault?: CourseRemovalFault,
+    hold?: Promise<void>,
+    learningDirectory = root
+  ) {
     const script = faux(
       Array.from({ length: 16 }, () => async (context) => {
         await hold;
@@ -85,7 +92,7 @@ async function fixture(t: TestContext) {
     const sessions = await startSessions({
       ...(fault === undefined ? {} : { courseRemovalFault: fault }),
       labsDirectory: labs,
-      learningDirectory: root,
+      learningDirectory,
       models: script.runtime,
       pdf: { modelDirectory: join(root, "../pdf-models") },
       promptsDirectory,
@@ -96,6 +103,258 @@ async function fixture(t: TestContext) {
   }
   return { course, courses, labs, launch, root, sibling };
 }
+
+test("a closed learning root can be copied without losing attempted course history", async (t) => {
+  const f = await fixture(t);
+  const original = await f.launch();
+  const attempt = await startAttempt(original);
+  const dated = await original.finishCourseLesson(
+    courseFixtureId,
+    "c1-l1",
+    attempt.id,
+    attempt.view().record.revision
+  );
+  assert.ok(dated);
+  const openId = await original.retakeCourseLesson(
+    courseFixtureId,
+    "c1-l1",
+    attempt.id
+  );
+  assert.ok(openId);
+  await settled(await original.open(openId));
+  const claimInput = await claim(original);
+  const before = await original.coursePage(courseFixtureId);
+  const detail = await original.courseLesson(courseFixtureId, "c1-l1");
+  assert.ok(before?.progressAvailable && detail?.progressAvailable);
+  assert.equal(detail.action, "carry-on");
+  assert.equal(detail.standing, "finished-with-gaps");
+  assert.equal(detail.results?.[0]?.session, attempt.id);
+  const token = await prepare(original, "delete");
+  await original.close();
+  const source = await treeHash(f.root);
+  await assert.rejects(stat(join(f.root, ".course-removal.json")), {
+    code: "ENOENT",
+  });
+
+  const restored = join(dirname(f.root), "restored");
+  await cp(f.root, restored, { recursive: true });
+  const [archive, sibling, course] = [
+    join(restored, "archive"),
+    join(restored, "courses", siblingId),
+    join(restored, "courses", courseFixtureId),
+  ];
+  for (const [a, b] of [
+    [f.root, restored],
+    [f.courses, join(restored, "courses")],
+    [f.course, course],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: Each pair checks a different copied directory.
+    const [originalStat, copyStat] = await Promise.all([stat(a), stat(b)]);
+    assert.notEqual(originalStat.ino, copyStat.ino);
+  }
+  const retained = await Promise.all([archive, sibling].map(treeHash));
+  const copy = await f.launch(undefined, undefined, restored);
+  const current = await version(copy);
+  assert.notEqual(current, before.courseVersion);
+  await assert.rejects(copy.removeCourse(courseFixtureId, "delete", token), {
+    code: "stale-confirmation",
+  });
+  await assert.rejects(
+    copy.prepareCourseRemoval(courseFixtureId, "delete", before.courseVersion),
+    { reason: "stale-course" }
+  );
+  await assert.rejects(
+    copy.attemptCourseLesson(courseFixtureId, "c1-l1", before.courseVersion),
+    { reason: "stale-course" }
+  );
+  await assert.rejects(
+    copy.setCourseLessonClaim(courseFixtureId, "c1-l2", claimInput),
+    {
+      reason: "stale-course",
+    }
+  );
+  assert.deepEqual(
+    await copy.courseAttemptResult(courseFixtureId, "c1-l1", attempt.id),
+    dated
+  );
+  assert.deepEqual(await copy.coursePage(courseFixtureId), {
+    ...before,
+    courseVersion: current,
+  });
+  assert.deepEqual(await copy.courseLesson(courseFixtureId, "c1-l1"), {
+    ...detail,
+    courseVersion: current,
+  });
+  assert.equal((await startAttempt(copy)).id, openId);
+  assert.equal(
+    await copy.retakeCourseLesson(courseFixtureId, "c1-l1", attempt.id),
+    openId
+  );
+
+  const reset = await copy.removeCourse(
+    courseFixtureId,
+    "reset",
+    await prepare(copy, "reset")
+  );
+  assert.equal(reset.action, "reset");
+  assert.notEqual(await version(copy), current);
+  assert.equal(
+    await copy.courseAttemptResult(courseFixtureId, "c1-l1", attempt.id),
+    undefined
+  );
+  assert.notEqual((await startAttempt(copy)).id, attempt.id);
+  const deletion = await copy.removeCourse(
+    courseFixtureId,
+    "delete",
+    await prepare(copy, "delete")
+  );
+  assert.equal(deletion.action, "delete");
+  await assert.rejects(stat(course), { code: "ENOENT" });
+  assert.deepEqual(
+    await Promise.all([archive, sibling].map(treeHash)),
+    retained
+  );
+  assert.equal(await treeHash(f.root), source);
+});
+
+test("a session command during slow prepare is busy, and is missing only after removal", {
+  timeout: 10_000,
+}, async (t) => {
+  const f = await fixture(t);
+  const sessions = await f.launch();
+  const session = await startAttempt(sessions);
+  const courseVersion = await version(sessions);
+  const command = {
+    action: { kind: "continue" },
+    id: id("course-attempt-start"),
+  } as const;
+  const readingMarker = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const originalRead = fsp.readFile;
+  const read = t.mock.method(
+    fsp,
+    "readFile",
+    async (...args: Parameters<typeof originalRead>) => {
+      if (args[0] === join(f.course, ".attempt-epoch")) {
+        readingMarker.resolve();
+        await resume.promise;
+      }
+      return originalRead(...args);
+    }
+  );
+  syncBuiltinESMExports();
+  const preparing = sessions.prepareCourseRemoval(
+    courseFixtureId,
+    "delete",
+    courseVersion
+  );
+  try {
+    await Promise.race([
+      readingMarker.promise,
+      preparing.then(() =>
+        assert.fail("Prepare never reached the fenced read")
+      ),
+    ]);
+    await assert.rejects(session.submit(command), { code: "course-busy" });
+    await assert.rejects(session.commandStatus(command), {
+      code: "course-busy",
+    });
+  } finally {
+    resume.resolve();
+    read.mock.restore();
+    syncBuiltinESMExports();
+  }
+  const prepared = await preparing;
+  assert.ok(prepared);
+  const replay = await session.submit(command);
+  assert.equal(replay.kind === "accepted" && replay.replay, true);
+  await sessions.removeCourse(courseFixtureId, "delete", prepared.confirmation);
+  await assert.rejects(session.submit(command), SessionNotFoundError);
+  await assert.rejects(sessions.open(session.id), SessionNotFoundError);
+});
+
+test("an intact course folder copied without its learning root is a foreign owner", async (t) => {
+  const f = await fixture(t);
+  const original = await f.launch();
+  await startAttempt(original);
+  await original.close();
+
+  const foreign = await fixture(t);
+  await rename(foreign.course, join(foreign.root, "empty-original"));
+  await cp(f.course, foreign.course, { recursive: true });
+  const copy = await foreign.launch();
+  const page = await copy.coursePage(courseFixtureId);
+  assert.ok(page);
+  assert.equal(page.progressAvailable, false);
+  await assert.rejects(
+    copy.attemptCourseLesson(courseFixtureId, "c1-l1", page.courseVersion),
+    { code: "course-layout" }
+  );
+  await assert.rejects(prepare(copy, "delete"), { code: "course-layout" });
+  await assert.rejects(stat(join(foreign.root, ".course-attempt-root")), {
+    code: "ENOENT",
+  });
+  assert.equal(await treeHash(foreign.course), await treeHash(f.course));
+});
+
+test("missing history markers are not regenerated around existing namespaced records", async (t) => {
+  const f = await fixture(t);
+  const original = await f.launch();
+  const attempt = await startAttempt(original);
+  await original.close();
+  const path = recordPath(f.course, attempt);
+  const before = await readFile(path, "utf8");
+  const filenames = [
+    join(f.course, ".attempt-epoch"),
+    join(f.root, ".course-attempt-root"),
+  ];
+  await Promise.all(
+    filenames.map((name, index) =>
+      rename(name, join(dirname(f.root), `held-marker-${index}`))
+    )
+  );
+
+  const sessions = await f.launch();
+  const page = await sessions.coursePage(courseFixtureId);
+  assert.ok(page);
+  assert.equal(page.progressAvailable, false);
+  await assert.rejects(sessions.open(attempt.id), { reason: "corrupt-record" });
+  await assert.rejects(
+    sessions.attemptCourseLesson(courseFixtureId, "c1-l1", page.courseVersion),
+    { reason: "corrupt-record" }
+  );
+  await assert.rejects(prepare(sessions, "reset"), { code: "course-layout" });
+  const sibling = await sessions.coursePage(siblingId);
+  assert.ok(sibling?.progressAvailable);
+  await assert.rejects(
+    sessions.attemptCourseLesson(siblingId, "c1-l1", sibling.courseVersion),
+    { code: "course-layout" }
+  );
+  await Promise.all(
+    filenames.map((name) => assert.rejects(stat(name), { code: "ENOENT" }))
+  );
+  assert.equal(await readFile(path, "utf8"), before);
+});
+
+test("starting a course cannot adopt a populated learning root without the builder mark", async (t) => {
+  const f = await fixture(t);
+  await rm(join(f.root, LEARNING_MARKER));
+  const sessions = await f.launch();
+  const versionBefore = await version(sessions);
+  const before = await treeHash(f.root);
+  await assert.rejects(
+    sessions.attemptCourseLesson(courseFixtureId, "c1-l1", versionBefore),
+    missingBuilderMarker
+  );
+  await assert.rejects(stat(join(f.root, ".course-attempt-root")), {
+    code: "ENOENT",
+  });
+  await assert.rejects(stat(join(f.course, ".attempt-epoch")), {
+    code: "ENOENT",
+  });
+  await assert.rejects(stat(join(f.course, "lessons")), { code: "ENOENT" });
+  assert.equal(await treeHash(f.root), before);
+});
 
 async function crashAfterQuarantine(root: string) {
   const worker = spawn(

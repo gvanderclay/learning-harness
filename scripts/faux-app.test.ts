@@ -20,6 +20,7 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { serve } from "@learning-harness/server";
+import { learningRoot } from "@learning-harness/storage";
 import type {
   CommandWire,
   CourseLessonWire,
@@ -686,6 +687,7 @@ for (const fault of [
     const learning = join(directory, "learning");
     const labs = join(directory, "labs");
     await mkdir(labs);
+    await learningRoot(learning);
     await copyCourseFixture(learning);
     const core = createFauxCore({ tokenSize: { max: 32, min: 32 } });
     let injected = false;

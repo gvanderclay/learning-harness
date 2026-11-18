@@ -394,6 +394,7 @@ export class Session {
   readonly #published = new Map<string, string>();
   #activity: Activity = { kind: "idle" };
   #deleting = false;
+  #courseReserved = false;
   #publishedSteers: string;
 
   constructor(input: {
@@ -543,10 +544,15 @@ export class Session {
 
   /** Refuse busy rather than stopping a tutor/acceptance lane to force deletion. */
   reserveCourseRemoval(): (result: "intact" | "removed" | "uncertain") => void {
-    if (this.#lane.busy || this.#activity.kind !== "idle" || this.#deleting) {
+    if (
+      this.#lane.busy ||
+      this.#activity.kind !== "idle" ||
+      this.#deleting ||
+      this.#courseReserved
+    ) {
       throw new CourseRemovalError("course-busy");
     }
-    this.#deleting = true;
+    this.#courseReserved = true;
     return (result) => {
       if (result === "removed") {
         this.#publish({ type: "session_deleted" });
@@ -554,7 +560,7 @@ export class Session {
       } else if (result === "uncertain") {
         this.#close(new CourseRemovalError("course-recovery"));
       }
-      this.#deleting = false;
+      this.#courseReserved = false;
     };
   }
 
@@ -640,6 +646,10 @@ export class Session {
     }
     if (this.#activity.kind === "closed") {
       throw this.#activity.reason;
+    }
+    // biome-ignore lint/suspicious/noUnnecessaryConditions: Sessions reserves this handle across awaits; a queued command can observe it (course-removal.test.ts).
+    if (this.#courseReserved) {
+      throw new CourseRemovalError("course-busy");
     }
   }
 
@@ -1514,9 +1524,9 @@ export class Session {
 const confirmationLife = 5 * 60 * 1000;
 const maxConfirmations = 64;
 
-function courseVersionOf(namespace: string, publication: string): string {
+function courseVersionOf(incarnation: string, publication: string): string {
   return createHash("sha256")
-    .update(JSON.stringify([namespace, publication]))
+    .update(JSON.stringify([incarnation, publication]))
     .digest("hex");
 }
 
@@ -1536,7 +1546,7 @@ function assertClaimAvailable(
 
 function canReplayWithoutManifest(
   position: RecordView["courseAttempt"],
-  namespace: string,
+  incarnation: string,
   courseVersion: string
 ): boolean {
   // No manifest cannot authorize creation. Replay needs the exact still-open
@@ -1545,13 +1555,13 @@ function canReplayWithoutManifest(
   if (!saved || position?.seal) {
     return false;
   }
-  if (courseVersionOf(namespace, saved) !== courseVersion) {
+  if (courseVersionOf(incarnation, saved) !== courseVersion) {
     throw new SessionAccessError("stale-course");
   }
   return true;
 }
 
-async function withRemovalLock<T>(
+async function withCourseWriterLock<T>(
   learning: string,
   task: () => Promise<T>
 ): Promise<T> {
@@ -1594,6 +1604,7 @@ export class Sessions {
     }
   >();
   #courseWork = 0;
+  readonly #courseCreation = new Lane();
   #removing: string | undefined;
   readonly #store: RecordStore;
   readonly #courses: CourseCatalog;
@@ -1737,7 +1748,9 @@ export class Sessions {
     const store = await openStore(labs, learning, options.courseRemovalFault);
     try {
       if (store.courseRemovalPending) {
-        await withRemovalLock(learning, () => store.recoverCourseRemoval());
+        await withCourseWriterLock(learning, () =>
+          store.recoverCourseRemoval()
+        );
       }
     } catch (error) {
       await store.close();
@@ -1803,14 +1816,14 @@ export class Sessions {
 
   coursePage(id: string): Promise<CoursePageWire | undefined> {
     return this.#duringCourseWork(async () => {
-      const [loaded, namespace] = await Promise.all([
+      const [loaded, incarnation] = await Promise.all([
         this.#courses.page(id),
-        this.#store.courseNamespace(id),
+        this.#store.courseIncarnation(id, "display"),
       ]);
-      if (loaded && namespace) {
+      if (loaded && incarnation) {
         return {
           ...loaded.data,
-          courseVersion: courseVersionOf(namespace, loaded.publication),
+          courseVersion: courseVersionOf(incarnation, loaded.publication),
         };
       }
     });
@@ -1821,14 +1834,14 @@ export class Sessions {
     lesson: string
   ): Promise<CourseLessonWire | undefined> {
     return this.#duringCourseWork(async () => {
-      const [detail, namespace] = await Promise.all([
+      const [detail, incarnation] = await Promise.all([
         this.#courses.lesson(course, lesson),
-        this.#store.courseNamespace(course),
+        this.#store.courseIncarnation(course, "display"),
       ]);
-      if (detail && namespace) {
+      if (detail && incarnation) {
         return {
           ...detail,
-          courseVersion: courseVersionOf(namespace, detail.build),
+          courseVersion: courseVersionOf(incarnation, detail.build),
         };
       }
     });
@@ -1837,17 +1850,17 @@ export class Sessions {
   async #identity(
     course: string
   ): Promise<
-    { namespace: string; publication: string; version: string } | undefined
+    { incarnation: string; publication: string; version: string } | undefined
   > {
-    const namespace = await this.#store.courseNamespace(course);
-    const publication = namespace
+    const incarnation = await this.#store.courseIncarnation(course);
+    const publication = incarnation
       ? await this.#courses.publication(course)
       : undefined;
-    if (namespace && publication) {
+    if (incarnation && publication) {
       return {
-        namespace,
+        incarnation,
         publication,
-        version: courseVersionOf(namespace, publication),
+        version: courseVersionOf(incarnation, publication),
       };
     }
   }
@@ -1888,7 +1901,7 @@ export class Sessions {
           release.push(session.reserveCourseRemoval());
         }
       }
-      return await withRemovalLock(this.#learning, () =>
+      return await withCourseWriterLock(this.#learning, () =>
         task(() => {
           committed = true;
         })
@@ -2027,8 +2040,8 @@ export class Sessions {
           build,
           claimed,
           course,
+          incarnation: identity.incarnation,
           lesson,
-          namespace: identity.namespace,
         })
         .catch((error: unknown) => {
           throw sessionAccessError(error);
@@ -2103,6 +2116,10 @@ export class Sessions {
   ): Promise<SessionId | undefined> {
     return this.#own(Sessions.#initialCourseId(course, lesson), async () => {
       this.#assertOpen();
+      const incarnation = await this.#store.courseIncarnation(course);
+      if (!incarnation) {
+        return;
+      }
       const history = await this.#courseHistory(course, lesson, true);
       const index = history.findIndex(({ id }) => id === predecessor);
       const prior = history[index];
@@ -2141,15 +2158,11 @@ export class Sessions {
       if (!material) {
         throw new SessionAccessError("stale-attempt");
       }
-      const namespace = await this.#store.courseNamespace(course);
-      if (!namespace) {
-        throw new SessionAccessError("stale-attempt");
-      }
       const session = await this.#createCourseAttempt(
         material,
         position.ordinal + 1,
         position.chainStart,
-        namespace
+        incarnation
       );
       await Sessions.#startCourseAttempt(session);
       return session.id;
@@ -2214,8 +2227,8 @@ export class Sessions {
   }
 
   async #startOwner(course: string, version: string) {
-    const namespace = await this.#store.courseNamespace(course);
-    if (!namespace) {
+    const incarnation = await this.#store.courseIncarnation(course);
+    if (!incarnation) {
       return;
     }
     const publication = await this.#courses.startPublication(course);
@@ -2224,11 +2237,11 @@ export class Sessions {
     }
     if (
       publication !== "missing" &&
-      courseVersionOf(namespace, publication) !== version
+      courseVersionOf(incarnation, publication) !== version
     ) {
       throw new SessionAccessError("stale-course");
     }
-    return { namespace, publication };
+    return { incarnation, publication };
   }
 
   attemptCourseLesson(
@@ -2242,12 +2255,12 @@ export class Sessions {
       if (!owner) {
         return;
       }
-      const { namespace, publication } = owner;
+      const { incarnation, publication } = owner;
       const latest = (await this.#courseHistory(course, lesson, true)).at(-1);
       const position = latest?.courseAttempt;
       if (
         publication === "missing" &&
-        !canReplayWithoutManifest(position, namespace, courseVersion)
+        !canReplayWithoutManifest(position, incarnation, courseVersion)
       ) {
         return;
       }
@@ -2274,7 +2287,7 @@ export class Sessions {
         material,
         ordinal,
         ordinal,
-        namespace
+        incarnation
       );
       await Sessions.#startCourseAttempt(session);
       return session;
@@ -2285,24 +2298,31 @@ export class Sessions {
     material: NonNullable<Awaited<ReturnType<CourseCatalog["retakePacket"]>>>,
     ordinal: number,
     chainStart: number,
-    namespace: string
+    incarnation: string
   ): Promise<Session> {
     const { build, packet } = material;
-    const record = await this.#store
-      .createLearning({
-        courseBuild: build,
-        ...(chainStart === 1 ? {} : { courseChainStart: chainStart }),
-        courseEvidencePolicy: { version: 1 },
-        createId: attemptCreateId(
-          packet.course,
-          packet.lesson,
-          ordinal,
-          namespace
-        ),
-        lesson: packet,
-        mechanics: "choice",
-        ...(this.#contextLayout ? { contextLayout: this.#contextLayout } : {}),
-      })
+    // Serialize our own short writer-lock acquisitions. The builder's lock
+    // still refuses an independent active publisher rather than waiting.
+    const record = await this.#courseCreation
+      .run(() =>
+        withCourseWriterLock(this.#learning, async () => {
+          this.#assertOpen();
+          const publication = await this.#courses.publication(packet.course);
+          if (!(publication && build.endsWith(`:${publication}`))) {
+            throw new SessionAccessError("stale-course");
+          }
+          return this.#store.createCourseAttempt({
+            build,
+            chainStart,
+            incarnation,
+            lesson: packet,
+            ordinal,
+            ...(this.#contextLayout
+              ? { contextLayout: this.#contextLayout }
+              : {}),
+          });
+        })
+      )
       .catch((error: unknown) => {
         throw sessionAccessError(error);
       });

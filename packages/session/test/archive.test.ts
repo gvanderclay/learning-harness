@@ -25,6 +25,7 @@ import {
 } from "@learning-harness/course-builder";
 import { faux } from "@learning-harness/models";
 import { openPdfBytes, storedPdf } from "@learning-harness/sources";
+import { learningRoot } from "@learning-harness/storage";
 import { courseBrief } from "../../../scripts/fixtures/course-attempt.ts";
 import {
   courseFixtureDirectory,
@@ -50,6 +51,7 @@ const digest = (text: string | Uint8Array) =>
 test("course archive tools resolve only the owning inventory, number ranges, enforce size and verify hashes/containment", async (t) => {
   const labs = await labsDirectory(t);
   const root = join(labs, "../learning");
+  await learningRoot(root);
   await cp(
     join(courseFixtureDirectory, "../../archive"),
     join(root, "archive"),
@@ -319,6 +321,7 @@ test("course archive tools resolve only the owning inventory, number ranges, enf
 });
 
 async function copyFixtureCourse(root: string) {
+  await learningRoot(root);
   await cp(
     join(courseFixtureDirectory, "../../archive"),
     join(root, "archive"),

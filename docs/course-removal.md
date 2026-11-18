@@ -18,9 +18,10 @@ reset generation. Clients echo it unchanged. POST on the lesson's `/attempt`
 requires `{courseVersion}`; claim/undo requires it alongside `build` and
 `claimed`. An older client without these fields receives 400 before mutation.
 Finish, Take Again, command replay and result lookup still use exact attempt
-IDs, which are not reissued after a reset or recreated course. Existing legacy
-IDs stay readable in their original, unreset course; newly saved attempts are
-namespaced to their current owner. Start against a genuinely missing manifest
+IDs, which are not reissued after an app Reset or course recreation. Existing
+path-based attempts remain readable in their original, unreset course
+without migration or regrading. New attempts use the durable course generation.
+Start against a genuinely missing manifest
 can only replay the already open stamped attempt with its saved build proof
 and current owner/generation; it cannot create a register entry, issue a new
 version or bypass a malformed manifest.
@@ -72,8 +73,9 @@ course page/lesson reads use the owner identity and manifest cache, not a
 destructive tree scan.
 
 The canonical lease root, courses directory and selected owner are checked by
-device, inode and birth identity; the generation changes by a persisted fresh
-UUID on Reset. Plan and recheck use only the known builder file types and known
+device, inode and birth identity for transient versions, confirmations and
+journal recovery. Saved attempt IDs do not use those physical identities.
+Plan and recheck use only the known builder file types and known
 lesson/claim paths, on the same volume, with singly linked regular files.
 Existing app atomic replacements have fresh inode/change tokens. Deletion
 never uses recursive removal: it verifies the remaining manifest, fans in only
@@ -85,7 +87,8 @@ The versioned, private `.course-removal.json` journal records named paths and
 ownership metadata, not learner content. Before Reset does any unlink, durable
 journal publication commits the intent. Reset rolls forward the eligible
 progress only, saves the new generation (`.attempt-epoch`), syncs it, and
-clears the journal. While incomplete, the backend fences reads/writes that
+clears the journal. Recovery checks the physical owner and the Reset journal's
+saved root anchor; a journal from another physical store is not replayed. While incomplete, the backend fences reads/writes that
 depend on that store and retires cached target handles. Delete's commit is the
 same-parent rename into a journal-specific hidden quarantine; the
 `courses/` directory is synced before destruction. If recovery finds no
@@ -107,6 +110,39 @@ root edits, files restored from backup, or custom programs ignoring the
 locks. Arbitrarily relocated bytes outside the supported learning-store
 layout and APFS snapshots are outside the guarantee.
 
+## Back up and restore the complete learning folder
+
+After closing the backend and finishing any builder work, copy the whole
+learning folder, including hidden files. Open that consistent copy as the
+learning folder. Dated results, standing, claims and open attempts keep their
+saved identity; the copied physical owner requires a fresh page version and
+fresh confirmation. Reset and Delete affect only the selected live store, not
+the backup. A restore can bring back data erased in the meantime.
+
+New attempt creation uses a private random root anchor
+(`.course-attempt-root`) and a random per-course generation (`.attempt-epoch`).
+The latter names the root anchor and course slug. On first creation in an
+uninitialized course the app publishes and syncs the metadata before saving an
+attempt, under the store lease, serialized store lane and builder lock. An
+interrupted initialization may leave a committed marker and no attempt; a
+retry syncs and uses that marker instead of replacing it. The first published
+marker does not change the pre-Start page version: the same physical course
+is still in its initial, unreset epoch. Read-only views and legacy Carry On
+do not initialize metadata. Reset switches to a new generation, forbids
+path-based attempt IDs there, and changes the page version.
+
+Copying an individual record or course from a different root or slug is not
+a restore. A wrong or missing marker with namespaced data fails closed. An
+invalid generation disables that course's progress and mutations without
+blocking healthy courses in the catalog. Manual partial rollback is
+unsupported: in particular, replacing every file of one course together
+with its own authentic marker at the same slug in the same root cannot be
+distinguished by the saved history identity. Live backups, copies with an
+unfinished removal journal, and the unreleased inode-derived attempt format
+are not supported; the backend does not guess missing ownership from saved
+records. Physically replaced owners still refuse stale versions and
+confirmations.
+
 ## Offline evidence
 
 The checks copy the checked-in subject-neutral course and archive into newly
@@ -120,7 +156,15 @@ child backend is killed with SIGKILL after Delete's durable rename; a
 separate lock owner uses the builder's real stale-PID recovery to republish
 the slug before the backend restarts. Recovery leaves the replacement's
 bytes untouched. HTTP tests verify actual routing, authentication,
-single-use confirmations and stale refusals; the headless course Start
-driver test exercises the versioned call using the faux model offline.
+single-use confirmations, stale refusals, a damaged generation alongside a
+healthy sibling, and first-Start races and interrupted marker publication.
+The whole-root copy regression checks dated results, standing/history, Carry
+On, Take Again replay, and Reset and Delete on the copy with the archive,
+sibling, and untouched source verified byte-for-byte. A closed legacy-root
+copy reads its path-based attempt and starts a namespaced successor without
+altering the sealed predecessor. A direct command during a temporary
+removal reservation gets `course-busy`, not a false missing session. The
+headless course Start driver test exercises the versioned call using the
+faux model offline.
 No real learner result, macOS visible acceptance, power-loss test or secure
 erase is claimed here.

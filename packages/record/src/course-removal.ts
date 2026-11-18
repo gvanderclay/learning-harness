@@ -39,6 +39,7 @@ export class CourseRemovalError extends Error {
 
 export const courseNamePattern = /^[a-z0-9][a-z0-9-]*-[a-f0-9]{8}$/u;
 const epochName = ".attempt-epoch";
+const attemptRootName = ".course-attempt-root";
 const journalName = ".course-removal.json";
 const uuid = "[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}";
 const fileId = "[0-9]+:[0-9]+:-?[0-9]+";
@@ -57,6 +58,7 @@ const entrySchema = Type.Object(
 const journalSchema = Type.Object(
   {
     action: Type.Union([Type.Literal("reset"), Type.Literal("delete")]),
+    attemptRoot: Type.Optional(Type.String({ pattern: epochPattern.source })),
     course: Type.String({ pattern: courseNamePattern.source }),
     entries: Type.Array(entrySchema),
     epoch: Type.Optional(Type.String({ pattern: epochPattern.source })),
@@ -64,13 +66,13 @@ const journalSchema = Type.Object(
     owner: Type.String({ pattern: `^${fileId}$` }),
     parent: Type.String({ pattern: `^${fileId}$` }),
     root: Type.String({ pattern: `^${fileId}$` }),
-    version: Type.Literal(1),
+    version: Type.Literal(2),
   },
   { additionalProperties: false }
 );
 type Entry = Static<typeof entrySchema>;
 type Journal = Static<typeof journalSchema>;
-export type CourseRemovalPlan = Omit<Journal, "id">;
+export type CourseRemovalPlan = Omit<Journal, "id" | "attemptRoot">;
 export type CourseRemovalFault = (
   step: "intent" | "quarantined" | "cleanup" | "epoch" | "complete"
 ) => void | Promise<void>;
@@ -164,43 +166,150 @@ export async function rootIdentity(root: string): Promise<string> {
   return diskId(await checked(root, "directory"));
 }
 
-export async function epochAt(owner: string): Promise<string | undefined> {
-  const path = join(owner, epochName);
+async function readMarker(path: string, device: bigint) {
   if (!(await entryAt(path))) {
     return;
   }
-  await checked(path, "file");
-  const saved = (await readFile(path, "utf8")).trim();
-  if (!epochPattern.test(saved)) {
+  await checked(path, "file", device);
+  return (await readFile(path, "utf8")).trim();
+}
+
+export async function attemptRootAt(root: string, device: bigint) {
+  const saved = await readMarker(join(root, attemptRootName), device);
+  if (saved !== undefined && !epochPattern.test(saved)) {
     throw new CourseRemovalError("course-layout");
   }
   return saved;
 }
 
-/** The directory identity is stable through ordinary writes, not across replacement.
- * The reset UUID changes the attempt namespace without replacing the built course. */
-export async function courseNamespace(root: string, course: string) {
+export interface CourseGeneration {
+  readonly allowLegacy: boolean;
+  readonly epoch: string;
+  readonly namespace: string;
+}
+
+async function generationAt(
+  root: string,
+  owner: string,
+  course: string,
+  device: bigint
+): Promise<CourseGeneration | undefined> {
+  const saved = await readMarker(join(owner, epochName), device);
+  if (saved === undefined) {
+    return;
+  }
+  const [phase, anchor, slug, epoch, ...extra] = saved.split(" ");
+  if (
+    (phase !== "initial" && phase !== "reset") ||
+    !anchor ||
+    anchor !== (await attemptRootAt(root, device)) ||
+    slug !== course ||
+    !epoch ||
+    !epochPattern.test(epoch) ||
+    extra.length
+  ) {
+    throw new CourseRemovalError("course-layout");
+  }
+  return {
+    allowLegacy: phase === "initial",
+    epoch,
+    // No physical identity: a closed, complete store copy retains this scope.
+    namespace: digest([anchor, course, phase, epoch]),
+  };
+}
+
+const digest = (parts: readonly (string | null)[]) =>
+  createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+
+export async function courseStorage(
+  root: string,
+  expectedRoot: string,
+  course: string,
+  display: boolean
+) {
   if (!courseNamePattern.test(course)) {
     return;
+  }
+  const rootEntry = await checked(root, "directory");
+  if (diskId(rootEntry) !== expectedRoot) {
+    throw new CourseRemovalError("course-layout");
   }
   const parent = join(root, "courses");
   const path = join(parent, course);
   if (!(await entryAt(path))) {
     return;
   }
-  const rootEntry = await checked(root, "directory");
   const parentEntry = await checked(parent, "directory", rootEntry.dev);
   const owner = await checked(path, "directory", rootEntry.dev);
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        diskId(rootEntry),
-        diskId(parentEntry),
-        diskId(owner),
-        (await epochAt(path)) ?? null,
-      ])
-    )
-    .digest("hex");
+  const generation = await generationAt(
+    root,
+    path,
+    course,
+    rootEntry.dev
+  ).catch((error: unknown) => {
+    if (
+      display &&
+      error instanceof CourseRemovalError &&
+      error.code === "course-layout"
+    ) {
+      return null;
+    }
+    throw error;
+  });
+  const resetEpoch =
+    generation?.allowLegacy === false ? generation.epoch : null;
+  return {
+    device: rootEntry.dev,
+    generation: generation ?? undefined,
+    // Initial publication only establishes the durable namespace; it does not
+    // reset progress or invalidate a previously displayed first-Start version.
+    // The display-only invalid scope is never admitted to mutation.
+    incarnation: digest([
+      expectedRoot,
+      diskId(parentEntry),
+      diskId(owner),
+      generation === null ? "unavailable" : resetEpoch,
+    ]),
+    path,
+  };
+}
+
+export function hasCourseGeneration(owner: string): Promise<boolean> {
+  return entryAt(join(owner, epochName)).then(Boolean);
+}
+
+/** Call only under the store lane/lease and builder lock, after checking for
+ * existing history or generation markers before initializing an absent anchor. */
+export async function initializeAttemptRoot(root: string): Promise<string> {
+  const anchor = randomUUID();
+  await replace(join(root, attemptRootName), `${anchor}\n`);
+  return anchor;
+}
+
+async function saveGeneration(
+  owner: string,
+  phase: "initial" | "reset",
+  anchor: string,
+  course: string,
+  epoch: string
+): Promise<void> {
+  await replace(
+    join(owner, epochName),
+    `${phase} ${anchor} ${course} ${epoch}\n`
+  );
+}
+
+/** The same fences exclude competing writers; creation must sync the owner
+ * before storing a record, including on retry after an uncertain marker sync. */
+export async function initializeCourseGeneration(
+  owner: string,
+  anchor: string,
+  course: string
+): Promise<void> {
+  if (await hasCourseGeneration(owner)) {
+    throw new CourseRemovalError("course-layout");
+  }
+  await saveGeneration(owner, "initial", anchor, course, randomUUID());
 }
 
 async function scan(
@@ -248,7 +357,7 @@ export async function planCourseRemoval(
   const parent = join(root, "courses");
   const dir = join(parent, course);
   const owner = await checked(dir, "directory", base.dev);
-  const epoch = await epochAt(dir);
+  const epoch = (await generationAt(root, dir, course, base.dev))?.epoch;
   return {
     action,
     course,
@@ -257,7 +366,7 @@ export async function planCourseRemoval(
     owner: diskId(owner),
     parent: diskId(await checked(parent, "directory", base.dev)),
     root: expectedRoot,
-    version: 1,
+    version: 2,
   };
 }
 
@@ -286,7 +395,10 @@ async function readJournal(root: string): Promise<Journal | undefined> {
   }
   await checked(path, "file");
   const raw: unknown = JSON.parse(await readFile(path, "utf8"));
-  if (!Value.Check(journalSchema, raw)) {
+  if (
+    !Value.Check(journalSchema, raw) ||
+    (raw.action === "reset") !== (raw.attemptRoot !== undefined)
+  ) {
     throw new CourseRemovalError("course-layout");
   }
   const paths = new Map(raw.entries.map((entry) => [entry.path, entry.kind]));
@@ -366,24 +478,29 @@ async function cleanup(
 }
 
 async function finishReset(
-  course: string,
+  root: string,
+  path: string,
   device: bigint,
   journal: Journal,
   fault?: CourseRemovalFault
 ): Promise<void> {
-  const owner = await checked(course, "directory", device);
-  const epoch = await epochAt(course);
+  const owner = await checked(path, "directory", device);
+  const generation = await generationAt(root, path, journal.course, device);
+  const anchor = await attemptRootAt(root, device);
+  const rotated = generation?.epoch === journal.id && !generation.allowLegacy;
   if (
     diskId(owner) !== journal.owner ||
-    (epoch !== journal.epoch && epoch !== journal.id)
+    !anchor ||
+    anchor !== journal.attemptRoot ||
+    (!rotated && generation?.epoch !== journal.epoch)
   ) {
     throw new CourseRemovalError("course-layout");
   }
-  await cleanup(course, device, journal, fault);
-  if (epoch !== journal.id) {
-    await replace(join(course, epochName), `${journal.id}\n`);
+  await cleanup(path, device, journal, fault);
+  if (!rotated) {
+    await saveGeneration(path, "reset", anchor, journal.course, journal.id);
   }
-  await syncDirectory(course);
+  await syncDirectory(path);
   await fault?.("epoch");
 }
 
@@ -437,7 +554,13 @@ async function finish(
     throw new CourseRemovalError("course-layout");
   }
   if (journal.action === "reset") {
-    await finishReset(join(parent, journal.course), base.dev, journal, fault);
+    await finishReset(
+      root,
+      join(parent, journal.course),
+      base.dev,
+      journal,
+      fault
+    );
   } else {
     await finishDelete(parent, base.dev, journal, fresh, fault);
   }
@@ -450,12 +573,17 @@ async function finish(
 export async function commitCourseRemoval(
   root: string,
   plan: CourseRemovalPlan,
+  attemptRoot: string | undefined,
   fault?: CourseRemovalFault
 ): Promise<void> {
   if (await hasCourseRemoval(root)) {
     throw new CourseRemovalError("course-recovery");
   }
-  const journal: Journal = { ...plan, id: randomUUID() };
+  const journal: Journal = {
+    ...plan,
+    ...(attemptRoot === undefined ? {} : { attemptRoot }),
+    id: randomUUID(),
+  };
   // After this durable intent Reset rolls forward, even if the caller never sees success.
   await replace(join(root, journalName), `${JSON.stringify(journal)}\n`);
   await fault?.("intent");

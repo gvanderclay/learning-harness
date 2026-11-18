@@ -481,16 +481,24 @@ export interface StoredCourseProgress {
 }
 export interface RecordStore {
   close: () => Promise<void>;
-  courseNamespace: (course: string) => Promise<string | undefined>;
+  courseIncarnation: (
+    course: string,
+    mode?: "display"
+  ) => Promise<string | undefined>;
   readonly courseRemovalPending: boolean;
+  /** Requires the builder's root-wide writer lock in addition to the store lease. */
+  createCourseAttempt: (input: {
+    readonly build: string;
+    readonly chainStart: number;
+    readonly contextLayout?: "event-anchored";
+    readonly incarnation: string;
+    readonly lesson: import("./lesson.ts").LessonPacket;
+    readonly ordinal: number;
+  }) => Promise<RecordHandle>;
   createLearning: (input: {
     /** Learning sessions only; a practice session never carries the stamp. */
     readonly contextLayout?: "event-anchored";
     readonly practiceFrom?: SessionId;
-    readonly lesson?: import("./lesson.ts").LessonPacket;
-    readonly courseBuild?: string;
-    readonly courseChainStart?: number;
-    readonly courseEvidencePolicy?: CourseEvidencePolicy;
     readonly mechanics: Mechanics;
     readonly createId: string;
   }) => Promise<RecordHandle>;
@@ -544,7 +552,7 @@ export interface RecordStore {
     readonly claimed: boolean;
     readonly course: string;
     readonly lesson: string;
-    readonly namespace: string;
+    readonly incarnation: string;
     /** Revalidate the builder publication in the serialized write lane. */
     readonly assertCurrent: () => Promise<void>;
   }) => Promise<void>;

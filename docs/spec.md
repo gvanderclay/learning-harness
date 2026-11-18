@@ -136,11 +136,12 @@ The separately configured learning folder defaults to `~/.learningharness` and i
 <learning>/courses/<course>/            built course files
 <learning>/courses/<course>/lessons/    course-owned attempt records
 <learning>/courses/<course>/progress.json   Already known claims only
-<learning>/courses/<course>/.attempt-epoch   private post-reset generation
+<learning>/courses/<course>/.attempt-epoch   private durable attempt generation
+<learning>/.course-attempt-root         private durable root anchor for attempts
 <learning>/.course-removal.json         private in-flight removal intent, if any
 ```
 
-The Review inbox and course claims files are outside `lessons/`: discovery counts every non-session `.json` in a session folder as unavailable. The kernel store lease locks the learning folder, and the app's Start scope is SHA-256 of its real path. Backends sharing labs but using different learning folders are independent.
+The Review inbox and course claims files are outside `lessons/`: discovery counts every non-session `.json` in a session folder as unavailable. The kernel store lease locks the learning folder, and the app's Start scope is SHA-256 of its real path. Backends sharing labs but using different learning folders are independent. A consistent copy of a closed learning folder, including hidden files, preserves saved attempt history but requires fresh course versions and removal confirmations. See [course removal](course-removal.md#back-up-and-restore-the-complete-learning-folder) for the restore boundary.
 
 ### 5.2 What the app reads and writes
 

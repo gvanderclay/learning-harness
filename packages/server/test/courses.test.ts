@@ -9,6 +9,7 @@ import fsp, {
   readFile,
   rename,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
@@ -60,6 +61,8 @@ import {
 type LessonPacket = Parameters<typeof courseBrief>[0];
 type SessionId = Parameters<Sessions["open"]>[0];
 const sessionIdPattern = /^learning_[a-f0-9]{32}$/u;
+const namespacePattern = /^[a-f0-9]{64}$/u;
+const retakeCreatePattern = /:epoch:[a-f0-9]{64}:lesson:c1-l1:attempt:2$/u;
 const courseCreatePattern =
   /^course:tides-5f3a9c21:epoch:[a-f0-9]{64}:lesson:c1-l1:attempt:1$/u;
 function preparationOf(view: ReturnType<Session["view"]>["record"]) {
@@ -499,6 +502,192 @@ async function attemptRequest(
     url,
   });
 }
+test("concurrent first Starts share one durable generation and the original page version", async (t) => {
+  const f = await fixture(t);
+  const version = await displayedVersion(f.app);
+  const owner = courseFolder(f.learning);
+  const epoch = join(owner, ".attempt-epoch");
+  await assert.rejects(stat(epoch), { code: "ENOENT" });
+  await assert.rejects(stat(join(f.learning, ".course-attempt-root")), {
+    code: "ENOENT",
+  });
+  prepareChoice(f);
+  const urls = [attemptUrl, attemptUrl.replace("c1-l1", "c1-l2")];
+  const starts = await Promise.all(
+    urls.map((url) => attemptRequest(f.app, url, version))
+  );
+  for (const start of starts) {
+    assert.equal(start.statusCode, 200, start.body);
+  }
+  const attempts = starts.map(
+    (response) => response.json<{ id: SessionId }>().id
+  );
+  await Promise.all(attempts.map((attempt) => settled(f.sessions, attempt)));
+  assert.notEqual(attempts[0], attempts[1]);
+  const names = await readdir(owner);
+  assert.deepEqual(
+    names.filter((name) => name.startsWith(".attempt-epoch")),
+    [".attempt-epoch"]
+  );
+  const namespaces = await Promise.all(
+    attempts.map(async (attempt) => {
+      const path = join(owner, "lessons", `${attempt}.json`);
+      return JSON.parse(await readFile(path, "utf8")).createId.split(":")[3];
+    })
+  );
+  assert.match(namespaces[0], namespacePattern);
+  assert.equal(namespaces[0], namespaces[1]);
+  assert.equal(await displayedVersion(f.app), version);
+  const repeated = await Promise.all(
+    urls.map((url) => attemptRequest(f.app, url, version))
+  );
+  assert.deepEqual(
+    repeated.map((response) => response.json().id),
+    attempts
+  );
+});
+
+test("interrupted generation publication can be retried without reissuing an initialized generation", async (t) => {
+  for (const cut of ["before anchor rename", "after marker rename"] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: One fs mock and one disposable store per interruption.
+    await t.test(cut, async (child) => {
+      const f = await fixture(child);
+      const version = await displayedVersion(f.app);
+      const owner = courseFolder(f.learning);
+      const anchor = join(f.learning, ".course-attempt-root");
+      const epoch = join(owner, ".attempt-epoch");
+      const renameFile = fsp.rename;
+      const mock = child.mock.method(
+        fsp,
+        "rename",
+        async (...args: Parameters<typeof renameFile>) => {
+          if (cut === "before anchor rename" && args[1] === anchor) {
+            throw Object.assign(new Error("cut before anchor publication"), {
+              code: "EIO",
+            });
+          }
+          await renameFile(...args);
+          if (cut === "after marker rename" && args[1] === epoch) {
+            throw Object.assign(new Error("uncertain marker publication"), {
+              code: "EIO",
+            });
+          }
+        }
+      );
+      syncBuiltinESMExports();
+      try {
+        const failed = await attemptRequest(f.app, attemptUrl, version);
+        assert.equal(failed.statusCode, 503, failed.body);
+        assert.equal(failed.json().code, "store-unavailable");
+      } finally {
+        mock.mock.restore();
+        syncBuiltinESMExports();
+      }
+      await assert.rejects(stat(join(owner, "lessons")), { code: "ENOENT" });
+      await f.app.close();
+      const published =
+        cut === "after marker rename"
+          ? await Promise.all(
+              [anchor, epoch].map((path) => readFile(path, "utf8"))
+            )
+          : undefined;
+      if (!published) {
+        await assert.rejects(stat(anchor), { code: "ENOENT" });
+        await assert.rejects(stat(epoch), { code: "ENOENT" });
+      }
+      prepareChoice(f);
+      const reopened = await resumeEvidenceFixture(f, child);
+      assert.equal(await displayedVersion(reopened.app), version);
+      const retry = await attemptRequest(reopened.app, attemptUrl, version);
+      assert.equal(retry.statusCode, 200, retry.body);
+      const { id } = retry.json<{ id: SessionId }>();
+      await settled(reopened.sessions, id);
+      if (published) {
+        assert.deepEqual(
+          await Promise.all(
+            [anchor, epoch].map((path) => readFile(path, "utf8"))
+          ),
+          published
+        );
+      }
+      assert.deepEqual(await readdir(join(owner, "lessons")), [`${id}.json`]);
+    });
+  }
+});
+
+test("a damaged generation disables only its course's progress and mutations", async (t) => {
+  const f = await fixture(t);
+  const sibling = "tides-9999abcd";
+  await copyCourse(f.learning, sibling);
+  const siblingFolder = join(f.learning, "courses", sibling);
+  await Promise.all(
+    ["build.json", "course.json"].map(async (name) => {
+      const path = join(siblingFolder, name);
+      await writeFile(
+        path,
+        (await readFile(path, "utf8")).replaceAll(courseFixtureId, sibling)
+      );
+    })
+  );
+  prepareChoice(f);
+  const siblingStart = await attemptRequest(
+    f.app,
+    attemptUrl.replace(courseFixtureId, sibling)
+  );
+  assert.equal(siblingStart.statusCode, 200, siblingStart.body);
+  await settled(f.sessions, siblingStart.json<{ id: SessionId }>().id);
+
+  const completed = await openProgressAttempt(f, fullCredit);
+  await sealProgressAttempt(f, completed, fullCredit);
+  assert.equal((await readLessonDetail(f.app)).standing, "done");
+  const owner = courseFolder(f.learning);
+  const marker = join(owner, ".attempt-epoch");
+  await writeFile(marker, "invalid epoch");
+  const list = await f.app.inject({ headers, url: "/v1/courses" });
+  assert.equal(list.statusCode, 200, list.body);
+  assert.deepEqual(
+    list.json<CourseListWire>().courses.map(({ id, inProgress }) => ({
+      id,
+      inProgress,
+    })),
+    [
+      { id: courseFixtureId, inProgress: 0 },
+      { id: sibling, inProgress: 1 },
+    ]
+  );
+  const healthy = await f.app.inject({
+    headers,
+    url: `/v1/courses/${sibling}`,
+  });
+  assert.equal(healthy.statusCode, 200, healthy.body);
+  assert.equal(healthy.json<CoursePageWire>().progressAvailable, true);
+  const page = await readCoursePage(f.app);
+  assert.equal(page.progressAvailable, false);
+  assert.equal(page.recommended, null);
+  assert.ok(page.milestones.every(({ reached }) => !reached));
+  const detail = await readLessonDetail(f.app);
+  assert.equal(detail.standing, null);
+  assert.equal(detail.progressAvailable, false);
+  assert.equal(detail.claimAvailable, false);
+  assert.equal(detail.results, undefined);
+  const start = await attemptRequest(f.app, attemptUrl, page.courseVersion);
+  const claim = await requestClaim(f.app, detail.build, true);
+  const prepare = await f.app.inject({
+    headers,
+    method: "POST",
+    payload: { action: "delete", courseVersion: page.courseVersion },
+    url: `/v1/courses/${courseFixtureId}/prepare-removal`,
+  });
+  for (const mutation of [start, claim, prepare]) {
+    assert.equal(mutation.statusCode, 409, mutation.body);
+    assert.equal(mutation.json().code, "course-layout");
+  }
+  assert.equal(await readFile(marker, "utf8"), "invalid epoch");
+  assert.deepEqual(await readdir(join(owner, "lessons")), [
+    `${completed}.json`,
+  ]);
+});
+
 test("course removal HTTP requires a current version, exact confirmation and authenticated POST", async (t) => {
   const f = await fixture(t);
   const base = `/v1/courses/${courseFixtureId}`;
@@ -2334,24 +2523,43 @@ test("historical course attempts stay unscored and keep their original roster af
   assert.ok(pending);
   await f.app.close();
 
-  // A pre-slice course record with only the original choice prepare/issue history.
-  const path = join(
-    f.learning,
-    "courses",
-    courseFixtureId,
-    "lessons",
-    `${id}.json`
+  // Synthesize the shipped path-based owner identity and pre-slice
+  // choice prepare/issue history, then transfer the closed legacy root.
+  const owner = courseFolder(f.learning);
+  const createId = `course:${courseFixtureId}:lesson:c1-l1:attempt:1`;
+  const legacyId = fixtureAttemptId(createId) as SessionId;
+  const latestPath = join(owner, "lessons", `${id}.json`);
+  const previous = JSON.parse(
+    (await readFile(latestPath, "utf8")).replaceAll(id, legacyId)
   );
-  const previous = JSON.parse(await readFile(path, "utf8"));
+  previous.createId = createId;
   previous.courseBuild = undefined;
   previous.courseEvidencePolicy = undefined;
-  await writeFile(path, JSON.stringify(previous));
-  const cold = await resumeEvidenceFixture(f, t);
+  const oldPath = join(owner, "lessons", `${legacyId}.json`);
+  await writeFile(oldPath, JSON.stringify(previous));
+  await Promise.all(
+    [
+      latestPath,
+      join(owner, ".attempt-epoch"),
+      join(f.learning, ".course-attempt-root"),
+    ].map((file) => rm(file))
+  );
+  const restored = await mkdtemp(join(rootScratch, "legacy-course-restore-"));
+  t.after(() => rm(restored, { force: true, recursive: true }));
+  await cp(f.learning, restored, { recursive: true });
+  const path = join(courseFolder(restored), "lessons", `${legacyId}.json`);
+  const cold = await resumeEvidenceFixture({ ...f, learning: restored }, t);
   const legacy = await courseEvidence(cold.app);
   assert.equal(legacy.status, "unscored-legacy");
   assert.deepEqual(legacy.outcomes, []);
   const answer = await readFile(path, "utf8");
-  assert.deepEqual((await attemptRequest(cold.app)).json(), { id });
+  assert.deepEqual((await attemptRequest(cold.app)).json(), { id: legacyId });
+  await assert.rejects(stat(join(courseFolder(restored), ".attempt-epoch")), {
+    code: "ENOENT",
+  });
+  await assert.rejects(stat(join(restored, ".course-attempt-root")), {
+    code: "ENOENT",
+  });
   assert.equal(
     await readFile(path, "utf8"),
     answer,
@@ -2377,35 +2585,40 @@ test("historical course attempts stay unscored and keep their original roster af
       );
     },
   ]);
-  const saved = await command(cold.app, id, "historical-answer", {
+  const saved = await command(cold.app, legacyId, "historical-answer", {
     answer: { kind: "submit", values: ["gravity"] },
     kind: "answer",
     question: pending.entry.id,
   });
   assert.equal(saved.statusCode, 202, saved.body);
-  await settled(cold.sessions, id);
+  await settled(cold.sessions, legacyId);
   assert.ok(observed, "Historical roster was observed on a real model request");
   assert.equal((await courseEvidence(cold.app)).status, "unscored-legacy");
   const result = await finish(
     cold.app,
-    id,
+    legacyId,
     (await readLessonDetail(cold.app)).revision
   );
   assert.equal(result.statusCode, 200, result.body);
   const legacyResult = result.json<CourseAttemptResultWire>();
   assert.equal(legacyResult.status, "unscored-legacy");
   assert.equal(legacyResult.state, "finished-with-gaps");
-  const packet = (await cold.sessions.open(id)).view().record.lesson;
+  const packet = (await cold.sessions.open(legacyId)).view().record.lesson;
   assert.deepEqual(
     legacyResult.outcomes.map((row) => [row.text, row.score, row.status]),
     packet?.outcomes.map((text) => [text, null, "not-shown"])
   );
   const sealedBytes = await readFile(path, "utf8");
   prepareChoice(f);
-  const retaken = await retake(cold.app, id);
+  const retaken = await retake(cold.app, legacyId);
   assert.equal(retaken.statusCode, 200, retaken.body);
   const next = retaken.json<{ id: SessionId }>().id;
   await settled(cold.sessions, next);
+  const nextFile = join(courseFolder(restored), "lessons", `${next}.json`);
+  assert.match(
+    JSON.parse(await readFile(nextFile, "utf8")).createId,
+    retakeCreatePattern
+  );
   const evidence = await courseEvidence(cold.app);
   assert.equal(evidence.session, next);
   assert.equal(evidence.status, "observed");

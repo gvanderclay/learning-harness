@@ -27,6 +27,7 @@ import {
 } from "@learning-harness/review";
 import {
   attemptCreateId,
+  type CourseAttempt,
   courseAttempt,
   courseAttemptNamespace,
   followsCourseAttempt,
@@ -34,14 +35,18 @@ import {
 import { checkedCourseClaims, decodeCourseClaims } from "./course-claims.ts";
 import { courseAnswerEvidence } from "./course-evidence.ts";
 import {
+  attemptRootAt,
+  type CourseGeneration,
   CourseRemovalError,
   type CourseRemovalFault,
   type CourseRemovalPlan,
   commitCourseRemoval,
   courseNamePattern,
-  courseNamespace,
-  epochAt,
+  courseStorage,
+  hasCourseGeneration,
   hasCourseRemoval,
+  initializeAttemptRoot,
+  initializeCourseGeneration,
   planCourseRemoval,
   recoverCourseRemoval,
   rootIdentity,
@@ -66,7 +71,7 @@ import {
   type StoredLab,
   type StoredLearningSessions,
 } from "./index.ts";
-import { courseLesson } from "./lesson.ts";
+import { courseLesson, type LessonPacket } from "./lesson.ts";
 import { practiceExchanges } from "./practice.ts";
 import { recordRecovery } from "./recovery.ts";
 import {
@@ -104,6 +109,16 @@ function attemptIds(
           attemptCreateId(course, lesson, ordinal, namespace)
         ),
       ];
+}
+
+function matchesCourseGeneration(
+  file: SessionFile,
+  generation: CourseGeneration | undefined
+): boolean {
+  const namespace = courseAttemptNamespace(file.createId);
+  return namespace === undefined
+    ? generation?.allowLegacy !== false
+    : namespace === generation?.namespace;
 }
 
 function isErrno(error: unknown, code: string): boolean {
@@ -366,7 +381,15 @@ class Handle implements RecordHandle {
   }
 }
 
-function courseStamps(input: Parameters<RecordStore["createLearning"]>[0]) {
+type CreateLearning = Parameters<RecordStore["createLearning"]>[0] &
+  Pick<
+    SessionFile,
+    "courseBuild" | "courseChainStart" | "courseEvidencePolicy"
+  > & {
+    readonly lesson?: LessonPacket;
+  };
+
+function courseStamps(input: CreateLearning) {
   const { courseBuild, courseChainStart, courseEvidencePolicy } = input;
   return {
     ...(courseBuild === undefined ? {} : { courseBuild }),
@@ -483,15 +506,128 @@ class Store implements RecordStore {
     }, true);
   }
 
-  courseNamespace(course: string): Promise<string | undefined> {
-    return this.#serial(() => this.#courseNamespace(course));
+  courseIncarnation(
+    course: string,
+    mode?: "display"
+  ): Promise<string | undefined> {
+    return this.#serial(
+      async () =>
+        (
+          await courseStorage(
+            this.#root,
+            this.#rootId,
+            course,
+            mode === "display"
+          )
+        )?.incarnation
+    );
   }
 
-  async #courseNamespace(course: string): Promise<string | undefined> {
-    if ((await rootIdentity(this.#root)) !== this.#rootId) {
+  #courseStorage(course: string) {
+    return courseStorage(this.#root, this.#rootId, course, false);
+  }
+
+  async #ensureAttemptRoot(device: bigint, initializingCourse?: string) {
+    const saved = await attemptRootAt(this.#root, device);
+    if (saved !== undefined) {
+      if (initializingCourse) {
+        await this.#assertNoUnanchoredHistory(initializingCourse);
+      }
+      // A prior rename may have published the anchor before its parent sync failed.
+      await syncDirectory(this.#root);
+      return saved;
+    }
+    const courses = join(this.#root, "courses");
+    const markers = await Promise.all(
+      (await readdir(courses))
+        .filter((name) => courseNamePattern.test(name))
+        .map((name) => hasCourseGeneration(join(courses, name)))
+    );
+    if (markers.some(Boolean)) {
       throw new CourseRemovalError("course-layout");
     }
-    return courseNamespace(this.#root, course);
+    await this.#assertNoUnanchoredHistory();
+    return initializeAttemptRoot(this.#root);
+  }
+
+  /** Bootstrap is the only time we have no deterministic namespaced IDs to look
+   * up. Check packets in canonical owners instead of guessing a generation
+   * when its marker, its root anchor, or a record's old location was lost. */
+  async #assertNoUnanchoredHistory(course?: string): Promise<void> {
+    const { directories, unavailable } = await this.#sessionDirectories(false);
+    if (unavailable) {
+      throw new CourseRemovalError("course-layout");
+    }
+    const namespaced = await Promise.all(
+      directories.map(async (directory) =>
+        Promise.all(
+          (await readdir(directory)).map(async (name) => {
+            const id = name.slice(0, -5);
+            if (!(name.endsWith(".json") && isSessionId(id))) {
+              return false;
+            }
+            const file = await readRecord(
+              await Store.#learningPath(directory, id),
+              true
+            );
+            const packet = file && courseLesson(file.entries);
+            return (
+              !file ||
+              Boolean(
+                packet &&
+                  (course === undefined || packet.course === course) &&
+                  courseAttemptNamespace(file.createId) !== undefined
+              )
+            );
+          })
+        )
+      )
+    );
+    if (namespaced.flat().some(Boolean)) {
+      throw new CourseRemovalError("course-layout");
+    }
+  }
+
+  createCourseAttempt(
+    input: Parameters<RecordStore["createCourseAttempt"]>[0]
+  ): Promise<RecordHandle> {
+    return this.#serial(async () => {
+      const { build, chainStart, contextLayout, incarnation, lesson, ordinal } =
+        input;
+      const owner = await this.#courseStorage(lesson.course);
+      if (!owner || owner.incarnation !== incarnation) {
+        throw new CourseRemovalError("stale-course");
+      }
+      let { generation } = owner;
+      if (!generation) {
+        const anchor = await this.#ensureAttemptRoot(
+          owner.device,
+          lesson.course
+        );
+        await initializeCourseGeneration(owner.path, anchor, lesson.course);
+        generation = (await this.#courseStorage(lesson.course))?.generation;
+        if (!generation) {
+          throw new CourseRemovalError("course-layout");
+        }
+      }
+      // Even an observed marker from an earlier failed request must be
+      // durable before saving an attempt that depends on it.
+      await syncDirectory(owner.path);
+      return this.#createLearning({
+        courseBuild: build,
+        ...(chainStart === 1 ? {} : { courseChainStart: chainStart }),
+        courseEvidencePolicy: { version: 1 },
+        createId: attemptCreateId(
+          lesson.course,
+          lesson.lesson,
+          ordinal,
+          generation.namespace
+        ),
+        lesson,
+        mechanics: "choice",
+        ...(contextLayout ? { contextLayout } : {}),
+      });
+    });
   }
 
   prepareCourseRemoval(
@@ -530,6 +666,14 @@ class Store implements RecordStore {
           throw new CourseRemovalError("stale-confirmation");
         }
         await this.#assertRemovalReferences(exact);
+        const storage = await this.#courseStorage(plan.course);
+        if (!storage) {
+          throw new CourseRemovalError("course-layout");
+        }
+        const attemptRoot =
+          plan.action === "reset"
+            ? await this.#ensureAttemptRoot(storage.device)
+            : undefined;
         // From this point a failed call may have committed. Retire handles and keep
         // the store fenced until a fresh backend reconciles the on-disk journal.
         this.#removalPending = true;
@@ -540,7 +684,12 @@ class Store implements RecordStore {
           })
         );
         try {
-          await commitCourseRemoval(this.#root, exact, this.#removalFault);
+          await commitCourseRemoval(
+            this.#root,
+            exact,
+            attemptRoot,
+            this.#removalFault
+          );
           this.#removalPending = false;
         } catch (error) {
           throw new CourseRemovalError("course-recovery", { cause: error });
@@ -573,7 +722,8 @@ class Store implements RecordStore {
       if (unavailable) {
         throw new CourseRemovalError("course-layout");
       }
-      const namespace = await this.#courseNamespace(course);
+      const generation = (await this.#courseStorage(course))?.generation;
+      const histories = new Map<string, CourseAttempt[]>();
       // Use unfiltered authoritative records, never adopt or repair a session here.
       const practice = new Set(
         (
@@ -584,10 +734,10 @@ class Store implements RecordStore {
                   await readdir(directory)
                 ).map((name) =>
                   Store.#removalRecord(directory, name, {
-                    allowLegacy: plan.epoch === undefined,
                     course,
+                    generation,
+                    histories,
                     local,
-                    namespace,
                     owner,
                   })
                 )
@@ -596,6 +746,18 @@ class Store implements RecordStore {
           )
         ).flat()
       );
+      for (const history of histories.values()) {
+        history.sort((a, b) => a.ordinal - b.ordinal);
+        if (
+          !history.every(
+            (attempt, index) =>
+              followsCourseAttempt(attempt, history[index - 1]) &&
+              (attempt.seal || index === history.length - 1)
+          )
+        ) {
+          throw new CourseRemovalError("course-layout");
+        }
+      }
       for (const [id, handle] of this.#handles) {
         if (handle.view().lesson?.course === course && !local.has(id)) {
           throw new CourseRemovalError("course-layout");
@@ -634,10 +796,10 @@ class Store implements RecordStore {
     name: string,
     scope: {
       course: string;
+      generation: CourseGeneration | undefined;
+      histories: Map<string, CourseAttempt[]>;
       local: ReadonlySet<SessionId>;
       owner: string | undefined;
-      namespace: string | undefined;
-      allowLegacy: boolean;
     }
   ): Promise<SessionId | undefined> {
     const id = name.slice(0, -".json".length);
@@ -660,15 +822,21 @@ class Store implements RecordStore {
     Store.#learningIdentity(file, id);
     const packet = courseLesson(file.entries);
     if (directory === scope.owner || packet?.course === scope.course) {
-      const epoch = courseAttemptNamespace(file.createId);
       if (
         directory !== scope.owner ||
         !scope.local.has(id) ||
         packet?.course !== scope.course ||
-        (epoch === undefined ? !scope.allowLegacy : epoch !== scope.namespace)
+        !matchesCourseGeneration(file, scope.generation)
       ) {
         throw new CourseRemovalError("course-layout");
       }
+      const attempt = courseAttempt(file, packet);
+      if (!attempt) {
+        throw new CourseRemovalError("course-layout");
+      }
+      const history = scope.histories.get(packet.lesson) ?? [];
+      history.push(attempt);
+      scope.histories.set(packet.lesson, history);
     }
     return file.practice?.source;
   }
@@ -935,7 +1103,8 @@ class Store implements RecordStore {
       ) {
         return [];
       }
-      const namespace = await this.#courseNamespace(course);
+      const namespace = (await this.#courseStorage(course))?.generation
+        ?.namespace;
       const result: RecordView[] = [];
       for (let attempt = 1; ; attempt += 1) {
         // biome-ignore lint/performance/noAwaitInLoops: The first absent ordinal ends the chain.
@@ -1019,7 +1188,7 @@ class Store implements RecordStore {
       if (!found) {
         return;
       }
-      const lesson = courseLesson(found.file.entries);
+      const { lesson } = found;
       return lesson ? { course: lesson.course, lesson: lesson.lesson } : null;
     });
   }
@@ -1035,7 +1204,11 @@ class Store implements RecordStore {
         lessons,
         mode === "page"
       ).catch((error: unknown) => {
-        if (unavailableRecord(error)) {
+        if (
+          unavailableRecord(error) ||
+          (error instanceof CourseRemovalError &&
+            error.code === "course-layout")
+        ) {
           return null;
         }
         throw error;
@@ -1062,12 +1235,12 @@ class Store implements RecordStore {
   ): Promise<readonly CourseAttemptListing[]> {
     const directory = await this.#courseDirectory(course, false);
     const { files, local } = await this.#learningOwnerIndex(directory);
-    const namespace = await this.#courseNamespace(course);
+    const generation = (await this.#courseStorage(course))?.generation;
+    const namespace = generation?.namespace;
     this.#assertCourseOwners(course, lessons, directory, files, namespace);
     if (!directory) {
       return [];
     }
-    const allowLegacy = (await epochAt(dirname(directory))) === undefined;
     return Promise.all(
       local.map((id) => {
         if (files.get(id) !== directory) {
@@ -1080,8 +1253,7 @@ class Store implements RecordStore {
           directory,
           id,
           includeEvidence,
-          namespace,
-          allowLegacy
+          generation
         );
       })
     );
@@ -1139,8 +1311,7 @@ class Store implements RecordStore {
     directory: string,
     id: SessionId,
     includeEvidence: boolean,
-    namespace: string | undefined,
-    allowLegacy: boolean
+    generation: CourseGeneration | undefined
   ): Promise<CourseAttemptListing> {
     const path = await Store.#learningPath(directory, id);
     const file = await readRecord(path, false);
@@ -1150,11 +1321,10 @@ class Store implements RecordStore {
     Store.#learningIdentity(file, id);
     const lesson = courseLesson(file.entries);
     const attempt = lesson && courseAttempt(file, lesson);
-    const epoch = courseAttemptNamespace(file.createId);
     if (
       !attempt ||
       lesson?.course !== course ||
-      (epoch === undefined ? !allowLegacy : epoch !== namespace)
+      !matchesCourseGeneration(file, generation)
     ) {
       throw new RecordFileError("The course attempt has the wrong owner.");
     }
@@ -1228,7 +1398,8 @@ class Store implements RecordStore {
   setCourseClaim(
     input: Parameters<RecordStore["setCourseClaim"]>[0]
   ): Promise<void> {
-    const { assertCurrent, build, claimed, course, lesson, namespace } = input;
+    const { assertCurrent, build, claimed, course, incarnation, lesson } =
+      input;
     return this.#serial(async () => {
       const path = await this.#claimPath(course);
       if (!path) {
@@ -1238,7 +1409,7 @@ class Store implements RecordStore {
       const isCurrent = saved?.build === build;
       const lessons = new Set(isCurrent ? saved.lessons : []);
       await assertCurrent();
-      if ((await this.#courseNamespace(course)) !== namespace) {
+      if ((await this.#courseStorage(course))?.incarnation !== incarnation) {
         throw new CourseRemovalError("stale-course");
       }
       if (lessons.has(lesson) === claimed) {
@@ -1487,12 +1658,10 @@ class Store implements RecordStore {
     return course ? this.#learningChild(course, "lessons", create) : undefined;
   }
 
-  async #newLearningPath(
-    input: Parameters<RecordStore["createLearning"]>[0],
-    id: SessionId
-  ) {
+  async #newLearningPath(input: CreateLearning, id: SessionId) {
     if (input.lesson) {
-      const namespace = await this.#courseNamespace(input.lesson.course);
+      const namespace = (await this.#courseStorage(input.lesson.course))
+        ?.generation?.namespace;
       if (!namespace || courseAttemptNamespace(input.createId) !== namespace) {
         throw new RecordAccessError(
           "stale-attempt",
@@ -1507,9 +1676,7 @@ class Store implements RecordStore {
     return Store.#learningPath(directory, id);
   }
 
-  async #createLearning(
-    input: Parameters<RecordStore["createLearning"]>[0]
-  ): Promise<RecordHandle> {
+  async #createLearning(input: CreateLearning): Promise<RecordHandle> {
     if (!input.createId) {
       throw new Error("createId must not be empty.");
     }
@@ -1626,7 +1793,10 @@ class Store implements RecordStore {
   async #findLearning(
     id: SessionId,
     allowMissingFinalCards = false
-  ): Promise<{ path: string; file: SessionFile } | undefined> {
+  ): Promise<
+    | { path: string; file: SessionFile; lesson: LessonPacket | undefined }
+    | undefined
+  > {
     const { directories } = await this.#sessionDirectories(false);
     const found = await Promise.all(
       directories.map(async (directory) => {
@@ -1655,19 +1825,19 @@ class Store implements RecordStore {
     }
     Store.#learningIdentity(file, id);
     const lesson = courseLesson(file.entries);
+    const owner = dirname(path);
     if (lesson) {
-      const epoch = courseAttemptNamespace(file.createId);
-      const directory = dirname(path);
+      const generation = (await this.#courseStorage(lesson.course))?.generation;
       if (
-        directory !== (await this.#courseDirectory(lesson.course, false)) ||
-        (epoch === undefined
-          ? (await epochAt(dirname(directory))) !== undefined
-          : epoch !== (await this.#courseNamespace(lesson.course)))
+        owner !== (await this.#courseDirectory(lesson.course, false)) ||
+        !matchesCourseGeneration(file, generation)
       ) {
         throw new RecordFileError("The course attempt has the wrong owner.");
       }
+    } else if (owner !== join(this.#root, "lessons")) {
+      throw new RecordFileError("The standalone record has the wrong owner.");
     }
-    return { file, path };
+    return { file, lesson, path };
   }
 
   async #listLearning(): Promise<StoredLearningSessions> {
