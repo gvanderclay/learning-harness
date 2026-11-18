@@ -15,7 +15,7 @@ import {
 import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { TranscriptEntry } from "./index.ts";
-import { courseLesson } from "./lesson.ts";
+import { courseLesson, type LessonPacket } from "./lesson.ts";
 import { finishChoiceAdmission } from "./probe-conclusion.ts";
 
 /** Source-grounded probing contracts (execution plan §4). Private to the record/tools. */
@@ -455,15 +455,15 @@ function learnerGoal(entries: readonly TranscriptEntry[]): string {
   return "";
 }
 
+export function lessonTarget(lesson: LessonPacket): Target {
+  return { anchors: ["lesson-material"], goal: lesson.goal, revision: 1 };
+}
+
 /** Revision 1 is the learner's opening goal; a saved reopen advances it. */
 export function currentTarget(entries: readonly TranscriptEntry[]): Target {
   const lesson = courseLesson(entries);
   if (lesson) {
-    return {
-      anchors: ["lesson-material"],
-      goal: lesson.goal,
-      revision: 1,
-    };
+    return lessonTarget(lesson);
   }
   for (const entry of entries.toReversed()) {
     if (
@@ -481,15 +481,31 @@ export function currentTarget(entries: readonly TranscriptEntry[]): Target {
   return { anchors: first ? [first.id] : [], goal, revision: 1 };
 }
 
+export function preparationIn(entry: TranscriptEntry): Preparation | undefined {
+  return entry.kind === "tool" &&
+    !entry.message.isError &&
+    Value.Check(preparationDetailsSchema, entry.message.details)
+    ? (entry.message.details.preparation as Preparation)
+    : undefined;
+}
+
 export function savedPreparations(
   entries: readonly TranscriptEntry[]
 ): Preparation[] {
-  return entries.flatMap((entry) =>
-    entry.kind === "tool" &&
-    !entry.message.isError &&
-    Value.Check(preparationDetailsSchema, entry.message.details)
-      ? [entry.message.details.preparation as Preparation]
-      : []
+  return entries.flatMap((entry) => {
+    const preparation = preparationIn(entry);
+    return preparation ? [preparation] : [];
+  });
+}
+
+function preparationForTarget(
+  entries: readonly TranscriptEntry[],
+  target: Target
+): Preparation | null {
+  return (
+    savedPreparations(entries)
+      .filter((preparation) => preparation.targetRevision === target.revision)
+      .at(-1) ?? null
   );
 }
 
@@ -497,12 +513,7 @@ export function savedPreparations(
 export function currentPreparation(
   entries: readonly TranscriptEntry[]
 ): Preparation | null {
-  const target = currentTarget(entries);
-  return (
-    savedPreparations(entries)
-      .filter((preparation) => preparation.targetRevision === target.revision)
-      .at(-1) ?? null
-  );
+  return preparationForTarget(entries, currentTarget(entries));
 }
 
 export function savedGaps(entries: readonly TranscriptEntry[]): GapReport[] {
@@ -515,16 +526,21 @@ export function savedGaps(entries: readonly TranscriptEntry[]): GapReport[] {
   );
 }
 
+export function receiptIn(entry: TranscriptEntry): CheckReceipt | undefined {
+  return entry.kind === "tool" &&
+    !entry.message.isError &&
+    Value.Check(receiptDetailsSchema, entry.message.details)
+    ? (entry.message.details.receipt as CheckReceipt)
+    : undefined;
+}
+
 export function savedReceipts(
   entries: readonly TranscriptEntry[]
 ): CheckReceipt[] {
-  return entries.flatMap((entry) =>
-    entry.kind === "tool" &&
-    !entry.message.isError &&
-    Value.Check(receiptDetailsSchema, entry.message.details)
-      ? [entry.message.details.receipt as CheckReceipt]
-      : []
-  );
+  return entries.flatMap((entry) => {
+    const receipt = receiptIn(entry);
+    return receipt ? [receipt] : [];
+  });
 }
 
 /** The answer saved for this exact question occurrence, never a global raw-call-id match. */
@@ -1116,6 +1132,8 @@ export function admitSourceGrounded(input: {
   readonly mechanics: Mechanics;
   readonly message: AssistantMessage;
   readonly savedQuestions?: readonly QuestionEntry[];
+  /** Already decoded immutable course target, when validating the saved record. */
+  readonly fixedTarget?: Target;
 }): Admission {
   const { askedAt, assistantId, before, message } = input;
   // The append path saves a payload whose calls never ran (error/aborted) or were discarded
@@ -1130,8 +1148,8 @@ export function admitSourceGrounded(input: {
   const calls = message.content.filter((block) => block.type === "toolCall");
   const refusals = new Map<number, string>();
   const questions: QuestionEntry[] = [];
-  const target = currentTarget(before);
-  const preparation = currentPreparation(before);
+  const target = input.fixedTarget ?? currentTarget(before);
+  const preparation = preparationForTarget(before, target);
   const gaps = savedGaps(before);
   const receipts = savedReceipts(before);
   const used = usedReceipts(before);

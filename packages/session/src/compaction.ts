@@ -79,6 +79,7 @@ export async function ensureCompacted(input: {
   readonly view: RecordView;
   readonly messages: readonly Message[];
   readonly project?: EntryProjector | undefined;
+  readonly requestTailTokens?: number;
   readonly runtime: ModelRuntime;
   readonly signal: AbortSignal;
   readonly turn: TurnId;
@@ -86,7 +87,12 @@ export async function ensureCompacted(input: {
   readonly capture?: DebugCapture;
 }): Promise<void> {
   const { view, runtime, signal, project } = input;
-  const tokensBefore = projectedContextTokens(view, input.messages, project);
+  const tokensBefore = projectedContextTokens(
+    view,
+    input.messages,
+    project,
+    input.requestTailTokens
+  );
   if (tokensBefore <= effectiveThresholdTokens(runtime.model.contextWindow)) {
     return;
   }

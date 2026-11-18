@@ -6,21 +6,24 @@ import {
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
 import { compactionProblems } from "./compaction.ts";
-import {
-  COURSE_EVIDENCE_TOOL,
-  courseEvidenceJudgment,
-} from "./course-evidence.ts";
+import { courseJudgmentProblems } from "./course-evidence.ts";
 import type { SessionFile } from "./file.ts";
 import { learningSessionIdFor } from "./ids.ts";
 import type { TranscriptEntry } from "./index.ts";
 import { associatedLabMaterial } from "./lab-material.ts";
-import { courseLesson, lessonOutcomeProblem } from "./lesson.ts";
+import {
+  courseLesson,
+  type LessonPacket,
+  lessonOutcomeProblem,
+} from "./lesson.ts";
 import { planFromMermaid, savedPlans } from "./plan.ts";
 import { conclusionEvidence, limitationText } from "./probe-conclusion.ts";
 import {
   admitSourceGrounded,
+  lessonTarget,
   preparedTarget,
   savedPreparations,
+  type Target,
 } from "./probe-preparation.ts";
 import {
   answerDetailsSchema,
@@ -55,13 +58,34 @@ function duplicates(values: readonly string[]): string[] {
   return values.filter((value, index) => values.indexOf(value) !== index);
 }
 
+function savedCardsMatch(
+  expected: readonly QuestionEntry[],
+  saved: readonly QuestionEntry[],
+  allowMissing: boolean
+): boolean {
+  // Only the final assistant without any saved results can be reposed on open.
+  // Surviving cards must still match in full; do not repair a changed or extra card.
+  const present = allowMissing
+    ? expected.filter((card) =>
+        saved.some((item) => item.source.ordinal === card.source.ordinal)
+      )
+    : expected;
+  return isDeepStrictEqual(present, saved);
+}
+
+interface SavedCardOptions {
+  readonly allowFinish: boolean;
+  readonly allowMissing: boolean;
+  readonly fixedTarget?: Target;
+}
+
 /** Only a missing/unexpected admitted card is an inconsistency; a refused call is legitimate. */
 function admissionProblems(
   entry: AssistantEntry,
   before: readonly TranscriptEntry[],
   policy: "source-grounded" | "historical",
   mechanics: SessionFile["mechanics"],
-  allowFinish = false
+  options: SavedCardOptions
 ): string[] {
   if (
     policy !== "source-grounded" ||
@@ -70,7 +94,8 @@ function admissionProblems(
     return [];
   }
   const admitted = admitSourceGrounded({
-    allowFinish,
+    allowFinish: options.allowFinish,
+    ...(options.fixedTarget ? { fixedTarget: options.fixedTarget } : {}),
     askedAt: entry.message.timestamp,
     assistantId: entry.id,
     before,
@@ -78,7 +103,11 @@ function admissionProblems(
     message: entry.message,
     savedQuestions: entry.questions,
   });
-  return isDeepStrictEqual(admitted.questions, entry.questions)
+  return savedCardsMatch(
+    admitted.questions,
+    entry.questions,
+    options.allowMissing
+  )
     ? []
     : [
         `${entry.id} has a question the source-grounded admission predicate would not save`,
@@ -90,7 +119,7 @@ function questionProblems(
   before: readonly TranscriptEntry[],
   policy: "source-grounded" | "historical",
   mechanics: SessionFile["mechanics"],
-  allowFinish = false
+  options: SavedCardOptions
 ): string[] {
   const calls = toolCalls(entry.message);
   if (
@@ -103,7 +132,7 @@ function questionProblems(
     entry.questions.map((question) => String(question.source.ordinal))
   ).map((ordinal) => `${entry.id} has two questions for call ${ordinal}`);
   problems.push(
-    ...admissionProblems(entry, before, policy, mechanics, allowFinish)
+    ...admissionProblems(entry, before, policy, mechanics, options)
   );
   for (const question of entry.questions) {
     const call = calls[question.source.ordinal];
@@ -396,7 +425,10 @@ function conclusionProblems(file: SessionFile): string[] {
       : ["conclusion differs from its canonical completion and limits"];
   });
 }
-function courseLessonProblems(file: SessionFile): string[] {
+function courseLessonProblems(
+  file: SessionFile,
+  lesson: LessonPacket | undefined
+): string[] {
   const entries = file.entries.filter(
     (entry) => entry.kind === "user" && entry.origin === "lesson-material"
   );
@@ -405,7 +437,6 @@ function courseLessonProblems(file: SessionFile): string[] {
       ? ["course evidence requires a course lesson"]
       : [];
   }
-  const lesson = courseLesson(file.entries);
   if (
     !lesson ||
     entries.length !== 1 ||
@@ -426,12 +457,13 @@ function courseLessonProblems(file: SessionFile): string[] {
       "course evidence requires the existing source-grounded choice conclusion policy",
     ];
   }
-  const problems = savedPreparations(file.entries).flatMap((preparation) => {
+  const preparations = savedPreparations(file.entries);
+  const problems = preparations.flatMap((preparation) => {
     const problem = lessonOutcomeProblem(lesson, preparation.criteria);
     return problem ? [problem] : [];
   });
   if (
-    savedPreparations(file.entries).some(
+    preparations.some(
       (preparation) =>
         preparation.goal !== lesson.goal || preparation.targetRevision !== 1
     )
@@ -452,50 +484,54 @@ function courseLessonProblems(file: SessionFile): string[] {
   return problems;
 }
 
-function courseEvidenceProblems(file: SessionFile): string[] {
-  return file.entries.flatMap((entry, index) => {
-    if (
-      entry.kind === "tool" &&
-      entry.message.toolName === COURSE_EVIDENCE_TOOL &&
-      !entry.message.isError
-    ) {
-      const callOwner = owner(file.entries, index);
-      const call =
-        callOwner && toolCalls(callOwner.message)[entry.source.ordinal];
-      const expected = courseEvidenceJudgment(
-        file.courseEvidencePolicy,
-        file.entries.slice(0, index),
-        call?.arguments
-      );
-      return "judgment" in expected &&
-        isDeepStrictEqual(expected.judgment, entry.message.details)
-        ? []
-        : ["saved course evidence does not match its answer and question"];
-    }
-    if (entry.kind === "assistant" && file.courseEvidencePolicy) {
-      const before = file.entries.slice(0, index);
-      if (before.some((item) => item.kind === "probe-handoff")) {
-        const expected = questionsIn({
-          askedAt: entry.message.timestamp,
-          assistantId: entry.id,
-          before,
-          courseEvidencePolicy: file.courseEvidencePolicy,
-          mechanics: file.mechanics,
-          message: entry.message,
-        });
-        if (!isDeepStrictEqual(expected, entry.questions)) {
-          return [
-            "saved course teaching card does not match its authored question",
-          ];
-        }
-      }
-    }
+function courseTeachingProblems(
+  file: SessionFile,
+  lesson: LessonPacket | undefined,
+  allowMissingFinalCards: boolean
+): string[] {
+  if (!file.courseEvidencePolicy) {
     return [];
+  }
+  const handoff = file.entries.findIndex(
+    (entry) => entry.kind === "probe-handoff"
+  );
+  if (handoff < 0) {
+    return [];
+  }
+  return file.entries.flatMap((entry, index) => {
+    if (index <= handoff || entry.kind !== "assistant") {
+      return [];
+    }
+    const expected = questionsIn({
+      askedAt: entry.message.timestamp,
+      assistantId: entry.id,
+      before: file.entries.slice(0, index),
+      courseEvidencePolicy: file.courseEvidencePolicy,
+      courseOutcomes: lesson?.outcomes.length ?? 0,
+      mechanics: file.mechanics,
+      message: entry.message,
+    });
+    return savedCardsMatch(
+      expected,
+      entry.questions,
+      allowMissingFinalCards && index === file.entries.length - 1
+    )
+      ? []
+      : ["saved course teaching card does not match its authored question"];
   });
 }
 
-export function fileProblems(file: SessionFile): string[] {
+export function fileProblems(
+  file: SessionFile,
+  allowMissingFinalCards: boolean
+): string[] {
   const { entries } = file;
+  const lesson = courseLesson(entries);
+  const [first] = entries;
+  const fixedTarget =
+    lesson && first?.kind === "user" && first.origin === "lesson-material"
+      ? lessonTarget(lesson)
+      : undefined;
   return [
     ...(file.probeConclusionPolicy &&
     (file.mechanics !== "choice" ||
@@ -503,8 +539,9 @@ export function fileProblems(file: SessionFile): string[] {
       file.kind !== "learning")
       ? ["answer-evidence policy requires source-grounded choice learning"]
       : []),
-    ...courseLessonProblems(file),
-    ...courseEvidenceProblems(file),
+    ...courseLessonProblems(file, lesson),
+    ...courseJudgmentProblems(file.courseEvidencePolicy, entries, lesson),
+    ...courseTeachingProblems(file, lesson, allowMissingFinalCards),
     ...steerProblems(file),
     ...compactionProblems(entries, file.compactions),
     ...((file.kind === "practice") !== (file.practice !== undefined) ||
@@ -530,7 +567,12 @@ export function fileProblems(file: SessionFile): string[] {
           entries.slice(0, index),
           file.probePolicy ? "source-grounded" : "historical",
           file.mechanics,
-          file.probeConclusionPolicy !== undefined
+          {
+            allowFinish: file.probeConclusionPolicy !== undefined,
+            allowMissing:
+              allowMissingFinalCards && index === entries.length - 1,
+            ...(fixedTarget ? { fixedTarget } : {}),
+          }
         );
       }
       const problem =

@@ -10,6 +10,7 @@ import {
   type ToolCall,
   type ToolResultMessage,
   toToolDeclaration,
+  type UserMessage,
 } from "@earendil-works/pi-ai";
 import {
   nodeIdsBefore,
@@ -27,7 +28,11 @@ import {
 } from "@learning-harness/record";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { type EntryProjector, keptEntries } from "./compaction-core.ts";
+import {
+  type EntryProjector,
+  estimateMessageTokens,
+  keptEntries,
+} from "./compaction-core.ts";
 import { compactionHead } from "./compaction-state.ts";
 import { pendingEvidenceText } from "./course-tutor-evidence.ts";
 import { eventAnnotations } from "./event-state.ts";
@@ -278,6 +283,7 @@ export function preparePersistedRequest(input: {
 }): {
   readonly context: AgentContext;
   readonly project: EntryProjector | undefined;
+  readonly requestTailTokens: number;
 } {
   const { committed, current, savedIds } = input;
   // Both the leading declarations and the executable set come from saved state before every
@@ -308,15 +314,29 @@ export function preparePersistedRequest(input: {
           systemPrompt: `${webPlan.systemPrompt}\n\n---\n\n${catalogText(committed)}`,
         }
       : webPlan;
-  const pending = pendingEvidenceText(committed);
-  const projection = agentProjection(
-    pending
-      ? { ...requestPlan, systemPrompt: requestPlan.systemPrompt + pending }
-      : requestPlan,
-    committed
-  );
+  const projection = agentProjection(requestPlan, committed);
   const messages: AgentMessage[] = projection.messages;
   const tools = { tools: [...plan.tools] };
+  const pending = pendingEvidenceText(committed);
+  // Provider-only data, after any complete tool exchange. Do not persist it,
+  // annotate a historical answer in place, or feed it to the summarizer.
+  const last = committed.entries.at(-1);
+  const tail: UserMessage | undefined =
+    pending && last
+      ? {
+          content: pending,
+          role: "user",
+          timestamp:
+            last.kind === "probe-handoff"
+              ? last.timestamp
+              : last.message.timestamp,
+        }
+      : undefined;
+  const request = (history: AgentMessage[]) => ({
+    context: { messages: tail ? [...history, tail] : history, ...tools },
+    project: projection.project,
+    requestTailTokens: tail ? estimateMessageTokens(tail) : 0,
+  });
   const live = current.context.messages;
   const at = live.findLastIndex((message) => message.role === "assistant");
   const owner = live[at];
@@ -330,7 +350,7 @@ export function preparePersistedRequest(input: {
     savedIds.get(owner) !== batch.id ||
     !results.every((entry) => entry.kind === "tool")
   ) {
-    return { context: { messages, ...tools }, project: projection.project };
+    return request(messages);
   }
   const saved = results.map((entry, index) => ({
     message: messages[messages.length - results.length + index],
@@ -344,14 +364,8 @@ export function preparePersistedRequest(input: {
   const ordered = [...saved, ...restored]
     .toSorted((left, right) => left.ordinal - right.ordinal)
     .flatMap(({ message }) => (message ? [message] : []));
-  return {
-    context: {
-      messages: [
-        ...messages.slice(0, messages.length - results.length),
-        ...ordered,
-      ],
-      ...tools,
-    },
-    project: projection.project,
-  };
+  return request([
+    ...messages.slice(0, messages.length - results.length),
+    ...ordered,
+  ]);
 }

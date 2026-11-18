@@ -154,6 +154,22 @@ test("stamped tail/cut estimates measure delivered 2,000-line reads and trigger 
     "counts numbered prefixes, labels and APP STATE"
   );
   assert.equal(projectedContextTokens(view, delivered, projector), expected);
+  const requestTail = {
+    content: "Private request-only data (synthetic).",
+    role: "user",
+    timestamp: 0,
+  } as const;
+  const requestTailTokens = estimateMessageTokens(requestTail);
+  assert.equal(
+    projectedContextTokens(
+      view,
+      [...delivered, requestTail],
+      projector,
+      requestTailTokens
+    ),
+    expected + requestTailTokens,
+    "a provider usage anchor must count the new ephemeral tail without adding an entry"
+  );
   const budget = Math.floor((raw + expected) / 2);
   const cuts = (
     projection: (tail: readonly TranscriptEntry[]) => Message[]

@@ -17,10 +17,7 @@ export const noRepair: RepairReport = {
   reposed: [],
 };
 
-function repose(
-  file: SessionFile,
-  now: number
-): {
+function repose(file: SessionFile): {
   readonly entries: readonly TranscriptEntry[];
   readonly ids: QuestionId[];
 } {
@@ -30,7 +27,7 @@ function repose(
   }
   const known = new Set(last.questions.map((q) => q.source.ordinal));
   const added = questionsIn({
-    askedAt: now,
+    askedAt: last.message.timestamp,
     assistantId: last.id,
     before: file.entries.slice(0, -1),
     ...(file.courseEvidencePolicy
@@ -42,6 +39,7 @@ function repose(
       ? { probeConclusionPolicy: file.probeConclusionPolicy }
       : {}),
     probePolicy: file.probePolicy ? "source-grounded" : "historical",
+    savedQuestions: last.questions,
   }).filter((question) => !known.has(question.source.ordinal));
   if (added.length === 0) {
     return { entries: file.entries, ids: [] };
@@ -71,7 +69,7 @@ export function repair(
   file: SessionFile,
   now: number
 ): { readonly next: SessionFile; readonly report: RepairReport } {
-  const reposed = repose(file, now);
+  const reposed = repose(file);
   const closed = closeDangling(
     reposed.entries,
     (call, batch, final) => keepFinalQuestions(call, batch, final),

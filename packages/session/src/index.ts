@@ -942,6 +942,7 @@ export class Session {
             ),
           messages: prepared.context.messages,
           project: prepared.project,
+          requestTailTokens: prepared.requestTailTokens,
           runtime: models.tutor,
           signal: run.stop.signal,
           turn: run.turn,

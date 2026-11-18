@@ -51,6 +51,16 @@ export interface SessionFile {
 }
 
 export function decodeFile(value: unknown): SessionFile {
+  return decode(value, false);
+}
+
+/** Store-only recognition of an interrupted final card save. Adoption still
+ * repairs and strictly decodes the result before writing it. */
+export function decodeForRecovery(value: unknown): SessionFile {
+  return decode(value, true);
+}
+
+function decode(value: unknown, allowMissingFinalCards: boolean): SessionFile {
   if (Value.Check(versioned, value) && value.version !== 2) {
     throw new RecordFileError(
       `Session record version ${JSON.stringify(value.version)} is not supported.`,
@@ -66,7 +76,7 @@ export function decodeFile(value: unknown): SessionFile {
       `Session record is malformed: ${problems.join("; ")}`
     );
   }
-  const problems = fileProblems(value);
+  const problems = fileProblems(value, allowMissingFinalCards);
   if (problems.length > 0) {
     throw new RecordFileError(
       `Session record is inconsistent: ${problems.join("; ")}`

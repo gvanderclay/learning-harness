@@ -24,7 +24,7 @@ import {
   type SourceQuestion,
   withoutSessions,
 } from "@learning-harness/review";
-import { decodeFile, type SessionFile } from "./file.ts";
+import { decodeFile, decodeForRecovery, type SessionFile } from "./file.ts";
 import { isSessionId, learningSessionIdFor } from "./ids.ts";
 import {
   type CommandId,
@@ -178,7 +178,10 @@ async function removeStaleTemps(path: string): Promise<void> {
   await Promise.all(stale.map((name) => rm(join(dirname(path), name))));
 }
 
-async function readRecord(path: string): Promise<SessionFile | undefined> {
+async function readRecord(
+  path: string,
+  allowMissingFinalCards: boolean
+): Promise<SessionFile | undefined> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -196,7 +199,7 @@ async function readRecord(path: string): Promise<SessionFile | undefined> {
       cause: error,
     });
   }
-  return decodeFile(value);
+  return allowMissingFinalCards ? decodeForRecovery(value) : decodeFile(value);
 }
 
 class Handle implements RecordHandle {
@@ -617,7 +620,8 @@ class Store implements RecordStore {
       if (!isSessionId(id)) {
         return;
       }
-      const found = await this.#findLearning(id);
+      // Used to locate a course attempt before its ordinary open can repair a lost card.
+      const found = await this.#findLearning(id, true);
       if (!found) {
         return;
       }
@@ -887,7 +891,7 @@ class Store implements RecordStore {
       }
       return live;
     }
-    const found = await this.#findLearning(id);
+    const found = await this.#findLearning(id, true);
     if (found) {
       const { file: existing, path } = found;
       await removeStaleTemps(path);
@@ -985,7 +989,8 @@ class Store implements RecordStore {
   }
 
   async #findLearning(
-    id: SessionId
+    id: SessionId,
+    allowMissingFinalCards = false
   ): Promise<{ path: string; file: SessionFile } | undefined> {
     const { directories } = await this.#sessionDirectories(false);
     const found = await Promise.all(
@@ -1009,7 +1014,7 @@ class Store implements RecordStore {
       return undefined;
     }
     // The other owners are checked only for this id, never decoded or repaired.
-    const file = await readRecord(path);
+    const file = await readRecord(path, allowMissingFinalCards);
     if (!file) {
       return undefined;
     }
@@ -1085,7 +1090,7 @@ class Store implements RecordStore {
     if (live) {
       return { record: live, repair: noRepair };
     }
-    const found = await this.#findLearning(id);
+    const found = await this.#findLearning(id, true);
     if (!found) {
       return null;
     }

@@ -30,9 +30,9 @@ import { learningTitle } from "./title.ts";
 
 /** Course checks may deliberately be off-outcome (e.g. a prerequisite).
  * null is an explicit non-outcome, not a guessed mapping. */
-export function courseTeachingQuestion(
-  before: readonly TranscriptEntry[],
-  call: ToolCall
+function courseTeachingQuestion(
+  call: ToolCall,
+  outcomeCount: () => number
 ): boolean {
   const { courseOutcome, type } = call.arguments;
   if ((call.name !== "quiz" && call.name !== "explain") || type !== "check") {
@@ -43,7 +43,7 @@ export function courseTeachingQuestion(
     (typeof courseOutcome === "number" &&
       Number.isInteger(courseOutcome) &&
       courseOutcome >= 1 &&
-      courseOutcome <= (courseLesson(before)?.outcomes.length ?? 0))
+      courseOutcome <= outcomeCount())
   );
 }
 
@@ -117,9 +117,11 @@ export function questionsIn(input: {
   readonly before: readonly TranscriptEntry[];
   readonly mechanics: Mechanics;
   readonly courseEvidencePolicy?: RecordView["courseEvidencePolicy"];
+  readonly courseOutcomes?: number;
   readonly message: AssistantMessage;
   readonly probeConclusionPolicy?: import("./probe-conclusion-schema.ts").ConclusionPolicy;
   readonly probePolicy?: "source-grounded" | "historical";
+  readonly savedQuestions?: readonly QuestionEntry[];
 }): QuestionEntry[] {
   if (!runsTools(input.message) || input.message.stopReason === "length") {
     return [];
@@ -136,6 +138,9 @@ export function questionsIn(input: {
         before: input.before,
         mechanics: input.mechanics,
         message: input.message,
+        ...(input.savedQuestions
+          ? { savedQuestions: input.savedQuestions }
+          : {}),
       }).questions,
     ];
   }
@@ -154,6 +159,11 @@ export function questionsIn(input: {
       teaching && input.courseEvidencePolicy !== undefined
     ).map((tool) => tool.name)
   );
+  let outcomes = input.courseOutcomes;
+  const outcomeCount = () => {
+    outcomes ??= courseLesson(input.before)?.outcomes.length ?? 0;
+    return outcomes;
+  };
   return toolCalls(input.message).flatMap((call, ordinal) => {
     if (!offered.has(call.name)) {
       return [];
@@ -161,7 +171,7 @@ export function questionsIn(input: {
     if (
       teaching &&
       input.courseEvidencePolicy &&
-      !courseTeachingQuestion(input.before, call)
+      !courseTeachingQuestion(call, outcomeCount)
     ) {
       return [];
     }
@@ -237,7 +247,10 @@ export function questionRefusal(
   if (
     teaching &&
     view.courseEvidencePolicy &&
-    !courseTeachingQuestion(view.entries.slice(0, index), call)
+    !courseTeachingQuestion(
+      call,
+      () => courseLesson(view.entries.slice(0, index))?.outcomes.length ?? 0
+    )
   ) {
     return "Set courseOutcome to a 1-based outcome from the saved lesson for a check; do not set it for predictions or asks.";
   }

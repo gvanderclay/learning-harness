@@ -102,7 +102,8 @@ const rawProjection: EntryProjector = (entries) => projectHistory({ entries });
 export function projectedContextTokens(
   view: RecordView,
   messages: readonly Message[],
-  project: EntryProjector = rawProjection
+  project: EntryProjector = rawProjection,
+  requestTailTokens = 0
 ): number {
   const checkpoint = activeCompaction(view.compactions);
   const after = checkpoint
@@ -124,6 +125,9 @@ export function projectedContextTokens(
     const tail = project(wireEntries(view.entries.slice(i + 1)));
     return (
       tokens +
+      // The request-only tail has no saved entry. Count it conservatively even
+      // if the previous provider total included a prior copy of the packet.
+      requestTailTokens +
       tail.reduce((total, message) => total + estimateMessageTokens(message), 0)
     );
   }

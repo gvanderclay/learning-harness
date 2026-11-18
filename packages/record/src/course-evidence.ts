@@ -1,10 +1,26 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { TranscriptEntry } from "./index.ts";
-import { courseLesson, lessonOutcomeProblem } from "./lesson.ts";
-import { currentPreparation, savedReceipts } from "./probe-preparation.ts";
-import { answerIn, batches, type Call } from "./transcript.ts";
+import {
+  courseLesson,
+  type LessonPacket,
+  lessonOutcomeProblem,
+} from "./lesson.ts";
+import {
+  type CheckReceipt,
+  type Preparation,
+  preparationIn,
+  receiptIn,
+} from "./probe-preparation.ts";
+import {
+  answerIn,
+  type Batch,
+  batches,
+  type Call,
+  type ToolEntry,
+} from "./transcript.ts";
 
 export interface CourseEvidencePolicy {
   readonly version: 1;
@@ -91,27 +107,6 @@ export interface CourseAnswerEvidence {
     | "teaching";
 }
 
-function judgments(
-  entries: readonly TranscriptEntry[]
-): ReadonlyMap<string, EvidenceJudgment> {
-  const saved = new Map<string, EvidenceJudgment>();
-  for (const entry of entries) {
-    if (
-      entry.kind !== "tool" ||
-      entry.message.isError ||
-      entry.message.toolName !== COURSE_EVIDENCE_TOOL ||
-      !Value.Check(judgmentSchema, entry.message.details)
-    ) {
-      continue;
-    }
-    // Append and decode both verify the entire server-built value, including absence
-    // of duplicates. Do not cast arbitrary companion tool results into evidence.
-    const { details } = entry.message;
-    saved.set(details.answerRef, details);
-  }
-  return saved;
-}
-
 export function evidenceFormat({
   answer,
   outcome,
@@ -146,6 +141,171 @@ function answeredCard({ question, result }: Call) {
   return answer ? { answer, answerRef: result.id, question } : undefined;
 }
 
+interface BoundAnswer {
+  readonly briefId?: string;
+  readonly row: CourseAnswerEvidence;
+}
+
+/** Course target revision is fixed. Keep the latest accepted brief and the
+ * first receipt for each id, just as the saved-prefix lookup does. */
+class ProbeBindings {
+  readonly #lesson: LessonPacket | undefined;
+  readonly #receipts = new Map<string, CheckReceipt>();
+  #brief: Preparation | undefined;
+  #mappedBrief: Preparation | undefined;
+
+  constructor(lesson: LessonPacket | undefined) {
+    this.#lesson = lesson;
+  }
+
+  get latestBriefId(): string | undefined {
+    return this.#brief?.id;
+  }
+
+  consume(entry: ToolEntry): void {
+    if (!this.#lesson) {
+      return;
+    }
+    const preparation = preparationIn(entry);
+    if (preparation?.targetRevision === 1) {
+      this.#brief = preparation;
+      this.#mappedBrief = lessonOutcomeProblem(
+        this.#lesson,
+        preparation.criteria
+      )
+        ? undefined
+        : preparation;
+    }
+    const receipt = receiptIn(entry);
+    if (receipt && !this.#receipts.has(receipt.id)) {
+      this.#receipts.set(receipt.id, receipt);
+    }
+  }
+
+  binding(receiptId: unknown): ReturnType<typeof probeBinding> {
+    return probeBinding(
+      this.#mappedBrief,
+      typeof receiptId === "string" ? this.#receipts.get(receiptId) : undefined
+    );
+  }
+}
+
+function answerBindings(
+  batch: Batch | undefined,
+  lesson: LessonPacket | undefined,
+  probe: ProbeBindings
+): Map<ToolEntry, BoundAnswer> {
+  const pending = new Map<ToolEntry, BoundAnswer>();
+  if (!(batch && lesson)) {
+    return pending;
+  }
+  for (const call of batch.calls) {
+    const answered = answeredCard(call);
+    if (!(answered && call.result)) {
+      continue;
+    }
+    const binding = batch.afterHandoff
+      ? {
+          row: teachingBinding(
+            call.call.arguments.courseOutcome,
+            lesson.outcomes.length
+          ),
+        }
+      : probe.binding(call.call.arguments.supportReceipt);
+    pending.set(call.result, {
+      ...binding,
+      row: {
+        ...answered,
+        phase: batch.afterHandoff ? "teach" : "probe",
+        ...binding.row,
+      },
+    });
+  }
+  return pending;
+}
+
+function savedJudgment(
+  entry: ToolEntry,
+  input: unknown,
+  answered: ReadonlyMap<string, BoundAnswer>,
+  judgments: ReadonlyMap<string, EvidenceJudgment>,
+  validation: { readonly policy: CourseEvidencePolicy | undefined } | undefined
+): EvidenceJudgment | undefined {
+  const { details } = entry.message;
+  if (!validation) {
+    return Value.Check(judgmentSchema, details) ? details : undefined;
+  }
+  const expected = judgmentFor(
+    validation.policy,
+    (ref) => {
+      const item = answered.get(ref);
+      const judgment = judgments.get(ref);
+      return item
+        ? { ...item.row, ...(judgment ? { judgment } : {}) }
+        : undefined;
+    },
+    input
+  );
+  return "judgment" in expected && isDeepStrictEqual(expected.judgment, details)
+    ? expected.judgment
+    : undefined;
+}
+
+/** Rebuild attribution once per saved prefix. A receipt or brief in the same
+ * batch cannot authorize its question, and a judgment cannot see a later answer.
+ * No state survives this scan or crosses records. */
+function scanCourseEvidence(
+  entries: readonly TranscriptEntry[],
+  lesson: LessonPacket | undefined,
+  validation?: { readonly policy: CourseEvidencePolicy | undefined }
+) {
+  const problems: string[] = [];
+  const probe = new ProbeBindings(lesson);
+  const answered = new Map<string, BoundAnswer>();
+  const judgments = new Map<string, EvidenceJudgment>();
+  const batchesInOrder = batches(entries).values();
+  let next = batchesInOrder.next().value;
+  let active: Batch | undefined;
+  let pendingAnswers = new Map<ToolEntry, BoundAnswer>();
+  for (const entry of entries) {
+    if (entry.kind !== "tool") {
+      active = entry === next?.assistant ? next : undefined;
+      if (active) {
+        next = batchesInOrder.next().value;
+      }
+      pendingAnswers = answerBindings(active, lesson, probe);
+      continue;
+    }
+    const bound = pendingAnswers.get(entry);
+    if (bound) {
+      // Durable answer order, not timestamps, call IDs or judgment order.
+      answered.set(entry.id, bound);
+    }
+    probe.consume(entry);
+    if (
+      entry.message.toolName !== COURSE_EVIDENCE_TOOL ||
+      entry.message.isError
+    ) {
+      continue;
+    }
+    const judgment = savedJudgment(
+      entry,
+      active?.calls[entry.source.ordinal]?.call.arguments,
+      answered,
+      judgments,
+      validation
+    );
+    if (judgment) {
+      judgments.set(judgment.answerRef, judgment);
+    } else if (validation) {
+      problems.push(
+        "saved course evidence does not match its answer and question"
+      );
+    }
+  }
+  return { answered, judgments, latestBriefId: probe.latestBriefId, problems };
+}
+
 export function courseAnswerEvidence(
   entries: readonly TranscriptEntry[]
 ): CourseAnswerEvidence[] {
@@ -153,40 +313,42 @@ export function courseAnswerEvidence(
   if (!lesson) {
     return [];
   }
-  const saved = judgments(entries);
-  const latestBrief = currentPreparation(entries)?.id;
-  const result: CourseAnswerEvidence[] = [];
-  // Preserve durable answer order (not wall-clock sort, tool IDs, or judgment order).
-  const indices = new Map(entries.map(({ id }, index) => [id, index]));
-  for (const batch of batches(entries)) {
-    for (const call of batch.calls) {
-      const answered = answeredCard(call);
-      if (!answered) {
-        continue;
-      }
-      const binding = batch.afterHandoff
-        ? teachingBinding(
-            call.call.arguments.courseOutcome,
-            lesson.outcomes.length
-          )
-        : probeBinding(
-            entries.slice(0, indices.get(batch.assistant.id)),
-            call.call.arguments.supportReceipt,
-            latestBrief
-          );
-      const judgment = saved.get(answered.answerRef);
-      result.push({
-        ...answered,
-        phase: batch.afterHandoff ? "teach" : "probe",
-        ...binding,
-        ...(judgment ? { judgment } : {}),
-      });
-    }
-  }
-  return result.sort(
-    (left, right) =>
-      (indices.get(left.answerRef) ?? 0) - (indices.get(right.answerRef) ?? 0)
+  const { answered, judgments, latestBriefId } = scanCourseEvidence(
+    entries,
+    lesson
   );
+  return Array.from(answered, ([ref, { row, briefId }]) => {
+    const judgment = judgments.get(ref);
+    return {
+      ...row,
+      source:
+        briefId !== undefined && briefId !== latestBriefId
+          ? "superseded"
+          : row.source,
+      ...(judgment ? { judgment } : {}),
+    };
+  });
+}
+
+export function courseJudgmentProblems(
+  policy: CourseEvidencePolicy | undefined,
+  entries: readonly TranscriptEntry[],
+  lesson: LessonPacket | undefined
+): string[] {
+  if (
+    !(
+      policy ||
+      entries.some(
+        (entry) =>
+          entry.kind === "tool" &&
+          entry.message.toolName === COURSE_EVIDENCE_TOOL &&
+          !entry.message.isError
+      )
+    )
+  ) {
+    return [];
+  }
+  return scanCourseEvidence(entries, lesson, { policy }).problems;
 }
 
 function teachingBinding(
@@ -206,37 +368,30 @@ function teachingBinding(
 }
 
 function probeBinding(
-  before: readonly TranscriptEntry[],
-  receiptId: unknown,
-  latestBrief: string | undefined
-): Pick<CourseAnswerEvidence, "outcome" | "source"> {
-  const lesson = courseLesson(before);
-  const brief = currentPreparation(before);
-  const receipt = savedReceipts(before).find((item) => item.id === receiptId);
-  if (
-    !(lesson && brief && receipt) ||
-    receipt.briefId !== brief.id ||
-    lessonOutcomeProblem(lesson, brief.criteria)
-  ) {
-    return { outcome: null, source: "unbound" };
-  }
-  const index = brief.criteria.findIndex(
-    (criterion) => criterion.id === receipt.criterionId
-  );
-  if (index < 0) {
-    return { outcome: null, source: "unbound" };
-  }
-  const source = receipt.mode === "sourced" ? "sourced" : "unsourced";
-  return {
-    outcome: index + 1,
-    source: receipt.briefId === latestBrief ? source : "superseded",
-  };
+  brief: Preparation | undefined,
+  receipt: CheckReceipt | undefined
+): { row: Pick<CourseAnswerEvidence, "outcome" | "source">; briefId?: string } {
+  const index =
+    brief && receipt && receipt.briefId === brief.id
+      ? brief.criteria.findIndex(
+          (criterion) => criterion.id === receipt.criterionId
+        )
+      : -1;
+  return receipt && index >= 0
+    ? {
+        briefId: receipt.briefId,
+        row: {
+          outcome: index + 1,
+          source: receipt.mode === "sourced" ? "sourced" : "unsourced",
+        },
+      }
+    : { row: { outcome: null, source: "unbound" } };
 }
 
 /** Shared by the executing tool, the append gate and the saved-record validator. */
-export function courseEvidenceJudgment(
+function judgmentFor(
   policy: CourseEvidencePolicy | undefined,
-  entries: readonly TranscriptEntry[],
+  lookup: (ref: string) => CourseAnswerEvidence | undefined,
   input: unknown
 ): { judgment: EvidenceJudgment } | { error: string } {
   if (
@@ -248,9 +403,7 @@ export function courseEvidenceJudgment(
   ) {
     return { error: "Invalid course evidence input." };
   }
-  const evidence = courseAnswerEvidence(entries).find(
-    (item) => item.answerRef === input.answerRef
-  );
+  const evidence = lookup(input.answerRef);
   if (
     !evidence ||
     evidence.outcome === null ||
@@ -289,4 +442,17 @@ export function courseEvidenceJudgment(
     error:
       "Only a submitted choice or nonblank own-words response can be judged. Use use-choice-result only for a choice.",
   };
+}
+
+export function courseEvidenceJudgment(
+  policy: CourseEvidencePolicy | undefined,
+  entries: readonly TranscriptEntry[],
+  input: unknown
+): { judgment: EvidenceJudgment } | { error: string } {
+  return judgmentFor(
+    policy,
+    (ref) =>
+      courseAnswerEvidence(entries).find((item) => item.answerRef === ref),
+    input
+  );
 }
