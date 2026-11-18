@@ -10,6 +10,7 @@ import type {
   QuestionId,
 } from "@learning-harness/questions";
 import { type TSchema, Type } from "typebox";
+import { courseSealSchema } from "./course-attempt.ts";
 import type { CommandId, SessionId, TurnId } from "./index.ts";
 
 import { practiceMaterialSchema } from "./practice.ts";
@@ -351,9 +352,11 @@ export const fileSchema = Type.Object(
         version: Type.Literal(1),
       })
     ),
+    courseBuild: Type.Optional(Type.String({ minLength: 1 })),
     courseEvidencePolicy: Type.Optional(
       Type.Object({ version: Type.Literal(1) }, { additionalProperties: false })
     ),
+    courseSeal: Type.Optional(courseSealSchema),
     kind: literals(["learning", "practice"]),
     practice: Type.Optional(practiceMaterialSchema),
     probeConclusionPolicy: Type.Optional(conclusionPolicySchema),

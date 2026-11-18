@@ -29,7 +29,9 @@ export interface SessionFile {
     readonly kind: "event-anchored";
     readonly version: 1;
   };
+  readonly courseBuild?: string;
   readonly courseEvidencePolicy?: import("./course-evidence.ts").CourseEvidencePolicy;
+  readonly courseSeal?: import("./course-attempt.ts").SealedCourseAttempt;
   readonly createdAt: number;
   readonly createId: string;
   readonly entries: readonly TranscriptEntry[];
@@ -76,7 +78,10 @@ function decode(value: unknown, allowMissingFinalCards: boolean): SessionFile {
       `Session record is malformed: ${problems.join("; ")}`
     );
   }
-  const problems = fileProblems(value, allowMissingFinalCards);
+  const problems = fileProblems(
+    value,
+    allowMissingFinalCards && !value.courseSeal
+  );
   if (problems.length > 0) {
     throw new RecordFileError(
       `Session record is inconsistent: ${problems.join("; ")}`

@@ -69,6 +69,9 @@ export function repair(
   file: SessionFile,
   now: number
 ): { readonly next: SessionFile; readonly report: RepairReport } {
+  if (file.courseSeal) {
+    return { next: file, report: noRepair };
+  }
   const reposed = repose(file);
   const closed = closeDangling(
     reposed.entries,

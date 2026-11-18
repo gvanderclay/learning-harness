@@ -3,6 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as backoff } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import {
   Agent,
   type AgentEvent,
@@ -18,12 +19,14 @@ import {
   retryDelayMs,
 } from "@earendil-works/pi-ai";
 import type {
+  CourseAttemptResultWire,
   CourseLessonWire,
   CourseListWire,
   CoursePageWire,
   LabsWire,
   StreamEvent,
 } from "@learning-harness/contract";
+import { LessonMaterialError } from "@learning-harness/course-builder";
 import {
   type DebugCapture,
   debugCapture,
@@ -53,6 +56,7 @@ import {
 } from "@learning-harness/phases";
 import { isQuestionTool, type Mechanics } from "@learning-harness/questions";
 import {
+  attemptCreateId,
   type CommandId,
   type CommandReceipt,
   type CommitResult,
@@ -62,6 +66,7 @@ import {
   openStore,
   preparedTarget,
   questionRefusal,
+  RecordAccessError,
   type RecordChange,
   type RecordHandle,
   type RecordRecovery,
@@ -81,13 +86,21 @@ import type { WebClient } from "@learning-harness/web";
 import { type ArchiveReader, archiveTools } from "./archive.ts";
 import { ensureCompacted } from "./compaction.ts";
 import { type CourseReader, courseTools } from "./course.ts";
-import { courseOutcomeEvidence } from "./course-outcome-evidence.ts";
+import {
+  courseAttemptResult,
+  courseOutcomeEvidence,
+} from "./course-outcome-evidence.ts";
 import { courseEvidenceTurn } from "./course-tutor-evidence.ts";
-import { CourseCatalog } from "./courses.ts";
+import { CourseCatalog, CourseLessonBoundError } from "./courses.ts";
 import { decide } from "./decide.ts";
 import { sessionAccessError } from "./errors.ts";
 import { Subscriber } from "./feed.ts";
-import { agentEnd, history, questionWire, snapshot } from "./history.ts";
+import {
+  agentEnd,
+  history as publicHistory,
+  questionWire,
+  snapshot,
+} from "./history.ts";
 import { labIntroduction } from "./material.ts";
 import { pdfTool } from "./pdf.ts";
 import { PdfModelAcquisition } from "./pdf-model.ts";
@@ -119,6 +132,9 @@ export class SessionAccessError extends Error {
   readonly reason:
     | "missing-lab"
     | "course-attempt"
+    | "attempt-busy"
+    | "finished-attempt"
+    | "stale-attempt"
     | "invalid-lab"
     | "id-reused"
     | "unsupported-record"
@@ -145,6 +161,8 @@ export type CommandOutcome =
       readonly kind: "refused";
       readonly reason:
         | "busy"
+        | "finished-attempt"
+        | "stale-attempt"
         | "pending-question"
         | "already-answered"
         | "unknown-question"
@@ -378,7 +396,7 @@ export class Session {
     this.#publishedSteers = JSON.stringify(
       input.record.view().queuedSteers.map(({ id, text }) => ({ id, text }))
     );
-    for (const item of history(input.record.view())) {
+    for (const item of publicHistory(input.record.view())) {
       this.#published.set(item.id, JSON.stringify(item));
     }
     const { shutdown } = input;
@@ -395,7 +413,7 @@ export class Session {
   }
 
   #recovery(record: RecordView): SessionView["recovery"] {
-    return this.#activity.kind === "running"
+    return this.#activity.kind === "running" || record.courseAttempt?.seal
       ? { kind: "none" }
       : recordRecovery(record);
   }
@@ -403,6 +421,51 @@ export class Session {
   submit(command: Command): Promise<CommandOutcome> {
     return this.#lane
       .run(() => this.#accept(command))
+      .catch((error: unknown) => {
+        throw sessionAccessError(error);
+      });
+  }
+
+  /** Shares the acceptance lane with answers, Continue, and messages. No wait for
+   * an active turn: the displayed revision cannot authorize its future output. */
+  finishCourse(
+    expectedRevision: number,
+    history: readonly RecordView[]
+  ): Promise<CourseAttemptResultWire> {
+    return this.#lane
+      .run(async () => {
+        this.#assertOpen();
+        if (this.#activity.kind === "running") {
+          throw new SessionAccessError("attempt-busy");
+        }
+        const view = this.#record.view();
+        const attempt = view.courseAttempt;
+        if (
+          !attempt ||
+          view.revision !== expectedRevision ||
+          view.turn.kind === "unfinished"
+        ) {
+          throw new SessionAccessError("stale-attempt");
+        }
+        if (attempt.seal) {
+          throw new SessionAccessError("finished-attempt");
+        }
+        const result = courseAttemptResult(
+          view,
+          attempt.number,
+          history,
+          Date.now()
+        );
+        const change = await this.#commit({
+          kind: "finish-course",
+          seal: { expectedRevision, result, version: 1 },
+        });
+        if (change.kind !== "committed") {
+          throw new SessionAccessError("stale-attempt");
+        }
+        this.#publish(agentEnd(this.view()));
+        return result;
+      })
       .catch((error: unknown) => {
         throw sessionAccessError(error);
       });
@@ -485,8 +548,12 @@ export class Session {
 
   async #accept(command: Command): Promise<CommandOutcome> {
     this.#assertOpen();
+    const view = this.#record.view();
+    if (view.courseAttempt?.seal) {
+      return { kind: "refused", reason: "finished-attempt" };
+    }
     const decision = decide(
-      this.#record.view(),
+      view,
       this.#activity.kind === "running",
       command,
       this.#record.receipt(command.id, command.action)
@@ -562,7 +629,10 @@ export class Session {
     try {
       return await this.#record.commit(change);
     } catch (error) {
-      if (error instanceof RecordSaveError) {
+      if (
+        error instanceof RecordSaveError ||
+        (error instanceof RecordAccessError && error.reason === "stale-attempt")
+      ) {
         this.#close(error);
       }
       throw error;
@@ -608,7 +678,7 @@ export class Session {
 
   #publishHistory(): void {
     const view = this.#record.view();
-    for (const item of history(view)) {
+    for (const item of publicHistory(view)) {
       const json = JSON.stringify(item);
       if (this.#published.get(item.id) !== json) {
         this.#published.set(item.id, json);
@@ -658,8 +728,10 @@ export class Session {
       }
       return subscriber;
     }
-    for (const event of settledEvents(view.record)) {
-      subscriber.push(event);
+    if (!view.record.courseAttempt?.seal) {
+      for (const event of settledEvents(view.record)) {
+        subscriber.push(event);
+      }
     }
     subscriber.push(agentEnd(view));
     return subscriber;
@@ -1611,12 +1683,126 @@ export class Sessions {
 
   async courseEvidence(course: string, lesson: string) {
     this.#assertOpen();
-    const view = await this.#store
-      .readCourseAttempt(course, lesson)
+    const history = await this.#courseHistory(course, lesson);
+    const view = history.at(-1);
+    return view && (await this.#courses.matchesBuild(view))
+      ? courseOutcomeEvidence(view, history.slice(0, -1))
+      : undefined;
+  }
+
+  async courseAttemptResult(
+    course: string,
+    lesson: string,
+    session: SessionId
+  ) {
+    this.#assertOpen();
+    const view = await this.#readCourseAttempt(course, lesson, session);
+    return view?.courseAttempt?.seal?.result;
+  }
+
+  finishCourseLesson(
+    course: string,
+    lesson: string,
+    id: SessionId,
+    expectedRevision: number
+  ): Promise<CourseAttemptResultWire | undefined> {
+    return this.#own(Sessions.#initialCourseId(course, lesson), async () => {
+      this.#assertOpen();
+      const saved = await this.#readCourseAttempt(course, lesson, id);
+      if (!saved) {
+        return;
+      }
+      const seal = saved.courseAttempt?.seal;
+      if (seal) {
+        if (seal.expectedRevision !== expectedRevision) {
+          throw new SessionAccessError("stale-attempt");
+        }
+        return seal.result;
+      }
+      const history = await this.#courseHistory(course, lesson);
+      if (history.at(-1)?.id !== id) {
+        throw new SessionAccessError("stale-attempt");
+      }
+      return (await this.#open(id)).finishCourse(
+        expectedRevision,
+        history.slice(0, -1)
+      );
+    });
+  }
+
+  retakeCourseLesson(
+    course: string,
+    lesson: string,
+    predecessor: SessionId
+  ): Promise<SessionId | undefined> {
+    return this.#own(Sessions.#initialCourseId(course, lesson), async () => {
+      this.#assertOpen();
+      const history = await this.#courseHistory(course, lesson, true);
+      const index = history.findIndex(({ id }) => id === predecessor);
+      const prior = history[index];
+      if (!prior) {
+        return;
+      }
+      if (!prior.courseAttempt?.seal) {
+        throw new SessionAccessError("stale-attempt");
+      }
+      const successor = history[index + 1];
+      if (successor) {
+        if (!successor.courseAttempt?.seal) {
+          await Sessions.#startCourseAttempt(await this.#open(successor.id));
+        }
+        return successor.id;
+      }
+      const material = await this.#courses
+        .packet(course, lesson)
+        .catch((error: unknown) => {
+          if (
+            error instanceof LessonMaterialError ||
+            error instanceof CourseLessonBoundError
+          ) {
+            throw new SessionAccessError("stale-attempt", { cause: error });
+          }
+          throw error;
+        });
+      if (
+        !material ||
+        (prior.courseAttempt.build !== undefined &&
+          prior.courseAttempt.build !== material.build) ||
+        !isDeepStrictEqual(prior.lesson, material.packet)
+      ) {
+        throw new SessionAccessError("stale-attempt");
+      }
+      const session = await this.#createCourseAttempt(
+        material,
+        prior.courseAttempt.number + 1
+      );
+      await Sessions.#startCourseAttempt(session);
+      return session.id;
+    });
+  }
+
+  static #initialCourseId(course: string, lesson: string): SessionId {
+    return learningSessionIdFor(attemptCreateId(course, lesson, 1));
+  }
+
+  #readCourseAttempt(course: string, lesson: string, id: SessionId) {
+    return this.#store
+      .readCourseAttempt(course, lesson, id)
       .catch((error: unknown) => {
         throw sessionAccessError(error);
       });
-    return view ? courseOutcomeEvidence(view) : undefined;
+  }
+
+  #courseHistory(
+    course: string,
+    lesson: string,
+    allowMissingFinalCards = false
+  ) {
+    return this.#store
+      .readCourseHistory(course, lesson, allowMissingFinalCards)
+      .catch((error: unknown) => {
+        throw sessionAccessError(error);
+      });
   }
 
   async listLearning(): Promise<
@@ -1656,47 +1842,58 @@ export class Sessions {
     course: string,
     lesson: string
   ): Promise<Session | undefined> {
-    const createId = `course:${course}:lesson:${lesson}:attempt:1`;
-    const id = learningSessionIdFor(createId);
-    return this.#own(id, async () => {
+    return this.#own(Sessions.#initialCourseId(course, lesson), async () => {
       this.#assertOpen();
-      const savedLesson = await this.#store
-        .lessonFor(id)
-        .catch((error: unknown) => {
-          throw sessionAccessError(error);
-        });
-      let session: Session;
-      if (savedLesson === undefined) {
-        const packet = await this.#courses.packet(course, lesson);
-        if (!packet) {
-          return;
+      const latest = (await this.#courseHistory(course, lesson, true)).at(-1);
+      if (latest) {
+        if (latest.courseAttempt?.seal) {
+          throw new SessionAccessError("finished-attempt");
         }
-        const record = await this.#store
-          .createLearning({
-            courseEvidencePolicy: { version: 1 },
-            createId,
-            lesson: packet,
-            mechanics: "choice",
-            ...(this.#contextLayout
-              ? { contextLayout: this.#contextLayout }
-              : {}),
-          })
-          .catch((error: unknown) => {
-            throw sessionAccessError(error);
-          });
-        session = this.#adopt(record);
-      } else {
-        if (savedLesson?.course !== course || savedLesson.lesson !== lesson) {
-          throw new SessionAccessError("id-reused");
+        if (!(await this.#courses.matchesBuild(latest, true))) {
+          throw new SessionAccessError("stale-attempt");
         }
-        session = await this.#open(id);
+        const session = await this.#open(latest.id);
+        await Sessions.#startCourseAttempt(session);
+        return session;
       }
-      await session.submit({
-        action: { kind: "continue" },
-        id: "course-attempt-start" as CommandId,
-      });
+      const material = await this.#courses.packet(course, lesson);
+      if (!material) {
+        return;
+      }
+      const session = await this.#createCourseAttempt(material, 1);
+      await Sessions.#startCourseAttempt(session);
       return session;
     });
+  }
+
+  async #createCourseAttempt(
+    material: NonNullable<Awaited<ReturnType<CourseCatalog["packet"]>>>,
+    attempt: number
+  ): Promise<Session> {
+    const { build, packet } = material;
+    const record = await this.#store
+      .createLearning({
+        courseBuild: build,
+        courseEvidencePolicy: { version: 1 },
+        createId: attemptCreateId(packet.course, packet.lesson, attempt),
+        lesson: packet,
+        mechanics: "choice",
+        ...(this.#contextLayout ? { contextLayout: this.#contextLayout } : {}),
+      })
+      .catch((error: unknown) => {
+        throw sessionAccessError(error);
+      });
+    return this.#adopt(record);
+  }
+
+  static async #startCourseAttempt(session: Session): Promise<void> {
+    const result = await session.submit({
+      action: { kind: "continue" },
+      id: "course-attempt-start" as CommandId,
+    });
+    if (result.kind === "refused" && result.reason === "finished-attempt") {
+      throw new SessionAccessError("finished-attempt");
+    }
   }
 
   delete(id: SessionId): Promise<void> {

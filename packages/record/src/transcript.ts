@@ -9,6 +9,7 @@ import {
   questionTools,
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
+import { attemptNumber } from "./course-attempt.ts";
 import type { SessionFile } from "./file.ts";
 import type {
   ProbeConcluded,
@@ -516,10 +517,22 @@ export function prefixView(view: RecordView, through: number): RecordView {
 
 export function toView(file: SessionFile): RecordView {
   const lesson = courseLesson(file.entries);
+  const number = lesson && attemptNumber(file.createId, lesson);
   return {
     ...(file.compactions ? { compactions: file.compactions } : {}),
     ...(lesson ? { lesson } : {}),
     ...(file.practice ? { practice: file.practice } : {}),
+    ...(number
+      ? {
+          courseAttempt: {
+            number,
+            ...(file.courseBuild === undefined
+              ? {}
+              : { build: file.courseBuild }),
+            ...(file.courseSeal ? { seal: file.courseSeal } : {}),
+          },
+        }
+      : {}),
     ...(file.courseEvidencePolicy
       ? { courseEvidencePolicy: file.courseEvidencePolicy }
       : {}),

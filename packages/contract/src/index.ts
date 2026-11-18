@@ -605,6 +605,8 @@ export const ProblemSchema = named(
         Type.Literal("invalid"),
         Type.Literal("missing"),
         Type.Literal("busy"),
+        Type.Literal("stale-attempt"),
+        Type.Literal("finished-attempt"),
         Type.Literal("pending-question"),
         Type.Literal("already-answered"),
         Type.Literal("cannot-continue"),
@@ -915,8 +917,7 @@ export const SessionParamsSchema = named(
   )
 );
 
-/** A built course in the learning folder. Until lesson state exists (slice 2, ticket 05),
- * every lesson is not-started and inProgress is zero. */
+/** A built course in the learning folder. */
 const CourseId = Type.String({
   description:
     "The builder's course folder id: lowercase words, a dash, then eight hex characters.",
@@ -932,10 +933,29 @@ const CourseOrigin = Type.Union([
   Type.Literal("source"),
   Type.Literal("builder"),
 ]);
+const CourseTerminalState = Type.Union([
+  Type.Literal("done"),
+  Type.Literal("finished-with-gaps"),
+]);
 const CourseState = Type.Union([
   Type.Literal("not-started"),
   Type.Literal("in-progress"),
+  ...CourseTerminalState.anyOf,
 ]);
+const CourseAttemptSummarySchema = named(
+  Type.Object(
+    {
+      attempt: Type.Integer({ minimum: 1 }),
+      finishedAt: Type.Number(),
+      session: Id,
+      state: CourseTerminalState,
+    },
+    { $id: "CourseAttemptSummary", additionalProperties: false }
+  )
+);
+export type CourseAttemptSummaryWire = Static<
+  typeof CourseAttemptSummarySchema
+>;
 const CourseAttributedSchema = named(
   Type.Object(
     { origin: CourseOrigin, text: Type.String() },
@@ -1162,6 +1182,8 @@ export const CourseLessonDetailSchema = named(
       outcomes: Type.Array(ref(CourseAttributedSchema)),
       part: ref(CoursePartSchema),
       references: Type.Array(Type.String()),
+      results: Type.Optional(Type.Array(ref(CourseAttemptSummarySchema))),
+      revision: Type.Optional(Type.Integer({ minimum: 1 })),
       session: Type.Optional(Id),
       state: CourseState,
       title: ref(CourseAttributedSchema),
@@ -1190,12 +1212,39 @@ export const CourseLessonParamsSchema = named(
     { $id: "CourseLessonParams", additionalProperties: false }
   )
 );
+export const CourseAttemptParamsSchema = named(
+  Type.Object(
+    { ...CourseLessonParamsSchema.properties, session: Type.String() },
+    { $id: "CourseAttemptParams", additionalProperties: false }
+  )
+);
+const CourseAttemptSession = SessionParamsSchema.properties.id;
+export const CourseFinishSchema = named(
+  Type.Object(
+    {
+      expectedRevision: Type.Integer({
+        maximum: Number.MAX_SAFE_INTEGER,
+        minimum: 1,
+      }),
+      session: CourseAttemptSession,
+    },
+    { $id: "CourseFinish", additionalProperties: false }
+  )
+);
+export const CourseRetakeSchema = named(
+  Type.Object(
+    { session: CourseAttemptSession },
+    { $id: "CourseRetake", additionalProperties: false }
+  )
+);
+
 const CourseEvidenceAnswerRefSchema = named(
   Type.Object(
     {
       answeredAt: Type.Number(),
       answerRef: Id,
       questionId: Id,
+      session: Type.Optional(Id),
     },
     { $id: "CourseEvidenceAnswerRef", additionalProperties: false }
   )
@@ -1282,6 +1331,72 @@ export const CourseEvidenceSchema = named(
   )
 );
 export type CourseEvidenceWire = Static<typeof CourseEvidenceSchema>;
+
+const CourseResultNoteSchema = named(
+  Type.Object(
+    { entryRef: Id, text: Type.String() },
+    { $id: "CourseResultNote", additionalProperties: false }
+  )
+);
+const CourseResultNoteOrNullSchema = named(
+  Type.Unsafe<Static<typeof CourseResultNoteSchema> | null>({
+    ...CourseResultNoteSchema,
+    $id: "CourseResultNoteOrNull",
+    type: ["null", "object"],
+  })
+);
+// Inline allowed fields here so the durable result can validate without an OpenAPI registry.
+const CourseResultOutcome = Type.Object(
+  {
+    ...CourseEvidenceOutcomeSchema.properties,
+    excluded: Type.Array(
+      Type.Object(CourseEvidenceExcludedSchema.properties, {
+        additionalProperties: false,
+      })
+    ),
+    window: Type.Array(
+      Type.Object(CourseEvidenceAnswerSchema.properties, {
+        additionalProperties: false,
+      })
+    ),
+  },
+  { additionalProperties: false }
+);
+export const CourseAttemptResultSchema = named(
+  Type.Object(
+    {
+      ...CourseAttemptSummarySchema.properties,
+      kind: Type.Literal("result"),
+      misunderstandings: Type.Array(ref(CourseResultNoteSchema)),
+      outcomes: Type.Array(ref(CourseEvidenceOutcomeSchema)),
+      passMark: CourseEvidenceSchema.properties.passMark,
+      status: CourseEvidenceSchema.properties.status,
+      taught: Type.Array(ref(CourseResultNoteSchema)),
+      tutorSummary: ref(CourseResultNoteOrNullSchema),
+      unattributed: CourseEvidenceSchema.properties.unattributed,
+    },
+    { $id: "CourseAttemptResult", additionalProperties: false }
+  )
+);
+const CourseResultNote = Type.Object(CourseResultNoteSchema.properties, {
+  additionalProperties: false,
+});
+export const StoredCourseAttemptResultSchema = Type.Object(
+  {
+    ...CourseAttemptResultSchema.properties,
+    misunderstandings: Type.Array(CourseResultNote),
+    outcomes: Type.Array(CourseResultOutcome),
+    taught: Type.Array(CourseResultNote),
+    tutorSummary: Type.Union([Type.Null(), CourseResultNote]),
+    unattributed: Type.Array(
+      Type.Object(CourseEvidenceExcludedSchema.properties, {
+        additionalProperties: false,
+      })
+    ),
+  },
+  { additionalProperties: false }
+);
+export type CourseAttemptResultWire = Static<typeof CourseAttemptResultSchema>;
 
 export type CourseListWire = Static<typeof CourseListSchema>;
 export type CoursePageWire = Static<typeof CoursePageSchema>;

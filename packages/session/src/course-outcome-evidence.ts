@@ -1,4 +1,8 @@
-import type { CourseEvidenceWire } from "@learning-harness/contract";
+import { isDeepStrictEqual } from "node:util";
+import type {
+  CourseAttemptResultWire,
+  CourseEvidenceWire,
+} from "@learning-harness/contract";
 import {
   type CourseAnswerEvidence,
   courseAnswerEvidence,
@@ -10,13 +14,20 @@ import { scoreCourseOutcome } from "./course-outcome-score.ts";
 type Outcome = CourseEvidenceWire["outcomes"][number];
 type Included = Outcome["window"][number];
 type Excluded = Outcome["excluded"][number];
-type Position = Pick<Excluded, "answerRef" | "answeredAt" | "questionId">;
+type Position = Pick<
+  Excluded,
+  "answerRef" | "answeredAt" | "questionId" | "session"
+>;
 
-function position(row: CourseAnswerEvidence): Position {
+function position(
+  row: CourseAnswerEvidence,
+  session: RecordView["id"]
+): Position {
   return {
     answeredAt: row.answer.answeredAt,
     answerRef: row.answerRef,
     questionId: row.question.id,
+    session,
   };
 }
 
@@ -85,13 +96,14 @@ function disposition(row: CourseAnswerEvidence): Disposition {
 
 function include(
   row: CourseAnswerEvidence,
-  result: Extract<Disposition, { correct: boolean }>
+  result: Extract<Disposition, { correct: boolean }>,
+  session: RecordView["id"]
 ): Included {
   const { answer, question, phase } = row;
   const choices =
     answer.kind === "probe" ? answer.answers.map(({ label }) => label) : [];
   return {
-    ...position(row),
+    ...position(row, session),
     correct: result.correct,
     format: result.ownWords ? "own-words" : "choice",
     phase,
@@ -124,20 +136,54 @@ function outcomeStatus(
     : { reason: "needs-own-words", status: "not-shown" };
 }
 
-/** The immutable attempt is the only source. No raw entries or answer keys cross this boundary. */
-export function courseOutcomeEvidence(view: RecordView): CourseEvidenceWire {
+function classifiedAnswers(view: RecordView) {
+  const rows = view.courseEvidencePolicy
+    ? courseAnswerEvidence(view.entries)
+    : [];
+  return rows.map((row) => ({
+    result: disposition(row),
+    row,
+    session: view.id,
+  }));
+}
+
+/** The score follows the exact saved packet and its build, never a display label or index across builds. */
+export function courseOutcomeEvidence(
+  view: RecordView,
+  earlier: readonly RecordView[] = []
+): CourseEvidenceWire {
   const enabled = view.courseEvidencePolicy !== undefined;
-  const rows = enabled ? courseAnswerEvidence(view.entries) : [];
-  const classified = rows.map((row) => ({ result: disposition(row), row }));
-  const unattributed = classified.flatMap(({ row, result }) =>
+  const sealed = view.courseAttempt?.seal?.result;
+  if (sealed) {
+    const { outcomes, passMark, status, unattributed } = sealed;
+    return {
+      kind: "formative",
+      outcomes: enabled ? outcomes : [],
+      passMark,
+      revision: view.revision,
+      session: view.id,
+      status,
+      unattributed,
+    };
+  }
+  const classified = classifiedAnswers(view);
+  const previous = earlier.flatMap((attempt) =>
+    attempt.courseAttempt?.seal &&
+    attempt.courseAttempt.build === view.courseAttempt?.build &&
+    isDeepStrictEqual(attempt.lesson, view.lesson)
+      ? classifiedAnswers(attempt).filter(({ result }) => "correct" in result)
+      : []
+  );
+  const unattributed = classified.flatMap(({ row, result, session }) =>
     row.outcome === null && "reason" in result
-      ? [{ ...position(row), reason: result.reason }]
+      ? [{ ...position(row, session), reason: result.reason }]
       : []
   );
   const unbound = classified.some(
     ({ row, result }) =>
       row.outcome === null && "unresolved" in result && result.unresolved
   );
+  const answers = [...previous, ...classified];
   return {
     kind: "formative",
     outcomes: (enabled ? (view.lesson?.outcomes ?? []) : []).map(
@@ -146,15 +192,18 @@ export function courseOutcomeEvidence(view: RecordView): CourseEvidenceWire {
         const eligible = new Map<string, Included>();
         const excluded: Excluded[] = [];
         let unresolved = unbound;
-        for (const { row, result } of classified) {
+        for (const { row, result, session } of answers) {
           if (row.outcome !== outcome) {
             continue;
           }
           if ("reason" in result) {
-            excluded.push({ ...position(row), reason: result.reason });
+            excluded.push({ ...position(row, session), reason: result.reason });
             unresolved ||= result.unresolved;
           } else {
-            eligible.set(row.answerRef, include(row, result));
+            eligible.set(
+              `${session}:${row.answerRef}`,
+              include(row, result, session)
+            );
           }
         }
         const score = scoreCourseOutcome(
@@ -182,5 +231,100 @@ export function courseOutcomeEvidence(view: RecordView): CourseEvidenceWire {
     session: view.id,
     status: enabled ? "observed" : "unscored-legacy",
     unattributed,
+  };
+}
+
+function savedTutorNotes(
+  view: RecordView
+): Pick<
+  CourseAttemptResultWire,
+  "taught" | "tutorSummary" | "misunderstandings"
+> {
+  const assessment = view.phaseEvents.at(-1);
+  const summary = assessment?.assessment.summary;
+  const planAssistant = view.plans[0]?.source.assistantId;
+  const planIndex = view.entries.findIndex(
+    (entry) => entry.id === planAssistant
+  );
+  const publicQuestions = new Set(
+    view.questions.filter((q) => q.kind !== "rejected").map((q) => q.entry.id)
+  );
+  // Keep excerpts of saved tutor text associated with real teaching cards, not a plan,
+  // attempted tool call, private judgment, or a claim that the learner understood it.
+  const taught =
+    planIndex < 0
+      ? []
+      : view.entries
+          .slice(planIndex + 1)
+          .flatMap((entry) => {
+            if (
+              entry.kind !== "assistant" ||
+              entry.message.stopReason === "error" ||
+              entry.message.stopReason === "aborted" ||
+              !entry.questions.some(
+                (q) => q.face.nodeId && publicQuestions.has(q.id)
+              )
+            ) {
+              return [];
+            }
+            const text = entry.message.content
+              .flatMap((block) => (block.type === "text" ? [block.text] : []))
+              .join("")
+              .trim();
+            return text
+              ? [
+                  {
+                    entryRef: entry.id,
+                    text: text.length > 1200 ? `${text.slice(0, 1200)}…` : text,
+                  },
+                ]
+              : [];
+          })
+          .slice(-5);
+  return {
+    misunderstandings: [], // No dedicated saved public misunderstanding event. A miss is not one.
+    taught,
+    tutorSummary:
+      assessment && summary?.trim()
+        ? { entryRef: assessment.id, text: summary }
+        : null,
+  };
+}
+
+export function courseAttemptResult(
+  view: RecordView,
+  attempt: number,
+  history: readonly RecordView[],
+  finishedAt: number
+): CourseAttemptResultWire {
+  const evidence = courseOutcomeEvidence(view, history);
+  // Old unscored attempts still get an explicit row for every saved outcome.
+  const outcomes = view.courseEvidencePolicy
+    ? evidence.outcomes
+    : (view.lesson?.outcomes ?? []).map(
+        (text, index): Outcome => ({
+          excluded: [],
+          outcome: index + 1,
+          reason: "no-eligible-evidence",
+          score: null,
+          status: "not-shown",
+          text,
+          window: [],
+        })
+      );
+  return {
+    ...savedTutorNotes(view),
+    attempt,
+    finishedAt,
+    kind: "result",
+    outcomes,
+    passMark: evidence.passMark,
+    session: view.id,
+    state:
+      outcomes.length > 0 && outcomes.every(({ status }) => status === "shown")
+        ? "done"
+        : "finished-with-gaps",
+    status: evidence.status,
+    unattributed: evidence.unattributed,
   };
 }

@@ -23,6 +23,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { mistralProvider } from "@earendil-works/pi-ai/providers/mistral";
 import type {
+  CourseAttemptResultWire,
   CourseEvidenceWire,
   CourseLessonWire,
   CourseListWire,
@@ -38,6 +39,7 @@ import { FolderFile, openPdfBytes, storedPdf } from "@learning-harness/sources";
 import {
   courseAttemptResponse,
   courseBrief,
+  courseQuestion,
 } from "../../../scripts/fixtures/course-attempt.ts";
 import {
   courseFixtureDirectory,
@@ -1383,7 +1385,10 @@ test("typed-goal deletion preserves reviewed course attempts byte-for-byte while
   );
 });
 
-const courseEvidenceUrl = `/v1/courses/${courseFixtureId}/lessons/c1-l1/evidence`;
+const lessonUrl = `/v1/courses/${courseFixtureId}/lessons/c1-l1`;
+const courseEvidenceUrl = `${lessonUrl}/evidence`;
+const resultUrl = (session: string) =>
+  `${lessonUrl}/attempts/${session}/result`;
 
 const privateJudgment = "PRIVATE JUDGMENT CANARY";
 const privateCommitment = "PRIVATE OWN WORDS KEY CANARY";
@@ -1440,13 +1445,14 @@ function evidenceGrade(
 }
 function checkedQuestion(
   tool: "probe" | "recall",
-  question: Record<string, unknown>
+  question: Record<string, unknown>,
+  criterionId = "o1"
 ) {
   return fauxAssistantMessage(
     fauxToolCall("probe_question_check", {
       ...question,
       briefId: "current",
-      criterionId: "o1",
+      criterionId,
       targetRevision: 1,
       tool,
     }),
@@ -2020,7 +2026,16 @@ test("teacher evidence is limited to attributed checks and recovers a grade with
       }),
       toolUse
     ),
-    fauxAssistantMessage(valid, toolUse),
+    fauxAssistantMessage(
+      [
+        {
+          text: "Compare the two locations relative to the Moon.",
+          type: "text",
+        },
+        valid,
+      ],
+      toolUse
+    ),
   ]);
   await answerChoice("prediction", "no");
   const own = await pending(f.sessions);
@@ -2178,6 +2193,28 @@ test("teacher evidence is limited to attributed checks and recovers a grade with
   assert.equal(replay.statusCode, 202, replay.body);
   assert.deepEqual(replay.json(), answered.json());
   assert.equal(await readFile(path, "utf8"), savedBytes);
+  const response = await finish(
+    cold.app,
+    id,
+    (await readLessonDetail(cold.app)).revision
+  );
+  assert.equal(response.statusCode, 200, response.body);
+  const savedResult = await readResult(cold.app, id);
+  assert.deepEqual(savedResult.outcomes, unresolved.outcomes);
+  assert.equal(savedResult.outcomes[0]?.status, "unresolved");
+  assert.equal(savedResult.state, "finished-with-gaps");
+  const summary = lessonModel.phaseEvents.at(-1);
+  assert.ok(summary?.assessment.summary);
+  assert.deepEqual(savedResult.tutorSummary, {
+    entryRef: summary.id,
+    text: summary.assessment.summary,
+  });
+  assert.equal(
+    savedResult.taught[0]?.text,
+    "Compare the two locations relative to the Moon."
+  );
+  assert.ok(savedResult.taught[0]?.entryRef);
+  assert.deepEqual(savedResult.misunderstandings, []);
 });
 
 test("historical course attempts stay unscored and keep their original roster after reopen", async (t) => {
@@ -2258,4 +2295,541 @@ test("historical course attempts stay unscored and keep their original roster af
   await settled(cold.sessions, id);
   assert.ok(observed, "Historical roster was observed on a real model request");
   assert.equal((await courseEvidence(cold.app)).status, "unscored-legacy");
+  const result = await finish(
+    cold.app,
+    id,
+    (await readLessonDetail(cold.app)).revision
+  );
+  assert.equal(result.statusCode, 200, result.body);
+  const legacyResult = result.json<CourseAttemptResultWire>();
+  assert.equal(legacyResult.status, "unscored-legacy");
+  assert.equal(legacyResult.state, "finished-with-gaps");
+  const packet = (await cold.sessions.open(id)).view().record.lesson;
+  assert.deepEqual(
+    legacyResult.outcomes.map((row) => [row.text, row.score, row.status]),
+    packet?.outcomes.map((text) => [text, null, "not-shown"])
+  );
+});
+
+type CourseTestApp = Awaited<ReturnType<typeof createServer>>;
+
+async function readLessonDetail(app: CourseTestApp) {
+  const response = await app.inject({ headers, url: lessonUrl });
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json<CourseLessonWire>();
+}
+
+function finish(
+  app: CourseTestApp,
+  session: SessionId,
+  expectedRevision: number | undefined
+) {
+  assert.ok(expectedRevision !== undefined, "No saved attempt revision.");
+  return app.inject({
+    headers,
+    method: "POST",
+    payload: { expectedRevision, session },
+    url: `${lessonUrl}/finish`,
+  });
+}
+
+function retake(app: CourseTestApp, session: SessionId) {
+  return app.inject({
+    headers,
+    method: "POST",
+    payload: { session },
+    url: `${lessonUrl}/retake`,
+  });
+}
+
+async function readResult(
+  app: CourseTestApp,
+  id: SessionId,
+  url = resultUrl(id)
+) {
+  const response = await app.inject({ headers, url });
+  assert.equal(response.statusCode, 200, response.body);
+  for (const hidden of [
+    privateChoice,
+    privateCommitment,
+    privateJudgment,
+    "correctAnswer",
+    "supportReceipt",
+    "lesson-material",
+    "courseSeal",
+  ]) {
+    assert.ok(!response.body.includes(hidden), `Result disclosed ${hidden}`);
+  }
+  return response.json<CourseAttemptResultWire>();
+}
+
+async function startAttempt(f: Awaited<ReturnType<typeof fixture>>) {
+  const response = await f.app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json<{ id: SessionId }>().id;
+}
+
+const resultToolUse = { stopReason: "toolUse" } as const;
+const sealChoice = {
+  correctAnswer: "opposite",
+  explanation: privateChoice,
+  options: [
+    { label: "Opposite", value: "opposite" },
+    { label: "Same side", value: "same" },
+  ],
+  question: "Where is the other bulge?",
+};
+const sealOwnWords = {
+  correctAnswer: `On opposite sides. ${privateCommitment}`,
+  question: "Describe where both bulges occur.",
+};
+
+function askAnother() {
+  return fauxAssistantMessage(
+    fauxToolCall("ask_user_question", {
+      question: "Would you like another question?",
+    }),
+    resultToolUse
+  );
+}
+
+function prepareChoice(f: Awaited<ReturnType<typeof fixture>>) {
+  f.core.setResponses([
+    (context) => {
+      const preparation = courseAttemptResponse(context);
+      assert.ok(preparation);
+      return preparation;
+    },
+    checkedQuestion("probe", sealChoice),
+    acceptedChecker(),
+    publishQuestion("probe", sealChoice),
+  ]);
+}
+
+async function submitPending(
+  f: Awaited<ReturnType<typeof fixture>>,
+  id: SessionId,
+  commandId: string,
+  answer: { values: string[] } | { text: string }
+) {
+  const question = (await f.sessions.open(id))
+    .view()
+    .record.questions.find((q) => q.kind === "pending");
+  assert.ok(question);
+  const submitted = await command(f.app, id, commandId, {
+    answer: { kind: "submit", ...answer },
+    kind: "answer",
+    question: question.entry.id,
+  });
+  assert.equal(submitted.statusCode, 202, submitted.body);
+  await settled(f.sessions, id);
+}
+
+test("Finish is explicit and immutable; only Take Again starts B, whose eligible answers share A's score identity", async (t) => {
+  let f = await fixture(t);
+  prepareChoice(f);
+  const a = await startAttempt(f);
+  await settled(f.sessions, a);
+  const first = await readLessonDetail(f.app);
+  assert.equal(first.state, "in-progress");
+  assert.equal(first.results, undefined);
+  assert.equal((await retake(f.app, a)).statusCode, 409);
+  assert.equal(
+    (await f.app.inject({ headers, url: resultUrl(a) })).statusCode,
+    404
+  );
+
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:choice", "use-choice-result"),
+      resultToolUse
+    ),
+    checkedQuestion("recall", sealOwnWords),
+    acceptedChecker(),
+    publishQuestion("recall", sealOwnWords),
+  ]);
+  await submitPending(f, a, "choice", { values: ["opposite"] });
+  f.core.setResponses([
+    fauxAssistantMessage(evidenceGrade("answer:own", "correct"), resultToolUse),
+    askAnother(),
+  ]);
+  await submitPending(f, a, "own", {
+    text: "One faces the Moon; one is opposite.",
+  });
+
+  // Ordinary feed close and backend reopen never act as Finish.
+  const feed = await (await f.sessions.open(a)).watch();
+  feed.close();
+  const beforeClose = await readLessonDetail(f.app);
+  assert.equal(beforeClose.state, "in-progress");
+  await f.app.close();
+  f = { ...f, ...(await resumeEvidenceFixture(f, t)) };
+  assert.deepEqual(await readLessonDetail(f.app), beforeClose);
+  const conflict = await finish(f.app, a, first.revision);
+  assert.equal(conflict.statusCode, 409, conflict.body);
+  assert.equal(conflict.json().code, "stale-attempt");
+  const [one, two] = await Promise.all([
+    finish(f.app, a, beforeClose.revision),
+    finish(f.app, a, beforeClose.revision),
+  ]);
+  assert.equal(one.statusCode, 200, one.body);
+  assert.equal(two.statusCode, 200, two.body);
+  const aResult = one.json<CourseAttemptResultWire>();
+  assert.deepEqual(two.json(), aResult);
+  assert.deepEqual(await readResult(f.app, a), aResult);
+  assert.equal(aResult.kind, "result");
+  assert.equal(aResult.state, "finished-with-gaps");
+  assert.equal(aResult.outcomes[0]?.score, 0.8);
+  assert.equal(aResult.outcomes[0]?.reason, "below-pass-mark");
+  assert.deepEqual(aResult.outcomes[0]?.excluded, []);
+  assert.deepEqual(aResult.taught, []);
+  assert.equal(aResult.tutorSummary, null);
+  assert.deepEqual(aResult.misunderstandings, []);
+  assert.equal(aResult.attempt, 1);
+  assert.ok(Number.isFinite(aResult.finishedAt));
+  const directory = join(f.learning, "courses", courseFixtureId, "lessons");
+  const aPath = join(directory, `${a}.json`);
+  const aBytes = await readFile(aPath, "utf8");
+  const closed = await readLessonDetail(f.app);
+  assert.equal(closed.state, "finished-with-gaps");
+  assert.equal(closed.session, a);
+  assert.equal(closed.revision, undefined);
+  assert.deepEqual(closed.results, [
+    {
+      attempt: 1,
+      finishedAt: aResult.finishedAt,
+      session: a,
+      state: "finished-with-gaps",
+    },
+  ]);
+  const page = await f.app.inject({
+    headers,
+    url: `/v1/courses/${courseFixtureId}`,
+  });
+  assert.equal(page.json<CoursePageWire>().recommended, "c1-l2");
+  assert.equal(
+    page.json<CoursePageWire>().lessons[0]?.state,
+    "finished-with-gaps"
+  );
+  const refusedStart = await f.app.inject({
+    headers,
+    method: "POST",
+    url: attemptUrl,
+  });
+  assert.equal(refusedStart.statusCode, 409, refusedStart.body);
+  assert.equal(refusedStart.json().code, "finished-attempt");
+  for (const action of [
+    { kind: "continue" },
+    { kind: "message", text: "Carry on" },
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: Assert each command against the same sealed record.
+    const reply = await command(f.app, a, "late-command", action);
+    assert.equal(reply.statusCode, 409, reply.body);
+    assert.equal(reply.json().code, "finished-attempt");
+  }
+  const readable = await f.app.inject({ headers, url: `/v1/sessions/${a}` });
+  assert.equal(readable.statusCode, 200, readable.body);
+
+  prepareChoice(f);
+  const [retaken, duplicate] = await Promise.all([
+    retake(f.app, a),
+    retake(f.app, a),
+  ]);
+  assert.equal(retaken.statusCode, 200, retaken.body);
+  assert.equal(duplicate.statusCode, 200, duplicate.body);
+  assert.deepEqual(duplicate.json(), retaken.json());
+  const { id: b } = retaken.json<{ id: SessionId }>();
+  assert.notEqual(b, a);
+  await settled(f.sessions, b);
+  const progress = await readLessonDetail(f.app);
+  assert.equal(progress.state, "in-progress");
+  assert.equal(progress.session, b);
+  assert.deepEqual(progress.results, closed.results);
+  const courses = await f.app.inject({ headers, url: "/v1/courses" });
+  assert.equal(courses.json<CourseListWire>().courses[0]?.inProgress, 1);
+
+  // Reuse the same answer command id in a different attempt; both occurrences must count.
+  const causeOne = { ...courseQuestion, explanation: privateChoice };
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:choice", "use-choice-result"),
+      resultToolUse
+    ),
+    checkedQuestion("probe", causeOne, "o2"),
+    acceptedChecker(),
+    publishQuestion("probe", causeOne),
+  ]);
+  await submitPending(f, b, "choice", { values: ["opposite"] });
+  const causeTwo = {
+    ...causeOne,
+    question:
+      "Which force explains the pair, rather than just one coastal wave?",
+  };
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:cause-one", "use-choice-result"),
+      resultToolUse
+    ),
+    checkedQuestion("probe", causeTwo, "o2"),
+    acceptedChecker(),
+    publishQuestion("probe", causeTwo),
+  ]);
+  await submitPending(f, b, "cause-one", { values: ["gravity"] });
+  const causeOwn = {
+    ...sealOwnWords,
+    correctAnswer: `The Moon's gravity. ${privateCommitment}`,
+    question: "In your own words, identify what raises the two bulges.",
+  };
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:cause-two", "use-choice-result"),
+      resultToolUse
+    ),
+    checkedQuestion("recall", causeOwn, "o2"),
+    acceptedChecker(),
+    publishQuestion("recall", causeOwn),
+  ]);
+  await submitPending(f, b, "cause-two", { values: ["gravity"] });
+  f.core.setResponses([
+    fauxAssistantMessage(
+      evidenceGrade("answer:cause-own", "correct"),
+      resultToolUse
+    ),
+    askAnother(),
+  ]);
+  await submitPending(f, b, "cause-own", {
+    text: "The Moon's gravity raises the pair.",
+  });
+  const latest = await courseEvidence(f.app);
+  assert.equal(latest.session, b);
+  assert.deepEqual(
+    latest.outcomes.map(({ status }) => status),
+    ["shown", "shown"]
+  );
+  assert.deepEqual(
+    latest.outcomes[0]?.window.map(({ answerRef, session }) => [
+      session,
+      answerRef,
+    ]),
+    [
+      [a, "answer:choice"],
+      [a, "answer:own"],
+      [b, "answer:choice"],
+    ]
+  );
+  const done = await finish(f.app, b, latest.revision);
+  assert.equal(done.statusCode, 200, done.body);
+  const bResult = done.json<CourseAttemptResultWire>();
+  assert.equal(bResult.state, "done");
+  assert.equal(bResult.attempt, 2);
+  assert.deepEqual(bResult.outcomes, latest.outcomes);
+  const sealedB = await readLessonDetail(f.app);
+  assert.equal(sealedB.state, "done");
+  assert.deepEqual(
+    sealedB.results?.map(({ session }) => session),
+    [b, a]
+  );
+  assert.deepEqual(
+    (await readdir(directory)).sort(),
+    [`${a}.json`, `${b}.json`].sort()
+  );
+  await f.app.close();
+  f = { ...f, ...(await resumeEvidenceFixture(f, t)) };
+  assert.deepEqual((await retake(f.app, a)).json(), { id: b });
+  assert.deepEqual(
+    (await finish(f.app, a, beforeClose.revision)).json(),
+    aResult
+  );
+  assert.deepEqual(await readResult(f.app, b), bResult);
+  assert.equal(await readFile(aPath, "utf8"), aBytes);
+  assert.equal(
+    (
+      await f.app.inject({
+        headers,
+        method: "DELETE",
+        url: `/v1/sessions/${b}`,
+      })
+    ).statusCode,
+    409
+  );
+
+  const privateRoutes = await Promise.all([
+    f.app.inject({ url: resultUrl(a) }),
+    f.app.inject({
+      method: "POST",
+      payload: { expectedRevision: beforeClose.revision, session: a },
+      url: `${lessonUrl}/finish`,
+    }),
+    f.app.inject({
+      method: "POST",
+      payload: { session: a },
+      url: `${lessonUrl}/retake`,
+    }),
+  ]);
+  assert.deepEqual(
+    privateRoutes.map(({ statusCode }) => statusCode),
+    [401, 401, 401]
+  );
+  assert.equal(
+    (
+      await f.app.inject({
+        headers,
+        url: resultUrl(a).replace("c1-l1", "c1-l2"),
+      })
+    ).statusCode,
+    404
+  );
+});
+
+test("Finish refuses an active turn and recovers a cut before sealing without changing the attempt", {
+  timeout: 15_000,
+}, async (t) => {
+  let f = await fixture(t);
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  t.after(() => release.resolve());
+  f.core.setResponses([
+    async () => {
+      entered.resolve();
+      await release.promise;
+      return fauxAssistantMessage("Temporary interruption.", {
+        stopReason: "aborted",
+      });
+    },
+  ]);
+  const id = await startAttempt(f);
+  await entered.promise;
+  const path = join(
+    f.learning,
+    "courses",
+    courseFixtureId,
+    "lessons",
+    `${id}.json`
+  );
+  const original = await readFile(path, "utf8");
+  const busy = await finish(
+    f.app,
+    id,
+    (await readLessonDetail(f.app)).revision
+  );
+  assert.equal(busy.statusCode, 409, busy.body);
+  assert.equal(busy.json().code, "busy");
+  assert.equal(await readFile(path, "utf8"), original);
+  release.resolve();
+  await settled(f.sessions, id);
+  const state = await readLessonDetail(f.app);
+  const before = await readFile(path, "utf8");
+  // A non-followable temp file makes the atomic commit fail before its rename.
+  await symlink(path, `${path}.${process.pid}.tmp`);
+  const cut = await finish(f.app, id, state.revision);
+  assert.equal(cut.statusCode, 503, cut.body);
+  assert.equal(await readFile(path, "utf8"), before);
+  assert.equal(
+    (await f.app.inject({ headers, url: resultUrl(id) })).statusCode,
+    404
+  );
+  await f.app.close();
+  f = { ...f, ...(await resumeEvidenceFixture(f, t)) };
+  assert.deepEqual(await readLessonDetail(f.app), state);
+  const retried = await finish(f.app, id, state.revision);
+  assert.equal(retried.statusCode, 200, retried.body);
+  assert.equal(
+    retried.json<CourseAttemptResultWire>().state,
+    "finished-with-gaps"
+  );
+  assert.deepEqual(await readResult(f.app, id), retried.json());
+});
+
+test("dated history survives a rebuilt or absent course manifest, but cannot be attributed to a different build or moved owner", async (t) => {
+  let f = await fixture(t);
+  prepareChoice(f);
+  const id = await startAttempt(f);
+  await settled(f.sessions, id);
+  const { revision } = await readLessonDetail(f.app);
+  const sealed = await finish(f.app, id, revision);
+  assert.equal(sealed.statusCode, 200, sealed.body);
+  const day = sealed.json<CourseAttemptResultWire>();
+  assert.deepEqual(
+    day.outcomes.map(({ status, score }) => [status, score]),
+    [
+      ["not-shown", null],
+      ["not-shown", null],
+    ]
+  );
+  const base = join(f.learning, "courses", courseFixtureId);
+  const owner = join(base, "lessons", `${id}.json`);
+  const manifest = join(base, "course.json");
+  const built = JSON.parse(await readFile(manifest, "utf8"));
+  const replacedAt = new Date(Date.parse(built.at) + 86_400_000).toISOString();
+  // Keep exact labels and order; a build stamp, not an outcome title join, owns attribution.
+  await writeFile(manifest, JSON.stringify({ ...built, at: replacedAt }));
+  const rebuilt = await readLessonDetail(f.app);
+  assert.equal(rebuilt.state, "not-started");
+  assert.equal(rebuilt.session, undefined);
+  assert.equal(rebuilt.results?.[0]?.session, id);
+  const wrongBuild = await retake(f.app, id);
+  assert.equal(wrongBuild.statusCode, 409, wrongBuild.body);
+  assert.equal(wrongBuild.json().code, "stale-attempt");
+  assert.equal(
+    (await f.app.inject({ headers, url: courseEvidenceUrl })).statusCode,
+    404
+  );
+  assert.deepEqual(await readResult(f.app, id), day);
+  await rm(manifest);
+  const absent = await retake(f.app, id);
+  assert.equal(absent.statusCode, 409, absent.body);
+  assert.deepEqual((await finish(f.app, id, revision)).json(), day);
+  assert.deepEqual(await readResult(f.app, id), day);
+  const actual = await readFile(owner, "utf8");
+  await f.app.close();
+  const standalone = join(f.learning, "lessons");
+  await mkdir(standalone, { recursive: true });
+  const moved = join(standalone, `${id}.json`);
+  await rename(owner, moved);
+  f = { ...f, ...(await resumeEvidenceFixture(f, t)) };
+  const refusal = await f.app.inject({ headers, url: resultUrl(id) });
+  assert.equal(refusal.statusCode, 422, refusal.body);
+  assert.equal((await retake(f.app, id)).statusCode, 422);
+  assert.equal(await readFile(moved, "utf8"), actual);
+  assert.deepEqual(await readdir(join(base, "lessons")), []);
+  await rm(moved);
+  assert.equal(
+    (await f.app.inject({ headers, url: resultUrl(id) })).statusCode,
+    404
+  );
+  assert.equal((await retake(f.app, id)).statusCode, 404);
+});
+
+test("a damaged saved result refuses at the read boundary without leaking added private fields", async (t) => {
+  let f = await fixture(t);
+  prepareChoice(f);
+  const id = await startAttempt(f);
+  await settled(f.sessions, id);
+  const sealed = await finish(
+    f.app,
+    id,
+    (await readLessonDetail(f.app)).revision
+  );
+  assert.equal(sealed.statusCode, 200, sealed.body);
+  const path = join(
+    f.learning,
+    "courses",
+    courseFixtureId,
+    "lessons",
+    `${id}.json`
+  );
+  await f.app.close();
+  const saved = JSON.parse(await readFile(path, "utf8"));
+  saved.courseSeal.result.outcomes[0].correctAnswer = privateCommitment;
+  const damaged = JSON.stringify(saved);
+  await writeFile(path, damaged);
+  f = { ...f, ...(await resumeEvidenceFixture(f, t)) };
+  const refused = await f.app.inject({ headers, url: resultUrl(id) });
+  assert.equal(refused.statusCode, 422, refused.body);
+  assert.ok(!refused.body.includes(privateCommitment));
+  assert.equal(await readFile(path, "utf8"), damaged);
 });

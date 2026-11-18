@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type {
   CourseLessonWire,
   CourseListWire,
@@ -23,9 +24,11 @@ import {
   type Unit,
 } from "@learning-harness/course-builder";
 import {
+  type CourseAttemptListing,
   type LessonPacket,
   PROBE_BOUNDS,
   type RecordStore,
+  type RecordView,
 } from "@learning-harness/record";
 import { Value } from "typebox/value";
 
@@ -34,11 +37,14 @@ export class CourseLessonBoundError extends Error {}
 const LESSON_ID = /^c[0-9]+-l[0-9]+$/u;
 
 interface FileSignature {
+  readonly ctimeMs: number;
+  readonly ino: number;
   readonly mtimeMs: number;
   readonly size: number;
 }
 
 interface CachedCourse {
+  readonly buildIdentity: string;
   readonly buildSignature: FileSignature | undefined;
   readonly course: Course;
   readonly courseSignature: FileSignature;
@@ -54,13 +60,19 @@ function same(
   left: FileSignature | undefined,
   right: FileSignature | undefined
 ): boolean {
-  return left?.mtimeMs === right?.mtimeMs && left?.size === right?.size;
+  return (
+    left?.mtimeMs === right?.mtimeMs &&
+    left?.size === right?.size &&
+    left?.ctimeMs === right?.ctimeMs &&
+    left?.ino === right?.ino
+  );
 }
 
 async function signature(path: string): Promise<FileSignature | undefined> {
   try {
     const info = await stat(path);
-    return { mtimeMs: info.mtimeMs, size: info.size };
+    const { ctimeMs, ino, mtimeMs, size } = info;
+    return { ctimeMs, ino, mtimeMs, size };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return undefined;
@@ -224,6 +236,65 @@ function detailFor(
   };
 }
 
+function matchesOutline(
+  packet: LessonPacket,
+  detail: CourseLessonWire
+): boolean {
+  return (
+    packet.title === detail.title.text &&
+    packet.goal === detail.goal.text &&
+    packet.milestone.name === detail.milestone.name &&
+    isDeepStrictEqual(packet.goodPerformance, detail.goodPerformance) &&
+    isDeepStrictEqual(
+      packet.outcomes,
+      detail.outcomes.map(({ text }) => text)
+    ) &&
+    isDeepStrictEqual(
+      packet.material.map(({ label }) => label),
+      detail.references
+    )
+  );
+}
+
+function newestAttempt(
+  attempts: readonly CourseAttemptListing[],
+  lesson: string
+): CourseAttemptListing | undefined {
+  const ordered = attempts
+    .filter((attempt) => attempt.lesson.lesson === lesson)
+    .toSorted((a, b) => a.attempt - b.attempt);
+  return ordered.every(
+    (attempt, index) =>
+      attempt.attempt === index + 1 &&
+      (attempt.result || index === ordered.length - 1)
+  )
+    ? ordered.at(-1)
+    : undefined;
+}
+
+function isBuildGeneration(build: string | undefined, course: Course): boolean {
+  return build === undefined || build.startsWith(`${course.at}:`);
+}
+
+function currentAttempt(
+  entry: CachedCourse,
+  lesson: Course["lessons"][number],
+  attempts: readonly CourseAttemptListing[]
+): CourseAttemptListing | undefined {
+  const latest = newestAttempt(attempts, lesson.id);
+  if (!(latest && isBuildGeneration(latest.build, entry.course))) {
+    return;
+  }
+  if (!latest.result) {
+    return latest;
+  }
+  return latest.build === entry.buildIdentity ||
+    (latest.build === undefined &&
+      matchesOutline(latest.lesson, detailFor(entry.course, lesson)))
+    ? latest
+    : undefined;
+}
+
 /** Reads the built courses in one learning folder. A course is
  * `courses/<id>/course.json`, validated with the builder's CourseSchema; its
  * sibling build.json supplies the builder's left-out unit labels and nothing
@@ -268,11 +339,16 @@ export class CourseCatalog {
         unavailable += 1;
         continue;
       }
+      const { course } = loaded.entry;
+      const attempts = await this.#attempts(id);
       courses.push({
-        goal: loaded.entry.course.goal,
+        goal: course.goal,
         id,
-        inProgress: (await this.#attempts(id)).length,
-        lessons: loaded.entry.course.lessons.length,
+        inProgress: course.lessons.filter((lesson) => {
+          const attempt = currentAttempt(loaded.entry, lesson, attempts);
+          return attempt && !attempt.result;
+        }).length,
+        lessons: course.lessons.length,
       });
     }
     return { courses, unavailable };
@@ -290,24 +366,40 @@ export class CourseCatalog {
       loaded.entry.course,
       await this.#units(id, loaded.entry)
     );
+    const { course } = loaded.entry;
     const attempts = await this.#attempts(id);
-    return {
-      ...page,
-      lessons: page.lessons.map((lesson) => {
-        const attempt = attempts.find((item) => item.lesson === lesson.id);
+    const current = course.lessons.map((lesson) =>
+      currentAttempt(loaded.entry, lesson, attempts)
+    );
+    const lessons = page.lessons.map(
+      (lesson, index): CoursePageWire["lessons"][number] => {
+        const attempt = current[index];
         return attempt
           ? {
               ...lesson,
               session: attempt.session,
-              state: "in-progress" as const,
+              state: attempt.result?.state ?? "in-progress",
             }
           : lesson;
-      }),
+      }
+    );
+    const active = current
+      .filter(
+        (attempt): attempt is CourseAttemptListing =>
+          attempt !== undefined && !attempt.result
+      )
+      .sort(
+        (a, b) =>
+          b.updatedAt - a.updatedAt ||
+          a.lesson.lesson.localeCompare(b.lesson.lesson)
+      );
+    return {
+      ...page,
+      lessons,
       recommended:
-        [...attempts].sort(
-          (a, b) =>
-            b.updatedAt - a.updatedAt || a.lesson.localeCompare(b.lesson)
-        )[0]?.lesson ?? page.recommended,
+        active[0]?.lesson.lesson ??
+        lessons.find(({ state }) => state === "not-started")?.id ??
+        null,
     };
   }
 
@@ -328,13 +420,51 @@ export class CourseCatalog {
     if (!lesson) {
       return;
     }
-    const detail = detailFor(loaded.entry.course, lesson);
-    const attempt = (await this.#attempts(courseId)).find(
-      (item) => item.lesson === lessonId
-    );
-    return attempt
-      ? { ...detail, session: attempt.session, state: "in-progress" }
-      : detail;
+    const { course } = loaded.entry;
+    const detail = detailFor(course, lesson);
+    const attempts = await this.#attempts(courseId);
+    const attempt = currentAttempt(loaded.entry, lesson, attempts);
+    const results = attempts
+      .filter((item) => item.lesson.lesson === lessonId)
+      .toSorted((a, b) => b.attempt - a.attempt)
+      .flatMap((item) => (item.result ? [item.result] : []));
+    return {
+      ...detail,
+      ...(results.length ? { results } : {}),
+      ...(attempt
+        ? {
+            session: attempt.session,
+            state: attempt.result?.state ?? "in-progress",
+          }
+        : {}),
+      ...(attempt && !attempt.result ? { revision: attempt.revision } : {}),
+    };
+  }
+
+  async matchesBuild(view: RecordView, forResume = false): Promise<boolean> {
+    const packet = view.lesson;
+    if (!packet) {
+      return false;
+    }
+    const loaded = await this.#load(packet.course);
+    // Saved attempts remain readable and resumable if the build file goes away.
+    if (loaded.kind !== "course") {
+      return true;
+    }
+    const { course } = loaded.entry;
+    const lesson = course.lessons.find((item) => item.id === packet.lesson);
+    if (!lesson) {
+      return false;
+    }
+    const { build } = view.courseAttempt ?? {};
+    // Preserve ordinary Carry On for an already-open immutable packet after
+    // incidental edits in the same generation. Scoring the current build is stricter.
+    if (forResume) {
+      return isBuildGeneration(build, course);
+    }
+    return build === undefined
+      ? matchesOutline(packet, detailFor(course, lesson))
+      : build === loaded.entry.buildIdentity;
   }
 
   archivePage(
@@ -386,7 +516,7 @@ export class CourseCatalog {
   async packet(
     courseId: string,
     lessonId: string
-  ): Promise<LessonPacket | undefined> {
+  ): Promise<{ build: string; packet: LessonPacket } | undefined> {
     if (!(isCourseId(courseId) && LESSON_ID.test(lessonId))) {
       return;
     }
@@ -427,29 +557,32 @@ export class CourseCatalog {
       (item) => item.id === detail.milestone.id
     );
     return {
-      buildsOn: detail.buildsOn.map((item) => item.title),
-      course: courseId,
-      goal: detail.goal.text,
-      goodPerformance: detail.goodPerformance,
-      lab: JSON.stringify(detail.lab),
-      lesson: lessonId,
-      material: material.map((item) => ({
-        ...item,
-        hash: createHash("sha256").update(item.text).digest("hex"),
-      })),
-      milestone: {
-        name: detail.milestone.name,
-        sentences: milestone?.sentences.map((item) => item.text) ?? [],
-      },
-      number: detail.number,
-      otherLessons: course.lessons
-        .filter((item) => item.id !== lessonId)
-        .map((item) => ({
-          goal: item.checked.lesson.goal.text,
-          title: item.checked.lesson.title.text,
+      build: loaded.entry.buildIdentity,
+      packet: {
+        buildsOn: detail.buildsOn.map((item) => item.title),
+        course: courseId,
+        goal: detail.goal.text,
+        goodPerformance: detail.goodPerformance,
+        lab: JSON.stringify(detail.lab),
+        lesson: lessonId,
+        material: material.map((item) => ({
+          ...item,
+          hash: createHash("sha256").update(item.text).digest("hex"),
         })),
-      outcomes,
-      title: detail.title.text,
+        milestone: {
+          name: detail.milestone.name,
+          sentences: milestone?.sentences.map((item) => item.text) ?? [],
+        },
+        number: detail.number,
+        otherLessons: course.lessons
+          .filter((item) => item.id !== lessonId)
+          .map((item) => ({
+            goal: item.checked.lesson.goal.text,
+            title: item.checked.lesson.title.text,
+          })),
+        outcomes,
+        title: detail.title.text,
+      },
     };
   }
 
@@ -479,6 +612,7 @@ export class CourseCatalog {
         return { kind: "invalid" };
       }
       const entry: CachedCourse = {
+        buildIdentity: `${raw.at}:${createHash("sha256").update(JSON.stringify(raw)).digest("hex")}`,
         buildSignature,
         course: raw,
         courseSignature,

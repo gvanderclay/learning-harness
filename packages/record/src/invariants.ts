@@ -6,6 +6,7 @@ import {
 } from "@learning-harness/questions";
 import { Value } from "typebox/value";
 import { compactionProblems } from "./compaction.ts";
+import { courseAttemptProblem } from "./course-attempt.ts";
 import { courseJudgmentProblems } from "./course-evidence.ts";
 import type { SessionFile } from "./file.ts";
 import { learningSessionIdFor } from "./ids.ts";
@@ -441,9 +442,7 @@ function courseLessonProblems(
     !lesson ||
     entries.length !== 1 ||
     file.entries[0]?.id !== "lesson-material" ||
-    file.kind !== "learning" ||
-    file.createId !==
-      `course:${lesson.course}:lesson:${lesson.lesson}:attempt:1`
+    file.kind !== "learning"
   ) {
     return ["course lesson packet must be the immutable creation entry"];
   }
@@ -540,6 +539,9 @@ export function fileProblems(
       ? ["answer-evidence policy requires source-grounded choice learning"]
       : []),
     ...courseLessonProblems(file, lesson),
+    ...[courseAttemptProblem(file, lesson)].filter(
+      (problem) => problem !== undefined
+    ),
     ...courseJudgmentProblems(file.courseEvidencePolicy, entries, lesson),
     ...courseTeachingProblems(file, lesson, allowMissingFinalCards),
     ...steerProblems(file),

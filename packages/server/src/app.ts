@@ -7,12 +7,16 @@ import {
   AllowedFoldersUpdateSchema,
   type AllowedFoldersWire,
   CommandSchema,
+  CourseAttemptParamsSchema,
+  CourseAttemptResultSchema,
   CourseEvidenceSchema,
+  CourseFinishSchema,
   CourseLessonDetailSchema,
   CourseLessonParamsSchema,
   CourseListSchema,
   CoursePageSchema,
   CourseParamsSchema,
+  CourseRetakeSchema,
   CreatedSchema,
   CreateLearningSchema,
   HealthSchema,
@@ -71,6 +75,12 @@ const failureResponses = {
 };
 
 const accessProblems = {
+  "attempt-busy": {
+    code: "busy",
+    message:
+      "A tutor turn is still active. Wait for it to finish or stop it before finishing the lesson.",
+    status: 409,
+  },
   "corrupt-record": {
     code: "corrupt-record",
     message: "The session record is corrupt.",
@@ -79,6 +89,12 @@ const accessProblems = {
   "course-attempt": {
     code: "busy",
     message: "Course lesson attempts cannot be deleted.",
+    status: 409,
+  },
+  "finished-attempt": {
+    code: "finished-attempt",
+    message:
+      "This lesson attempt is finished and cannot be changed. Open its result or take the lesson again.",
     status: 409,
   },
   "id-reused": {
@@ -95,6 +111,12 @@ const accessProblems = {
     code: "missing",
     message: "The lab or its spec does not exist.",
     status: 404,
+  },
+  "stale-attempt": {
+    code: "stale-attempt",
+    message:
+      "This lesson attempt or course build changed. Reload before trying again.",
+    status: 409,
   },
   "store-unavailable": {
     code: "store-unavailable",
@@ -444,6 +466,92 @@ function registerRoutes(
         });
       }
       return { id: session.id };
+    }
+  );
+  routes.post(
+    "/v1/courses/:course/lessons/:lesson/finish",
+    {
+      schema: {
+        body: ref(CourseFinishSchema),
+        operationId: "finishCourseLesson",
+        params: ref(CourseLessonParamsSchema),
+        response: { ...failureResponses, 200: ref(CourseAttemptResultSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { course, lesson } = request.params;
+      const { session, expectedRevision } = request.body;
+      if (isSessionId(session)) {
+        const result = await readySessions().finishCourseLesson(
+          course,
+          lesson,
+          session,
+          expectedRevision
+        );
+        if (result) {
+          return result;
+        }
+      }
+      return reply.code(404).send({
+        code: "missing",
+        message: "The lesson attempt does not exist.",
+      });
+    }
+  );
+  routes.post(
+    "/v1/courses/:course/lessons/:lesson/retake",
+    {
+      schema: {
+        body: ref(CourseRetakeSchema),
+        operationId: "retakeCourseLesson",
+        params: ref(CourseLessonParamsSchema),
+        response: { ...failureResponses, 200: ref(CreatedSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { course, lesson } = request.params;
+      const { session } = request.body;
+      if (isSessionId(session)) {
+        const id = await readySessions().retakeCourseLesson(
+          course,
+          lesson,
+          session
+        );
+        if (id) {
+          return { id };
+        }
+      }
+      return reply.code(404).send({
+        code: "missing",
+        message: "The lesson attempt does not exist.",
+      });
+    }
+  );
+  routes.get(
+    "/v1/courses/:course/lessons/:lesson/attempts/:session/result",
+    {
+      schema: {
+        operationId: "readCourseAttemptResult",
+        params: ref(CourseAttemptParamsSchema),
+        response: { ...failureResponses, 200: ref(CourseAttemptResultSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { course, lesson, session } = request.params;
+      if (isSessionId(session)) {
+        const result = await readySessions().courseAttemptResult(
+          course,
+          lesson,
+          session
+        );
+        if (result) {
+          return result;
+        }
+      }
+      return reply.code(404).send({
+        code: "missing",
+        message: "The lesson result does not exist.",
+      });
     }
   );
   routes.get(

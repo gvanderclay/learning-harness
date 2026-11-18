@@ -12,6 +12,7 @@ import {
   stat,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   applyReview,
   decodeProgress,
@@ -24,6 +25,7 @@ import {
   type SourceQuestion,
   withoutSessions,
 } from "@learning-harness/review";
+import { attemptCreateId, attemptNumber } from "./course-attempt.ts";
 import { decodeFile, decodeForRecovery, type SessionFile } from "./file.ts";
 import { isSessionId, learningSessionIdFor } from "./ids.ts";
 import {
@@ -205,7 +207,7 @@ async function readRecord(
 class Handle implements RecordHandle {
   /** Canonical owner captured when this session is located, not a store-wide path. */
   readonly path: string;
-  readonly #validatePath: () => Promise<void>;
+  readonly #validatePath: (file: SessionFile, exact: boolean) => Promise<void>;
   readonly #readLab: (lab: string) => Promise<{ id: string; spec: string }>;
   #file: SessionFile;
   #view: RecordView;
@@ -215,7 +217,7 @@ class Handle implements RecordHandle {
   constructor(
     path: string,
     file: SessionFile,
-    validatePath: () => Promise<void>,
+    validatePath: (file: SessionFile, exact: boolean) => Promise<void>,
     readLab: (lab: string) => Promise<{ id: string; spec: string }>
   ) {
     this.path = path;
@@ -289,7 +291,7 @@ class Handle implements RecordHandle {
     }
     const { saved, text } = encodeReadable(next);
     try {
-      await this.#validatePath();
+      await this.#validatePath(this.#file, change.kind === "finish-course");
       await atomicReplace(this.path, text);
     } catch (error) {
       this.#refusal = error;
@@ -579,39 +581,100 @@ class Store implements RecordStore {
     });
   }
 
+  async #courseRecord(
+    course: string,
+    lesson: string,
+    session: SessionId,
+    allowMissingFinalCards = false
+  ) {
+    const found = await this.#findLearning(session, allowMissingFinalCards);
+    if (!found) {
+      // A missing live owner must not turn a retry into creation of a fresh record.
+      if (this.#handles.has(session)) {
+        throw new RecordAccessError(
+          "stale-attempt",
+          "The course attempt lost its owner."
+        );
+      }
+      return;
+    }
+    const packet = courseLesson(found.file.entries);
+    if (packet?.course === course && packet.lesson === lesson) {
+      return found.file;
+    }
+  }
+
   readCourseAttempt(
     course: string,
-    lesson: string
+    lesson: string,
+    session: SessionId
   ): ReturnType<RecordStore["readCourseAttempt"]> {
+    return this.#serial(async () => {
+      if (
+        !(
+          courseNamePattern.test(course) &&
+          courseLessonPattern.test(lesson) &&
+          isSessionId(session)
+        )
+      ) {
+        return;
+      }
+      const file = await this.#courseRecord(course, lesson, session);
+      return file && toView(file);
+    });
+  }
+
+  readCourseHistory(
+    course: string,
+    lesson: string,
+    allowMissingFinalCards = false
+  ): ReturnType<RecordStore["readCourseHistory"]> {
     return this.#serial(async () => {
       if (
         !(courseNamePattern.test(course) && courseLessonPattern.test(lesson))
       ) {
-        return;
+        return [];
       }
-      const id = learningSessionIdFor(
-        `course:${course}:lesson:${lesson}:attempt:1`
-      );
-      const directory = await this.#courseDirectory(course, false);
-      if (!directory) {
-        return;
-      }
-      const found = await this.#findLearning(id);
-      if (!found) {
-        return;
-      }
-      if (dirname(found.path) !== directory) {
-        throw new RecordFileError("The course attempt has the wrong owner.");
-      }
-      const active = this.#live(id);
-      const view =
-        active?.path === found.path ? active.view() : toView(found.file);
-      if (view.lesson?.course !== course || view.lesson.lesson !== lesson) {
-        throw new RecordFileError(
-          "The course attempt does not match its saved lesson."
+      const result: RecordView[] = [];
+      for (let attempt = 1; ; attempt += 1) {
+        const id = learningSessionIdFor(
+          attemptCreateId(course, lesson, attempt)
         );
+        // biome-ignore lint/performance/noAwaitInLoops: The first absent generation ends the chain.
+        const file = await this.#courseRecord(
+          course,
+          lesson,
+          id,
+          allowMissingFinalCards
+        );
+        if (!file) {
+          break;
+        }
+        if (result.length > 0 && !result.at(-1)?.courseAttempt?.seal) {
+          throw new RecordFileError("A retake's predecessor is not sealed.");
+        }
+        result.push(toView(file));
       }
-      return view;
+      const directory = await this.#courseDirectory(course, false);
+      if (directory) {
+        // Refuse a broken chain rather than filling a hole with a new attempt.
+        const known = new Set(result.map(({ id }) => id));
+        const entries = await readdir(directory);
+        const orphan = await Promise.all(
+          entries.map((name) => {
+            const id = name.slice(0, -5);
+            return name.endsWith(".json") && isSessionId(id) && !known.has(id)
+              ? this.#courseRecord(course, lesson, id, true)
+              : undefined;
+          })
+        );
+        if (orphan.some(Boolean)) {
+          throw new RecordFileError(
+            "A course attempt's predecessor is missing."
+          );
+        }
+      }
+      return result;
     });
   }
 
@@ -662,11 +725,32 @@ class Store implements RecordStore {
             return;
           }
           const lesson = courseLesson(found.file.entries);
-          return lesson?.course === course
+          const attempt = lesson && attemptNumber(found.file.createId, lesson);
+          const {
+            courseBuild: build,
+            courseSeal: seal,
+            revision,
+            updatedAt,
+          } = found.file;
+          const result = seal?.result;
+          return lesson?.course === course && attempt
             ? {
-                lesson: lesson.lesson,
+                attempt,
+                ...(build === undefined ? {} : { build }),
+                lesson,
+                ...(result
+                  ? {
+                      result: {
+                        attempt: result.attempt,
+                        finishedAt: result.finishedAt,
+                        session: result.session,
+                        state: result.state,
+                      },
+                    }
+                  : {}),
+                revision,
                 session: id,
-                updatedAt: found.file.updatedAt,
+                updatedAt,
               }
             : undefined;
         })
@@ -726,7 +810,7 @@ class Store implements RecordStore {
     const handle = new Handle(
       path,
       saved,
-      () => this.#validateLearningPath(path, id),
+      (current, exact) => this.#validateHandlePath(path, id, current, exact),
       (lab) => this.#readLab(lab)
     );
     this.#handles.set(id, handle);
@@ -844,6 +928,30 @@ class Store implements RecordStore {
         "invalid-lab",
         "The learning record no longer has its canonical owner."
       );
+    }
+  }
+
+  async #validateHandlePath(
+    path: string,
+    id: SessionId,
+    current: SessionFile,
+    exact: boolean
+  ) {
+    await this.#validateLearningPath(path, id);
+    if (exact) {
+      const found = await this.#findLearning(id);
+      if (found?.path !== path || !isDeepStrictEqual(found.file, current)) {
+        throw new RecordAccessError(
+          "stale-attempt",
+          "The saved attempt no longer matches the open one."
+        );
+      }
+    } else if (
+      current.entries[0]?.kind === "user" &&
+      current.entries[0].origin === "lesson-material"
+    ) {
+      // Do not resurrect a course attempt whose owner disappeared between commands.
+      await lstat(path);
     }
   }
 
@@ -970,6 +1078,9 @@ class Store implements RecordStore {
       kind: practice ? "practice" : "learning",
       mechanics: input.mechanics,
       ...(practice ? { practice } : learningStamps(input)),
+      ...(input.courseBuild === undefined
+        ? {}
+        : { courseBuild: input.courseBuild }),
       ...(input.courseEvidencePolicy
         ? { courseEvidencePolicy: input.courseEvidencePolicy }
         : {}),
@@ -981,7 +1092,7 @@ class Store implements RecordStore {
     const handle = new Handle(
       path,
       await save(path, file),
-      () => this.#validateLearningPath(path, id),
+      (current, exact) => this.#validateHandlePath(path, id, current, exact),
       (lab) => this.#readLab(lab)
     );
     this.#handles.set(id, handle);
@@ -1019,6 +1130,13 @@ class Store implements RecordStore {
       return undefined;
     }
     Store.#learningIdentity(file, id);
+    const lesson = courseLesson(file.entries);
+    if (
+      lesson &&
+      dirname(path) !== (await this.#courseDirectory(lesson.course, false))
+    ) {
+      throw new RecordFileError("The course attempt has the wrong owner.");
+    }
     return { file, path };
   }
 

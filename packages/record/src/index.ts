@@ -30,6 +30,11 @@ export {
   type Compaction,
 } from "./compaction.ts";
 export {
+  attemptCreateId,
+  type CourseAttempt,
+  type SealedCourseAttempt,
+} from "./course-attempt.ts";
+export {
   COURSE_EVIDENCE_TOOL,
   type CourseAnswerEvidence,
   type CourseEvidencePolicy,
@@ -121,7 +126,8 @@ export class RecordAccessError extends Error {
     | "missing-lab"
     | "invalid-lab"
     | "id-reused"
-    | "course-attempt";
+    | "course-attempt"
+    | "stale-attempt";
 
   constructor(
     reason: RecordAccessError["reason"],
@@ -264,6 +270,7 @@ export interface RecordView {
   readonly compactions?: readonly Compaction[];
   /** Stamped at creation; absent means the historical request layout. */
   readonly contextLayout: "event-anchored" | "legacy";
+  readonly courseAttempt?: import("./course-attempt.ts").CourseAttempt;
   readonly courseEvidencePolicy?: CourseEvidencePolicy;
   readonly currentPlan: SavedPlan | null;
   readonly entries: readonly TranscriptEntry[];
@@ -313,6 +320,10 @@ export type DurableInput =
   | { readonly kind: "dismiss-steer"; readonly steer: string }
   | { readonly kind: "use-lab"; readonly lab: string };
 export type RecordChange =
+  | {
+      readonly kind: "finish-course";
+      readonly seal: import("./course-attempt.ts").SealedCourseAttempt;
+    }
   | {
       readonly kind: "deliver-steers";
       readonly turn: TurnId;
@@ -366,6 +377,8 @@ export type CommitResult =
       readonly kind: "conflict";
       readonly reason:
         | "id-reused"
+        | "finished-attempt"
+        | "stale-attempt"
         | "pending-question"
         | "already-answered"
         | "cannot-continue"
@@ -430,18 +443,24 @@ export interface StoredLab {
   readonly id: string;
   readonly spec: string;
 }
+export interface CourseAttemptListing {
+  readonly attempt: number;
+  readonly build?: string;
+  readonly lesson: import("./lesson.ts").LessonPacket;
+  readonly result?: import("@learning-harness/contract").CourseAttemptSummaryWire;
+  readonly revision: number;
+  readonly session: SessionId;
+  readonly updatedAt: number;
+}
 export interface RecordStore {
   close: () => Promise<void>;
-  courseAttempts: (
-    course: string
-  ) => Promise<
-    readonly { lesson: string; session: SessionId; updatedAt: number }[]
-  >;
+  courseAttempts: (course: string) => Promise<readonly CourseAttemptListing[]>;
   createLearning: (input: {
     /** Learning sessions only; a practice session never carries the stamp. */
     readonly contextLayout?: "event-anchored";
     readonly practiceFrom?: SessionId;
     readonly lesson?: import("./lesson.ts").LessonPacket;
+    readonly courseBuild?: string;
     readonly courseEvidencePolicy?: CourseEvidencePolicy;
     readonly mechanics: Mechanics;
     readonly createId: string;
@@ -463,8 +482,15 @@ export interface RecordStore {
   /** Read this exact attempt from its canonical owner without repairing or running it. */
   readCourseAttempt: (
     course: string,
-    lesson: string
+    lesson: string,
+    session: SessionId
   ) => Promise<RecordView | undefined>;
+  /** Read an ordered, contiguous attempt chain without repairing it. */
+  readCourseHistory: (
+    course: string,
+    lesson: string,
+    allowMissingFinalCards?: boolean
+  ) => Promise<readonly RecordView[]>;
   /** Narrow contained spec read; does not associate a lab or modify any record. */
   readLab: (
     lab: string

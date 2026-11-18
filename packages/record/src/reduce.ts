@@ -119,7 +119,12 @@ function saved(
   patch: Partial<
     Pick<
       SessionFile,
-      "commands" | "entries" | "turn" | "queuedSteers" | "compactions"
+      | "commands"
+      | "entries"
+      | "turn"
+      | "queuedSteers"
+      | "compactions"
+      | "courseSeal"
     >
   >,
   now: number
@@ -965,7 +970,26 @@ export function reduce(
   change: RecordChange,
   labContext?: { id: string; spec: string }
 ): Reduced {
+  if (file.courseSeal) {
+    return {
+      next: file,
+      result: { kind: "conflict", reason: "finished-attempt" },
+    };
+  }
   switch (change.kind) {
+    case "finish-course":
+      if (
+        file.revision !== change.seal.expectedRevision ||
+        file.turn.kind === "unfinished"
+      ) {
+        return {
+          next: file,
+          result: { kind: "conflict", reason: "stale-attempt" },
+        };
+      }
+      return committed(
+        saved(file, { courseSeal: change.seal }, change.seal.result.finishedAt)
+      );
     case "deliver-steers":
       return reduceDelivery(file, change);
     case "compaction": {
