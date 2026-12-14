@@ -66,6 +66,6 @@ Closed 17 November 2026, decided with the owner in six questions.
 
 ### Evidence and its limits
 
-- Checked on this machine: `~/Library/Application Support/dev.learningharness.app/` holds `allowed-folders.json`, `credentials.json`, `models.json`, `debug`, `pdf-models` and `pdf-store`. Lessons are in `.learning-harness/sessions/` inside each of two labs folders (`legacy-labs`, `software-learning`). A saved lesson can be deleted today (`docs/spec.md` §9, §10).
+- Checked on this machine: `~/Library/Application Support/dev.learningharness.app/` holds `allowed-folders.json`, `credentials.json`, `models.json`, `debug`, `pdf-models` and `pdf-store`. Lessons are in `.learning-harness/sessions/` inside each of two labs folders. A saved lesson can be deleted today (`docs/spec.md` §9, §10).
 - Not verified: that the app is free to write in the home folder. A sandboxed Mac app cannot. The spec and the decisions log do not mention a sandbox; the app project was not checked.
 - Moving the stored PDF text from the app's private folder into the archive changes built code. That is new work to count when the build is split into slices.

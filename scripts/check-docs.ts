@@ -38,8 +38,6 @@ export const explanatoryDocs = new Set([
   "docs/design/code-colouring-research-2026-11-08.md",
   "docs/design/critique-2026-11-07-second.md",
   "docs/design/critique-2026-11-07.md",
-  "docs/design/drafts-2026-11-07/README.md",
-  "docs/design/drafts-2026-11-07/v2/README.md",
   "docs/design/model-settings.md",
   "docs/design/pdf-reading-2026-11-09/README.md",
   "docs/design/pdf-reading-2026-11-09/embeddings-apple.md",

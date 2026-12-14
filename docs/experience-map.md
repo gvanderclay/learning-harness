@@ -131,13 +131,7 @@ These are static source findings, not live verification. Start, context access a
 
 Apple Notes is the primary reference: one compact integrated native toolbar, a neutral reading canvas, and conversation and questions in a continuous central column. Avoid enclosing question cards, full-window color treatments and oversized form controls. Bear and NetNewsWire supply supporting reading-layout references; Messages supplies continuity and authorship cues, not a chat-bubble design.
 
-The owner viewed and approved all three states individually in macOS Preview. Durable copies of the images and exact generation prompts are in [docs/design/probe](design/probe/README.md):
-
-| State | Approved file |
-|---|---|
-| Unanswered question | [question.png](design/probe/question.png) |
-| Submitted answer | [submitted.png](design/probe/submitted.png) |
-| Completed assessment | [assessment.png](design/probe/assessment.png) |
+The owner approved three states: unanswered question, submitted answer and completed assessment. See the [layout notes and generation prompts](design/probe/README.md).
 
 The earlier blue/purple/sage alternatives are not approved.
 

@@ -7,8 +7,7 @@ changes are needed for this trial.
 1. **Agree who writes first.** By hand, add this to
    `~/workspace/software-learning/cache-stampede/spec.md`. That folder is a
    clean labs folder for this trial (owner, 2026-11-08): a copy of the lab
-   without its old `sessions/` or `results/` files; `legacy-labs` keeps
-   the originals.
+   without its old `sessions/` or `results/` files.
 
    ```markdown
    ## Who writes
@@ -17,14 +16,13 @@ changes are needed for this trial.
    - Agent: explain the experiment and interpret evidence; no code or file writes.
    ```
 
-2. **Launch with Sol explicitly**, from the learning-harness repo:
+2. **Launch** from the learning-harness repo, then choose Sol in Settings:
 
    ```sh
-   just app-live --labs ~/workspace/software-learning --model gpt-6.1-sol --mechanics choice
+   just app-live --labs ~/workspace/software-learning --mechanics choice
    ```
 
-   Without `--labs` the app opens `~/workspace/legacy-labs` and its old
-   sessions. The default stays Luna. Use `--mechanics recall` if preferred. Optionally add
+   Use `--labs` to select a different folder and `--mechanics recall` for recall questions. Optionally add
    `--debug-capture`; captures contain private conversation and file contents
    ([details](../app/README.md#private-model-diagnostics)).
 
@@ -49,9 +47,8 @@ changes are needed for this trial.
    number private until yours is written.
 
 7. **Run externally**, from `~/workspace/software-learning/cache-stampede`.
-   Both lab folders give Compose the project name `cache-stampede`, so even
-   stopped containers from `~/workspace/legacy-labs` collide. Stop that stack
-   first, or export `COMPOSE_PROJECT_NAME=cache-stampede-trial` in each shell
+   Compose uses the project name `cache-stampede`, so even stopped containers
+   from another copy can collide. Stop the other stack first, or export `COMPOSE_PROJECT_NAME=cache-stampede-trial` in each shell
    used below, so every `just` recipe and `podman compose ps -q api` uses this
    copy. Both also use ports 3000, 5432 and 6379; a different project name does
    not free those ports.

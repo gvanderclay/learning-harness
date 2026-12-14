@@ -32,7 +32,7 @@ Only two saved learning sessions exist on this machine:
 
 | | `learning_bb8d3415c3fa56b72469861628cfc54d` | `learning_f7518da2a914134dc155aea7726b4a47` |
 |---|---|---|
-| Lab directory | `~/workspace/legacy-labs` | `~/workspace/software-learning` |
+| Lab directory | Original labs folder | `~/workspace/software-learning` |
 | Size | **1,551,635 bytes (1.5 MB)** | **596,886 bytes (583 KB)** |
 | Created / updated | 2026-11-15 11:44 → 13:32 UTC | 2026-11-09 00:35 → 19:38 UTC |
 | Entries / revision | 186 / 206 | 77 / 105 |
@@ -249,9 +249,7 @@ record**. That is the biggest gap in this research.
   `tokensBefore: 150327`.
 - `fd` for `progress.json` under `~/workspace` and `~/Library/Application Support` → **none**.
 - `fd` for `7156e012` under `~/` → only doc references; **no record file**.
-- `fd` for `.learning-harness` directories under `~/` → only
-  `~/workspace/legacy-labs/.learning-harness` and
-  `~/workspace/software-learning/.learning-harness`.
+- `fd` for `.learning-harness` directories under `~/` → only the two lab directories above.
 
 ---
 
@@ -267,8 +265,7 @@ record**. That is the biggest gap in this research.
 - **No `progress.json` exists**, so the review aggregate's on-disk shape is from
   `review/src/index.ts:31-205` and `docs/spec.md:279-285`. I did not see a real file or a
   real enrolled item.
-- I did not run the app, the tests, a build or any live model call, and did not read
-  `private study notes`.
+- I did not run the app, the tests, a build or any live model call.
 - I did not read `packages/session/src/index.ts` in full (only the `listLearning` wrapper
   at 1510-1521) or `packages/record/src/reduce.ts`/`invariants.ts`, so how each field is
   written and validated at save time is unchecked beyond the schema and the README.

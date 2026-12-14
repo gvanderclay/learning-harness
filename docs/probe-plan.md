@@ -11,7 +11,7 @@ The first milestone in `PRODUCT.md`. The owner approved this plan before impleme
 ## What you'll be able to do at the end
 
 1. Run one command. It starts the backend with real ChatGPT and opens the app.
-2. The app opens on your current lab with **Resume**. Choosing another lab is a secondary option. On first use you see the labs in `~/workspace/legacy-labs`.
+2. The app opens on your current lab with **Resume**. Choosing another lab is a secondary option. On first use you see the labs in `~/workspace/software-learning`.
 3. A new lab shows a short introduction: the lab's goal, what the tutor can see, and what you'll get at the end. You can say in a few words what you want from the lab, then press **Start probe**. LearnHarness also starts from the learner's own words (`../learnharness/components/start-session.ts`).
 4. **Goal check.** The tutor works out what you're actually after and can suggest trimming or refocusing the lab before probing (`docs/spec.md` §4.1, `docs/teaching-methodology.md`, `docs/course-repo-plan.md`: "goal check and probe first"). Suggesting other labs or researching new ones comes later.
 5. **Probe.** One question at a time, it finds the edge of what you know on each topic the lab depends on.
@@ -27,7 +27,7 @@ The first milestone in `PRODUCT.md`. The owner approved this plan before impleme
    - Give a plain error when port 1455 is busy.
    - `just unlock` clears a dead owner's credential lock after all backend/login processes are stopped; live locks are not stolen.
 2. **One live request check.** Version 1 provides `just check-live`, which prints a small summary without writing a log. The rest of the spike was deleted under the conditions in `docs/decisions.md` §5.
-3. **Real launcher and lab list.** Implemented as `just app-live` and authenticated `GET /v1/labs` (UI consumption implemented in step 5; real launcher used in the initial trial). Defaults: `~/workspace/legacy-labs`, `gpt-6-luna`, `choice`. Override with `--labs`, `--model`, `--mechanics`.
+3. **Real launcher and lab list.** Implemented as `just app-live` and authenticated `GET /v1/labs` (UI consumption implemented in step 5; real launcher used in the initial trial). Defaults: `~/workspace/software-learning`, `gpt-6-luna`, `choice`. Override with `--labs`, `--model`, `--mechanics`.
    - One command starts the backend with ChatGPT and opens the app.
    - The labs directory, the model and the question style are settings on that command.
    - The backend's environment is actually limited at a child-process boundary using the allowed variables, as `docs/spec.md` §6/§10 require. The faux launcher remains in-process.

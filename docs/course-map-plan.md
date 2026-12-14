@@ -6,7 +6,7 @@ This plan adds a layer above learning sessions for goals too broad for one sessi
 
 ## 1. The problem, from saved sessions
 
-Every broad goal so far tried to plan the whole subject inside one session, and taught almost nothing. All records are in `~/workspace/legacy-labs/.learning-harness/sessions/`.
+Every broad goal so far tried to plan the whole subject inside one session, and taught almost nothing. The records were in `<labs>/.learning-harness/sessions/`.
 
 | Session | Goal | What happened |
 |---|---|---|

@@ -108,7 +108,7 @@ export function liveOptions(
     foldersFile: resolve(
       environment.LH_ALLOWED_FOLDERS_FILE ?? defaults.foldersFile
     ),
-    labsDirectory: join(homedir(), "workspace/legacy-labs"),
+    labsDirectory: join(homedir(), "workspace/software-learning"),
     // Empty, like an unset LH_CONTEXT_LAYOUT, keeps the default folder.
     learningDirectory: environment.LH_LEARNING_DIR?.trim()
       ? resolve(environment.LH_LEARNING_DIR)

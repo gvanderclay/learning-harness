@@ -131,7 +131,6 @@ Found while discussing the design. None is approved or built.
   - The builder is a bulk step that produces ready-to-start lessons. No size cap. No tailoring to the learner.
   - A stronger model than the lesson tutor does the building. Taking a long time is acceptable.
   - Each lesson evaluates the learner itself and knows what earlier lessons found.
-  - Do not read `private study notes`; the owner says it is not useful.
 - Words: **source curriculum** is the outside material people already use. **Course** is what the app saves: lessons, their order and the learner's progress. **Lesson** is one part of a course.
 - Planning method: the wayfinder skill. Destination: an approved design for the curriculum builder with every open decision closed and the build split into slices, no code. Scope: how a single lesson works is included only where the course touches it (what a lesson is given, what it reads from earlier lessons, what it reports back).
 

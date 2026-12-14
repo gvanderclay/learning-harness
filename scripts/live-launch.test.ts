@@ -83,7 +83,7 @@ test("live command defaults and explicit settings; malformed settings are action
   const defaults = liveOptions([], root, {});
   assert.equal(
     defaults.labsDirectory,
-    join(homedir(), "workspace/legacy-labs")
+    join(homedir(), "workspace/software-learning")
   );
   assert.equal(
     defaults.modelsFile,

@@ -56,7 +56,6 @@ An approved design for the curriculum builder: every open decision closed, and t
 - All implementation was frozen until this map was done. Paused work is recorded in `docs/handoffs/2026-11-16-paused-work.md`.
 - Before proposing anything based on LearnHarness or another outside source, read the relevant files in full and cite them (`AGENTS.md`, `docs/learnharness-notes.md`). Say which claims are unchecked.
 - Changes to the teaching method follow the copy rule in `docs/spec.md` §2. Deviations are recorded in §11 and `docs/decisions.md`.
-- Do not read `private study notes`.
 - Read first: `docs/spec.md`, `docs/teaching-methodology.md`, `docs/course-map-plan.md` (earlier draft, unapproved), `.scratch/reports/curriculum-builder-flow.html` (the end-to-end picture drawn before the tickets were worked; untracked, and out of date where a ticket decided otherwise).
 - Skills for every session: `grilling` and `domain-modeling`. For the screen ticket: `prototype`, and `docs/macos-design-guidance.md`.
 

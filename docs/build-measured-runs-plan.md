@@ -43,7 +43,7 @@ Measured outcomes, who-writes marks and external lab work remain our explicit ad
 
 ## Actual cache-stampede starting point
 
-Here `LAB` means `~/workspace/legacy-labs/cache-stampede`; all following LAB files were read in full, without execution.
+Here `LAB` means `<labs>/cache-stampede`; all following LAB files were read in full, without execution.
 
 - `LAB/spec.md:5–46` contains Goal, Scope, Crux, Checks and Path; `:48–95` contains Expert model, Predictions (including outage/cache/slow-read/in-flight entries), Results and an empty Decisions heading. **No Who writes heading exists**. Old predictions are mostly qualitative, lack explicit confidence percentages, and are not a fresh submission.
 - Existing Results show p50 5.97 ms, p99 7.85 ms and 0% errors (`LAB/spec.md:76–93`); treat them as historical records, not newly measured performance. Peak connections are requested by Checks but not recorded there (`:19–23,76–93`).

@@ -180,4 +180,3 @@ Nothing in this report's scope is wrong or out of date. Its one soft spot is inh
 - No app was run, no extraction was executed, no model was called, and no data folder was opened. All cost statements are from source (model slots, turn budgets, token budget), not measured.
 - The GitHub check relied on the commit-history pages and a fetched clone's HEAD; I did not diff the fetched tree against the local clone file by file.
 - I did not check whether any *community* plugin in the wild uses the plugin learning API to feed sessions to a tutor.
-- I did not read `private study notes` (excluded by the ticket).

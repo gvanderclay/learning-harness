@@ -1,6 +1,6 @@
 # Settings › Shortcuts — proposed interaction design
 
-**Status:** first-pass brief, retained for comparison. The [revised interactive mockup](keyboard-shortcuts/v2/index.html) and [revision notes](keyboard-shortcuts/v2/README.md) supersede the recorder, layout, and bulk-edit proposal below; the app implements the second design. See the [native captures](keyboard-shortcuts/v2/README.md). **Mode: Operate.** The learner is in the middle of a lesson and wants one familiar key to hide and show the sidebar. They should be able to change it, close Settings, and carry on with the same draft and scroll position. Technical evidence and unverified platform interactions: [shortcut research](keyboard-shortcuts-research.md). Visual precedent: [Settings › Models](model-settings.md).
+**Status:** first-pass brief, retained for comparison. The [revised interactive mockup](keyboard-shortcuts/v2/index.html) and [revision notes](keyboard-shortcuts/v2/README.md) supersede the recorder, layout, and bulk-edit proposal below; the app implements the second design. **Mode: Operate.** The learner is in the middle of a lesson and wants one familiar key to hide and show the sidebar. They should be able to change it, close Settings, and carry on with the same draft and scroll position. Technical evidence and unverified platform interactions: [shortcut research](keyboard-shortcuts-research.md). Visual precedent: [Settings › Models](model-settings.md).
 
 ## The shortest path: change Toggle Sidebar
 

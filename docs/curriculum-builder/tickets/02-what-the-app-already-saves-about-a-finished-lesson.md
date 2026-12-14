@@ -15,7 +15,7 @@ blocked-by: []
 What does this app already save about a learning session that a later lesson could read back: the assessment, strands, the learner-facing summary, every answer with confidence, the plan, teaching checks, review items? For each, where is it stored, in what shape, and how does it differ between older and newer session records? How are all sessions listed today?
 
 Feeds: "What a lesson reads from your past", "What a lesson reports back to the course", "Where a course is saved".
-Start from: `docs/spec.md` §8, `packages/record/src`, and real records in `~/workspace/legacy-labs/.learning-harness/sessions/`.
+Start from: `docs/spec.md` §8, `packages/record/src`, and real records in `<labs>/.learning-harness/sessions/`.
 
 ## Resolution
 
@@ -30,7 +30,7 @@ Closed 16 November 2026. Findings: [research/02-what-a-finished-lesson-saves.md]
 - A course record would sit naturally at `<labs>/.learning-harness/courses/<id>.json`, inside the folder the learner-file tools are already refused.
 
 **Limits of the evidence.**
-- Only two real records exist on this machine: `learning_bb8d3415…` (legacy-labs) and `learning_f7518da2…` (software-learning). The sessions cited in `docs/course-map-plan.md` §1, including the algebra one, are no longer on disk.
+- Only two real records exist on this machine: `learning_bb8d3415…` (original labs folder) and `learning_f7518da2…` (software-learning). The sessions cited in `docs/course-map-plan.md` §1, including the algebra one, are no longer on disk.
 - Neither surviving record reached teaching, so the shapes for teaching checks, practice and review come from code and tests.
 - Correction to the findings: they say `learning_bb8d3415…` has one failed `probe_finish_choice` call. The record ends with a second `probe_finish_choice` call that has no saved result, carrying the draft assessment. So a finish choice was pending when the session stopped. There is still no concluded assessment. (Checked with `jq` on the record.)
 

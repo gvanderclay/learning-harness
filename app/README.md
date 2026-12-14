@@ -115,10 +115,10 @@ scripted pass/fail teaching benchmark or permission to operate the desktop.
 
 ## Live backend (probe plan step 3)
 
-`just app-live` builds the existing app and starts a separate backend process. Defaults: labs at `~/workspace/legacy-labs`, the learning folder at `~/.learningharness`, multiple-choice questions, and app-wide Models settings (ChatGPT `gpt-6-luna` when no choices have been saved). Launch needs no sign-in so Settings remains accessible; a reply using ChatGPT still needs `just login`.
+`just app-live` builds the existing app and starts a separate backend process. Defaults: labs at `~/workspace/software-learning`, the learning folder at `~/.learningharness`, multiple-choice questions, and app-wide Models settings (ChatGPT `gpt-6-luna` when no choices have been saved). Launch needs no sign-in so Settings remains accessible; a reply using ChatGPT still needs `just login`.
 
 ```sh
-just app-live --labs "$HOME/workspace/legacy-labs" --mechanics recall
+just app-live --labs "$HOME/workspace/software-learning" --mechanics recall
 ```
 
 Choose a different tutor model (including Sol) in **Settings → Models**, not with `--model`. The old flag now refuses with Settings guidance so there is one app-wide source of truth.
@@ -1074,8 +1074,7 @@ package directly; `ASSETCATALOG_COMPILER_APPICON_NAME` selects it. Xcode
 generates the bundle's `AppIcon.icns` and `Assets.car`, including appearance
 variants and raster sizes, from the vector layers at build time.
 
-The two original, unmasked SVGs are committed in `App/AppIcon.icon/Assets/`,
-copied unchanged from `docs/design/drafts-2026-11-07/v2/icons/`. Their 1024-unit
+The two original, unmasked SVGs are in `App/AppIcon.icon/Assets/`. Their 1024-unit
 canvases and positions stay intact. The JSON lists the foreground group first
 (front to back); layer glass, group specular highlights, translucency and group
 shadows are disabled to preserve the drawn page and lines. The system supplies

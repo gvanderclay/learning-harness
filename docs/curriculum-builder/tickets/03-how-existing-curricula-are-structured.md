@@ -15,7 +15,7 @@ blocked-by: []
 Across a sample of real curricula in the forms the design must handle (a local folder, a PDF book, a published web guide or course site), what structure do they actually have? For each: units and their size, a stated order, stated prerequisites, a stated target level, exercises or assessments, and how a reader could point at one part of it. Include subjects other than software interviews. Which structures are common enough to rely on, and which must the builder infer?
 
 Feeds: "What a course and a lesson contain", "How a source curriculum is cut into lessons", "How the app finds and proposes source curricula", and the open question of target level.
-Start from: the folders listed in `~/Library/Application Support/dev.learningharness.app/allowed-folders.json`, then the web. Do not read `private study notes`.
+Start from: the folders listed in `~/Library/Application Support/dev.learningharness.app/allowed-folders.json`, then the web.
 
 ## Resolution
 

@@ -125,7 +125,7 @@ When something about the lab format works, causes friction, is missing or is too
 
 ### 5.1 Location and layout
 
-The labs folder (formerly called the course repo) is configurable. Today it is `~/workspace/legacy-labs`, with one folder per lab at the root. The backend uses it only for contained `<lab-id>/spec.md` reads through `lab_list`, `lab_read` and Use this lab. Notes and lab code may exist beside specs but are not backend session storage.
+The labs folder (formerly called the course repo) has one folder per lab at the root. `just app-live` defaults to `~/workspace/software-learning`; use `--labs DIRECTORY` to choose another folder. The backend uses it only for contained `<lab-id>/spec.md` reads through `lab_list`, `lab_read` and Use this lab. Notes and lab code may exist beside specs but are not backend session storage.
 
 The separately configured learning folder defaults to `~/.learningharness` and is admitted by the builder's ownership mark (`decisions.md` §72). Its current shared layout is:
 

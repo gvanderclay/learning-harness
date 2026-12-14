@@ -1,8 +1,6 @@
 # Settings › Shortcuts — second design
 
-[Try the mockup](index.html) · [At rest](idle.png) · [Conflict](conflict.png) · [Ready to apply, dark](candidate.png) · [Answer field, narrow](lesson.png)
-
-**Implemented:** [native pane at rest](../native/idle.png) · [proposed keys](../native/candidate.png) · [named conflict](../native/conflict.png). Captured from the production Settings view in unshown macOS windows with disposable preferences.
+[Try the mockup](index.html)
 
 **Accepted interaction:** let the learner see the proposed keys before replacing a working shortcut. This costs one confirmation per change, but no dialogs, extra menu, countdown or Save step for the whole pane. For an occasional edit, being able to see exactly what will change matters more than shaving off that click.
 

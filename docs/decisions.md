@@ -533,7 +533,7 @@ choice, not shipped.
 
 **App icon and lesson font (owner, 2026-11-07).** App icon: reading-column
 concept in the Keystone palette, variant **b "Page card"** (a warm off-white page
-on sage, grey-sage lines, one amber line; `docs/design/drafts-2026-11-07/v2/`).
+on sage, grey-sage lines, one amber line; `app/App/AppIcon.icon/Assets/`).
 Lesson font: **B**, New York (`ui-serif`) for lesson body text, headings kept in
 the system sans; DESIGN.md sizes unchanged. Native SwiftUI controls stay system.
 Line length (~125 characters at the 980 pt column) is noted, not changed; the
@@ -2067,7 +2067,7 @@ or live provider request is part of this repair.
 **Evidence and authority.** The owner approved this repair ("Do what you
 suggest") after the same algebra session as §40:
 `learning_7156e012c1f049c1c8d81b0951d59e7e`, read-only at
-`legacy-labs/.learning-harness/sessions/<id>.json`. Debug entry #88 is a
+`<labs>/.learning-harness/sessions/<id>.json`. Debug entry #88 is a
 quiz prediction answer; #89 is empty; nudge #90 is answered by prose #91
 resolving the prediction and working `7-(6-3x)` with no check. The run settled
 complete without a question or notice. Prose #83 answered the learner's typed
@@ -3969,6 +3969,6 @@ A new retake uses the same archived packet and validated build (build timestamp 
 
 ## 81. Rebind app actions at the window or field that owns them
 
-Settings → Shortcuts previews a proposed key combination before saving it to app-local preferences. A menu command overlaps every field; two fields that cannot be active together may share Return. Conflicts name the existing action instead of replacing it. Clear and Restore Default affect one binding. Escape remains Cancel, and ⌘↑/⌘↓ belong to the reader or text editor, never to the shortcut catalogue. See the [accepted design and native captures](design/keyboard-shortcuts/v2/README.md).
+Settings → Shortcuts previews a proposed key combination before saving it to app-local preferences. A menu command overlaps every field; two fields that cannot be active together may share Return. Conflicts name the existing action instead of replacing it. Clear and Restore Default affect one binding. Escape remains Cancel, and ⌘↑/⌘↓ belong to the reader or text editor, never to the shortcut catalogue. See the [accepted design](design/keyboard-shortcuts/v2/README.md).
 
 Keep the real menu commands, AppKit field edits and WebKit’s final-input barrier. No application-wide event monitor. A background native menu fixture found the Settings scene kept ⌘, when given a custom or nil shortcut; removing its generated commands and using one SettingsLink produced a single correct item across four startup configurations. WebKit delivered ∆ for ⌥⌘J, so the recorder rejects Option plus a printable key for Submit Answer instead of promising a binding the Other field cannot recognize. [Usage and two-window check](../app/README.md#native-menus-and-windows).

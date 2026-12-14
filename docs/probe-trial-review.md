@@ -4,7 +4,7 @@ Status: operational trial completed; tutor-quality acceptance **not established*
 
 ## Evidence
 
-- Local session: `~/workspace/legacy-labs/cache-stampede/sessions/54493bf181611e752fce4ea0c8ced914.json`.
+- Local session: `<labs>/cache-stampede/sessions/54493bf181611e752fce4ea0c8ced914.json`.
 - Persisted provider/model: `openai / gpt-6-luna`; persisted thinking level: `medium`.
 - 10 questions: 1 ungraded goal question, 9 graded multiple-choice questions.
 - 8 graded answers correct, 1 incorrect; none skipped or answered “I don't know.”
